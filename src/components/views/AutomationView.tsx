@@ -59,8 +59,7 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
 
   // New Rule Modal state
   const [modalOpen, setModalOpen] = useState(false);
-  const [nameFa, setNameFa] = useState('');
-  const [nameEn, setNameEn] = useState('');
+  const [ruleName, setRuleName] = useState('');
   const [triggerEvent, setTriggerEvent] =
     useState<TriggerEventOption>('order.confirmed');
   const [actionType, setActionType] =
@@ -78,25 +77,24 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
 
   const handleCreateRule = async (e: FormEvent) => {
     e.preventDefault();
-    const nFa = nameFa.trim() || nameEn.trim();
-    const nEn = nameEn.trim() || nameFa.trim();
-    if (!nFa) return;
+    const trimmedName = ruleName.trim();
+    if (!trimmedName) return;
 
     const actionConfig: Record<string, unknown> = {};
     if (actionType === 'create_notification') {
-      actionConfig.title = notifTitle.trim() || nEn;
-      actionConfig.body = notifBody.trim() || nFa;
+      actionConfig.title = notifTitle.trim() || trimmedName;
+      actionConfig.body = notifBody.trim() || trimmedName;
     } else if (actionType === 'create_task') {
       actionConfig.projectId = taskProjectId || state.projects[0]?.id || '';
-      actionConfig.title = taskTitle.trim() || nEn;
+      actionConfig.title = taskTitle.trim() || trimmedName;
     } else if (actionType === 'webhook') {
       actionConfig.url = webhookUrl.trim();
     }
 
     setCreating(true);
     const ok = await createCustomAutomation({
-      nameFa: nFa,
-      nameEn: nEn,
+      nameFa: trimmedName,
+      nameEn: trimmedName,
       triggerEvent,
       actionType,
       targetModule,
@@ -108,8 +106,7 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
     });
     setCreating(false);
     if (ok) {
-      setNameFa('');
-      setNameEn('');
+      setRuleName('');
       setConditionLabel('');
       setActionLabel('');
       setNotifTitle('');
@@ -330,30 +327,17 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                  {t(locale, 'autoRuleNameFaLabel')}
-                </label>
-                <input
-                  required
-                  value={nameFa}
-                  onChange={(e) => setNameFa(e.target.value)}
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
-                />
-              </div>
-              <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                  {t(locale, 'autoRuleNameEnLabel')}
-                </label>
-                <input
-                  required
-                  dir="ltr"
-                  value={nameEn}
-                  onChange={(e) => setNameEn(e.target.value)}
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
-                />
-              </div>
+            <div>
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                {t(locale, 'autoRuleNameLabel')}
+              </label>
+              <input
+                required
+                value={ruleName}
+                onChange={(e) => setRuleName(e.target.value)}
+                placeholder={t(locale, 'autoRuleNamePh')}
+                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+              />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

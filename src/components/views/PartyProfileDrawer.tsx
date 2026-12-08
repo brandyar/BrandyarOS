@@ -20,6 +20,7 @@ import type {
   PartyRole,
   PartySource,
 } from '../../types/os';
+import { DatePicker } from '../ui/DatePicker';
 
 interface PartyProfileDrawerProps {
   party: Party;
@@ -633,17 +634,17 @@ export function PartyProfileDrawer({
                 />
 
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <label className="inline-flex items-center gap-1.5 text-[12px] text-[#6e6e73]">
-                    <Calendar className="h-3.5 w-3.5" />
-                    <span>{t(locale, 'nextFollowUp')}:</span>
-                    <input
-                      type="date"
-                      value={followUpDate}
-                      onChange={(e) => setFollowUpDate(e.target.value)}
-                      dir="ltr"
-                      className="px-3 py-1 text-[12px] bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] transition-colors"
-                    />
-                  </label>
+                  <div className="inline-flex items-center gap-2 text-[12px] text-[#6e6e73]">
+                    <Calendar className="h-3.5 w-3.5 shrink-0" />
+                    <span className="whitespace-nowrap">{t(locale, 'nextFollowUp')}:</span>
+                    <div className="w-48">
+                      <DatePicker
+                        value={followUpDate}
+                        onChange={setFollowUpDate}
+                        className="w-full px-3 py-1 text-[12px] bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] transition-colors"
+                      />
+                    </div>
+                  </div>
                   <button
                     type="submit"
                     disabled={savingNote}

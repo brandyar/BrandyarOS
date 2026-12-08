@@ -5,6 +5,7 @@ import { t, type UiKey } from '../../lib/i18n';
 import type { HrTab } from '../../lib/navigation';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { LeaveType } from '../../types/os';
+import { DatePicker } from '../ui/DatePicker';
 
 interface HrViewProps {
   activeTab?: HrTab;
@@ -30,12 +31,9 @@ export function HrView({ activeTab }: HrViewProps) {
 
   // New Employee modal state
   const [empModalOpen, setEmpModalOpen] = useState(false);
-  const [nameFa, setNameFa] = useState('');
-  const [nameEn, setNameEn] = useState('');
-  const [roleFa, setRoleFa] = useState('');
-  const [roleEn, setRoleEn] = useState('');
-  const [deptFa, setDeptFa] = useState('');
-  const [deptEn, setDeptEn] = useState('');
+  const [empName, setEmpName] = useState('');
+  const [empRole, setEmpRole] = useState('');
+  const [empDept, setEmpDept] = useState('');
   const [empEmail, setEmpEmail] = useState('');
   const [empBusy, setEmpBusy] = useState(false);
 
@@ -58,32 +56,26 @@ export function HrView({ activeTab }: HrViewProps) {
 
   const handleCreateEmployee = async (e: FormEvent) => {
     e.preventDefault();
-    const fName = nameFa.trim() || nameEn.trim();
-    const eName = nameEn.trim() || nameFa.trim();
-    const fRole = roleFa.trim() || roleEn.trim();
-    const eRole = roleEn.trim() || roleFa.trim();
-    const fDept = deptFa.trim() || deptEn.trim();
-    const eDept = deptEn.trim() || deptFa.trim();
-    if (!fName || !fRole || !fDept || !empEmail.trim()) return;
+    const trimmedName = empName.trim();
+    const trimmedRole = empRole.trim();
+    const trimmedDept = empDept.trim();
+    if (!trimmedName || !trimmedRole || !trimmedDept || !empEmail.trim()) return;
 
     setEmpBusy(true);
     const ok = await createEmployee({
-      nameFa: fName,
-      nameEn: eName,
-      roleFa: fRole,
-      roleEn: eRole,
-      departmentFa: fDept,
-      departmentEn: eDept,
+      nameFa: trimmedName,
+      nameEn: trimmedName,
+      roleFa: trimmedRole,
+      roleEn: trimmedRole,
+      departmentFa: trimmedDept,
+      departmentEn: trimmedDept,
       email: empEmail.trim(),
     });
     setEmpBusy(false);
     if (ok) {
-      setNameFa('');
-      setNameEn('');
-      setRoleFa('');
-      setRoleEn('');
-      setDeptFa('');
-      setDeptEn('');
+      setEmpName('');
+      setEmpRole('');
+      setEmpDept('');
       setEmpEmail('');
       setEmpModalOpen(false);
     }
@@ -399,79 +391,41 @@ export function HrView({ activeTab }: HrViewProps) {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                  {t(locale, 'hrFullNameFaLabel')}
-                </label>
-                <input
-                  required
-                  value={nameFa}
-                  onChange={(e) => setNameFa(e.target.value)}
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
-                />
-              </div>
-              <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                  {t(locale, 'hrFullNameEnLabel')}
-                </label>
-                <input
-                  required
-                  dir="ltr"
-                  value={nameEn}
-                  onChange={(e) => setNameEn(e.target.value)}
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
-                />
-              </div>
+            <div>
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                {t(locale, 'authFullNameLabel')}
+              </label>
+              <input
+                required
+                value={empName}
+                onChange={(e) => setEmpName(e.target.value)}
+                placeholder={t(locale, 'hrFullNamePh')}
+                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+              />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
                 <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                  {t(locale, 'hrRoleFaLabel')}
+                  {t(locale, 'roleTitle')}
                 </label>
                 <input
                   required
-                  value={roleFa}
-                  onChange={(e) => setRoleFa(e.target.value)}
+                  value={empRole}
+                  onChange={(e) => setEmpRole(e.target.value)}
+                  placeholder={t(locale, 'hrRolePh')}
                   className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
                 />
               </div>
               <div>
                 <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                  {t(locale, 'hrRoleEnLabel')}
+                  {t(locale, 'department')}
                 </label>
                 <input
                   required
-                  dir="ltr"
-                  value={roleEn}
-                  onChange={(e) => setRoleEn(e.target.value)}
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                  {t(locale, 'hrDeptFaLabel')}
-                </label>
-                <input
-                  required
-                  value={deptFa}
-                  onChange={(e) => setDeptFa(e.target.value)}
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
-                />
-              </div>
-              <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                  {t(locale, 'hrDeptEnLabel')}
-                </label>
-                <input
-                  required
-                  dir="ltr"
-                  value={deptEn}
-                  onChange={(e) => setDeptEn(e.target.value)}
+                  value={empDept}
+                  onChange={(e) => setEmpDept(e.target.value)}
+                  placeholder={t(locale, 'hrDeptPh')}
                   className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
                 />
               </div>
@@ -576,12 +530,10 @@ export function HrView({ activeTab }: HrViewProps) {
                 <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
                   {t(locale, 'hrStartDateLabel')}
                 </label>
-                <input
+                <DatePicker
                   required
-                  type="date"
-                  dir="ltr"
                   value={leaveStartDate}
-                  onChange={(e) => setLeaveStartDate(e.target.value)}
+                  onChange={setLeaveStartDate}
                   className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
                 />
               </div>
@@ -589,12 +541,10 @@ export function HrView({ activeTab }: HrViewProps) {
                 <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
                   {t(locale, 'hrEndDateLabel')}
                 </label>
-                <input
+                <DatePicker
                   required
-                  type="date"
-                  dir="ltr"
                   value={leaveEndDate}
-                  onChange={(e) => setLeaveEndDate(e.target.value)}
+                  onChange={setLeaveEndDate}
                   className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
                 />
               </div>

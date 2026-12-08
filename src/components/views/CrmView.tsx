@@ -31,6 +31,7 @@ import type {
   PartyRole,
   PartySource,
 } from '../../types/os';
+import { DatePicker } from '../ui/DatePicker';
 import { PaginationBar } from '../ui/PaginationBar';
 import { SearchableSelect } from '../ui/SearchableSelect';
 import type { CrmTab } from '../../lib/navigation';
@@ -1146,11 +1147,10 @@ export function CrmView({
                   <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1">
                     {t(locale, 'expectedCloseLabel')}
                   </label>
-                  <input
-                    type="date"
-                    dir="ltr"
+                  <DatePicker
                     value={dealCloseDate}
-                    onChange={(e) => setDealCloseDate(e.target.value)}
+                    onChange={setDealCloseDate}
+                    required
                     className="w-full px-3.5 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
                   />
                 </div>
@@ -1551,7 +1551,7 @@ export function CrmView({
             </div>
 
             <div className="text-[12px] text-[#6e6e73] font-mono bg-[#f5f5f7] p-3 rounded-[12px]" dir="ltr">
-              nameFa, nameEn, contactName, email, phone, city, roles, source
+              name, contactName, email, phone, city, roles, source
             </div>
 
             <div>

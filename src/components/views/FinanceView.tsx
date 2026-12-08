@@ -58,6 +58,7 @@ import type {
   VendorBill,
   VendorBillStatus,
 } from '../../types/os';
+import { DatePicker } from '../ui/DatePicker';
 import { PaginationBar } from '../ui/PaginationBar';
 import { SearchableSelect } from '../ui/SearchableSelect';
 import type { FinanceTab } from '../../lib/navigation';
@@ -351,8 +352,7 @@ export function FinanceView({
   // New Account Modal State
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [accCode, setAccCode] = useState('');
-  const [accNameFa, setAccNameFa] = useState('');
-  const [accNameEn, setAccNameEn] = useState('');
+  const [accName, setAccName] = useState('');
   const [accType, setAccType] = useState<AccountType>('expense');
   const [accBusy, setAccBusy] = useState(false);
 
@@ -849,20 +849,20 @@ export function FinanceView({
 
   const handleCreateAccountSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!accCode.trim() || !accNameFa.trim() || !accNameEn.trim()) return;
+    const trimmedName = accName.trim();
+    if (!accCode.trim() || !trimmedName) return;
     setAccBusy(true);
     const ok = await createLedgerAccount({
       code: accCode.trim(),
-      nameFa: accNameFa.trim(),
-      nameEn: accNameEn.trim(),
+      nameFa: trimmedName,
+      nameEn: trimmedName,
       type: accType,
     });
     setAccBusy(false);
     if (ok) {
       setAccountModalOpen(false);
       setAccCode('');
-      setAccNameFa('');
-      setAccNameEn('');
+      setAccName('');
       setAccType('expense');
     }
   };
@@ -3042,10 +3042,9 @@ export function FinanceView({
                   <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
                     {t(locale, 'finValidUntil')}
                   </label>
-                  <input
-                    type="date"
+                  <DatePicker
                     value={qtValidUntil}
-                    onChange={(e) => setQtValidUntil(e.target.value)}
+                    onChange={setQtValidUntil}
                     className={`${PILL_INPUT} tabular-nums`}
                   />
                 </div>
@@ -3372,10 +3371,9 @@ export function FinanceView({
                   <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
                     {t(locale, 'finExpenseDateLabel')}
                   </label>
-                  <input
-                    type="date"
+                  <DatePicker
                     value={expDate}
-                    onChange={(e) => setExpDate(e.target.value)}
+                    onChange={setExpDate}
                     className={`${PILL_INPUT} tabular-nums`}
                   />
                 </div>
@@ -3479,28 +3477,14 @@ export function FinanceView({
 
               <div>
                 <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
-                  {t(locale, 'finAccountNameFaLabel')}
+                  {t(locale, 'finAccountNameLabel')}
                 </label>
                 <input
                   type="text"
                   required
-                  value={accNameFa}
-                  onChange={(e) => setAccNameFa(e.target.value)}
-                  placeholder={t(locale, 'finAccountNameFaPh')}
-                  className={PILL_INPUT}
-                />
-              </div>
-
-              <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
-                  {t(locale, 'finAccountNameEnLabel')}
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={accNameEn}
-                  onChange={(e) => setAccNameEn(e.target.value)}
-                  placeholder={t(locale, 'finAccountNameEnPh')}
+                  value={accName}
+                  onChange={(e) => setAccName(e.target.value)}
+                  placeholder={t(locale, 'finAccountNamePh')}
                   className={PILL_INPUT}
                 />
               </div>
@@ -3719,10 +3703,9 @@ export function FinanceView({
                   <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
                     {t(locale, 'finNextRunDate')}
                   </label>
-                  <input
-                    type="date"
+                  <DatePicker
                     value={recNextRunDate}
-                    onChange={(e) => setRecNextRunDate(e.target.value)}
+                    onChange={setRecNextRunDate}
                     className={`${PILL_INPUT} tabular-nums`}
                   />
                 </div>
@@ -3730,10 +3713,9 @@ export function FinanceView({
                   <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
                     {t(locale, 'finEndDateOptional')}
                   </label>
-                  <input
-                    type="date"
+                  <DatePicker
                     value={recEndDate}
-                    onChange={(e) => setRecEndDate(e.target.value)}
+                    onChange={setRecEndDate}
                     className={`${PILL_INPUT} tabular-nums`}
                   />
                 </div>
@@ -4020,10 +4002,9 @@ export function FinanceView({
                 <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
                   {t(locale, 'finPrintDueDate')}
                 </label>
-                <input
-                  type="date"
+                <DatePicker
                   value={billDueDate}
-                  onChange={(e) => setBillDueDate(e.target.value)}
+                  onChange={setBillDueDate}
                   className={PILL_INPUT}
                 />
               </div>

@@ -32,6 +32,7 @@ import type {
   Project,
   WorkspaceFile,
 } from '../../types/os';
+import { DatePicker } from '../ui/DatePicker';
 import { PaginationBar } from '../ui/PaginationBar';
 import { SearchableSelect } from '../ui/SearchableSelect';
 
@@ -606,11 +607,10 @@ export function ContractsView({
                   <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
                     {t(locale, 'contractStartDate')}
                   </label>
-                  <input
-                    type="date"
+                  <DatePicker
                     required
                     value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
+                    onChange={setStartDate}
                     className="w-full px-4 py-2.5 text-[14px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] tabular-nums focus:bg-white focus:outline-none focus:border-[#0071e3]"
                   />
                 </div>
@@ -618,10 +618,9 @@ export function ContractsView({
                   <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
                     {t(locale, 'contractEndDate')}
                   </label>
-                  <input
-                    type="date"
+                  <DatePicker
                     value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
+                    onChange={setEndDate}
                     className="w-full px-4 py-2.5 text-[14px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] tabular-nums focus:bg-white focus:outline-none focus:border-[#0071e3]"
                   />
                 </div>
@@ -691,18 +690,19 @@ export function ContractsView({
                         placeholder={`${t(locale, 'contractMilestoneAmount')} (${currency})`}
                         className="sm:col-span-3 px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] tabular-nums focus:bg-white focus:outline-none focus:border-[#0071e3]"
                       />
-                      <input
-                        type="date"
-                        value={ms.dueDate}
-                        onChange={(e) =>
-                          setDraftMilestones((prev) =>
-                            prev.map((row, i) =>
-                              i === idx ? { ...row, dueDate: e.target.value } : row,
-                            ),
-                          )
-                        }
-                        className="sm:col-span-3 px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] tabular-nums focus:bg-white focus:outline-none focus:border-[#0071e3]"
-                      />
+                      <div className="sm:col-span-3">
+                        <DatePicker
+                          value={ms.dueDate}
+                          onChange={(iso) =>
+                            setDraftMilestones((prev) =>
+                              prev.map((row, i) =>
+                                i === idx ? { ...row, dueDate: iso } : row,
+                              ),
+                            )
+                          }
+                          className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] tabular-nums focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                        />
+                      </div>
                       <button
                         type="button"
                         aria-label={t(locale, 'close')}
@@ -935,13 +935,14 @@ export function ContractsView({
                     placeholder={`${t(locale, 'contractMilestoneAmount')} (${currency})`}
                     className="sm:col-span-3 px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] tabular-nums focus:bg-white focus:outline-none focus:border-[#0071e3]"
                   />
-                  <input
-                    required
-                    type="date"
-                    value={newMsDueDate}
-                    onChange={(e) => setNewMsDueDate(e.target.value)}
-                    className="sm:col-span-2 px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] tabular-nums focus:bg-white focus:outline-none focus:border-[#0071e3]"
-                  />
+                  <div className="sm:col-span-2">
+                    <DatePicker
+                      required
+                      value={newMsDueDate}
+                      onChange={setNewMsDueDate}
+                      className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] tabular-nums focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    />
+                  </div>
                   <button
                     type="submit"
                     disabled={busyId === 'add_ms'}

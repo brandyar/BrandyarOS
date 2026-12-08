@@ -37,12 +37,9 @@ export function MarketingView({ activeTab }: MarketingViewProps) {
 
   // New Campaign Modal
   const [cmpModalOpen, setCmpModalOpen] = useState(false);
-  const [cmpNameFa, setCmpNameFa] = useState('');
-  const [cmpNameEn, setCmpNameEn] = useState('');
-  const [cmpChannelFa, setCmpChannelFa] = useState('');
-  const [cmpChannelEn, setCmpChannelEn] = useState('');
-  const [cmpAudienceFa, setCmpAudienceFa] = useState('');
-  const [cmpAudienceEn, setCmpAudienceEn] = useState('');
+  const [cmpName, setCmpName] = useState('');
+  const [cmpChannel, setCmpChannel] = useState('');
+  const [cmpAudience, setCmpAudience] = useState('');
   const [cmpSentCount, setCmpSentCount] = useState('0');
   const [cmpConvRate, setCmpConvRate] = useState('0');
   const [cmpStatus, setCmpStatus] = useState<'active' | 'scheduled' | 'completed'>('active');
@@ -50,8 +47,7 @@ export function MarketingView({ activeTab }: MarketingViewProps) {
 
   // New Lead Form Modal
   const [formModalOpen, setFormModalOpen] = useState(false);
-  const [formTitleFa, setFormTitleFa] = useState('');
-  const [formTitleEn, setFormTitleEn] = useState('');
+  const [formTitle, setFormTitle] = useState('');
   const [formDesc, setFormDesc] = useState('');
   const [formSource, setFormSource] = useState<PartySource>('inbound');
   const [formCampaignId, setFormCampaignId] = useState('');
@@ -64,34 +60,28 @@ export function MarketingView({ activeTab }: MarketingViewProps) {
 
   const handleCreateCampaign = async (e: FormEvent) => {
     e.preventDefault();
-    const nFa = cmpNameFa.trim() || cmpNameEn.trim();
-    const nEn = cmpNameEn.trim() || cmpNameFa.trim();
-    const cFa = cmpChannelFa.trim() || cmpChannelEn.trim();
-    const cEn = cmpChannelEn.trim() || cmpChannelFa.trim();
-    const aFa = cmpAudienceFa.trim() || cmpAudienceEn.trim();
-    const aEn = cmpAudienceEn.trim() || cmpAudienceFa.trim();
-    if (!nFa || !cFa || !aFa) return;
+    const trimmedName = cmpName.trim();
+    const trimmedChannel = cmpChannel.trim();
+    const trimmedAudience = cmpAudience.trim();
+    if (!trimmedName || !trimmedChannel || !trimmedAudience) return;
 
     setCmpBusy(true);
     const ok = await createCampaign({
-      nameFa: nFa,
-      nameEn: nEn,
-      channelFa: cFa,
-      channelEn: cEn,
-      audienceFa: aFa,
-      audienceEn: aEn,
+      nameFa: trimmedName,
+      nameEn: trimmedName,
+      channelFa: trimmedChannel,
+      channelEn: trimmedChannel,
+      audienceFa: trimmedAudience,
+      audienceEn: trimmedAudience,
       sentCount: Math.max(0, Math.round(Number(cmpSentCount) || 0)),
       conversionRate: Math.min(100, Math.max(0, Number(cmpConvRate) || 0)),
       status: cmpStatus,
     });
     setCmpBusy(false);
     if (ok) {
-      setCmpNameFa('');
-      setCmpNameEn('');
-      setCmpChannelFa('');
-      setCmpChannelEn('');
-      setCmpAudienceFa('');
-      setCmpAudienceEn('');
+      setCmpName('');
+      setCmpChannel('');
+      setCmpAudience('');
       setCmpSentCount('0');
       setCmpConvRate('0');
       setCmpModalOpen(false);
@@ -100,13 +90,12 @@ export function MarketingView({ activeTab }: MarketingViewProps) {
 
   const handleCreateLeadForm = async (e: FormEvent) => {
     e.preventDefault();
-    const tFa = formTitleFa.trim() || formTitleEn.trim();
-    const tEn = formTitleEn.trim() || formTitleFa.trim();
-    if (!tFa) return;
+    const trimmedTitle = formTitle.trim();
+    if (!trimmedTitle) return;
     setFormBusy(true);
     const ok = await createLeadForm({
-      titleFa: tFa,
-      titleEn: tEn,
+      titleFa: trimmedTitle,
+      titleEn: trimmedTitle,
       description: formDesc.trim() || undefined,
       defaultSource: formSource,
       campaignId: formCampaignId || undefined,
@@ -114,8 +103,7 @@ export function MarketingView({ activeTab }: MarketingViewProps) {
     });
     setFormBusy(false);
     if (ok) {
-      setFormTitleFa('');
-      setFormTitleEn('');
+      setFormTitle('');
       setFormDesc('');
       setFormSlug('');
       setFormCampaignId('');
@@ -416,79 +404,41 @@ export function MarketingView({ activeTab }: MarketingViewProps) {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                  {t(locale, 'mktCampaignNameFaLabel')}
-                </label>
-                <input
-                  required
-                  value={cmpNameFa}
-                  onChange={(e) => setCmpNameFa(e.target.value)}
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
-                />
-              </div>
-              <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                  {t(locale, 'mktCampaignNameEnLabel')}
-                </label>
-                <input
-                  required
-                  dir="ltr"
-                  value={cmpNameEn}
-                  onChange={(e) => setCmpNameEn(e.target.value)}
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
-                />
-              </div>
+            <div>
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                {t(locale, 'name')}
+              </label>
+              <input
+                required
+                value={cmpName}
+                onChange={(e) => setCmpName(e.target.value)}
+                placeholder={t(locale, 'mktCampaignNamePh')}
+                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+              />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
                 <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                  {t(locale, 'mktChannelFaLabel')}
+                  {t(locale, 'channel')}
                 </label>
                 <input
                   required
-                  value={cmpChannelFa}
-                  onChange={(e) => setCmpChannelFa(e.target.value)}
+                  value={cmpChannel}
+                  onChange={(e) => setCmpChannel(e.target.value)}
+                  placeholder={t(locale, 'mktChannelPh')}
                   className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
                 />
               </div>
               <div>
                 <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                  {t(locale, 'mktChannelEnLabel')}
+                  {t(locale, 'audience')}
                 </label>
                 <input
                   required
-                  dir="ltr"
-                  value={cmpChannelEn}
-                  onChange={(e) => setCmpChannelEn(e.target.value)}
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                  {t(locale, 'mktAudienceFaLabel')}
-                </label>
-                <input
-                  required
-                  value={cmpAudienceFa}
-                  onChange={(e) => setCmpAudienceFa(e.target.value)}
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
-                />
-              </div>
-              <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                  {t(locale, 'mktAudienceEnLabel')}
-                </label>
-                <input
-                  required
-                  dir="ltr"
-                  value={cmpAudienceEn}
-                  onChange={(e) => setCmpAudienceEn(e.target.value)}
+                  value={cmpAudience}
+                  onChange={(e) => setCmpAudience(e.target.value)}
+                  placeholder={t(locale, 'mktAudiencePh')}
                   className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
                 />
               </div>
@@ -588,30 +538,17 @@ export function MarketingView({ activeTab }: MarketingViewProps) {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                  {t(locale, 'mktFormTitleFaLabel')}
-                </label>
-                <input
-                  required
-                  value={formTitleFa}
-                  onChange={(e) => setFormTitleFa(e.target.value)}
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
-                />
-              </div>
-              <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                  {t(locale, 'mktFormTitleEnLabel')}
-                </label>
-                <input
-                  required
-                  dir="ltr"
-                  value={formTitleEn}
-                  onChange={(e) => setFormTitleEn(e.target.value)}
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
-                />
-              </div>
+            <div>
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                {t(locale, 'mktFormTitleLabel')}
+              </label>
+              <input
+                required
+                value={formTitle}
+                onChange={(e) => setFormTitle(e.target.value)}
+                placeholder={t(locale, 'mktFormTitlePh')}
+                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+              />
             </div>
 
             <div>

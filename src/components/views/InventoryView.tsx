@@ -44,6 +44,7 @@ import type {
   StockMovement,
   StockMovementType,
 } from '../../types/os';
+import { DatePicker } from '../ui/DatePicker';
 import { PaginationBar } from '../ui/PaginationBar';
 import { SearchableSelect } from '../ui/SearchableSelect';
 import type { InventoryTab } from '../../lib/navigation';
@@ -325,8 +326,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
   const [sku, setSku] = useState('');
   const [barcode, setBarcode] = useState('');
   const [categoryId, setCategoryId] = useState('');
-  const [nameFa, setNameFa] = useState('');
-  const [nameEn, setNameEn] = useState('');
+  const [itemName, setItemName] = useState('');
   const [itemType, setItemType] = useState<CatalogItemType>('PHYSICAL_PRODUCT');
   const [costPriceInput, setCostPriceInput] = useState('');
   const [unitPriceInput, setUnitPriceInput] = useState('');
@@ -344,14 +344,15 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
 
   const handleCreateItem = async (e: FormEvent) => {
     e.preventDefault();
-    if (!sku.trim() || !nameFa.trim()) return;
+    const trimmedName = itemName.trim();
+    if (!sku.trim() || !trimmedName) return;
     setCreatingItem(true);
     const ok = await createCatalogItem({
       sku: sku.trim().toUpperCase(),
       barcode: barcode.trim() || undefined,
       categoryId: categoryId || undefined,
-      nameFa: nameFa.trim(),
-      nameEn: nameEn.trim() || nameFa.trim(),
+      nameFa: trimmedName,
+      nameEn: trimmedName,
       itemType,
       unitPriceUsd: currencyInputToUsd(Math.max(0, Number(unitPriceInput) || 0), currency),
       costPriceUsd: currencyInputToUsd(Math.max(0, Number(costPriceInput) || 0), currency),
@@ -371,8 +372,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
       setSku('');
       setBarcode('');
       setCategoryId('');
-      setNameFa('');
-      setNameEn('');
+      setItemName('');
       setCostPriceInput('');
       setUnitPriceInput('');
       setStockOnHand('10');
@@ -417,22 +417,21 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
 
   // --- Modal 3: Manage Categories ---
   const [catModalOpen, setCatModalOpen] = useState(false);
-  const [newCatFa, setNewCatFa] = useState('');
-  const [newCatEn, setNewCatEn] = useState('');
+  const [newCatName, setNewCatName] = useState('');
   const [catBusy, setCatBusy] = useState(false);
 
   const handleCreateCategory = async (e: FormEvent) => {
     e.preventDefault();
-    if (!newCatFa.trim()) return;
+    const trimmed = newCatName.trim();
+    if (!trimmed) return;
     setCatBusy(true);
     const ok = await createCategory({
-      nameFa: newCatFa.trim(),
-      nameEn: newCatEn.trim() || newCatFa.trim(),
+      nameFa: trimmed,
+      nameEn: trimmed,
     });
     setCatBusy(false);
     if (ok) {
-      setNewCatFa('');
-      setNewCatEn('');
+      setNewCatName('');
     }
   };
 
@@ -444,8 +443,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
   );
   const [varSku, setVarSku] = useState('');
   const [varBarcode, setVarBarcode] = useState('');
-  const [varNameFa, setVarNameFa] = useState('');
-  const [varNameEn, setVarNameEn] = useState('');
+  const [varName, setVarName] = useState('');
   const [varAttrsText, setVarAttrsText] = useState('');
   const [varPriceDeltaInput, setVarPriceDeltaInput] = useState('0');
   const [varCostInput, setVarCostInput] = useState('');
@@ -458,8 +456,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
     setVariantItemId(item.id);
     setVarSku(`${item.sku}-V1`);
     setVarBarcode('');
-    setVarNameFa('');
-    setVarNameEn('');
+    setVarName('');
     setVarAttrsText('');
     setVarPriceDeltaInput('0');
     setVarCostInput(usdToCurrencyDisplayNumber(item.costPriceUsd ?? 0, currency));
@@ -469,13 +466,14 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
 
   const handleAddVariant = async (e: FormEvent) => {
     e.preventDefault();
-    if (!variantItem || !varSku.trim() || !varNameFa.trim()) return;
+    const trimmedVar = varName.trim();
+    if (!variantItem || !varSku.trim() || !trimmedVar) return;
     setVarBusy(true);
     const ok = await createProductVariant(variantItem.id, {
       sku: varSku.trim().toUpperCase(),
       barcode: varBarcode.trim() || undefined,
-      nameFa: varNameFa.trim(),
-      nameEn: varNameEn.trim() || varNameFa.trim(),
+      nameFa: trimmedVar,
+      nameEn: trimmedVar,
       attributes: parseAttributesInput(varAttrsText),
       priceDeltaUsd: currencyInputToUsd(Number(varPriceDeltaInput) || 0, currency),
       costPriceUsd: currencyInputToUsd(Math.max(0, Number(varCostInput) || 0), currency),
@@ -488,8 +486,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
     if (ok) {
       setVarSku(`${variantItem.sku}-V${(variantItem.variants?.length ?? 0) + 2}`);
       setVarBarcode('');
-      setVarNameFa('');
-      setVarNameEn('');
+      setVarName('');
       setVarAttrsText('');
       setVarPriceDeltaInput('0');
       setVarInitialStock('0');
@@ -499,34 +496,33 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
   // --- Modal 5: New Warehouse ---
   const [whModalOpen, setWhModalOpen] = useState(false);
   const [whCode, setWhCode] = useState('');
-  const [whNameFa, setWhNameFa] = useState('');
-  const [whNameEn, setWhNameEn] = useState('');
-  const [whCityFa, setWhCityFa] = useState('');
-  const [whCityEn, setWhCityEn] = useState('');
+  const [whName, setWhName] = useState('');
+  const [whCity, setWhCity] = useState('');
   const [whAddress, setWhAddress] = useState('');
   const [whIsDefault, setWhIsDefault] = useState(false);
   const [whBusy, setWhBusy] = useState(false);
 
   const handleCreateWarehouse = async (e: FormEvent) => {
     e.preventDefault();
-    if (!whCode.trim() || !whNameFa.trim()) return;
+    const trimmedName = whName.trim();
+    if (!whCode.trim() || !trimmedName) return;
+    const defaultCity = locale === 'fa' ? 'تهران' : 'New York';
+    const trimmedCity = whCity.trim() || defaultCity;
     setWhBusy(true);
     const ok = await createWarehouse({
       code: whCode.trim().toUpperCase(),
-      nameFa: whNameFa.trim(),
-      nameEn: whNameEn.trim() || whNameFa.trim(),
-      cityFa: whCityFa.trim() || 'تهران',
-      cityEn: whCityEn.trim() || whCityFa.trim() || 'Tehran',
+      nameFa: trimmedName,
+      nameEn: trimmedName,
+      cityFa: trimmedCity,
+      cityEn: trimmedCity,
       address: whAddress.trim() || undefined,
       isDefault: whIsDefault,
     });
     setWhBusy(false);
     if (ok) {
       setWhCode('');
-      setWhNameFa('');
-      setWhNameEn('');
-      setWhCityFa('');
-      setWhCityEn('');
+      setWhName('');
+      setWhCity('');
       setWhAddress('');
       setWhIsDefault(false);
       setWhModalOpen(false);
@@ -1595,29 +1591,17 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
-                    {t(locale, 'catalogNameFaLabel')}
-                  </label>
-                  <input
-                    required
-                    value={nameFa}
-                    onChange={(e) => setNameFa(e.target.value)}
-                    className={PILL_INPUT}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
-                    {t(locale, 'catalogNameEnLabel')}
-                  </label>
-                  <input
-                    value={nameEn}
-                    onChange={(e) => setNameEn(e.target.value)}
-                    dir="ltr"
-                    className={PILL_INPUT}
-                  />
-                </div>
+              <div>
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                  {t(locale, 'catalogItemNameLabel')}
+                </label>
+                <input
+                  required
+                  value={itemName}
+                  onChange={(e) => setItemName(e.target.value)}
+                  placeholder={t(locale, 'catalogItemNamePh')}
+                  className={PILL_INPUT}
+                />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1918,32 +1902,21 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
               )}
             </div>
 
-            <form onSubmit={handleCreateCategory} className="pt-3 border-t border-[#e5e5ea] space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input
-                  required
-                  value={newCatFa}
-                  onChange={(e) => setNewCatFa(e.target.value)}
-                  placeholder={t(locale, 'invCategoryNameFaPh')}
-                  className={PILL_INPUT}
-                />
-                <input
-                  value={newCatEn}
-                  onChange={(e) => setNewCatEn(e.target.value)}
-                  placeholder={t(locale, 'invCategoryNameEnPh')}
-                  dir="ltr"
-                  className={PILL_INPUT}
-                />
-              </div>
-              <div className="flex justify-end">
-                <button
-                  type="submit"
-                  disabled={catBusy || !newCatFa.trim()}
-                  className="px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full"
-                >
-                  {catBusy ? t(locale, 'savingEllipsis') : t(locale, 'invAddCategoryBtn')}
-                </button>
-              </div>
+            <form onSubmit={handleCreateCategory} className="pt-3 border-t border-[#e5e5ea] flex items-center gap-2.5">
+              <input
+                required
+                value={newCatName}
+                onChange={(e) => setNewCatName(e.target.value)}
+                placeholder={t(locale, 'invCategoryNamePh')}
+                className={`${PILL_INPUT} flex-1`}
+              />
+              <button
+                type="submit"
+                disabled={catBusy || !newCatName.trim()}
+                className="px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full whitespace-nowrap"
+              >
+                {catBusy ? t(locale, 'savingEllipsis') : t(locale, 'invAddCategoryBtn')}
+              </button>
             </form>
           </div>
         </div>
@@ -2051,19 +2024,12 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
                   className={`${PILL_INPUT} font-mono`}
                 />
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
                 <input
                   required
-                  value={varNameFa}
-                  onChange={(e) => setVarNameFa(e.target.value)}
-                  placeholder={t(locale, 'catalogNameFaLabel')}
-                  className={PILL_INPUT}
-                />
-                <input
-                  value={varNameEn}
-                  onChange={(e) => setVarNameEn(e.target.value)}
-                  placeholder={t(locale, 'catalogNameEnLabel')}
-                  dir="ltr"
+                  value={varName}
+                  onChange={(e) => setVarName(e.target.value)}
+                  placeholder={t(locale, 'invVariantNamePh')}
                   className={PILL_INPUT}
                 />
               </div>
@@ -2138,7 +2104,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
               <div className="flex justify-end pt-1">
                 <button
                   type="submit"
-                  disabled={varBusy || !varSku.trim() || !varNameFa.trim()}
+                  disabled={varBusy || !varSku.trim() || !varName.trim()}
                   className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full"
                 >
                   {varBusy ? t(locale, 'savingEllipsis') : t(locale, 'invAddVariantBtn')}
@@ -2207,48 +2173,25 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
-                    {t(locale, 'invWarehouseNameFaLabel')}
+                    {t(locale, 'invWarehouseNameLabel')}
                   </label>
                   <input
                     required
-                    value={whNameFa}
-                    onChange={(e) => setWhNameFa(e.target.value)}
+                    value={whName}
+                    onChange={(e) => setWhName(e.target.value)}
+                    placeholder={t(locale, 'invWarehouseNamePh')}
                     className={PILL_INPUT}
                   />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
-                    {t(locale, 'invWarehouseNameEnLabel')}
-                  </label>
-                  <input
-                    value={whNameEn}
-                    onChange={(e) => setWhNameEn(e.target.value)}
-                    dir="ltr"
-                    className={PILL_INPUT}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
-                    {t(locale, 'invCityFaLabel')}
+                    {t(locale, 'city')}
                   </label>
                   <input
                     required
-                    value={whCityFa}
-                    onChange={(e) => setWhCityFa(e.target.value)}
-                    className={PILL_INPUT}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
-                    {t(locale, 'invCityEnLabel')}
-                  </label>
-                  <input
-                    value={whCityEn}
-                    onChange={(e) => setWhCityEn(e.target.value)}
-                    dir="ltr"
+                    value={whCity}
+                    onChange={(e) => setWhCity(e.target.value)}
+                    placeholder={t(locale, 'invCityPh')}
                     className={PILL_INPUT}
                   />
                 </div>
@@ -2275,7 +2218,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
                 </button>
                 <button
                   type="submit"
-                  disabled={whBusy || !whCode.trim() || !whNameFa.trim()}
+                  disabled={whBusy || !whCode.trim() || !whName.trim()}
                   className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60"
                 >
                   {whBusy ? t(locale, 'savingEllipsis') : t(locale, 'create')}
@@ -2548,10 +2491,9 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
                   <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
                     {t(locale, 'invExpectedDeliveryLabel')}
                   </label>
-                  <input
-                    type="date"
+                  <DatePicker
                     value={poExpectedDate}
-                    onChange={(e) => setPoExpectedDate(e.target.value)}
+                    onChange={setPoExpectedDate}
                     className={PILL_INPUT}
                   />
                 </div>
@@ -3027,7 +2969,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
             </div>
 
             <div className="text-[12px] text-[#6e6e73] font-mono bg-[#f5f5f7] p-3 rounded-[12px]" dir="ltr">
-              sku, nameFa, nameEn, itemType, unitPriceUsd, costPriceUsd, stockOnHand, reorderPoint
+              sku, name, itemType, unitPriceUsd, costPriceUsd, stockOnHand, reorderPoint
             </div>
 
             <div>

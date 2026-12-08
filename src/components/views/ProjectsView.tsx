@@ -37,6 +37,7 @@ import type {
   TaskStatus,
   TimeEntry,
 } from '../../types/os';
+import { DatePicker } from '../ui/DatePicker';
 import { PaginationBar } from '../ui/PaginationBar';
 import { SearchableSelect } from '../ui/SearchableSelect';
 import type { ProjectsTab } from '../../lib/navigation';
@@ -2168,10 +2169,9 @@ export function ProjectsView({
                   <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
                     {t(locale, 'projectsDueDateLabel')}
                   </label>
-                  <input
-                    type="date"
+                  <DatePicker
                     value={taskDueDate}
-                    onChange={(e) => setTaskDueDate(e.target.value)}
+                    onChange={setTaskDueDate}
                     className={`${PILL_INPUT} tabular-nums`}
                   />
                 </div>
