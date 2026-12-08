@@ -270,6 +270,7 @@ export async function seedWorkspaceData(
         contactEn: p.contactName.en,
         email: p.email,
         phone: p.phone,
+        phones: p.phones ?? [{ id: uid('pph'), number: p.phone, role: '' }],
         cityFa: p.city.fa,
         cityEn: p.city.en,
         roles: p.roles,
@@ -569,6 +570,8 @@ export async function seedWorkspaceData(
         kind: n.kind,
         authorName: n.authorName,
         content: n.content,
+        phoneNumber: n.phoneNumber ?? null,
+        phoneRole: n.phoneRole ?? null,
         followUpAt: n.followUpAt ? new Date(n.followUpAt) : null,
         createdAt: new Date(n.createdAt),
       });
@@ -1179,21 +1182,31 @@ export async function getWorkspaceState(
       ...def,
       enabled: enabledMap.has(def.id) ? enabledMap.get(def.id)! : def.enabled,
     })),
-    parties: partyRows.map((p) => ({
-      id: p.id,
-      code: p.code,
-      name: { fa: p.nameFa, en: p.nameEn },
-      contactName: { fa: p.contactFa, en: p.contactEn },
-      email: p.email,
-      phone: p.phone,
-      city: { fa: p.cityFa, en: p.cityEn },
-      roles: p.roles as PartyRole[],
-      source: (p.source || 'direct') as PartySource,
-      leadScore: p.leadScore ?? 50,
-      nextFollowUpAt: p.nextFollowUpAt ? p.nextFollowUpAt.toISOString() : undefined,
-      lifetimeValueUsd: fromCents(p.lifetimeValueCents),
-      createdAt: p.createdAt.toISOString(),
-    })),
+    parties: partyRows.map((p) => {
+      const storedPhones = Array.isArray(p.phones) ? p.phones : [];
+      const normalizedPhones =
+        storedPhones.length > 0
+          ? storedPhones
+          : p.phone && p.phone !== '—'
+            ? [{ id: `${p.id}_primary`, number: p.phone, role: '' }]
+            : [];
+      return {
+        id: p.id,
+        code: p.code,
+        name: { fa: p.nameFa, en: p.nameEn },
+        contactName: { fa: p.contactFa, en: p.contactEn },
+        email: p.email,
+        phone: normalizedPhones[0]?.number || p.phone,
+        phones: normalizedPhones,
+        city: { fa: p.cityFa, en: p.cityEn },
+        roles: p.roles as PartyRole[],
+        source: (p.source || 'direct') as PartySource,
+        leadScore: p.leadScore ?? 50,
+        nextFollowUpAt: p.nextFollowUpAt ? p.nextFollowUpAt.toISOString() : undefined,
+        lifetimeValueUsd: fromCents(p.lifetimeValueCents),
+        createdAt: p.createdAt.toISOString(),
+      };
+    }),
     deals: dealRows.map((d) => ({
       id: d.id,
       code: d.code,
@@ -1220,6 +1233,8 @@ export async function getWorkspaceState(
       kind: n.kind as PartyNoteKind,
       authorName: n.authorName,
       content: n.content,
+      phoneNumber: n.phoneNumber ?? undefined,
+      phoneRole: n.phoneRole ?? undefined,
       followUpAt: n.followUpAt ? n.followUpAt.toISOString() : undefined,
       createdAt: n.createdAt.toISOString(),
     })),
@@ -1925,6 +1940,12 @@ export async function createPartyRecord(
     contactEn: string;
     email: string;
     phone: string;
+    phones?: Array<{
+      id?: string;
+      number: string;
+      role: string;
+      contactPerson?: string;
+    }>;
     cityFa: string;
     cityEn: string;
     roles: PartyRole[];
@@ -1940,6 +1961,27 @@ export async function createPartyRecord(
     const code = `PTY-${1001 + existing.length}`;
     const partyId = uid('pty');
 
+    const cleanedPhones = (input.phones ?? [])
+      .map((ph) => ({
+        id: ph.id?.trim() || uid('pph'),
+        number: ph.number.trim(),
+        role: ph.role.trim(),
+        contactPerson: ph.contactPerson?.trim() || undefined,
+      }))
+      .filter((ph) => ph.number.length > 0 && ph.number !== '—');
+
+    const primaryPhone =
+      cleanedPhones[0]?.number || (input.phone.trim() ? input.phone.trim() : '—');
+    if (cleanedPhones.length === 0 && primaryPhone !== '—') {
+      cleanedPhones.push({
+        id: uid('pph'),
+        number: primaryPhone,
+        role: '',
+        contactPerson:
+          input.contactFa && input.contactFa !== '—' ? input.contactFa : undefined,
+      });
+    }
+
     await tx.insert(parties).values({
       id: partyId,
       workspaceId,
@@ -1949,7 +1991,8 @@ export async function createPartyRecord(
       contactFa: input.contactFa,
       contactEn: input.contactEn,
       email: input.email,
-      phone: input.phone,
+      phone: primaryPhone,
+      phones: cleanedPhones,
       cityFa: input.cityFa,
       cityEn: input.cityEn,
       roles: input.roles.length ? input.roles : ['lead'],

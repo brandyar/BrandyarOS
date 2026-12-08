@@ -182,6 +182,7 @@ export async function queryPaginatedRecords(
           ilike(parties.code, pattern),
           ilike(parties.email, pattern),
           ilike(parties.phone, pattern),
+          sql`${parties.phones}::text ILIKE ${pattern}`,
           ilike(parties.cityFa, pattern),
           ilike(parties.cityEn, pattern),
         );
@@ -206,23 +207,33 @@ export async function queryPaginatedRecords(
         .limit(meta.pageSize)
         .offset(meta.offset);
 
-      const items: Party[] = rows.map((p) => ({
-        id: p.id,
-        code: p.code,
-        name: { fa: p.nameFa, en: p.nameEn },
-        contactName: { fa: p.contactFa, en: p.contactEn },
-        email: p.email,
-        phone: p.phone,
-        city: { fa: p.cityFa, en: p.cityEn },
-        roles: p.roles as PartyRole[],
-        source: (p.source || 'direct') as PartySource,
-        leadScore: p.leadScore ?? 50,
-        nextFollowUpAt: p.nextFollowUpAt
-          ? p.nextFollowUpAt.toISOString()
-          : undefined,
-        lifetimeValueUsd: fromCents(p.lifetimeValueCents),
-        createdAt: p.createdAt.toISOString(),
-      }));
+      const items: Party[] = rows.map((p) => {
+        const storedPhones = Array.isArray(p.phones) ? p.phones : [];
+        const normalizedPhones =
+          storedPhones.length > 0
+            ? storedPhones
+            : p.phone && p.phone !== '—'
+              ? [{ id: `${p.id}_primary`, number: p.phone, role: '' }]
+              : [];
+        return {
+          id: p.id,
+          code: p.code,
+          name: { fa: p.nameFa, en: p.nameEn },
+          contactName: { fa: p.contactFa, en: p.contactEn },
+          email: p.email,
+          phone: normalizedPhones[0]?.number || p.phone,
+          phones: normalizedPhones,
+          city: { fa: p.cityFa, en: p.cityEn },
+          roles: p.roles as PartyRole[],
+          source: (p.source || 'direct') as PartySource,
+          leadScore: p.leadScore ?? 50,
+          nextFollowUpAt: p.nextFollowUpAt
+            ? p.nextFollowUpAt.toISOString()
+            : undefined,
+          lifetimeValueUsd: fromCents(p.lifetimeValueCents),
+          createdAt: p.createdAt.toISOString(),
+        };
+      });
       return { items, page: meta.page, pageSize: meta.pageSize, total: meta.total, totalPages: meta.totalPages };
     }
 

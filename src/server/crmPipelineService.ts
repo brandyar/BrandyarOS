@@ -921,6 +921,8 @@ export async function createPartyNoteRecord(
   input: {
     kind: PartyNoteKind;
     content: string;
+    phoneNumber?: string;
+    phoneRole?: string;
     dealId?: string;
     followUpAt?: string;
   },
@@ -959,6 +961,9 @@ export async function createPartyNoteRecord(
         ? followUpDate
         : null;
 
+    const cleanPhoneNumber = input.phoneNumber?.trim() || null;
+    const cleanPhoneRole = input.phoneRole?.trim() || null;
+
     await tx.insert(partyNotes).values({
       id: uid('pnt'),
       workspaceId: auth.workspaceId,
@@ -967,6 +972,8 @@ export async function createPartyNoteRecord(
       kind: input.kind,
       authorName: auth.fullName,
       content: input.content.trim(),
+      phoneNumber: cleanPhoneNumber,
+      phoneRole: cleanPhoneRole,
       followUpAt: validFollowUp,
     });
 
@@ -979,6 +986,13 @@ export async function createPartyNoteRecord(
         );
     }
 
+    const phoneTagFa = cleanPhoneNumber
+      ? ` (شماره تماس: ${cleanPhoneNumber}${cleanPhoneRole ? ` · ${cleanPhoneRole}` : ''})`
+      : '';
+    const phoneTagEn = cleanPhoneNumber
+      ? ` (Phone: ${cleanPhoneNumber}${cleanPhoneRole ? ` · ${cleanPhoneRole}` : ''})`
+      : '';
+
     await tx.insert(activities).values({
       id: uid('act'),
       workspaceId: auth.workspaceId,
@@ -988,8 +1002,8 @@ export async function createPartyNoteRecord(
       actorNameFa: auth.fullName,
       actorNameEn: auth.fullName,
       eventName: 'crm.interaction.logged',
-      summaryFa: `تعامل جدید (${input.kind}) برای «${party.nameFa}» ثبت شد.`,
-      summaryEn: `Logged ${input.kind} interaction for "${party.nameEn}".`,
+      summaryFa: `تعامل جدید (${input.kind}) برای «${party.nameFa}» ثبت شد${phoneTagFa}.`,
+      summaryEn: `Logged ${input.kind} interaction for "${party.nameEn}"${phoneTagEn}.`,
     });
   });
 
@@ -1005,11 +1019,17 @@ export async function updatePartyProfileRecord(
     nextFollowUpAt?: string | null;
     roles?: PartyRole[];
     phone?: string;
+    phones?: Array<{
+      id?: string;
+      number: string;
+      role: string;
+      contactPerson?: string;
+    }>;
     email?: string;
   },
 ): Promise<WorkspaceState> {
   const [party] = await db
-    .select({ id: parties.id })
+    .select()
     .from(parties)
     .where(
       and(eq(parties.workspaceId, auth.workspaceId), eq(parties.id, partyId)),
@@ -1033,6 +1053,18 @@ export async function updatePartyProfileRecord(
   }
   if (patch.roles && patch.roles.length > 0) updates.roles = patch.roles;
   if (patch.phone !== undefined) updates.phone = patch.phone;
+  if (patch.phones !== undefined) {
+    const cleanedPhones = patch.phones
+      .map((ph) => ({
+        id: ph.id?.trim() || uid('pph'),
+        number: ph.number.trim(),
+        role: ph.role.trim(),
+        contactPerson: ph.contactPerson?.trim() || undefined,
+      }))
+      .filter((ph) => ph.number.length > 0 && ph.number !== '—');
+    updates.phones = cleanedPhones;
+    updates.phone = cleanedPhones[0]?.number ?? (patch.phone?.trim() || '—');
+  }
   if (patch.email !== undefined) updates.email = patch.email;
 
   if (Object.keys(updates).length > 0) {
@@ -1167,6 +1199,17 @@ export async function mergeDuplicateParties(
     await tx.update(vendorBills).set({ vendorId: primary.id }).where(and(wsCond(vendorBills.workspaceId), eq(vendorBills.vendorId, duplicate.id)));
 
     const mergedRoles = Array.from(new Set([...primary.roles, ...duplicate.roles]));
+    const primaryPhones = Array.isArray(primary.phones) ? primary.phones : [];
+    const dupPhones = Array.isArray(duplicate.phones) ? duplicate.phones : [];
+    const seenNumbers = new Set(primaryPhones.map((ph) => ph.number.replace(/\s+/g, '')));
+    const combinedPhones = [...primaryPhones];
+    for (const ph of dupPhones) {
+      const key = ph.number.replace(/\s+/g, '');
+      if (key && !seenNumbers.has(key)) {
+        seenNumbers.add(key);
+        combinedPhones.push(ph);
+      }
+    }
     await tx
       .update(parties)
       .set({
@@ -1174,6 +1217,7 @@ export async function mergeDuplicateParties(
         leadScore: Math.max(primary.leadScore, duplicate.leadScore),
         lifetimeValueCents: primary.lifetimeValueCents + duplicate.lifetimeValueCents,
         phone: primary.phone === '—' && duplicate.phone !== '—' ? duplicate.phone : primary.phone,
+        phones: combinedPhones,
         email:
           primary.email.endsWith('@company.local') && !duplicate.email.endsWith('@company.local')
             ? duplicate.email

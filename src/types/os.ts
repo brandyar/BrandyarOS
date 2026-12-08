@@ -136,6 +136,13 @@ export interface ModuleManifest {
   enabled: boolean;
 }
 
+export interface PartyPhoneContact {
+  id: string;
+  number: string;
+  role: string;
+  contactPerson?: string;
+}
+
 export interface Party {
   id: string;
   code: string;
@@ -143,6 +150,7 @@ export interface Party {
   contactName: BilingualText;
   email: string;
   phone: string;
+  phones?: PartyPhoneContact[];
   city: BilingualText;
   roles: PartyRole[];
   source: PartySource;
@@ -179,6 +187,8 @@ export interface PartyNote {
   kind: PartyNoteKind;
   authorName: string;
   content: string;
+  phoneNumber?: string;
+  phoneRole?: string;
   followUpAt?: string;
   createdAt: string;
 }

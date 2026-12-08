@@ -1,5 +1,14 @@
-import { useMemo, useState } from 'react';
-import { Calendar, Mail, MessageSquare, Phone, Plus, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Calendar,
+  Mail,
+  MessageSquare,
+  Phone,
+  Plus,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { formatDate, formatMoney, pickText } from '../../lib/format';
 import { t, tNoteKind, tPartySource } from '../../lib/i18n';
 import { useWorkspace } from '../../store/useWorkspaceStore';
@@ -7,6 +16,7 @@ import type {
   DealStage,
   Party,
   PartyNoteKind,
+  PartyPhoneContact,
   PartyRole,
   PartySource,
 } from '../../types/os';
@@ -65,13 +75,43 @@ export function PartyProfileDrawer({
   const { locale, calendar, currency } = state.config;
   const canWrite = hasPermission('crm:write');
 
+  const partyPhones = useMemo<PartyPhoneContact[]>(() => {
+    if (party.phones && party.phones.length > 0) {
+      return party.phones;
+    }
+    if (party.phone && party.phone !== '—') {
+      return [
+        {
+          id: `${party.id}_primary`,
+          number: party.phone,
+          role: '',
+          contactPerson: pickText(party.contactName, locale),
+        },
+      ];
+    }
+    return [];
+  }, [party.id, party.phone, party.phones, party.contactName, locale]);
+
   const [drawerTab, setDrawerTab] = useState<'timeline' | 'deals' | 'ops'>(
     'timeline',
   );
-  const [noteKind, setNoteKind] = useState<PartyNoteKind>('note');
+  const [noteKind, setNoteKind] = useState<PartyNoteKind>('call');
+  const [selectedPhoneId, setSelectedPhoneId] = useState<string>(
+    partyPhones[0]?.id ?? '',
+  );
   const [noteContent, setNoteContent] = useState('');
   const [followUpDate, setFollowUpDate] = useState('');
   const [savingNote, setSavingNote] = useState(false);
+
+  // Add Phone Contact inline form
+  const [addingPhone, setAddingPhone] = useState(false);
+  const [newPhoneNumber, setNewPhoneNumber] = useState('');
+  const [newPhoneRole, setNewPhoneRole] = useState('');
+  const [newPhonePerson, setNewPhonePerson] = useState('');
+
+  useEffect(() => {
+    setSelectedPhoneId(partyPhones[0]?.id ?? '');
+  }, [party.id, partyPhones]);
 
   const roleLabel = (r: PartyRole) => {
     if (r === 'lead') return t(locale, 'roleLead');
@@ -107,6 +147,8 @@ export function PartyProfileDrawer({
         kind: n.kind,
         author: n.authorName,
         content: n.content,
+        phoneNumber: n.phoneNumber,
+        phoneRole: n.phoneRole,
         followUpAt: n.followUpAt,
       }));
 
@@ -137,14 +179,68 @@ export function PartyProfileDrawer({
     );
   }, [state.partyNotes, state.activities, party.id, linkedDeals, linkedOrders, locale]);
 
+  const handleAddPhoneContact = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPhoneNumber.trim() || !canWrite) return;
+    const nextEntry: PartyPhoneContact = {
+      id: `pph_${Date.now()}`,
+      number: newPhoneNumber.trim(),
+      role: newPhoneRole.trim(),
+      contactPerson: newPhonePerson.trim() || undefined,
+    };
+    const nextList = [...partyPhones, nextEntry];
+    updatePartyProfile(party.id, {
+      phones: nextList,
+      phone: nextList[0]?.number,
+    });
+    setNewPhoneNumber('');
+    setNewPhoneRole('');
+    setNewPhonePerson('');
+    setAddingPhone(false);
+    setSelectedPhoneId(nextEntry.id);
+  };
+
+  const handleSetPrimaryPhone = (targetId: string) => {
+    if (!canWrite) return;
+    const target = partyPhones.find((p) => p.id === targetId);
+    if (!target) return;
+    const reordered = [
+      target,
+      ...partyPhones.filter((p) => p.id !== targetId),
+    ];
+    updatePartyProfile(party.id, {
+      phones: reordered,
+      phone: reordered[0]?.number,
+    });
+  };
+
+  const handleDeletePhone = (targetId: string) => {
+    if (!canWrite) return;
+    const remaining = partyPhones.filter((p) => p.id !== targetId);
+    updatePartyProfile(party.id, {
+      phones: remaining,
+      phone: remaining[0]?.number ?? '—',
+    });
+    if (selectedPhoneId === targetId) {
+      setSelectedPhoneId(remaining[0]?.id ?? '');
+    }
+  };
+
   const handleAddNote = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!noteContent.trim() || !canWrite) return;
+    const matchedPhone = partyPhones.find((p) => p.id === selectedPhoneId);
     setSavingNote(true);
     try {
       const ok = await addPartyNote(party.id, {
         kind: noteKind,
         content: noteContent.trim(),
+        phoneNumber: matchedPhone?.number,
+        phoneRole: matchedPhone
+          ? [matchedPhone.role, matchedPhone.contactPerson]
+              .filter(Boolean)
+              .join(' · ') || undefined
+          : undefined,
         followUpAt: followUpDate ? new Date(followUpDate).toISOString() : undefined,
       });
       if (ok) {
@@ -162,11 +258,11 @@ export function PartyProfileDrawer({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl bg-white h-full overflow-y-auto border-s border-[#d2d2d7] p-6 sm:p-7 space-y-6"
+        className="w-full max-w-xl bg-white h-full overflow-y-auto border-s border-[#d2d2d7] p-6 sm:p-7 space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-[#d2d2d7]/60 pb-5">
+        <div className="flex items-start justify-between gap-4 border-b border-[#d2d2d7]/60 pb-4">
           <div className="min-w-0">
             <div className="text-[12px] text-[#6e6e73] font-mono">
               {party.code} · {party.roles.map(roleLabel).join(' / ')} ·{' '}
@@ -183,10 +279,7 @@ export function PartyProfileDrawer({
                 {party.email}
               </span>
               <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1 font-mono" dir="ltr">
-                <Phone className="h-3.5 w-3.5 text-[#86868b]" />
-                {party.phone}
-              </span>
+              <span>{pickText(party.city, locale)}</span>
             </div>
           </div>
 
@@ -198,6 +291,157 @@ export function PartyProfileDrawer({
           >
             <X className="h-4 w-4" />
           </button>
+        </div>
+
+        {/* Multi-Phone Numbers & Organizational Roles Section */}
+        <div className="p-4 bg-[#f5f5f7] rounded-[16px] space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-[12.5px] font-semibold text-[#1d1d1f] flex items-center gap-1.5">
+              <Phone className="h-3.5 w-3.5 text-[#0071e3]" />
+              <span>{t(locale, 'crmPhoneNumbersTitle')}</span>
+              <span className="text-[#86868b] font-mono text-[11.5px]">
+                ({partyPhones.length})
+              </span>
+            </div>
+            {canWrite && !addingPhone && (
+              <button
+                type="button"
+                onClick={() => setAddingPhone(true)}
+                className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#0066cc] bg-white border border-[#d2d2d7] rounded-full hover:border-[#0071e3] transition-colors whitespace-nowrap"
+              >
+                <Plus className="h-3 w-3" />
+                <span>{t(locale, 'crmAddPhoneBtn')}</span>
+              </button>
+            )}
+          </div>
+
+          {partyPhones.length > 0 && (
+            <div className="space-y-2">
+              {partyPhones.map((ph, idx) => (
+                <div
+                  key={ph.id}
+                  onClick={() => {
+                    setSelectedPhoneId(ph.id);
+                    setNoteKind('call');
+                    setDrawerTab('timeline');
+                  }}
+                  className={`flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 bg-white border rounded-[12px] transition-colors cursor-pointer ${
+                    selectedPhoneId === ph.id
+                      ? 'border-[#0071e3]/70 ring-1 ring-[#0071e3]/20'
+                      : 'border-[#d2d2d7]/70 hover:border-[#86868b]'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <span
+                      className="font-mono text-[13px] font-semibold text-[#1d1d1f]"
+                      dir="ltr"
+                    >
+                      {ph.number}
+                    </span>
+                    {ph.role && (
+                      <>
+                        <span className="text-[#86868b]" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="text-[12px] font-medium text-[#0066cc]">
+                          {ph.role}
+                        </span>
+                      </>
+                    )}
+                    {ph.contactPerson && (
+                      <>
+                        <span className="text-[#86868b]" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="text-[12px] text-[#6e6e73]">
+                          {ph.contactPerson}
+                        </span>
+                      </>
+                    )}
+                    {idx === 0 && (
+                      <span className="text-[11px] text-emerald-700 font-medium">
+                        ({t(locale, 'crmPrimaryPhoneBadge')})
+                      </span>
+                    )}
+                  </div>
+
+                  {canWrite && (
+                    <div
+                      className="flex items-center gap-1"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {idx > 0 && (
+                        <button
+                          type="button"
+                          title={t(locale, 'crmSetPrimaryPhoneBtn')}
+                          onClick={() => handleSetPrimaryPhone(ph.id)}
+                          className="p-1 text-[#86868b] hover:text-[#0071e3] rounded-full"
+                        >
+                          <Star className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      {partyPhones.length > 1 && (
+                        <button
+                          type="button"
+                          aria-label={t(locale, 'cancel')}
+                          onClick={() => handleDeletePhone(ph.id)}
+                          className="p-1 text-[#86868b] hover:text-rose-600 rounded-full"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {addingPhone && canWrite && (
+            <form
+              onSubmit={handleAddPhoneContact}
+              className="p-3 bg-white border border-[#d2d2d7] rounded-[14px] space-y-2.5"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  required
+                  dir="ltr"
+                  value={newPhoneNumber}
+                  onChange={(e) => setNewPhoneNumber(e.target.value)}
+                  placeholder={t(locale, 'crmPhoneNumberPh')}
+                  className="w-full px-3.5 py-1.5 text-[13px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                />
+                <input
+                  required
+                  value={newPhoneRole}
+                  onChange={(e) => setNewPhoneRole(e.target.value)}
+                  placeholder={t(locale, 'crmPhoneRolePh')}
+                  className="w-full px-3.5 py-1.5 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <input
+                  value={newPhonePerson}
+                  onChange={(e) => setNewPhonePerson(e.target.value)}
+                  placeholder={t(locale, 'crmPhonePersonPh')}
+                  className="flex-1 px-3.5 py-1.5 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setAddingPhone(false)}
+                  className="px-3 py-1.5 text-[12px] text-[#6e6e73] hover:text-[#1d1d1f]"
+                >
+                  {t(locale, 'cancel')}
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 text-[12px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] whitespace-nowrap"
+                >
+                  {t(locale, 'save')}
+                </button>
+              </div>
+            </form>
+          )}
         </div>
 
         {/* Quick Actions */}
@@ -356,6 +600,29 @@ export function PartyProfileDrawer({
                   </select>
                 </div>
 
+                {partyPhones.length > 0 && (
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                    <label className="text-[12px] font-medium text-[#6e6e73] inline-flex items-center gap-1 shrink-0">
+                      <Phone className="h-3.5 w-3.5 text-[#0071e3]" />
+                      <span>{t(locale, 'crmCalledPhoneLabel')}:</span>
+                    </label>
+                    <select
+                      value={selectedPhoneId}
+                      onChange={(e) => setSelectedPhoneId(e.target.value)}
+                      className="flex-1 px-3.5 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] transition-colors"
+                    >
+                      <option value="">{t(locale, 'crmSelectCalledPhone')}</option>
+                      {partyPhones.map((ph) => (
+                        <option key={ph.id} value={ph.id}>
+                          {ph.number}
+                          {ph.role ? ` — ${ph.role}` : ''}
+                          {ph.contactPerson ? ` (${ph.contactPerson})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 <textarea
                   required
                   rows={2}
@@ -401,12 +668,29 @@ export function PartyProfileDrawer({
                     {item.type === 'note' ? (
                       <>
                         <div className="flex items-center justify-between gap-2 text-[12px] text-[#6e6e73]">
-                          <span>
+                          <span className="flex flex-wrap items-center gap-1.5">
                             <span className="font-semibold text-[#1d1d1f]">
                               {tNoteKind(locale, item.kind)}
                             </span>
-                            <span aria-hidden="true"> · </span>
+                            <span aria-hidden="true">·</span>
                             <span>{item.author}</span>
+                            {item.phoneNumber && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="inline-flex items-center gap-1 text-[#0066cc] font-medium">
+                                  <Phone className="h-3 w-3" />
+                                  <span>{t(locale, 'crmCalledNumberPrefix')}</span>
+                                  <span className="font-mono" dir="ltr">
+                                    {item.phoneNumber}
+                                  </span>
+                                  {item.phoneRole && (
+                                    <span className="text-[#6e6e73]">
+                                      ({item.phoneRole})
+                                    </span>
+                                  )}
+                                </span>
+                              </>
+                            )}
                           </span>
                           <span className="tabular-nums whitespace-nowrap">
                             {formatDate(item.createdAt, calendar, locale, true)}

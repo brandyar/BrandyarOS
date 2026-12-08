@@ -15,6 +15,13 @@ export interface StoredBilingualText {
   en: string;
 }
 
+export interface StoredPartyPhoneContact {
+  id: string;
+  number: string;
+  role: string;
+  contactPerson?: string;
+}
+
 export interface StoredOrderLine {
   itemId: string;
   quantity: number;
@@ -239,6 +246,7 @@ export const parties = pgTable(
     contactEn: text('contact_en').notNull(),
     email: text('email').notNull(),
     phone: text('phone').notNull(),
+    phones: jsonb('phones').$type<StoredPartyPhoneContact[]>().notNull().default([]),
     cityFa: text('city_fa').notNull(),
     cityEn: text('city_en').notNull(),
     roles: jsonb('roles').$type<string[]>().notNull(),
@@ -301,6 +309,8 @@ export const partyNotes = pgTable(
     kind: text('kind').notNull().default('note'), // 'note' | 'call' | 'meeting' | 'email' | 'followup'
     authorName: text('author_name').notNull(),
     content: text('content').notNull(),
+    phoneNumber: text('phone_number'),
+    phoneRole: text('phone_role'),
     followUpAt: timestamp('follow_up_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },

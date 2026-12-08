@@ -312,6 +312,26 @@ export function createInitialWorkspaceState(): WorkspaceState {
         contactName: { fa: 'آرش کاظمی', en: 'Arash Kazemi' },
         email: 'arash@sepehrnovin.ir',
         phone: '+98 21 8874 2100',
+        phones: [
+          {
+            id: 'ph_1a',
+            number: '+98 21 8874 2100',
+            role: 'دفتر مرکزی',
+            contactPerson: 'پذیرش',
+          },
+          {
+            id: 'ph_1b',
+            number: '+98 912 311 4520',
+            role: 'مدیرعامل',
+            contactPerson: 'آرش کاظمی',
+          },
+          {
+            id: 'ph_1c',
+            number: '+98 21 8874 2105',
+            role: 'امور مالی و حسابداری',
+            contactPerson: 'واحد مالی',
+          },
+        ],
         city: { fa: 'تهران', en: 'Tehran' },
         roles: ['customer'],
         source: 'referral',
@@ -326,6 +346,20 @@ export function createInitialWorkspaceState(): WorkspaceState {
         contactName: { fa: 'لینا سورن', en: 'Lina Soren' },
         email: 'lina@nordichouse.eu',
         phone: '+49 30 5589 102',
+        phones: [
+          {
+            id: 'ph_2a',
+            number: '+49 30 5589 102',
+            role: 'Managing Partner',
+            contactPerson: 'Lina Soren',
+          },
+          {
+            id: 'ph_2b',
+            number: '+49 30 5589 119',
+            role: 'Procurement & Operations',
+            contactPerson: 'Markus Weber',
+          },
+        ],
         city: { fa: 'برلین', en: 'Berlin' },
         roles: ['customer', 'partner'],
         source: 'partner',
@@ -341,6 +375,20 @@ export function createInitialWorkspaceState(): WorkspaceState {
         contactName: { fa: 'سارا رضایی', en: 'Sara Rezaei' },
         email: 's.rezaei@mahanretail.ir',
         phone: '+98 31 3628 4410',
+        phones: [
+          {
+            id: 'ph_3a',
+            number: '+98 31 3628 4410',
+            role: 'مدیر خرید و تدارکات',
+            contactPerson: 'سارا رضایی',
+          },
+          {
+            id: 'ph_3b',
+            number: '+98 913 210 9840',
+            role: 'مدیر فناوری اطلاعات',
+            contactPerson: 'حمید نادری',
+          },
+        ],
         city: { fa: 'اصفهان', en: 'Isfahan' },
         roles: ['lead'],
         source: 'inbound',
@@ -356,6 +404,14 @@ export function createInitialWorkspaceState(): WorkspaceState {
         contactName: { fa: 'مهدی فرهادی', en: 'Mehdi Farhadi' },
         email: 'orders@parshardware.com',
         phone: '+971 4 321 8840',
+        phones: [
+          {
+            id: 'ph_4a',
+            number: '+971 4 321 8840',
+            role: 'مدیریت فروش سازمانی',
+            contactPerson: 'مهدی فرهادی',
+          },
+        ],
         city: { fa: 'دبی', en: 'Dubai' },
         roles: ['vendor', 'customer'],
         source: 'direct',

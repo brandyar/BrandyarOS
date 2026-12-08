@@ -162,6 +162,7 @@ const SCHEMA_STATEMENTS: string[] = [
   `ALTER TABLE parties ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'direct';`,
   `ALTER TABLE parties ADD COLUMN IF NOT EXISTS lead_score INTEGER NOT NULL DEFAULT 50;`,
   `ALTER TABLE parties ADD COLUMN IF NOT EXISTS next_follow_up_at TIMESTAMPTZ;`,
+  `ALTER TABLE parties ADD COLUMN IF NOT EXISTS phones JSONB NOT NULL DEFAULT '[]'::jsonb;`,
   `CREATE INDEX IF NOT EXISTS idx_parties_ws ON parties(workspace_id);`,
   `CREATE TABLE IF NOT EXISTS crm_deals (
     id TEXT PRIMARY KEY,
@@ -192,9 +193,13 @@ const SCHEMA_STATEMENTS: string[] = [
     kind TEXT NOT NULL DEFAULT 'note',
     author_name TEXT NOT NULL,
     content TEXT NOT NULL,
+    phone_number TEXT,
+    phone_role TEXT,
     follow_up_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );`,
+  `ALTER TABLE party_notes ADD COLUMN IF NOT EXISTS phone_number TEXT;`,
+  `ALTER TABLE party_notes ADD COLUMN IF NOT EXISTS phone_role TEXT;`,
   `CREATE INDEX IF NOT EXISTS idx_party_notes_ws ON party_notes(workspace_id);`,
   `CREATE INDEX IF NOT EXISTS idx_party_notes_party ON party_notes(party_id);`,
   `CREATE TABLE IF NOT EXISTS catalog_items (

@@ -1,10 +1,12 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowRightLeft,
+  ChevronDown,
   Download,
   FileSignature,
   FolderKanban,
   GitMerge,
+  Phone,
   Plus,
   Receipt,
   Search,
@@ -143,6 +145,7 @@ export function CrmView({
   const [showLostColumn, setShowLostColumn] = useState(false);
   const [draggedDealId, setDraggedDealId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<DealStage | null>(null);
+  const [expandedDealActionsId, setExpandedDealActionsId] = useState<string | null>(null);
 
   const [roleFilter, setRoleFilter] = useState<'all' | PartyRole>('all');
   const [query, setQuery] = useState('');
@@ -164,7 +167,9 @@ export function CrmView({
   const [nameEn, setNameEn] = useState('');
   const [contactName, setContactName] = useState('');
   const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
+  const [phoneRows, setPhoneRows] = useState<
+    Array<{ number: string; role: string; contactPerson: string }>
+  >([{ number: '', role: '', contactPerson: '' }]);
   const [city, setCity] = useState('');
   const [role, setRole] = useState<PartyRole>('lead');
   const [partySource, setPartySource] = useState<PartySource>('inbound');
@@ -291,13 +296,25 @@ export function CrmView({
   const handleSubmitParty = (e: React.FormEvent) => {
     e.preventDefault();
     if (!nameFa.trim() && !nameEn.trim()) return;
+    const validPhones = phoneRows
+      .map((r) => ({
+        number: r.number.trim(),
+        role: r.role.trim(),
+        contactPerson: r.contactPerson.trim() || undefined,
+      }))
+      .filter((r) => r.number.length > 0);
+    const primaryPhone = validPhones[0]?.number || '+98 21 0000 0000';
     createParty({
       nameFa: nameFa.trim() || nameEn.trim(),
       nameEn: nameEn.trim() || nameFa.trim(),
-      contactFa: contactName.trim() || '—',
-      contactEn: contactName.trim() || '—',
+      contactFa: contactName.trim() || validPhones[0]?.contactPerson || '—',
+      contactEn: contactName.trim() || validPhones[0]?.contactPerson || '—',
       email: email.trim() || 'contact@company.com',
-      phone: phone.trim() || '+98 21 0000 0000',
+      phone: primaryPhone,
+      phones:
+        validPhones.length > 0
+          ? validPhones
+          : [{ number: primaryPhone, role: '' }],
       cityFa: city.trim() || 'تهران',
       cityEn: city.trim() || 'Tehran',
       roles: [role],
@@ -308,7 +325,7 @@ export function CrmView({
     setNameEn('');
     setContactName('');
     setEmail('');
-    setPhone('');
+    setPhoneRows([{ number: '', role: '', contactPerson: '' }]);
     setCity('');
     onCloseNewPartyModal();
   };
@@ -650,12 +667,21 @@ export function CrmView({
                     </div>
 
                     {/* Deal Cards */}
-                    <div className="space-y-3 flex-1">
+                    <div className="space-y-2.5 flex-1">
                       {stageDeals.map((deal) => {
                         const party = partyById.get(deal.partyId);
                         const linkedOrder = deal.linkedOrderId
                           ? orderById.get(deal.linkedOrderId)
                           : undefined;
+                        const hasConvertibleActions =
+                          (deal.stage === 'proposal' ||
+                            deal.stage === 'negotiation' ||
+                            deal.stage === 'won') &&
+                          ((canConvertProject && !deal.linkedProjectId) ||
+                            (canConvertContract && !deal.linkedContractId) ||
+                            (canConvertQuote && !deal.linkedQuoteId) ||
+                            (canConvertOrder && !deal.linkedOrderId));
+                        const isActionsOpen = expandedDealActionsId === deal.id;
 
                         return (
                           <div
@@ -666,14 +692,14 @@ export function CrmView({
                               setDraggedDealId(null);
                               setDragOverStage(null);
                             }}
-                            className={`bg-white border border-[#d2d2d7]/70 rounded-[14px] p-3.5 space-y-2.5 transition-all ${
+                            className={`bg-white border border-[#d2d2d7]/70 rounded-[14px] p-2.5 space-y-1.5 transition-all ${
                               canWriteCrm
                                 ? 'cursor-grab active:cursor-grabbing hover:border-[#86868b]'
                                 : ''
                             } ${draggedDealId === deal.id ? 'opacity-50' : ''}`}
                           >
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="text-[11.5px] font-mono text-[#6e6e73] tabular-nums">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="text-[11px] font-mono text-[#6e6e73] tabular-nums whitespace-nowrap">
                                 {deal.code} · {deal.probability}%
                               </div>
                               {canWriteCrm && (
@@ -683,12 +709,12 @@ export function CrmView({
                                   onClick={() => deleteDeal(deal.id)}
                                   className="text-[#86868b] hover:text-rose-600 p-0.5 shrink-0"
                                 >
-                                  <Trash2 className="h-3.5 w-3.5" />
+                                  <Trash2 className="h-3 w-3" />
                                 </button>
                               )}
                             </div>
 
-                            <div className="text-[13.5px] font-semibold text-[#1d1d1f] leading-snug">
+                            <div className="text-[13px] font-semibold text-[#1d1d1f] leading-snug line-clamp-2">
                               {pickText(deal.title, locale)}
                             </div>
 
@@ -696,17 +722,17 @@ export function CrmView({
                               <button
                                 type="button"
                                 onClick={() => onSelectParty(party.id)}
-                                className="text-[12px] text-[#0066cc] hover:underline text-start block truncate max-w-full"
+                                className="text-[11.5px] text-[#0066cc] hover:underline text-start block truncate max-w-full"
                               >
                                 {pickText(party.name, locale)}
                               </button>
                             )}
 
-                            <div className="flex items-center justify-between gap-2 pt-1 text-[12px] tabular-nums">
-                              <span className="font-semibold text-[#1d1d1f]">
+                            <div className="flex items-center justify-between gap-1.5 pt-0.5 text-[11.5px] tabular-nums">
+                              <span className="font-semibold text-[#1d1d1f] truncate">
                                 {formatMoney(deal.valueUsd, currency, locale)}
                               </span>
-                              <span className="text-[#6e6e73]">
+                              <span className="text-[#6e6e73] whitespace-nowrap shrink-0 text-[11px]">
                                 {formatDate(
                                   deal.expectedCloseAt,
                                   calendar,
@@ -719,98 +745,141 @@ export function CrmView({
                               deal.linkedProjectId ||
                               deal.linkedQuoteId ||
                               deal.linkedContractId) && (
-                              <div className="text-[11.5px] font-mono text-emerald-700 pt-1.5 border-t border-[#f5f5f7] space-y-0.5">
+                              <div className="text-[11px] font-mono text-emerald-700 pt-1 border-t border-[#f5f5f7] flex flex-wrap gap-x-2 gap-y-0.5">
                                 {linkedOrder && (
-                                  <div>
-                                    {t(locale, 'linkedOrderPrefix')}{' '}
-                                    {linkedOrder.number}
-                                  </div>
+                                  <span className="whitespace-nowrap">
+                                    {t(locale, 'linkedOrderPrefix')} {linkedOrder.number}
+                                  </span>
                                 )}
                                 {deal.linkedProjectId && (
-                                  <div>
+                                  <span className="whitespace-nowrap">
                                     {t(locale, 'linkedProjectPrefix')}{' '}
                                     {projectById.get(deal.linkedProjectId)?.code ??
                                       deal.linkedProjectId.slice(0, 8)}
-                                  </div>
+                                  </span>
                                 )}
                                 {deal.linkedQuoteId && (
-                                  <div>
+                                  <span className="whitespace-nowrap">
                                     {t(locale, 'linkedQuotePrefix')}{' '}
                                     {quoteById.get(deal.linkedQuoteId)?.number ??
                                       deal.linkedQuoteId.slice(0, 8)}
-                                  </div>
+                                  </span>
                                 )}
                                 {deal.linkedContractId && (
-                                  <div>
+                                  <span className="whitespace-nowrap">
                                     {t(locale, 'linkedContractPrefix')}{' '}
                                     {deal.linkedContractId.slice(0, 10)}
-                                  </div>
+                                  </span>
                                 )}
                               </div>
                             )}
 
-                            {/* Stage selector + Flexible Deal Conversion Bridges */}
+                            {/* Compact Stage Selector + Collapsible Deal Conversion Actions */}
                             {canWriteCrm && (
-                              <div className="pt-2 border-t border-[#f5f5f7] space-y-2">
-                                <select
-                                  aria-label={t(locale, 'moveStageLabel')}
-                                  value={deal.stage}
-                                  onChange={(e) =>
-                                    updateDeal(deal.id, {
-                                      stage: e.target.value as DealStage,
-                                    })
-                                  }
-                                  className="w-full px-3 py-1 text-[12px] bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors"
-                                >
-                                  {ALL_STAGES.map((st) => (
-                                    <option key={st} value={st}>
-                                      {t(locale, STAGE_LABEL_KEYS[st])}
-                                    </option>
-                                  ))}
-                                </select>
+                              <div className="pt-1.5 border-t border-[#f5f5f7] space-y-1.5">
+                                <div className="flex items-center gap-1.5">
+                                  <select
+                                    aria-label={t(locale, 'moveStageLabel')}
+                                    value={deal.stage}
+                                    onChange={(e) =>
+                                      updateDeal(deal.id, {
+                                        stage: e.target.value as DealStage,
+                                      })
+                                    }
+                                    className="flex-1 min-w-0 px-2.5 py-1 text-[11.5px] bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors"
+                                  >
+                                    {ALL_STAGES.map((st) => (
+                                      <option key={st} value={st}>
+                                        {t(locale, STAGE_LABEL_KEYS[st])}
+                                      </option>
+                                    ))}
+                                  </select>
 
-                                {(deal.stage === 'proposal' ||
-                                  deal.stage === 'negotiation' ||
-                                  deal.stage === 'won') && (
-                                  <div className="flex flex-col gap-1.5">
+                                  {hasConvertibleActions && (
+                                    <button
+                                      type="button"
+                                      title={t(locale, 'dealNextActionsBtn')}
+                                      onClick={() =>
+                                        setExpandedDealActionsId((prev) =>
+                                          prev === deal.id ? null : deal.id,
+                                        )
+                                      }
+                                      className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-full border transition-colors whitespace-nowrap shrink-0 ${
+                                        isActionsOpen
+                                          ? 'bg-[#0071e3] text-white border-[#0071e3]'
+                                          : 'bg-[#0071e3]/10 text-[#0066cc] border-[#0071e3]/25 hover:bg-[#0071e3]/15'
+                                      }`}
+                                    >
+                                      <span>{t(locale, 'actions')}</span>
+                                      <ChevronDown
+                                        className={`h-3 w-3 transition-transform ${
+                                          isActionsOpen ? 'rotate-180' : ''
+                                        }`}
+                                      />
+                                    </button>
+                                  )}
+                                </div>
+
+                                {hasConvertibleActions && isActionsOpen && (
+                                  <div className="flex flex-col gap-1 pt-0.5">
                                     {canConvertProject && !deal.linkedProjectId && (
                                       <button
                                         type="button"
-                                        onClick={() => void convertDealToProject(deal.id)}
-                                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-[#0066cc] bg-[#0071e3]/8 rounded-full hover:bg-[#0071e3]/15 transition-colors whitespace-nowrap"
+                                        onClick={() => {
+                                          setExpandedDealActionsId(null);
+                                          void convertDealToProject(deal.id);
+                                        }}
+                                        className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium text-[#0066cc] bg-[#0071e3]/8 rounded-full hover:bg-[#0071e3]/15 transition-colors whitespace-nowrap"
                                       >
-                                        <FolderKanban className="h-3 w-3" />
-                                        <span>{t(locale, 'convertDealToProject')}</span>
+                                        <FolderKanban className="h-3 w-3 shrink-0" />
+                                        <span className="truncate">
+                                          {t(locale, 'convertDealToProject')}
+                                        </span>
                                       </button>
                                     )}
                                     {canConvertContract && !deal.linkedContractId && (
                                       <button
                                         type="button"
-                                        onClick={() => void convertDealToContract(deal.id)}
-                                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] rounded-full hover:bg-[#e8e8ed] transition-colors whitespace-nowrap"
+                                        onClick={() => {
+                                          setExpandedDealActionsId(null);
+                                          void convertDealToContract(deal.id);
+                                        }}
+                                        className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] rounded-full hover:bg-[#e8e8ed] transition-colors whitespace-nowrap"
                                       >
-                                        <FileSignature className="h-3 w-3" />
-                                        <span>{t(locale, 'convertDealToContract')}</span>
+                                        <FileSignature className="h-3 w-3 shrink-0" />
+                                        <span className="truncate">
+                                          {t(locale, 'convertDealToContract')}
+                                        </span>
                                       </button>
                                     )}
                                     {canConvertQuote && !deal.linkedQuoteId && (
                                       <button
                                         type="button"
-                                        onClick={() => void convertDealToQuote(deal.id)}
-                                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] rounded-full hover:bg-[#e8e8ed] transition-colors whitespace-nowrap"
+                                        onClick={() => {
+                                          setExpandedDealActionsId(null);
+                                          void convertDealToQuote(deal.id);
+                                        }}
+                                        className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] rounded-full hover:bg-[#e8e8ed] transition-colors whitespace-nowrap"
                                       >
-                                        <Receipt className="h-3 w-3" />
-                                        <span>{t(locale, 'convertDealToQuote')}</span>
+                                        <Receipt className="h-3 w-3 shrink-0" />
+                                        <span className="truncate">
+                                          {t(locale, 'convertDealToQuote')}
+                                        </span>
                                       </button>
                                     )}
                                     {canConvertOrder && !deal.linkedOrderId && (
                                       <button
                                         type="button"
-                                        onClick={() => convertDealToOrder(deal.id)}
-                                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-[#0066cc] bg-[#0071e3]/8 rounded-full hover:bg-[#0071e3]/15 transition-colors whitespace-nowrap"
+                                        onClick={() => {
+                                          setExpandedDealActionsId(null);
+                                          convertDealToOrder(deal.id);
+                                        }}
+                                        className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium text-[#0066cc] bg-[#0071e3]/8 rounded-full hover:bg-[#0071e3]/15 transition-colors whitespace-nowrap"
                                       >
-                                        <ArrowRightLeft className="h-3 w-3" />
-                                        <span>{t(locale, 'convertDealToOrder')}</span>
+                                        <ArrowRightLeft className="h-3 w-3 shrink-0" />
+                                        <span className="truncate">
+                                          {t(locale, 'convertDealToOrder')}
+                                        </span>
                                       </button>
                                     )}
                                   </div>
@@ -878,9 +947,27 @@ export function CrmView({
                       </div>
                     </td>
                     <td className="px-4 py-4 text-[#424245]">
-                      <div>{pickText(party.contactName, locale)}</div>
-                      <div className="text-[12px] text-[#6e6e73]">
-                        {pickText(party.city, locale)}
+                      <div>
+                        {pickText(party.contactName, locale)} ·{' '}
+                        <span className="text-[12px] text-[#6e6e73]">
+                          {pickText(party.city, locale)}
+                        </span>
+                      </div>
+                      <div className="text-[12px] text-[#6e6e73] mt-0.5 flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono" dir="ltr">
+                          {party.phones?.[0]?.number || party.phone}
+                        </span>
+                        {party.phones?.[0]?.role && (
+                          <span className="text-[#0066cc]">
+                            ({party.phones[0].role})
+                          </span>
+                        )}
+                        {(party.phones?.length ?? 0) > 1 && (
+                          <span className="text-[11px] text-[#86868b]">
+                            +{(party.phones?.length ?? 1) - 1}{' '}
+                            {t(locale, 'crmMorePhonesCount')}
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="px-4 py-4 text-[13px] text-[#6e6e73]">
@@ -1169,29 +1256,91 @@ export function CrmView({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
-                    {t(locale, 'emailLabel')}
+              <div>
+                <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                  {t(locale, 'emailLabel')}
+                </label>
+                <input
+                  type="email"
+                  dir="ltr"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                />
+              </div>
+
+              <div className="space-y-2 p-3.5 bg-[#f5f5f7]/80 rounded-[16px]">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[12.5px] font-medium text-[#1d1d1f] inline-flex items-center gap-1.5">
+                    <Phone className="h-3.5 w-3.5 text-[#0071e3]" />
+                    <span>{t(locale, 'crmPhoneNumbersTitle')}</span>
                   </label>
-                  <input
-                    type="email"
-                    dir="ltr"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
-                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPhoneRows((prev) => [
+                        ...prev,
+                        { number: '', role: '', contactPerson: '' },
+                      ])
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#0066cc] bg-white border border-[#d2d2d7] rounded-full hover:border-[#0071e3] whitespace-nowrap"
+                  >
+                    <Plus className="h-3 w-3" />
+                    <span>{t(locale, 'crmAddPhoneBtn')}</span>
+                  </button>
                 </div>
-                <div>
-                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
-                    {t(locale, 'phoneLabel')}
-                  </label>
-                  <input
-                    dir="ltr"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
-                  />
+
+                <div className="space-y-2 max-h-44 overflow-y-auto pe-1">
+                  {phoneRows.map((row, idx) => (
+                    <div
+                      key={idx}
+                      className="grid grid-cols-12 gap-2 items-center"
+                    >
+                      <input
+                        dir="ltr"
+                        value={row.number}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPhoneRows((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, number: val } : item,
+                            ),
+                          );
+                        }}
+                        placeholder={t(locale, 'crmPhoneNumberPh')}
+                        className="col-span-5 px-3 py-1.5 text-[12.5px] font-mono text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                      />
+                      <input
+                        value={row.role}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPhoneRows((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, role: val } : item,
+                            ),
+                          );
+                        }}
+                        placeholder={t(locale, 'crmPhoneRolePh')}
+                        className="col-span-6 px-3 py-1.5 text-[12.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                      />
+                      {phoneRows.length > 1 ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPhoneRows((prev) =>
+                              prev.filter((_, i) => i !== idx),
+                            )
+                          }
+                          aria-label={t(locale, 'cancel')}
+                          className="col-span-1 flex items-center justify-center text-[#86868b] hover:text-rose-600"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      ) : (
+                        <span className="col-span-1" />
+                      )}
+                    </div>
+                  ))}
                 </div>
               </div>
 

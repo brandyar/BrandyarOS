@@ -340,6 +340,13 @@ const platformLanguageUpdateSchema = z.object({
   translations: z.record(z.string(), z.string().max(500)).optional(),
 });
 
+const partyPhoneEntrySchema = z.object({
+  id: z.string().trim().max(80).optional(),
+  number: z.string().trim().min(1).max(40),
+  role: z.string().trim().max(80).default(''),
+  contactPerson: z.string().trim().max(120).optional(),
+});
+
 const partySchema = z.object({
   nameFa: z.string().trim().min(1).max(160),
   nameEn: z.string().trim().min(1).max(160),
@@ -347,6 +354,7 @@ const partySchema = z.object({
   contactEn: z.string().trim().max(120).default('—'),
   email: z.string().trim().email().default('contact@company.com'),
   phone: z.string().trim().max(40).default('—'),
+  phones: z.array(partyPhoneEntrySchema).max(20).optional(),
   cityFa: z.string().trim().max(80).default('تهران'),
   cityEn: z.string().trim().max(80).default('Tehran'),
   roles: z
@@ -370,6 +378,7 @@ const updatePartySchema = z.object({
     .min(1)
     .optional(),
   phone: z.string().trim().max(40).optional(),
+  phones: z.array(partyPhoneEntrySchema).max(20).optional(),
   email: z.string().trim().email().max(180).optional(),
 });
 
@@ -404,6 +413,8 @@ const updateDealSchema = z.object({
 const partyNoteSchema = z.object({
   kind: z.enum(['note', 'call', 'meeting', 'email', 'followup']).default('note'),
   content: z.string().trim().min(1).max(2000),
+  phoneNumber: z.string().trim().max(40).optional(),
+  phoneRole: z.string().trim().max(80).optional(),
   dealId: z.string().trim().max(80).optional(),
   followUpAt: z.string().max(64).optional(),
 });

@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeftRight,
   Boxes,
   Download,
@@ -110,7 +111,6 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
 
   const [localTab] = useState<InventoryTab>('catalog');
   const tab = activeTab ?? localTab;
-  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   // Paginated Queries
   const [catPage, setCatPage] = useState(1);
@@ -197,6 +197,19 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
     () => state.catalog.filter((c) => c.itemType === 'PHYSICAL_PRODUCT'),
     [state.catalog],
   );
+  const serviceItemsCount = state.catalog.length - physicalItems.length;
+
+  const catalogStockMetrics = useMemo(() => {
+    let availableUnits = 0;
+    let reservedUnits = 0;
+    let totalCostValueUsd = 0;
+    for (const item of physicalItems) {
+      availableUnits += Math.max(0, item.stockOnHand - item.stockReserved);
+      reservedUnits += item.stockReserved;
+      totalCostValueUsd += item.stockOnHand * (item.costPriceUsd ?? 0);
+    }
+    return { availableUnits, reservedUnits, totalCostValueUsd };
+  }, [physicalItems]);
 
   const lowStockItems = useMemo(
     () =>
@@ -827,120 +840,67 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
 
       {/* ==================== TAB 1: CATALOG, CATEGORIES & VARIANTS ==================== */}
       {tab === 'catalog' && (
-        <div className="space-y-8">
-          {physicalItems.length > 0 && (
-            <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {physicalItems.map((item) => {
-                const available = item.stockOnHand - item.stockReserved;
-                const isLow = available <= item.reorderPoint;
-                const showImg = Boolean(item.imageUrl && !failedImages[item.id]);
-                const cat = item.categoryId ? categoryMap.get(item.categoryId) : undefined;
-                const variantCount = item.variants?.length ?? 0;
+        <div className="space-y-6">
+          {/* Executive Inventory & Catalog KPI Summary Strip */}
+          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-col justify-between gap-2">
+              <div className="flex items-center justify-between text-[#6e6e73]">
+                <span className="text-[12px] font-medium">{t(locale, 'invKpiTotalCatalog')}</span>
+                <Package className="w-4 h-4 text-[#0071e3]" />
+              </div>
+              <div className="font-display text-[24px] font-semibold text-[#1d1d1f] tabular-nums">
+                {formatNumber(state.catalog.length, locale)}
+              </div>
+              <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
+                {formatNumber(physicalItems.length, locale)} · {formatNumber(serviceItemsCount, locale)} ({t(locale, 'invKpiPhysicalVsService')})
+              </div>
+            </div>
 
-                return (
-                  <div
-                    key={item.id}
-                    className="bg-white border border-[#d2d2d7]/60 rounded-[22px] overflow-hidden flex flex-col justify-between"
-                  >
-                    <div className="aspect-[16/10] bg-[#f5f5f7] overflow-hidden flex items-center justify-center">
-                      {showImg ? (
-                        <img
-                          src={item.imageUrl}
-                          alt={pickText(item.name, locale)}
-                          referrerPolicy="no-referrer"
-                          onError={() =>
-                            setFailedImages((prev) => ({ ...prev, [item.id]: true }))
-                          }
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="flex flex-col items-center gap-2 text-[#86868b]">
-                          <Package className="h-8 w-8" />
-                          <span className="font-mono text-xs">{item.sku}</span>
-                        </div>
-                      )}
-                    </div>
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-col justify-between gap-2">
+              <div className="flex items-center justify-between text-[#6e6e73]">
+                <span className="text-[12px] font-medium">{t(locale, 'invKpiAvailableUnits')}</span>
+                <WarehouseIcon className="w-4 h-4 text-emerald-600" />
+              </div>
+              <div className="font-display text-[24px] font-semibold text-[#1d1d1f] tabular-nums">
+                {formatNumber(catalogStockMetrics.availableUnits, locale)}
+              </div>
+              <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
+                {t(locale, 'invKpiReservedUnits')}: {formatNumber(catalogStockMetrics.reservedUnits, locale)}
+              </div>
+            </div>
 
-                    <div className="p-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                      <div className="space-y-1.5 min-w-0">
-                        <div className="text-[12px] font-mono text-[#6e6e73] flex flex-wrap items-center gap-1.5">
-                          <span>{item.sku}</span>
-                          {item.barcode && (
-                            <>
-                              <span>·</span>
-                              <span>{item.barcode}</span>
-                            </>
-                          )}
-                          {cat && (
-                            <>
-                              <span>·</span>
-                              <span className="font-sans">{pickText(cat.name, locale)}</span>
-                            </>
-                          )}
-                          <span>·</span>
-                          <span
-                            className={`font-sans ${
-                              isLow ? 'text-amber-700 font-medium' : 'text-emerald-700'
-                            }`}
-                          >
-                            {isLow ? t(locale, 'lowStockAlert') : t(locale, 'healthyStock')}
-                          </span>
-                        </div>
-                        <h3 className="font-display text-[20px] font-semibold text-[#1d1d1f] leading-snug">
-                          {pickText(item.name, locale)}
-                        </h3>
-                        <div className="text-[13px] text-[#6e6e73] tabular-nums">
-                          {t(locale, 'onHand')}: {formatNumber(item.stockOnHand, locale)} ·{' '}
-                          {t(locale, 'reserved')}: {formatNumber(item.stockReserved, locale)} ·{' '}
-                          <span className="font-semibold text-[#1d1d1f]">
-                            {t(locale, 'available')}: {formatNumber(available, locale)}
-                          </span>
-                          {variantCount > 0 && (
-                            <>
-                              {' '}
-                              · {formatNumber(variantCount, locale)} {t(locale, 'invVariantsLabel')}
-                            </>
-                          )}
-                        </div>
-                      </div>
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-col justify-between gap-2">
+              <div className="flex items-center justify-between text-[#6e6e73]">
+                <span className="text-[12px] font-medium">{t(locale, 'invKpiStockCostValue')}</span>
+                <Layers className="w-4 h-4 text-indigo-600" />
+              </div>
+              <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums truncate">
+                {formatMoney(catalogStockMetrics.totalCostValueUsd, currency, locale)}
+              </div>
+              <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
+                {formatNumber(state.warehouses.length, locale)} · {t(locale, 'invKpiAcrossWarehouses')}
+              </div>
+            </div>
 
-                      <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
-                        <div className="text-end">
-                          <div className="font-display text-[19px] font-semibold text-[#1d1d1f] tabular-nums">
-                            {formatMoney(item.unitPriceUsd, currency, locale)}
-                          </div>
-                          {(item.costPriceUsd ?? 0) > 0 && (
-                            <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
-                              {t(locale, 'invCostPriceLabel')}:{' '}
-                              {formatMoney(item.costPriceUsd ?? 0, currency, locale)}
-                            </div>
-                          )}
-                        </div>
-                        {canWriteInventory && (
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => openVariantModal(item)}
-                              className="px-3 py-1.5 text-[12px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full transition-colors whitespace-nowrap"
-                            >
-                              {t(locale, 'invVariantsBtn')}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => restockItem(item.id, 5)}
-                              className="px-3.5 py-1.5 text-[12.5px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all whitespace-nowrap"
-                            >
-                              {t(locale, 'restock')}
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </section>
-          )}
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-col justify-between gap-2">
+              <div className="flex items-center justify-between text-[#6e6e73]">
+                <span className="text-[12px] font-medium">{t(locale, 'invKpiLowStockStatus')}</span>
+                <AlertTriangle
+                  className={`w-4 h-4 ${lowStockCount > 0 ? 'text-amber-600' : 'text-emerald-600'}`}
+                />
+              </div>
+              <div
+                className={`font-display text-[24px] font-semibold tabular-nums ${
+                  lowStockCount > 0 ? 'text-amber-700' : 'text-emerald-700'
+                }`}
+              >
+                {formatNumber(lowStockCount, locale)}
+              </div>
+              <div className="text-[11.5px] text-[#6e6e73]">
+                {lowStockCount > 0 ? t(locale, 'invKpiNeedsReorder') : t(locale, 'healthyStock')}
+              </div>
+            </div>
+          </section>
 
           {/* Unified Catalog & Multi-Warehouse Stock Table */}
           <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">

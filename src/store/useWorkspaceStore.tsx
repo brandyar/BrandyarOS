@@ -78,6 +78,7 @@ import type {
   NotificationPreferences,
   OrderLine,
   PartyNoteKind,
+  PartyPhoneContact,
   PartyRole,
   PartySource,
   PaymentMethod,
@@ -110,6 +111,7 @@ interface CreatePartyInput {
   contactEn: string;
   email: string;
   phone: string;
+  phones?: Array<Omit<PartyPhoneContact, 'id'> & { id?: string }>;
   cityFa: string;
   cityEn: string;
   roles: PartyRole[];
@@ -142,6 +144,8 @@ interface UpdateDealPatch {
 interface AddPartyNoteInput {
   kind: PartyNoteKind;
   content: string;
+  phoneNumber?: string;
+  phoneRole?: string;
   dealId?: string;
   followUpAt?: string;
 }
@@ -152,6 +156,7 @@ interface UpdatePartyPatch {
   nextFollowUpAt?: string | null;
   roles?: PartyRole[];
   phone?: string;
+  phones?: Array<Omit<PartyPhoneContact, 'id'> & { id?: string }>;
   email?: string;
 }
 
