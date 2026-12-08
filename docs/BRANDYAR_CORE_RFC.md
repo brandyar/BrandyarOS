@@ -1,6 +1,6 @@
 # Brandyar — Core Architecture RFC (v1.0)
 
-**Status:** Draft Approved for Step 3 UX Validation  
+**Status:** Implemented v1.0 Core + Active Phase 3 & Phase 4 Extensions (see `docs/ROADMAP.md`)  
 **Target Segments:** Hybrid Businesses (Service + Product/Commerce)  
 **Target Markets:** Dual-Market Native (Global + Iran/MENA)  
 **Architecture Style:** Modular Monolith + Event-Driven Backbone (Transactional Outbox)

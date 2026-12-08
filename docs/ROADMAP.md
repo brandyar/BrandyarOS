@@ -13,12 +13,12 @@ Brandyar has transitioned from an in-browser prototype to a **self-hostable Full
 
 | Layer | Current Status | Notes |
 | --- | --- | --- |
-| Identity & Sessions | `[~]` Hardened v1 | Native email/password (`scrypt` + HMAC Bearer sessions in PostgreSQL), active sessions/devices revocation, password change, zero-SMTP password recovery (`?reset=` + admin-issued links), and auth rate limiting live. SMTP/TOTP MFA deferred. |
+| Identity & Sessions | `[~]` Hardened v1 | Native email/password (`scrypt` + HMAC Bearer sessions in PostgreSQL), production Sign-In default (auto-bootstrap on empty first run), active sessions/devices revocation, password change, zero-SMTP password recovery (`?reset=` + admin-issued links), and auth rate limiting live. SMTP/TOTP MFA deferred. |
 | Organizations & Workspaces | `[x]` Multi-tenant live | Organizations, multi-workspace switcher, zero-SMTP invite links, 5-role server RBAC, and Platform Super Admin console live. |
-| Multi-Tenancy & Isolation | `[x]` Enforced | `workspace_id` scoped on all 28 core tables and API routes. |
+| Multi-Tenancy & Isolation | `[x]` Enforced | `workspace_id` scoped across all 54 PostgreSQL tables and API routes. |
 | Hybrid Golden Flow (CRM -> Sales -> Inventory/Projects -> Finance) | `[x]` Transactional v1 | Atomic PostgreSQL transactions + Double-Entry Ledger + `bigint` integer cents. |
-| Dual-Market & Unlimited Localization | `[x]` Active | Dynamic `platform_languages` registry (unlimited RTL/LTR languages + Super Admin Translation Studio), Jalali/Gregorian calendars, `IRT`/`USD`/`EUR`, Country Packs. |
-| Self-Hosted / Coolify Packaging | `[x]` Active | `Dockerfile`, `docker-compose.yml`, `/api/health`, auto-DDL bootstrap. |
+| Dual-Market & Unlimited Localization | `[x]` Active | Dynamic `platform_languages` registry (unlimited RTL/LTR languages + Super Admin Translation Studio), persistent auth language selector (`localStorage`), Jalali/Gregorian calendars, `IRT`/`USD`/`EUR`, Country Packs. |
+| Self-Hosted / Coolify Packaging | `[x]` Active | Debian 12 (`node:22-bookworm-slim`) non-root `Dockerfile`, `docker-compose.yml`, `/api/health`, `pgvector` + auto-DDL bootstrap, `/docs/DEPLOYMENT_COOLIFY.md`. |
 
 ---
 
@@ -118,7 +118,7 @@ Goal: Upgrade the core daily-use modules (CRM, Projects, Finance, Files, Search,
   - Replaced the hardcoded TopBar primary button with a configurable **Quick Create (+)** menu or direct primary CTA (`deal | project | contract | quote | order | file`) per workspace.
   - Added 1-click **Business Mode Presets** (`Service / Agency`, `Commerce / Distribution`, `Hybrid`) in Settings → Workspace Customization Studio to configure modules, TopBar CTA, and deal conversion targets.
   - Added workspace-level **Sidebar visibility & ordering** plus live **Entity Label Overrides** (e.g., rename `Customers`, `Projects`, `Contracts`, `Deals`, `Orders`) layered cleanly over the i18n engine.
-- [x] **v1.0 Launch Quality & Production Checklist**: clean empty-state vs. demo-data toggle on sign-up/workspace creation/admin provisioning, clean workspace reset & catalog creation, per-workspace JSON backup export, live PostgreSQL `/api/health`, Super Admin Coolify readiness dashboard, Dockerfile/volume fixes, and `/docs/DEPLOYMENT_COOLIFY.md` backup verification guide.
+- [x] **v1.0 Launch Quality & Production Checklist**: production Auth landing (`Sign In` default after Super Admin bootstrap, `Start Clean` empty-workspace default on sign-up, persistent auth language selector across desktop/mobile), clean workspace reset & catalog creation, per-workspace JSON backup export, live PostgreSQL `/api/health`, Super Admin Coolify readiness dashboard, Debian 12 `Dockerfile` (`node:22-bookworm-slim` non-root) + volume fixes, and `/docs/DEPLOYMENT_COOLIFY.md` backup verification guide.
 
 ---
 

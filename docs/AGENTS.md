@@ -34,7 +34,7 @@ Brandyar is a **modular, extensible, multi-tenant Business Operating System** de
    - Store all timestamps in UTC (`TIMESTAMPTZ`). Convert to Jalali or Gregorian strictly in the presentation/reporting layer.
    - Keep tax rules and payment gateways behind pluggable Country Pack providers (`pack-ir-essentials`, `pack-global-standard`).
    - Use CSS Logical Properties (`ms-`, `me-`, `ps-`, `pe-`, `start`, `end`, `border-s`, `border-e`, `text-start`, `text-end`) across all UI components so LTR and RTL render identically.
-   - **Zero Hardcoded UI Strings (Strict DoD):** Every new UI label, sidebar/module name, form placeholder, status, notice, and mapped client/server error introduced in any phase must be added to `src/lib/i18n.ts` under its `UiCategory` (`navigation`, `modules`, `auth`, `crm`, `operations`, `settings`, `platform`, `errors`) so it automatically appears in **Super Admin → Languages & Translation Studio**. Always render errors through `translateError(locale, err)`.
+   - **Zero Hardcoded UI Strings (Strict DoD):** Every new UI label, sidebar/module name, form placeholder, status, notice, and mapped client/server error introduced in any phase—including `AuthScreen` and standalone public screens like `PublicLeadFormScreen`—must be added to `src/lib/i18n.ts` under its `UiCategory` (`navigation`, `modules`, `auth`, `crm`, `operations`, `settings`, `platform`, `errors`) so it automatically appears in **Super Admin → Languages & Translation Studio**. Always route errors through `translateError(locale, err)` and preserve user language selection (`brandyar_auth_locale`) prior to sign-in.
 6. **Scalable Queries: Server-Side Pagination & Searchable Relational Pickers:**
    - All list/table screens must fetch paged data from PostgreSQL via `GET /api/workspace/records/:resource` (`COUNT(*)`, `LIMIT`, `OFFSET`, parameterized `ILIKE`, and page-scoped child batch loading) using `usePaginatedQuery` and `PaginationBar`.
    - All foreign-key / cross-module form fields (Party, Product/Service Catalog, Project, Ledger Account, etc.) must use the async `<SearchableSelect />` combobox backed by the same server search endpoint—never unsearchable static `<select>` lists.
@@ -61,17 +61,17 @@ Brandyar is a **modular, extensible, multi-tenant Business Operating System** de
 - `/docs/DESIGN.md` — Design system specification.
 - `/src/types/` — Shared TypeScript domain contracts.
 - `/src/lib/` — Formatting, i18n, calendar/currency helpers, and client utilities.
-- `/src/components/` — OS Shell (`Sidebar`, `TopBar`, `CommandPalette`) and module views (`/views/*`).
-- `/src/db/` — PostgreSQL schema (`schema.ts`), Drizzle connection pool (`index.ts`), and `drizzle.config.ts`.
-- `/src/server/` — Native auth (`auth.ts`), transactional domain services (`workspaceService.ts`).
-- `/server.ts` — Express API server mounting Vite middleware in dev and serving production static assets.
-- `/Dockerfile` & `/docker-compose.yml` — One-command Self-Hosted / Coolify / On-Premise deployment bundle.
+- `/src/components/` — OS Shell (`Sidebar`, `TopBar`, `CommandPalette`), Auth/Public views (`AuthScreen`, `PublicLeadFormScreen`), and module views (`/views/*`).
+- `/src/db/` — PostgreSQL schema (`schema.ts` — 54 tables), Drizzle connection pool (`index.ts`), idempotent boot DDL (`ensureSchema.ts`), and `drizzle.config.ts`.
+- `/src/server/` — Native auth (`auth.ts`), modular transactional domain services (`workspaceService.ts`, `financeService.ts`, `inventoryService.ts`, `hrService.ts`, `marketingService.ts`, `mcpService.ts`, `automationService.ts`, `csvService.ts`, `storageService.ts`), and background platform helpers.
+- `/server.ts` — Express API server mounting Vite middleware in dev and serving production static assets with graceful shutdown.
+- `/Dockerfile`, `/.dockerignore`, `/docker-compose.yml` — Debian 12 (`node:22-bookworm-slim`) non-root production build (`npm ci --legacy-peer-deps`) and one-command Coolify / On-Premise deployment bundle (`/docs/DEPLOYMENT_COOLIFY.md`).
 
 ---
 
 ## 5. Self-Hosted & On-Premise Architecture Rules (Zero Cloud Lock-in)
 
-1. **Standard PostgreSQL + Drizzle ORM:** Runs identically on Coolify (`PGVector 17`), local Docker Compose, or enterprise on-premise PostgreSQL servers via `DATABASE_URL`.
-2. **Native Pluggable Auth:** Built-in Email + Password (`crypto.scrypt` salted hashes) + database-backed HMAC-signed Bearer sessions with zero dependency on external cloud auth providers.
-3. **Container-First Packaging:** Maintain a clean production `Dockerfile` and `docker-compose.yml` so clients can deploy inside private or air-gapped networks with zero data leaving their infrastructure.
+1. **Standard PostgreSQL + Drizzle ORM:** Runs identically on Coolify (`PGVector 17`), local Docker Compose, or enterprise on-premise PostgreSQL servers via `DATABASE_URL` (auto-initializing `pgvector` and schema tables on boot).
+2. **Native Pluggable Auth:** Built-in Email + Password (`crypto.scrypt` salted hashes) + database-backed HMAC-signed Bearer sessions with zero dependency on external cloud auth providers, zero-SMTP invite/reset flows, and production-ready Sign-In defaults.
+3. **Container-First Packaging:** Maintain a clean Debian 12 (`node:22-bookworm-slim`) non-root `Dockerfile` (using `--legacy-peer-deps` for lockstep Vite 8 + Drizzle Kit installs) and `docker-compose.yml` so clients can deploy inside private or air-gapped networks with zero data leaving their infrastructure.
 

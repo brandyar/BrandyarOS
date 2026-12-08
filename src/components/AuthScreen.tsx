@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Globe } from 'lucide-react';
 import type { InviteInspection, ResetTokenInspection } from '../lib/api';
 import { pickText } from '../lib/format';
 import { t, tRoleName, translateError } from '../lib/i18n';
@@ -26,7 +27,8 @@ export function AuthScreen() {
     authBusy,
   } = useWorkspace();
 
-  const [mode, setMode] = useState<'register' | 'login' | 'invite' | 'forgot' | 'reset'>('register');
+  const [mode, setMode] = useState<'register' | 'login' | 'invite' | 'forgot' | 'reset'>('login');
+  const [userTouchedMode, setUserTouchedMode] = useState(false);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -36,7 +38,8 @@ export function AuthScreen() {
   const [preset, setPreset] = useState<'iran' | 'global'>(
     authLocale === 'fa' ? 'iran' : 'global',
   );
-  const [includeDemoData, setIncludeDemoData] = useState(true);
+  const [userTouchedPreset, setUserTouchedPreset] = useState(false);
+  const [includeDemoData, setIncludeDemoData] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
   const [inviteDetails, setInviteDetails] = useState<InviteInspection | null>(null);
   const [inviteLookupError, setInviteLookupError] = useState<string | null>(null);
@@ -59,6 +62,7 @@ export function AuthScreen() {
     const resetFromUrl = params.get('reset');
     if (resetFromUrl && resetFromUrl.trim().length >= 12) {
       const cleanedReset = resetFromUrl.trim();
+      setUserTouchedMode(true);
       setResetToken(cleanedReset);
       setMode('reset');
       setCheckingReset(true);
@@ -77,6 +81,7 @@ export function AuthScreen() {
     const tokenFromUrl = params.get('invite');
     if (tokenFromUrl && tokenFromUrl.trim().length >= 12) {
       const cleaned = tokenFromUrl.trim();
+      setUserTouchedMode(true);
       setInviteCode(cleaned);
       setMode('invite');
       setCheckingInvite(true);
@@ -92,25 +97,34 @@ export function AuthScreen() {
     }
   }, [inspectInvite, inspectResetToken]);
 
-  // If public registration is locked down on this self-hosted instance, default to login
+  // Production landing defaults to Sign In; switch to Super Admin bootstrap only on an empty first-run database
   useEffect(() => {
-    if (
-      publicPlatformConfig &&
-      !publicPlatformConfig.allowPublicRegistration &&
-      mode === 'register'
-    ) {
+    if (!publicPlatformConfig) return;
+    if (publicPlatformConfig.isFirstRunBootstrap && !userTouchedMode) {
+      setMode('register');
+      return;
+    }
+    if (!publicPlatformConfig.allowPublicRegistration && mode === 'register') {
       setMode('login');
     }
-  }, [publicPlatformConfig, mode]);
+  }, [publicPlatformConfig, mode, userTouchedMode]);
+
+  useEffect(() => {
+    if (!userTouchedPreset) {
+      setPreset(authLocale === 'fa' ? 'iran' : 'global');
+    }
+  }, [authLocale, userTouchedPreset]);
 
   const handleLanguageSwitch = (loc: Locale) => {
     setAuthLocale(loc);
+    setUserTouchedPreset(false);
     setPreset(loc === 'fa' ? 'iran' : 'global');
   };
 
   const handleModeChange = (
     nextMode: 'register' | 'login' | 'invite' | 'forgot' | 'reset',
   ) => {
+    setUserTouchedMode(true);
     clearAuthError();
     setInviteLookupError(null);
     setResetLookupError(null);
@@ -268,7 +282,43 @@ export function AuthScreen() {
       <div className="lg:col-span-7 flex items-center justify-center p-6 sm:p-12">
         <div className="w-full max-w-md bg-white border border-[#d2d2d7]/80 rounded-[24px] p-7 sm:p-8 space-y-6 shadow-[0_12px_40px_rgba(0,0,0,0.06)]">
           <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-1 p-1 bg-[#f5f5f7] rounded-full">
+            <div className="flex items-center justify-between gap-3">
+              <div className="font-display text-[17px] font-semibold tracking-tight text-[#1d1d1f] lg:invisible">
+                {instanceBrand}
+              </div>
+              <div className="inline-flex items-center gap-1.5 ps-3 pe-2 py-1 bg-[#f5f5f7] border border-[#d2d2d7] rounded-full focus-within:bg-white focus-within:border-[#0071e3] focus-within:ring-2 focus-within:ring-[#0071e3]/15 transition-colors">
+                <Globe className="w-3.5 h-3.5 text-[#6e6e73] shrink-0" />
+                <select
+                  aria-label={t(authLocale, 'languageLabel')}
+                  value={authLocale}
+                  onChange={(e) => handleLanguageSwitch(e.target.value as Locale)}
+                  className="bg-transparent text-[12px] font-medium text-[#1d1d1f] focus:outline-none pe-1 cursor-pointer"
+                >
+                  {languages.map((lang) => (
+                    <option key={lang.code} value={lang.code}>
+                      {lang.nameNative}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div
+              className={`grid gap-1 p-1 bg-[#f5f5f7] rounded-full ${
+                registrationAllowed ? 'grid-cols-3' : 'grid-cols-2'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => handleModeChange('login')}
+                className={`py-2 px-2 text-[12px] font-medium rounded-full transition-all whitespace-nowrap ${
+                  mode === 'login'
+                    ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
+                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                }`}
+              >
+                {t(authLocale, 'authTabLogin')}
+              </button>
               {registrationAllowed && (
                 <button
                   type="button"
@@ -284,23 +334,8 @@ export function AuthScreen() {
               )}
               <button
                 type="button"
-                onClick={() => handleModeChange('login')}
-                className={`py-2 px-2 text-[12px] font-medium rounded-full transition-all whitespace-nowrap ${
-                  !registrationAllowed ? 'col-span-1' : ''
-                } ${
-                  mode === 'login'
-                    ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
-                }`}
-              >
-                {t(authLocale, 'authTabLogin')}
-              </button>
-              <button
-                type="button"
                 onClick={() => handleModeChange('invite')}
                 className={`py-2 px-2 text-[12px] font-medium rounded-full transition-all whitespace-nowrap ${
-                  !registrationAllowed ? 'col-span-2' : ''
-                } ${
                   mode === 'invite'
                     ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
                     : 'text-[#6e6e73] hover:text-[#1d1d1f]'
@@ -586,7 +621,10 @@ export function AuthScreen() {
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
-                        onClick={() => setPreset('iran')}
+                        onClick={() => {
+                          setUserTouchedPreset(true);
+                          setPreset('iran');
+                        }}
                         className={`px-3.5 py-2 text-[12.5px] font-medium rounded-full border transition-colors ${
                           preset === 'iran'
                             ? 'border-[#0071e3] bg-[#0071e3]/5 text-[#0066cc]'
@@ -597,7 +635,10 @@ export function AuthScreen() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setPreset('global')}
+                        onClick={() => {
+                          setUserTouchedPreset(true);
+                          setPreset('global');
+                        }}
                         className={`px-3.5 py-2 text-[12.5px] font-medium rounded-full border transition-colors ${
                           preset === 'global'
                             ? 'border-[#0071e3] bg-[#0071e3]/5 text-[#0066cc]'

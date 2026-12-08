@@ -113,9 +113,9 @@ export const UI_STRINGS = {
     authTagline: 'سیستم‌عامل جامع کسب‌وکار',
     authHeroTitle: 'همه ابزارهای کسب‌وکار. یک هسته یکپارچه.',
     authHeroDesc:
-      'معماری چندسازمانی و چندفضای‌کاری با کنترل دسترسی RBAC، دعوت بدون نیاز به سرور ایمیل و استقرار مستقل روی دیتابیس PostgreSQL شما.',
-    authCloudFooter: 'نسخه ابری برندیار · ایزوله‌سازی چندسازمانی',
-    authSelfHostedFooter: 'نسخه مستقل (Self-Hosted) · آماده نصب روی سرور اختصاصی',
+      'مدیریت یکپارچه ارتباط با مشتری، فروش، انبار، پروژه‌ها و حسابداری دوطرفه در فضاهای کاری مجزا با کنترل دسترسی پیشرفته و تقویم دوزبانه.',
+    authCloudFooter: 'برندیار کلود · زیرساخت ابری چندسازمانی',
+    authSelfHostedFooter: 'برندیار · نسخه سازمانی مستقل',
     authTabRegister: 'ساخت سازمان',
     authTabLogin: 'ورود',
     authTabInvite: 'لینک دعوت',
@@ -124,14 +124,14 @@ export const UI_STRINGS = {
       'اولین حساب کاربری به‌طور خودکار دسترسی سوپر ادمین پلتفرم دریافت می‌کند.',
     authTitleRegister: 'ایجاد سازمان و فضای کاری',
     authDescRegister:
-      'سازمان، فضای کاری و دیتابیس چندمستاجری شما به‌صورت خودکار ساخته می‌شود.',
+      'سازمان و فضای کاری اختصاصی خود را در چند ثانیه راه‌اندازی کنید.',
     authTitleLogin: 'ورود به فضای کاری',
     authDescLogin: 'ایمیل و رمز عبور خود را وارد کنید.',
     authDescLoginLocked:
       'ثبت‌نام عمومی توسط مدیر سرور محدود شده است. وارد شوید یا از لینک دعوت استفاده کنید.',
     authTitleInvite: 'عضویت با کد یا لینک دعوت',
     authDescInvite:
-      'کد دعوتی که مدیر فضای کاری برایتان ارسال کرده وارد کنید (بدون نیاز به ایمیل).',
+      'کد یا لینک دعوت ارسال‌شده توسط مدیر سازمان را وارد کنید.',
     authInviteCodeLabel: 'کد دعوت',
     authInviteCodePlaceholder: 'کد یا توکن دعوت را اینجا جای‌گذاری کنید...',
     authVerifyInviteBtn: 'بررسی کد دعوت',
@@ -1448,9 +1448,9 @@ export const UI_STRINGS = {
     authTagline: 'Business Operating System',
     authHeroTitle: 'Everything your business needs. One connected platform.',
     authHeroDesc:
-      'Multi-organization & multi-workspace architecture with server-enforced RBAC, zero-SMTP invite links, and self-hosted PostgreSQL ownership.',
-    authCloudFooter: 'Brandyar Cloud · Multi-Tenant Isolation',
-    authSelfHostedFooter: 'Self-Hosted Edition · On-Premise & Coolify Ready',
+      'Unified CRM, sales, inventory, projects, and double-entry accounting across isolated workspaces with role-based access control.',
+    authCloudFooter: 'Brandyar Cloud · Multi-Tenant Platform',
+    authSelfHostedFooter: 'Brandyar · Dedicated Business OS',
     authTabRegister: 'New Org',
     authTabLogin: 'Sign In',
     authTabInvite: 'Join Invite',
@@ -1459,14 +1459,14 @@ export const UI_STRINGS = {
       'The first registered account automatically becomes the Platform Super Admin.',
     authTitleRegister: 'Create Organization & Workspace',
     authDescRegister:
-      'Creates your organization and multi-tenant workspace in PostgreSQL.',
+      'Launch your organization and isolated workspace in seconds.',
     authTitleLogin: 'Sign in to your workspace',
     authDescLogin: 'Enter your credentials to continue.',
     authDescLoginLocked:
       'Public registration is disabled on this instance. Sign in or join via invite.',
     authTitleInvite: 'Join via Invitation Link',
     authDescInvite:
-      'Paste the invite code shared by your admin (works without SMTP).',
+      'Enter the invitation code or link shared by your workspace administrator.',
     authInviteCodeLabel: 'Invitation Code',
     authInviteCodePlaceholder: 'Paste invite token...',
     authVerifyInviteBtn: 'Verify Invitation',

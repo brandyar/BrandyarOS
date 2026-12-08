@@ -800,7 +800,23 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     createInitialWorkspaceState(),
   );
   const [stateVersion, setStateVersion] = useState(0);
-  const [authLocale, setAuthLocale] = useState<Locale>('fa');
+  const [authLocale, setAuthLocaleState] = useState<Locale>(() => {
+    try {
+      const saved = window.localStorage.getItem('brandyar_auth_locale');
+      return saved && saved.trim() ? (saved.trim().toLowerCase() as Locale) : 'fa';
+    } catch {
+      return 'fa';
+    }
+  });
+  const setAuthLocale = useCallback((nextLocale: Locale) => {
+    const normalized = nextLocale.trim().toLowerCase() as Locale;
+    setAuthLocaleState(normalized);
+    try {
+      window.localStorage.setItem('brandyar_auth_locale', normalized);
+    } catch {
+      // ignore storage errors in restricted iframes
+    }
+  }, []);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -825,6 +841,16 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         if (res.languages?.length > 0) {
           registerPlatformLanguages(res.languages);
           setLanguages(res.languages);
+          setAuthLocaleState((prev) => {
+            if (res.languages.some((l) => l.code === prev)) return prev;
+            const fallback = (res.languages[0]?.code ?? 'fa') as Locale;
+            try {
+              window.localStorage.setItem('brandyar_auth_locale', fallback);
+            } catch {
+              // ignore
+            }
+            return fallback;
+          });
         }
       })
       .catch(() => undefined);

@@ -47,8 +47,9 @@ Brandyar runs as a single Node.js 22 service (`server.ts` serving both `/api/*` 
 
 - Health endpoint: `GET /api/health` on port `3000` returns HTTP `200` with `{"ok": true, "status": "healthy", "database": "connected"}` (or HTTP `503` if PostgreSQL is unreachable).
 - Database tables and `pgvector` extension (`CREATE EXTENSION IF NOT EXISTS vector`) are initialized automatically on boot/first request—no manual migration step is required.
-- After deployment, register the first Platform Super Admin account, then open **Platform Admin → Server & Security Policies → Production Readiness & Coolify Checklist** to verify DB latency, `pgvector`, `SESSION_SECRET`, `APP_URL` HTTPS, and `/app/storage/uploads` writability.
-- For client deployments, select **Start Clean (Empty Workspace)** during sign-up or organization provisioning, or wipe sample data cleanly under **Core Settings → Workspace Reset & Clean Start**.
+- **Auth & First-Run Flow:** On a completely empty database, the login screen automatically opens the **Super Admin Bootstrap** form (`Start Clean` empty workspace selected by default); once the first user exists, all subsequent visitors land directly on **Sign In** and can switch languages anytime via the persistent language selector (`localStorage`).
+- After registering the first Platform Super Admin account, open **Platform Admin → Server & Security Policies → Production Readiness & Coolify Checklist** to verify DB latency, `pgvector`, `SESSION_SECRET`, `APP_URL` HTTPS, and `/app/storage/uploads` writability.
+- For client deployments, keep **Start Clean (Empty Workspace)** selected during sign-up or organization provisioning, or wipe sample data cleanly under **Core Settings → Workspace Reset & Clean Start**.
 
 ---
 
