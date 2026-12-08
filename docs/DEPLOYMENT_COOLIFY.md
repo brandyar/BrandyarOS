@@ -25,6 +25,8 @@ Brandyar runs as a single Node.js 22 service (`server.ts` serving both `/api/*` 
 
 ## 2. Environment Variables (Coolify Secrets)
 
+> **Coolify Tip:** Mark secret variables (`SESSION_SECRET`, `POSTGRES_PASSWORD`, `DATABASE_URL`, `S3_SECRET_ACCESS_KEY`, `GEMINI_API_KEY`) as **Runtime only** (uncheck *Available at Buildtime*) in Coolify so Docker builds don't emit `SecretsUsedInArgOrEnv` warnings.
+
 | Variable | Recommended Value | Notes |
 | --- | --- | --- |
 | `NODE_ENV` | `production` | Serves prebuilt Vite static assets from `dist/`. |

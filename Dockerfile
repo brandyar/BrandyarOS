@@ -3,10 +3,8 @@
 FROM node:22-bookworm-slim AS builder
 WORKDIR /app
 
-ENV DEBIAN_FRONTEND=noninteractive
-
 COPY package.json package-lock.json* ./
-RUN if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+RUN if [ -f package-lock.json ]; then npm ci --legacy-peer-deps --no-audit --no-fund; else npm install --legacy-peer-deps --no-audit --no-fund; fi
 
 COPY . .
 RUN npm run build
@@ -14,18 +12,13 @@ RUN npm run build
 FROM node:22-bookworm-slim AS runner
 WORKDIR /app
 
-ENV DEBIAN_FRONTEND=noninteractive
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV STORAGE_LOCAL_DIR=/app/storage/uploads
 
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates tzdata \
-  && rm -rf /var/lib/apt/lists/*
-
 COPY package.json package-lock.json* ./
-RUN if [ -f package-lock.json ]; then npm ci --omit=dev; else npm install --omit=dev --no-audit --no-fund; fi \
-  && npm install --no-save tsx \
+RUN if [ -f package-lock.json ]; then npm ci --omit=dev --legacy-peer-deps --no-audit --no-fund; else npm install --omit=dev --legacy-peer-deps --no-audit --no-fund; fi \
+  && if [ ! -x ./node_modules/.bin/tsx ]; then npm install --no-save --legacy-peer-deps --no-audit --no-fund tsx; fi \
   && npm cache clean --force
 
 COPY --from=builder /app/dist ./dist
