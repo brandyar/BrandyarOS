@@ -1,0 +1,3587 @@
+import crypto from 'node:crypto';
+import { and, desc, eq, sql } from 'drizzle-orm';
+import { db } from '../db/index.ts';
+import {
+  activities,
+  automations,
+  campaigns,
+  catalogItems,
+  contractMilestones,
+  contracts,
+  creditNotes,
+  crmDeals,
+  employees,
+  financeExpenses,
+  financeQuotes,
+  hrLeaveRequests,
+  invoicePayments,
+  invoices,
+  journalEntries,
+  journalLines,
+  ledgerAccounts,
+  marketingLeadForms,
+  memberships,
+  parties,
+  partyNotes,
+  productCategories,
+  productVariants,
+  projects,
+  projectSubtasks,
+  projectTaskComments,
+  projectTasks,
+  purchaseOrders,
+  recurringInvoices,
+  salesOrders,
+  stockMovements,
+  timeEntries,
+  vendorBillPayments,
+  vendorBills,
+  warehouseStocks,
+  warehouses,
+  workflowRuns,
+  workspaceModules,
+  workspaces,
+  workspaceUiConfig,
+} from '../db/schema.ts';
+import {
+  createInitialWorkspaceState,
+  DEFAULT_LEDGER_ACCOUNTS,
+  DEFAULT_WORKSPACE_UI_CONFIG,
+  type WorkspaceState,
+} from '../data/seed.ts';
+import type {
+  AccountType,
+  AutomationActionType,
+  BilingualText,
+  BusinessMode,
+  CalendarSystem,
+  CascadeNotice,
+  CatalogItemType,
+  CountryPackId,
+  CurrencyCode,
+  DealConversionTarget,
+  DealStage,
+  ExpenseStatus,
+  InvoiceStatus,
+  LeaveStatus,
+  LeaveType,
+  Locale,
+  ModuleId,
+  NavSection,
+  OrderStatus,
+  PartyNoteKind,
+  PartyRole,
+  PartySource,
+  PaymentMethod,
+  PrimaryActionMode,
+  PurchaseOrderStatus,
+  QuoteStatus,
+  RecurringFrequency,
+  RecurringScheduleStatus,
+  StockMovementType,
+  TaskPriority,
+  TaskStatus,
+  VendorBillStatus,
+  WorkspaceUiConfig,
+} from '../types/os.ts';
+import type { AuthContext } from './auth.ts';
+import { recordAuditLog } from './platformService.ts';
+
+function uid(prefix: string): string {
+  return `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
+}
+
+function toCents(usd: number): number {
+  return Math.round(usd * 100);
+}
+
+function fromCents(cents: number): number {
+  return Number((cents / 100).toFixed(2));
+}
+
+function taxRateBpsForPack(pack: string): number {
+  return pack === 'pack-ir-essentials' ? 1000 : 850;
+}
+
+const MODULE_MANIFEST_DEFINITIONS = createInitialWorkspaceState().modules;
+
+export async function seedWorkspaceData(
+  workspaceId: string,
+  options: {
+    nameFa: string;
+    nameEn: string;
+    preset: 'iran' | 'global';
+    organizationId?: string | null;
+    ownerUserId?: string;
+    skipWorkspaceInsert?: boolean;
+    includeDemoData?: boolean;
+  },
+): Promise<void> {
+  const seed = createInitialWorkspaceState();
+  const includeDemo = options.includeDemoData ?? true;
+  const isIran = options.preset === 'iran';
+  const locale: Locale = isIran ? 'fa' : 'en';
+  const calendar: CalendarSystem = isIran ? 'jalali' : 'gregorian';
+  const currency: CurrencyCode = isIran ? 'IRT' : 'USD';
+  const countryPack: CountryPackId = isIran
+    ? 'pack-ir-essentials'
+    : 'pack-global-standard';
+  const taxBps = taxRateBpsForPack(countryPack);
+
+  await db.transaction(async (tx) => {
+    if (!options.skipWorkspaceInsert) {
+      const slugBase = options.nameEn
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'workspace';
+      await tx.insert(workspaces).values({
+        id: workspaceId,
+        organizationId: options.organizationId ?? null,
+        slug: `${slugBase}-${crypto.randomBytes(3).toString('hex')}`,
+        nameFa: options.nameFa,
+        nameEn: options.nameEn,
+        locale,
+        calendar,
+        currency,
+        countryPack,
+        fiscalYearStartFa: isIran ? 'فروردین (۱۴۰۵)' : 'ژانویه (۲۰۲۶)',
+        fiscalYearStartEn: isIran ? 'Farvardin (1405)' : 'January (FY26)',
+        status: 'active',
+      });
+
+      if (options.ownerUserId) {
+        await tx.insert(memberships).values({
+          id: uid('mem'),
+          workspaceId,
+          userId: options.ownerUserId,
+          role: 'owner',
+          status: 'active',
+        });
+      }
+    } else {
+      // Wipe workspace domain tables cleanly in FK-safe order before re-seeding or starting clean
+      await tx.delete(contractMilestones).where(eq(contractMilestones.workspaceId, workspaceId));
+      await tx.delete(contracts).where(eq(contracts.workspaceId, workspaceId));
+      await tx.delete(vendorBillPayments).where(eq(vendorBillPayments.workspaceId, workspaceId));
+      await tx.delete(vendorBills).where(eq(vendorBills.workspaceId, workspaceId));
+      await tx.delete(purchaseOrders).where(eq(purchaseOrders.workspaceId, workspaceId));
+      await tx.delete(stockMovements).where(eq(stockMovements.workspaceId, workspaceId));
+      await tx.delete(warehouseStocks).where(eq(warehouseStocks.workspaceId, workspaceId));
+      await tx.delete(warehouses).where(eq(warehouses.workspaceId, workspaceId));
+      await tx.delete(productVariants).where(eq(productVariants.workspaceId, workspaceId));
+      await tx.delete(timeEntries).where(eq(timeEntries.workspaceId, workspaceId));
+      await tx.delete(projectSubtasks).where(eq(projectSubtasks.workspaceId, workspaceId));
+      await tx.delete(journalLines).where(eq(journalLines.workspaceId, workspaceId));
+      await tx.delete(journalEntries).where(eq(journalEntries.workspaceId, workspaceId));
+      await tx.delete(invoicePayments).where(eq(invoicePayments.workspaceId, workspaceId));
+      await tx.delete(creditNotes).where(eq(creditNotes.workspaceId, workspaceId));
+      await tx.delete(recurringInvoices).where(eq(recurringInvoices.workspaceId, workspaceId));
+      await tx.delete(financeExpenses).where(eq(financeExpenses.workspaceId, workspaceId));
+      await tx.delete(invoices).where(eq(invoices.workspaceId, workspaceId));
+      await tx.delete(financeQuotes).where(eq(financeQuotes.workspaceId, workspaceId));
+      await tx.delete(ledgerAccounts).where(eq(ledgerAccounts.workspaceId, workspaceId));
+      await tx.delete(projectTasks).where(eq(projectTasks.workspaceId, workspaceId));
+      await tx.delete(projects).where(eq(projects.workspaceId, workspaceId));
+      await tx.delete(salesOrders).where(eq(salesOrders.workspaceId, workspaceId));
+      await tx.delete(partyNotes).where(eq(partyNotes.workspaceId, workspaceId));
+      await tx.delete(crmDeals).where(eq(crmDeals.workspaceId, workspaceId));
+      await tx.delete(catalogItems).where(eq(catalogItems.workspaceId, workspaceId));
+      await tx.delete(productCategories).where(eq(productCategories.workspaceId, workspaceId));
+      await tx.delete(parties).where(eq(parties.workspaceId, workspaceId));
+      await tx.delete(activities).where(eq(activities.workspaceId, workspaceId));
+      await tx.delete(automations).where(eq(automations.workspaceId, workspaceId));
+      await tx.delete(employees).where(eq(employees.workspaceId, workspaceId));
+      await tx.delete(campaigns).where(eq(campaigns.workspaceId, workspaceId));
+      await tx
+        .delete(workspaceModules)
+        .where(eq(workspaceModules.workspaceId, workspaceId));
+    }
+
+    // 1. Modules (always initialized)
+    await tx.insert(workspaceModules).values(
+      seed.modules.map((m) => ({
+        id: uid('wmod'),
+        workspaceId,
+        moduleId: m.id,
+        enabled: m.enabled,
+      })),
+    );
+
+    if (!includeDemo) {
+      // Clean Production Workspace: initialize Chart of Accounts, Default Warehouse + Automation rules only
+      await tx.insert(ledgerAccounts).values(
+        seed.accounts.map((acc) => ({
+          id: uid('acc'),
+          workspaceId,
+          code: acc.code,
+          nameFa: acc.name.fa,
+          nameEn: acc.name.en,
+          accountType: acc.type,
+          isSystem: acc.isSystem,
+          createdAt: new Date(),
+        })),
+      );
+
+      await tx.insert(warehouses).values({
+        id: uid('wh'),
+        workspaceId,
+        code: 'WH-MAIN',
+        nameFa: 'انبار مرکزی',
+        nameEn: 'Main Warehouse',
+        cityFa: isIran ? 'تهران' : 'Central',
+        cityEn: isIran ? 'Tehran' : 'Central',
+        address: null,
+        isDefault: true,
+        status: 'active',
+      });
+
+      await tx.insert(automations).values(
+        seed.automations.map((aut) => ({
+          id: uid('aut'),
+          workspaceId,
+          ruleKey: aut.id,
+          nameFa: aut.name.fa,
+          nameEn: aut.name.en,
+          triggerEvent: aut.triggerEvent,
+          conditionFa: aut.conditionLabel.fa,
+          conditionEn: aut.conditionLabel.en,
+          actionFa: aut.actionLabel.fa,
+          actionEn: aut.actionLabel.en,
+          targetModule: aut.targetModule,
+          enabled: aut.enabled,
+          runsCount: 0,
+        })),
+      );
+      return;
+    }
+
+    // 2. Parties (remap IDs per workspace for true multi-tenancy)
+    const partyIdMap = new Map<string, string>();
+    for (const p of seed.parties) {
+      const newId = uid('pty');
+      partyIdMap.set(p.id, newId);
+      await tx.insert(parties).values({
+        id: newId,
+        workspaceId,
+        code: p.code,
+        nameFa: p.name.fa,
+        nameEn: p.name.en,
+        contactFa: p.contactName.fa,
+        contactEn: p.contactName.en,
+        email: p.email,
+        phone: p.phone,
+        cityFa: p.city.fa,
+        cityEn: p.city.en,
+        roles: p.roles,
+        source: p.source,
+        leadScore: p.leadScore,
+        nextFollowUpAt: p.nextFollowUpAt ? new Date(p.nextFollowUpAt) : null,
+        lifetimeValueCents: toCents(p.lifetimeValueUsd),
+        createdAt: new Date(p.createdAt),
+      });
+    }
+
+    // 3. Product Categories, Catalog Items & Variants
+    const categoryIdMap = new Map<string, string>();
+    for (const cat of seed.categories) {
+      const newCatId = uid('pcat');
+      categoryIdMap.set(cat.id, newCatId);
+      await tx.insert(productCategories).values({
+        id: newCatId,
+        workspaceId,
+        nameFa: cat.name.fa,
+        nameEn: cat.name.en,
+        slug: cat.slug,
+        parentId: null,
+        createdAt: new Date(cat.createdAt),
+      });
+    }
+
+    const catalogIdMap = new Map<string, string>();
+    const variantIdMap = new Map<string, string>();
+    for (const c of seed.catalog) {
+      const newId = uid('cat');
+      catalogIdMap.set(c.id, newId);
+      await tx.insert(catalogItems).values({
+        id: newId,
+        workspaceId,
+        sku: c.sku,
+        barcode: c.barcode ?? null,
+        categoryId: c.categoryId ? (categoryIdMap.get(c.categoryId) ?? null) : null,
+        nameFa: c.name.fa,
+        nameEn: c.name.en,
+        itemType: c.itemType,
+        unitPriceCents: toCents(c.unitPriceUsd),
+        costPriceCents: toCents(c.costPriceUsd ?? 0),
+        trackInventory: c.trackInventory,
+        hasVariants: Boolean(c.hasVariants || (c.variants && c.variants.length > 0)),
+        stockOnHand: c.stockOnHand,
+        stockReserved: c.stockReserved,
+        reorderPoint: c.reorderPoint,
+        imageUrl: c.imageUrl ?? null,
+        projectTemplateTasks: c.projectTemplateTasks ?? null,
+      });
+
+      if (c.variants && c.variants.length > 0) {
+        for (const v of c.variants) {
+          const newVarId = uid('var');
+          variantIdMap.set(v.id, newVarId);
+          await tx.insert(productVariants).values({
+            id: newVarId,
+            workspaceId,
+            catalogItemId: newId,
+            sku: v.sku,
+            barcode: v.barcode ?? null,
+            nameFa: v.name.fa,
+            nameEn: v.name.en,
+            attributes: v.attributes ?? {},
+            priceDeltaCents: Math.round(v.priceDeltaUsd * 100),
+            costPriceCents: toCents(v.costPriceUsd),
+            stockOnHand: v.stockOnHand,
+            stockReserved: v.stockReserved,
+            createdAt: new Date(v.createdAt),
+          });
+        }
+      }
+    }
+
+    // 3b. Warehouses, Warehouse Stocks, Purchase Orders, Vendor Bills & Stock Movements
+    const warehouseIdMap = new Map<string, string>();
+    for (const wh of seed.warehouses) {
+      const newWhId = uid('wh');
+      warehouseIdMap.set(wh.id, newWhId);
+      await tx.insert(warehouses).values({
+        id: newWhId,
+        workspaceId,
+        code: wh.code,
+        nameFa: wh.name.fa,
+        nameEn: wh.name.en,
+        cityFa: wh.city.fa,
+        cityEn: wh.city.en,
+        address: wh.address ?? null,
+        isDefault: wh.isDefault,
+        status: wh.status,
+        createdAt: new Date(wh.createdAt),
+      });
+    }
+
+    for (const wsItem of seed.warehouseStocks) {
+      const mappedWhId = warehouseIdMap.get(wsItem.warehouseId);
+      const mappedItemId = catalogIdMap.get(wsItem.catalogItemId);
+      if (!mappedWhId || !mappedItemId) continue;
+      const mappedVariantId = wsItem.variantId
+        ? (variantIdMap.get(wsItem.variantId) ?? null)
+        : null;
+      await tx.insert(warehouseStocks).values({
+        id: uid('whs'),
+        workspaceId,
+        warehouseId: mappedWhId,
+        catalogItemId: mappedItemId,
+        variantId: mappedVariantId,
+        variantKey: mappedVariantId ?? '',
+        quantityOnHand: wsItem.quantityOnHand,
+        quantityReserved: wsItem.quantityReserved,
+        updatedAt: new Date(wsItem.updatedAt),
+      });
+    }
+
+    const poIdMap = new Map<string, string>();
+    const billIdMap = new Map<string, string>();
+    for (const po of seed.purchaseOrders) poIdMap.set(po.id, uid('po'));
+    for (const vb of seed.vendorBills) billIdMap.set(vb.id, uid('bill'));
+
+    for (const po of seed.purchaseOrders) {
+      const mappedPoId = poIdMap.get(po.id)!;
+      const poSubCents = toCents(po.subtotalUsd);
+      const poTaxCents = Math.round((poSubCents * taxBps) / 10000);
+      await tx.insert(purchaseOrders).values({
+        id: mappedPoId,
+        workspaceId,
+        number: po.number,
+        vendorId: partyIdMap.get(po.vendorId)!,
+        warehouseId: warehouseIdMap.get(po.warehouseId)!,
+        status: po.status,
+        lines: po.lines.map((l) => ({
+          itemId: catalogIdMap.get(l.itemId)!,
+          variantId: l.variantId ? variantIdMap.get(l.variantId) : undefined,
+          description: l.description,
+          orderedQty: l.orderedQty,
+          receivedQty: l.receivedQty,
+          unitCostCents: toCents(l.unitCostUsd),
+        })),
+        subtotalCents: poSubCents,
+        taxRateBps: taxBps,
+        taxCents: poTaxCents,
+        totalCents: poSubCents + poTaxCents,
+        expectedDate: po.expectedDate ? new Date(po.expectedDate) : null,
+        notes: po.notes ?? null,
+        linkedBillId: po.linkedBillId ? (billIdMap.get(po.linkedBillId) ?? null) : null,
+        createdByName: po.createdByName,
+        createdAt: new Date(po.createdAt),
+        receivedAt: po.receivedAt ? new Date(po.receivedAt) : null,
+      });
+    }
+
+    for (const vb of seed.vendorBills) {
+      const mappedBillId = billIdMap.get(vb.id)!;
+      const vbSubCents = toCents(vb.subtotalUsd);
+      const vbTaxCents = Math.round((vbSubCents * taxBps) / 10000);
+      const vbTotCents = vbSubCents + vbTaxCents;
+      await tx.insert(vendorBills).values({
+        id: mappedBillId,
+        workspaceId,
+        number: vb.number,
+        vendorId: partyIdMap.get(vb.vendorId)!,
+        purchaseOrderId: vb.purchaseOrderId
+          ? (poIdMap.get(vb.purchaseOrderId) ?? null)
+          : null,
+        status: vb.status,
+        subtotalCents: vbSubCents,
+        taxRateBps: taxBps,
+        taxCents: vbTaxCents,
+        totalCents: vbTotCents,
+        paidCents: toCents(vb.paidUsd),
+        issuedAt: new Date(vb.issuedAt),
+        dueDate: vb.dueDate ? new Date(vb.dueDate) : null,
+        paidAt: vb.paidAt ? new Date(vb.paidAt) : null,
+        notes: vb.notes ?? null,
+        createdByName: vb.createdByName,
+      });
+
+      if (vb.payments.length > 0) {
+        await tx.insert(vendorBillPayments).values(
+          vb.payments.map((vp) => ({
+            id: uid('vpay'),
+            workspaceId,
+            billId: mappedBillId,
+            amountCents: toCents(vp.amountUsd),
+            method: vp.method,
+            reference: vp.reference,
+            note: vp.note ?? null,
+            paidAt: new Date(vp.paidAt),
+          })),
+        );
+      }
+    }
+
+    if (seed.stockMovements.length > 0) {
+      await tx.insert(stockMovements).values(
+        seed.stockMovements.map((m) => ({
+          id: uid('smv'),
+          workspaceId,
+          number: m.number,
+          movementType: m.movementType,
+          catalogItemId: catalogIdMap.get(m.catalogItemId)!,
+          variantId: m.variantId ? (variantIdMap.get(m.variantId) ?? null) : null,
+          fromWarehouseId: m.fromWarehouseId
+            ? (warehouseIdMap.get(m.fromWarehouseId) ?? null)
+            : null,
+          toWarehouseId: m.toWarehouseId
+            ? (warehouseIdMap.get(m.toWarehouseId) ?? null)
+            : null,
+          quantity: m.quantity,
+          referenceType: m.referenceType ?? null,
+          referenceId: m.referenceId
+            ? (poIdMap.get(m.referenceId) ?? null)
+            : null,
+          note: m.note ?? null,
+          createdByName: m.createdByName,
+          createdAt: new Date(m.createdAt),
+        })),
+      );
+    }
+
+    // 4. Orders
+    const orderIdMap = new Map<string, string>();
+    const invoiceIdMap = new Map<string, string>();
+    const projectIdMap = new Map<string, string>();
+
+    for (const inv of seed.invoices) {
+      invoiceIdMap.set(inv.id, uid('inv'));
+    }
+    for (const prj of seed.projects) {
+      projectIdMap.set(prj.id, uid('prj'));
+    }
+
+    for (const o of seed.orders) {
+      const newId = uid('ord');
+      orderIdMap.set(o.id, newId);
+      const subCents = toCents(o.subtotalUsd);
+      const txCents = Math.round((subCents * taxBps) / 10000);
+      await tx.insert(salesOrders).values({
+        id: newId,
+        workspaceId,
+        number: o.number,
+        partyId: partyIdMap.get(o.partyId)!,
+        status: o.status,
+        lines: o.lines.map((l) => ({
+          itemId: catalogIdMap.get(l.itemId)!,
+          quantity: l.quantity,
+          unitPriceCents: toCents(l.unitPriceUsd),
+        })),
+        subtotalCents: subCents,
+        taxRateBps: taxBps,
+        taxCents: txCents,
+        totalCents: subCents + txCents,
+        linkedInvoiceId: o.linkedInvoiceId
+          ? invoiceIdMap.get(o.linkedInvoiceId) ?? null
+          : null,
+        linkedProjectId: o.linkedProjectId
+          ? projectIdMap.get(o.linkedProjectId) ?? null
+          : null,
+        createdAt: new Date(o.createdAt),
+        confirmedAt: o.confirmedAt ? new Date(o.confirmedAt) : null,
+      });
+    }
+
+    // 4b. CRM Deals & Party Notes
+    const dealIdMap = new Map<string, string>();
+    for (const d of seed.deals) {
+      const newDealId = uid('deal');
+      dealIdMap.set(d.id, newDealId);
+      await tx.insert(crmDeals).values({
+        id: newDealId,
+        workspaceId,
+        code: d.code,
+        partyId: partyIdMap.get(d.partyId)!,
+        titleFa: d.title.fa,
+        titleEn: d.title.en,
+        stage: d.stage,
+        valueCents: toCents(d.valueUsd),
+        probability: d.probability,
+        expectedCloseAt: new Date(d.expectedCloseAt),
+        ownerNameFa: d.ownerName.fa,
+        ownerNameEn: d.ownerName.en,
+        source: d.source,
+        linkedOrderId: d.linkedOrderId ? orderIdMap.get(d.linkedOrderId) ?? null : null,
+        notes: d.notes ?? null,
+        createdAt: new Date(d.createdAt),
+        updatedAt: new Date(d.updatedAt),
+      });
+    }
+
+    for (const n of seed.partyNotes) {
+      await tx.insert(partyNotes).values({
+        id: uid('pnt'),
+        workspaceId,
+        partyId: partyIdMap.get(n.partyId)!,
+        dealId: n.dealId ? dealIdMap.get(n.dealId) ?? null : null,
+        kind: n.kind,
+        authorName: n.authorName,
+        content: n.content,
+        followUpAt: n.followUpAt ? new Date(n.followUpAt) : null,
+        createdAt: new Date(n.createdAt),
+      });
+    }
+
+    // 5. Projects, Tasks, Subtasks & Time Entries
+    const taskIdMap = new Map<string, string>();
+    for (const prj of seed.projects) {
+      const newPrjId = projectIdMap.get(prj.id)!;
+      await tx.insert(projects).values({
+        id: newPrjId,
+        workspaceId,
+        code: prj.code,
+        titleFa: prj.title.fa,
+        titleEn: prj.title.en,
+        description: prj.description ?? null,
+        partyId: partyIdMap.get(prj.partyId)!,
+        linkedOrderId: prj.linkedOrderId
+          ? orderIdMap.get(prj.linkedOrderId) ?? null
+          : null,
+        hourlyRateCents: toCents(prj.hourlyRateUsd || 85),
+        status: prj.status,
+        createdAt: new Date(prj.createdAt),
+      });
+
+      for (const tk of prj.tasks) {
+        const newTaskId = uid('tsk');
+        taskIdMap.set(tk.id, newTaskId);
+        await tx.insert(projectTasks).values({
+          id: newTaskId,
+          workspaceId,
+          projectId: newPrjId,
+          titleFa: tk.title.fa,
+          titleEn: tk.title.en,
+          assigneeFa: tk.assignee.fa,
+          assigneeEn: tk.assignee.en,
+          status: tk.status,
+          priority: tk.priority || 'medium',
+          estimatedMinutes: tk.estimatedMinutes ?? 120,
+          dueDate: new Date(tk.dueDate),
+        });
+
+        if (tk.subtasks && tk.subtasks.length > 0) {
+          await tx.insert(projectSubtasks).values(
+            tk.subtasks.map((sub) => ({
+              id: uid('sub'),
+              workspaceId,
+              projectId: newPrjId,
+              taskId: newTaskId,
+              title: sub.title,
+              completed: sub.completed,
+              createdAt: new Date(sub.createdAt),
+            })),
+          );
+        }
+      }
+    }
+
+    if (seed.timeEntries.length > 0) {
+      await tx.insert(timeEntries).values(
+        seed.timeEntries.map((te) => ({
+          id: uid('tme'),
+          workspaceId,
+          projectId: projectIdMap.get(te.projectId)!,
+          taskId: te.taskId ? taskIdMap.get(te.taskId) ?? null : null,
+          userId: options.ownerUserId ?? null,
+          userName: te.userName,
+          description: te.description,
+          startedAt: new Date(te.startedAt),
+          endedAt: te.endedAt ? new Date(te.endedAt) : null,
+          durationMinutes: te.durationMinutes,
+          billable: te.billable,
+          hourlyRateCents: toCents(te.hourlyRateUsd || 85),
+          invoiceId: null,
+          createdAt: new Date(te.createdAt),
+        })),
+      );
+    }
+
+    // 5b. Chart of Accounts
+    await tx.insert(ledgerAccounts).values(
+      seed.accounts.map((acc) => ({
+        id: uid('acc'),
+        workspaceId,
+        code: acc.code,
+        nameFa: acc.name.fa,
+        nameEn: acc.name.en,
+        accountType: acc.type,
+        isSystem: acc.isSystem,
+        createdAt: new Date(acc.createdAt),
+      })),
+    );
+
+    // 5c. Quotes
+    for (const qt of seed.quotes) {
+      const subCents = toCents(qt.subtotalUsd);
+      const txCents = Math.round((subCents * taxBps) / 10000);
+      await tx.insert(financeQuotes).values({
+        id: uid('qt'),
+        workspaceId,
+        number: qt.number,
+        partyId: partyIdMap.get(qt.partyId)!,
+        status: qt.status,
+        lines: qt.lines.map((l) => ({
+          description: l.description,
+          quantity: l.quantity,
+          unitPriceCents: toCents(l.unitPriceUsd),
+          itemId: l.itemId ? catalogIdMap.get(l.itemId) : undefined,
+        })),
+        subtotalCents: subCents,
+        taxRateBps: taxBps,
+        taxCents: txCents,
+        totalCents: subCents + txCents,
+        validUntil: new Date(qt.validUntil),
+        notes: qt.notes ?? null,
+        createdAt: new Date(qt.createdAt),
+      });
+    }
+
+    // 6. Invoices & Payments
+    for (const inv of seed.invoices) {
+      const subCents = toCents(inv.subtotalUsd);
+      const txCents = Math.round((subCents * taxBps) / 10000);
+      const totCents = subCents + txCents;
+      const mappedInvId = invoiceIdMap.get(inv.id)!;
+      await tx.insert(invoices).values({
+        id: mappedInvId,
+        workspaceId,
+        number: inv.number,
+        partyId: partyIdMap.get(inv.partyId)!,
+        orderId: inv.orderId ? (orderIdMap.get(inv.orderId) ?? null) : null,
+        projectId: inv.projectId
+          ? (projectIdMap.get(inv.projectId) ?? null)
+          : null,
+        quoteId: null,
+        status: inv.status,
+        subtotalCents: subCents,
+        taxRateBps: taxBps,
+        taxCents: txCents,
+        totalCents: totCents,
+        paidCents: inv.status === 'paid' ? totCents : toCents(inv.paidUsd ?? 0),
+        creditedCents: toCents(inv.creditedUsd ?? 0),
+        countryPack,
+        issuedAt: new Date(inv.issuedAt),
+        dueDate: inv.dueDate ? new Date(inv.dueDate) : null,
+        paidAt: inv.paidAt ? new Date(inv.paidAt) : null,
+      });
+
+      if (inv.payments && inv.payments.length > 0) {
+        await tx.insert(invoicePayments).values(
+          inv.payments.map((pay) => ({
+            id: uid('pay'),
+            workspaceId,
+            invoiceId: mappedInvId,
+            amountCents: inv.status === 'paid' ? totCents : toCents(pay.amountUsd),
+            method: pay.method,
+            reference: pay.reference,
+            note: pay.note ?? null,
+            paidAt: new Date(pay.paidAt),
+          })),
+        );
+      }
+    }
+
+    // 6a. Recurring Invoice Schedules
+    for (const rec of seed.recurringInvoices) {
+      const subCents = toCents(rec.subtotalUsd);
+      const txCents = Math.round((subCents * taxBps) / 10000);
+      await tx.insert(recurringInvoices).values({
+        id: uid('rec'),
+        workspaceId,
+        title: rec.title,
+        partyId: partyIdMap.get(rec.partyId)!,
+        frequency: rec.frequency,
+        lines: rec.lines.map((l) => ({
+          description: l.description,
+          quantity: l.quantity,
+          unitPriceCents: toCents(l.unitPriceUsd),
+          itemId: l.itemId ? catalogIdMap.get(l.itemId) : undefined,
+        })),
+        subtotalCents: subCents,
+        taxRateBps: taxBps,
+        taxCents: txCents,
+        totalCents: subCents + txCents,
+        status: rec.status,
+        nextRunDate: new Date(rec.nextRunDate),
+        lastGeneratedAt: rec.lastGeneratedAt ? new Date(rec.lastGeneratedAt) : null,
+        endDate: rec.endDate ? new Date(rec.endDate) : null,
+        generatedCount: rec.generatedCount,
+        notes: rec.notes ?? null,
+        createdByName: rec.createdByName,
+        createdAt: new Date(rec.createdAt),
+      });
+    }
+
+    // 6b. Expenses
+    if (seed.expenses.length > 0) {
+      await tx.insert(financeExpenses).values(
+        seed.expenses.map((exp) => ({
+          id: uid('exp'),
+          workspaceId,
+          number: exp.number,
+          vendorName: exp.vendorName,
+          description: exp.description,
+          accountCode: exp.accountCode,
+          projectId: exp.projectId ? (projectIdMap.get(exp.projectId) ?? null) : null,
+          amountCents: toCents(exp.amountUsd),
+          status: exp.status,
+          expenseDate: new Date(exp.expenseDate),
+          receiptRef: exp.receiptRef ?? null,
+          createdByName: exp.createdByName,
+          approvedAt: exp.approvedAt ? new Date(exp.approvedAt) : null,
+          createdAt: new Date(exp.createdAt),
+        })),
+      );
+    }
+
+    // 7. Double-Entry Ledger
+    for (const entry of seed.ledger) {
+      const entryId = uid('jrn');
+      await tx.insert(journalEntries).values({
+        id: entryId,
+        workspaceId,
+        reference: entry.reference,
+        descriptionFa: entry.description.fa,
+        descriptionEn: entry.description.en,
+        createdAt: new Date(entry.createdAt),
+      });
+      await tx.insert(journalLines).values(
+        entry.lines.map((ln) => ({
+          id: uid('jln'),
+          workspaceId,
+          entryId,
+          accountCode: ln.accountCode,
+          accountNameFa: ln.accountName.fa,
+          accountNameEn: ln.accountName.en,
+          debitCents: toCents(ln.debitUsd),
+          creditCents: toCents(ln.creditUsd),
+        })),
+      );
+    }
+
+    // 8. Activities
+    await tx.insert(activities).values(
+      seed.activities.map((a) => ({
+        id: uid('act'),
+        workspaceId,
+        entityType: a.entityType,
+        entityId:
+          partyIdMap.get(a.entityId) ??
+          orderIdMap.get(a.entityId) ??
+          invoiceIdMap.get(a.entityId) ??
+          poIdMap.get(a.entityId) ??
+          billIdMap.get(a.entityId) ??
+          warehouseIdMap.get(a.entityId) ??
+          workspaceId,
+        actorType: a.actorType,
+        actorNameFa: a.actorName.fa,
+        actorNameEn: a.actorName.en,
+        eventName: a.eventName,
+        summaryFa: a.summary.fa,
+        summaryEn: a.summary.en,
+        createdAt: new Date(a.createdAt),
+      })),
+    );
+
+    // 9. Automations
+    await tx.insert(automations).values(
+      seed.automations.map((aut) => ({
+        id: uid('aut'),
+        workspaceId,
+        ruleKey: aut.id,
+        nameFa: aut.name.fa,
+        nameEn: aut.name.en,
+        triggerEvent: aut.triggerEvent,
+        conditionFa: aut.conditionLabel.fa,
+        conditionEn: aut.conditionLabel.en,
+        actionFa: aut.actionLabel.fa,
+        actionEn: aut.actionLabel.en,
+        targetModule: aut.targetModule,
+        enabled: aut.enabled,
+        runsCount: aut.runsCount,
+      })),
+    );
+
+    // 10. HR & Marketing seed records
+    await tx.insert(employees).values(
+      seed.employees.map((e) => ({
+        id: uid('emp'),
+        workspaceId,
+        nameFa: e.name.fa,
+        nameEn: e.name.en,
+        roleFa: e.role.fa,
+        roleEn: e.role.en,
+        departmentFa: e.department.fa,
+        departmentEn: e.department.en,
+        email: e.email,
+        status: e.status,
+        joinedAt: new Date(e.joinedAt),
+      })),
+    );
+
+    await tx.insert(campaigns).values(
+      seed.campaigns.map((c) => ({
+        id: uid('cmp'),
+        workspaceId,
+        nameFa: c.name.fa,
+        nameEn: c.name.en,
+        channelFa: c.channel.fa,
+        channelEn: c.channel.en,
+        audienceFa: c.audience.fa,
+        audienceEn: c.audience.en,
+        sentCount: c.sentCount,
+        conversionRateBps: Math.round(c.conversionRate * 100),
+        status: c.status,
+        launchedAt: new Date(c.launchedAt),
+      })),
+    );
+  });
+}
+
+export async function getWorkspaceState(
+  workspaceId: string,
+): Promise<WorkspaceState> {
+  const [
+    wsRows,
+    uiConfigRows,
+    modRows,
+    partyRows,
+    dealRows,
+    noteRows,
+    categoryRows,
+    catRows,
+    variantRows,
+    warehouseRows,
+    whStockRows,
+    movementRows,
+    poRows,
+    billRows,
+    billPaymentRows,
+    orderRows,
+    projectRows,
+    taskRows,
+    subtaskRows,
+    taskCommentRows,
+    timeEntryRows,
+    accountRowsInitial,
+    quoteRows,
+    invoiceRows,
+    creditNoteRows,
+    recurringRows,
+    paymentRows,
+    expenseRows,
+    entryRows,
+    lineRows,
+    activityRows,
+    autoRows,
+    workflowRunRows,
+    empRows,
+    leaveRows,
+    campRows,
+    leadFormRows,
+  ] = await Promise.all([
+    db.select().from(workspaces).where(eq(workspaces.id, workspaceId)).limit(1),
+    db
+      .select()
+      .from(workspaceUiConfig)
+      .where(eq(workspaceUiConfig.workspaceId, workspaceId))
+      .limit(1),
+    db
+      .select()
+      .from(workspaceModules)
+      .where(eq(workspaceModules.workspaceId, workspaceId)),
+    db
+      .select()
+      .from(parties)
+      .where(eq(parties.workspaceId, workspaceId))
+      .orderBy(desc(parties.createdAt)),
+    db
+      .select()
+      .from(crmDeals)
+      .where(eq(crmDeals.workspaceId, workspaceId))
+      .orderBy(desc(crmDeals.updatedAt)),
+    db
+      .select()
+      .from(partyNotes)
+      .where(eq(partyNotes.workspaceId, workspaceId))
+      .orderBy(desc(partyNotes.createdAt))
+      .limit(120),
+    db
+      .select()
+      .from(productCategories)
+      .where(eq(productCategories.workspaceId, workspaceId)),
+    db
+      .select()
+      .from(catalogItems)
+      .where(eq(catalogItems.workspaceId, workspaceId)),
+    db
+      .select()
+      .from(productVariants)
+      .where(eq(productVariants.workspaceId, workspaceId)),
+    db
+      .select()
+      .from(warehouses)
+      .where(eq(warehouses.workspaceId, workspaceId)),
+    db
+      .select()
+      .from(warehouseStocks)
+      .where(eq(warehouseStocks.workspaceId, workspaceId)),
+    db
+      .select()
+      .from(stockMovements)
+      .where(eq(stockMovements.workspaceId, workspaceId))
+      .orderBy(desc(stockMovements.createdAt))
+      .limit(200),
+    db
+      .select()
+      .from(purchaseOrders)
+      .where(eq(purchaseOrders.workspaceId, workspaceId))
+      .orderBy(desc(purchaseOrders.createdAt)),
+    db
+      .select()
+      .from(vendorBills)
+      .where(eq(vendorBills.workspaceId, workspaceId))
+      .orderBy(desc(vendorBills.issuedAt)),
+    db
+      .select()
+      .from(vendorBillPayments)
+      .where(eq(vendorBillPayments.workspaceId, workspaceId))
+      .orderBy(desc(vendorBillPayments.paidAt)),
+    db
+      .select()
+      .from(salesOrders)
+      .where(eq(salesOrders.workspaceId, workspaceId))
+      .orderBy(desc(salesOrders.createdAt)),
+    db
+      .select()
+      .from(projects)
+      .where(eq(projects.workspaceId, workspaceId))
+      .orderBy(desc(projects.createdAt)),
+    db
+      .select()
+      .from(projectTasks)
+      .where(eq(projectTasks.workspaceId, workspaceId)),
+    db
+      .select()
+      .from(projectSubtasks)
+      .where(eq(projectSubtasks.workspaceId, workspaceId)),
+    db
+      .select()
+      .from(projectTaskComments)
+      .where(eq(projectTaskComments.workspaceId, workspaceId))
+      .orderBy(desc(projectTaskComments.createdAt)),
+    db
+      .select()
+      .from(timeEntries)
+      .where(eq(timeEntries.workspaceId, workspaceId))
+      .orderBy(desc(timeEntries.startedAt)),
+    db
+      .select()
+      .from(ledgerAccounts)
+      .where(eq(ledgerAccounts.workspaceId, workspaceId)),
+    db
+      .select()
+      .from(financeQuotes)
+      .where(eq(financeQuotes.workspaceId, workspaceId))
+      .orderBy(desc(financeQuotes.createdAt)),
+    db
+      .select()
+      .from(invoices)
+      .where(eq(invoices.workspaceId, workspaceId))
+      .orderBy(desc(invoices.issuedAt)),
+    db
+      .select()
+      .from(creditNotes)
+      .where(eq(creditNotes.workspaceId, workspaceId))
+      .orderBy(desc(creditNotes.issuedAt)),
+    db
+      .select()
+      .from(recurringInvoices)
+      .where(eq(recurringInvoices.workspaceId, workspaceId))
+      .orderBy(recurringInvoices.nextRunDate),
+    db
+      .select()
+      .from(invoicePayments)
+      .where(eq(invoicePayments.workspaceId, workspaceId))
+      .orderBy(desc(invoicePayments.paidAt)),
+    db
+      .select()
+      .from(financeExpenses)
+      .where(eq(financeExpenses.workspaceId, workspaceId))
+      .orderBy(desc(financeExpenses.expenseDate)),
+    db
+      .select()
+      .from(journalEntries)
+      .where(eq(journalEntries.workspaceId, workspaceId))
+      .orderBy(desc(journalEntries.createdAt)),
+    db
+      .select()
+      .from(journalLines)
+      .where(eq(journalLines.workspaceId, workspaceId)),
+    db
+      .select()
+      .from(activities)
+      .where(eq(activities.workspaceId, workspaceId))
+      .orderBy(desc(activities.createdAt))
+      .limit(40),
+    db
+      .select()
+      .from(automations)
+      .where(eq(automations.workspaceId, workspaceId)),
+    db
+      .select()
+      .from(workflowRuns)
+      .where(eq(workflowRuns.workspaceId, workspaceId))
+      .orderBy(desc(workflowRuns.createdAt))
+      .limit(80),
+    db.select().from(employees).where(eq(employees.workspaceId, workspaceId)),
+    db
+      .select()
+      .from(hrLeaveRequests)
+      .where(eq(hrLeaveRequests.workspaceId, workspaceId))
+      .orderBy(desc(hrLeaveRequests.createdAt)),
+    db.select().from(campaigns).where(eq(campaigns.workspaceId, workspaceId)),
+    db
+      .select()
+      .from(marketingLeadForms)
+      .where(eq(marketingLeadForms.workspaceId, workspaceId))
+      .orderBy(desc(marketingLeadForms.createdAt)),
+  ]);
+
+  const ws = wsRows[0];
+  if (!ws) {
+    throw new Error('Workspace not found.');
+  }
+
+  let accountRows = accountRowsInitial;
+  const existingCodes = new Set(accountRows.map((a) => a.code));
+  const missingAccounts = DEFAULT_LEDGER_ACCOUNTS.filter(
+    (acc) => !existingCodes.has(acc.code),
+  );
+  if (missingAccounts.length > 0) {
+    await db
+      .insert(ledgerAccounts)
+      .values(
+        missingAccounts.map((acc) => ({
+          id: uid('acc'),
+          workspaceId,
+          code: acc.code,
+          nameFa: acc.name.fa,
+          nameEn: acc.name.en,
+          accountType: acc.type,
+          isSystem: acc.isSystem,
+        })),
+      )
+      .onConflictDoNothing();
+    accountRows = await db
+      .select()
+      .from(ledgerAccounts)
+      .where(eq(ledgerAccounts.workspaceId, workspaceId));
+  }
+  accountRows.sort((a, b) => a.code.localeCompare(b.code));
+
+  const enabledMap = new Map<string, boolean>(
+    modRows.map((m) => [m.moduleId, m.enabled]),
+  );
+
+  const uiRow = uiConfigRows[0];
+  const resolvedUiConfig: WorkspaceUiConfig = uiRow
+    ? {
+        businessMode: (uiRow.businessMode as BusinessMode) || 'hybrid',
+        primaryActionMode: (uiRow.primaryActionMode as PrimaryActionMode) || 'quick_menu',
+        dealConversionTargets: Array.isArray(uiRow.dealConversionTargets)
+          ? (uiRow.dealConversionTargets as DealConversionTarget[])
+          : [...DEFAULT_WORKSPACE_UI_CONFIG.dealConversionTargets],
+        hiddenNavSections: Array.isArray(uiRow.hiddenNavSections)
+          ? (uiRow.hiddenNavSections as NavSection[])
+          : [],
+        sidebarOrder: Array.isArray(uiRow.sidebarOrder)
+          ? (uiRow.sidebarOrder as NavSection[])
+          : [],
+        labelOverrides:
+          uiRow.labelOverrides && typeof uiRow.labelOverrides === 'object'
+            ? uiRow.labelOverrides
+            : {},
+      }
+    : {
+        ...DEFAULT_WORKSPACE_UI_CONFIG,
+        dealConversionTargets: [...DEFAULT_WORKSPACE_UI_CONFIG.dealConversionTargets],
+        hiddenNavSections: [],
+        sidebarOrder: [],
+        labelOverrides: {},
+      };
+
+  return {
+    config: {
+      id: ws.id,
+      slug: ws.slug,
+      name: { fa: ws.nameFa, en: ws.nameEn },
+      locale: ws.locale as Locale,
+      calendar: ws.calendar as CalendarSystem,
+      currency: ws.currency as CurrencyCode,
+      countryPack: ws.countryPack as CountryPackId,
+      fiscalYearStart: { fa: ws.fiscalYearStartFa, en: ws.fiscalYearStartEn },
+      uiConfig: resolvedUiConfig,
+    },
+    modules: MODULE_MANIFEST_DEFINITIONS.map((def) => ({
+      ...def,
+      enabled: enabledMap.has(def.id) ? enabledMap.get(def.id)! : def.enabled,
+    })),
+    parties: partyRows.map((p) => ({
+      id: p.id,
+      code: p.code,
+      name: { fa: p.nameFa, en: p.nameEn },
+      contactName: { fa: p.contactFa, en: p.contactEn },
+      email: p.email,
+      phone: p.phone,
+      city: { fa: p.cityFa, en: p.cityEn },
+      roles: p.roles as PartyRole[],
+      source: (p.source || 'direct') as PartySource,
+      leadScore: p.leadScore ?? 50,
+      nextFollowUpAt: p.nextFollowUpAt ? p.nextFollowUpAt.toISOString() : undefined,
+      lifetimeValueUsd: fromCents(p.lifetimeValueCents),
+      createdAt: p.createdAt.toISOString(),
+    })),
+    deals: dealRows.map((d) => ({
+      id: d.id,
+      code: d.code,
+      partyId: d.partyId,
+      title: { fa: d.titleFa, en: d.titleEn },
+      stage: d.stage as DealStage,
+      valueUsd: fromCents(d.valueCents),
+      probability: d.probability,
+      expectedCloseAt: d.expectedCloseAt.toISOString(),
+      ownerName: { fa: d.ownerNameFa, en: d.ownerNameEn },
+      source: (d.source || 'direct') as PartySource,
+      linkedOrderId: d.linkedOrderId ?? undefined,
+      linkedProjectId: d.linkedProjectId ?? undefined,
+      linkedQuoteId: d.linkedQuoteId ?? undefined,
+      linkedContractId: d.linkedContractId ?? undefined,
+      notes: d.notes ?? undefined,
+      createdAt: d.createdAt.toISOString(),
+      updatedAt: d.updatedAt.toISOString(),
+    })),
+    partyNotes: noteRows.map((n) => ({
+      id: n.id,
+      partyId: n.partyId,
+      dealId: n.dealId ?? undefined,
+      kind: n.kind as PartyNoteKind,
+      authorName: n.authorName,
+      content: n.content,
+      followUpAt: n.followUpAt ? n.followUpAt.toISOString() : undefined,
+      createdAt: n.createdAt.toISOString(),
+    })),
+    categories: categoryRows.map((cat) => ({
+      id: cat.id,
+      name: { fa: cat.nameFa, en: cat.nameEn },
+      slug: cat.slug,
+      parentId: cat.parentId ?? undefined,
+      createdAt: cat.createdAt.toISOString(),
+    })),
+    warehouses: warehouseRows.map((w) => ({
+      id: w.id,
+      code: w.code,
+      name: { fa: w.nameFa, en: w.nameEn },
+      city: { fa: w.cityFa, en: w.cityEn },
+      address: w.address ?? undefined,
+      isDefault: w.isDefault,
+      status: w.status as 'active' | 'inactive',
+      createdAt: w.createdAt.toISOString(),
+    })),
+    warehouseStocks: whStockRows.map((s) => ({
+      id: s.id,
+      warehouseId: s.warehouseId,
+      catalogItemId: s.catalogItemId,
+      variantId: s.variantId ?? undefined,
+      quantityOnHand: s.quantityOnHand,
+      quantityReserved: s.quantityReserved,
+      updatedAt: s.updatedAt.toISOString(),
+    })),
+    stockMovements: movementRows.map((m) => ({
+      id: m.id,
+      number: m.number,
+      movementType: m.movementType as StockMovementType,
+      catalogItemId: m.catalogItemId,
+      variantId: m.variantId ?? undefined,
+      fromWarehouseId: m.fromWarehouseId ?? undefined,
+      toWarehouseId: m.toWarehouseId ?? undefined,
+      quantity: m.quantity,
+      referenceType: m.referenceType ?? undefined,
+      referenceId: m.referenceId ?? undefined,
+      note: m.note ?? undefined,
+      createdByName: m.createdByName,
+      createdAt: m.createdAt.toISOString(),
+    })),
+    purchaseOrders: poRows.map((po) => ({
+      id: po.id,
+      number: po.number,
+      vendorId: po.vendorId,
+      warehouseId: po.warehouseId,
+      status: po.status as PurchaseOrderStatus,
+      lines: po.lines.map((l) => ({
+        itemId: l.itemId,
+        variantId: l.variantId,
+        description: l.description,
+        orderedQty: l.orderedQty,
+        receivedQty: l.receivedQty,
+        unitCostUsd: fromCents(l.unitCostCents),
+      })),
+      subtotalUsd: fromCents(po.subtotalCents),
+      taxRate: po.taxRateBps / 10000,
+      taxUsd: fromCents(po.taxCents),
+      totalUsd: fromCents(po.totalCents),
+      expectedDate: po.expectedDate ? po.expectedDate.toISOString() : undefined,
+      notes: po.notes ?? undefined,
+      linkedBillId: po.linkedBillId ?? undefined,
+      createdByName: po.createdByName,
+      createdAt: po.createdAt.toISOString(),
+      receivedAt: po.receivedAt ? po.receivedAt.toISOString() : undefined,
+    })),
+    vendorBills: billRows.map((b) => ({
+      id: b.id,
+      number: b.number,
+      vendorId: b.vendorId,
+      purchaseOrderId: b.purchaseOrderId ?? undefined,
+      status: b.status as VendorBillStatus,
+      subtotalUsd: fromCents(b.subtotalCents),
+      taxRate: b.taxRateBps / 10000,
+      taxUsd: fromCents(b.taxCents),
+      totalUsd: fromCents(b.totalCents),
+      paidUsd: fromCents(b.paidCents),
+      issuedAt: b.issuedAt.toISOString(),
+      dueDate: b.dueDate ? b.dueDate.toISOString() : undefined,
+      paidAt: b.paidAt ? b.paidAt.toISOString() : undefined,
+      notes: b.notes ?? undefined,
+      createdByName: b.createdByName,
+      payments: billPaymentRows
+        .filter((vp) => vp.billId === b.id)
+        .map((vp) => ({
+          id: vp.id,
+          billId: vp.billId,
+          amountUsd: fromCents(vp.amountCents),
+          method: vp.method as PaymentMethod,
+          reference: vp.reference,
+          note: vp.note ?? undefined,
+          paidAt: vp.paidAt.toISOString(),
+        })),
+    })),
+    catalog: catRows.map((c) => {
+      const itemVariants = variantRows
+        .filter((v) => v.catalogItemId === c.id)
+        .map((v) => ({
+          id: v.id,
+          catalogItemId: v.catalogItemId,
+          sku: v.sku,
+          barcode: v.barcode ?? undefined,
+          name: { fa: v.nameFa, en: v.nameEn },
+          attributes: v.attributes ?? {},
+          priceDeltaUsd: fromCents(v.priceDeltaCents),
+          costPriceUsd: fromCents(v.costPriceCents),
+          stockOnHand: v.stockOnHand,
+          stockReserved: v.stockReserved,
+          createdAt: v.createdAt.toISOString(),
+        }));
+      return {
+        id: c.id,
+        sku: c.sku,
+        barcode: c.barcode ?? undefined,
+        categoryId: c.categoryId ?? undefined,
+        name: { fa: c.nameFa, en: c.nameEn },
+        itemType: c.itemType as CatalogItemType,
+        unitPriceUsd: fromCents(c.unitPriceCents),
+        costPriceUsd: fromCents(c.costPriceCents ?? 0),
+        trackInventory: c.trackInventory,
+        hasVariants: c.hasVariants || itemVariants.length > 0,
+        stockOnHand: c.stockOnHand,
+        stockReserved: c.stockReserved,
+        reorderPoint: c.reorderPoint,
+        imageUrl: c.imageUrl ?? undefined,
+        projectTemplateTasks: c.projectTemplateTasks ?? undefined,
+        variants: itemVariants,
+      };
+    }),
+    orders: orderRows.map((o) => ({
+      id: o.id,
+      number: o.number,
+      partyId: o.partyId,
+      warehouseId: o.warehouseId ?? undefined,
+      status: o.status as OrderStatus,
+      lines: o.lines.map((l) => ({
+        itemId: l.itemId,
+        quantity: l.quantity,
+        unitPriceUsd: fromCents(l.unitPriceCents),
+      })),
+      subtotalUsd: fromCents(o.subtotalCents),
+      taxRate: o.taxRateBps / 10000,
+      taxUsd: fromCents(o.taxCents),
+      totalUsd: fromCents(o.totalCents),
+      createdAt: o.createdAt.toISOString(),
+      confirmedAt: o.confirmedAt ? o.confirmedAt.toISOString() : undefined,
+      linkedInvoiceId: o.linkedInvoiceId ?? undefined,
+      linkedProjectId: o.linkedProjectId ?? undefined,
+    })),
+    projects: projectRows.map((p) => ({
+      id: p.id,
+      code: p.code,
+      title: { fa: p.titleFa, en: p.titleEn },
+      description: p.description ?? undefined,
+      partyId: p.partyId,
+      linkedOrderId: p.linkedOrderId ?? undefined,
+      hourlyRateUsd: fromCents(p.hourlyRateCents ?? 8500),
+      status: p.status as 'active' | 'completed',
+      createdAt: p.createdAt.toISOString(),
+      tasks: taskRows
+        .filter((tk) => tk.projectId === p.id)
+        .map((tk) => ({
+          id: tk.id,
+          title: { fa: tk.titleFa, en: tk.titleEn },
+          assignee: { fa: tk.assigneeFa, en: tk.assigneeEn },
+          status: tk.status as TaskStatus,
+          priority: (tk.priority || 'medium') as TaskPriority,
+          estimatedMinutes: tk.estimatedMinutes ?? 120,
+          dueDate: tk.dueDate.toISOString(),
+          subtasks: subtaskRows
+            .filter((sub) => sub.taskId === tk.id)
+            .map((sub) => ({
+              id: sub.id,
+              taskId: sub.taskId,
+              title: sub.title,
+              completed: sub.completed,
+              createdAt: sub.createdAt.toISOString(),
+            })),
+          comments: taskCommentRows
+            .filter((cmt) => cmt.taskId === tk.id)
+            .map((cmt) => ({
+              id: cmt.id,
+              projectId: cmt.projectId,
+              taskId: cmt.taskId,
+              authorUserId: cmt.authorUserId ?? undefined,
+              authorName: cmt.authorName,
+              content: cmt.content,
+              createdAt: cmt.createdAt.toISOString(),
+            })),
+        })),
+    })),
+    timeEntries: timeEntryRows.map((te) => ({
+      id: te.id,
+      projectId: te.projectId,
+      taskId: te.taskId ?? undefined,
+      userId: te.userId ?? undefined,
+      userName: te.userName,
+      description: te.description,
+      startedAt: te.startedAt.toISOString(),
+      endedAt: te.endedAt ? te.endedAt.toISOString() : undefined,
+      durationMinutes: te.durationMinutes,
+      billable: te.billable,
+      hourlyRateUsd: fromCents(te.hourlyRateCents ?? 8500),
+      invoiceId: te.invoiceId ?? undefined,
+      createdAt: te.createdAt.toISOString(),
+    })),
+    accounts: accountRows.map((acc) => ({
+      id: acc.id,
+      code: acc.code,
+      name: { fa: acc.nameFa, en: acc.nameEn },
+      type: acc.accountType as AccountType,
+      isSystem: acc.isSystem,
+      createdAt: acc.createdAt.toISOString(),
+    })),
+    quotes: quoteRows.map((qt) => ({
+      id: qt.id,
+      number: qt.number,
+      partyId: qt.partyId,
+      status: qt.status as QuoteStatus,
+      lines: qt.lines.map((l) => ({
+        description: l.description,
+        quantity: l.quantity,
+        unitPriceUsd: fromCents(l.unitPriceCents),
+        itemId: l.itemId,
+      })),
+      subtotalUsd: fromCents(qt.subtotalCents),
+      taxRate: qt.taxRateBps / 10000,
+      taxUsd: fromCents(qt.taxCents),
+      totalUsd: fromCents(qt.totalCents),
+      validUntil: qt.validUntil.toISOString(),
+      notes: qt.notes ?? undefined,
+      linkedInvoiceId: qt.linkedInvoiceId ?? undefined,
+      createdAt: qt.createdAt.toISOString(),
+    })),
+    invoices: invoiceRows.map((inv) => {
+      const effectivePaidCents =
+        inv.status === 'paid' && inv.paidCents === 0
+          ? inv.totalCents
+          : inv.paidCents;
+      return {
+        id: inv.id,
+        number: inv.number,
+        partyId: inv.partyId,
+        orderId: inv.orderId ?? undefined,
+        projectId: inv.projectId ?? undefined,
+        quoteId: inv.quoteId ?? undefined,
+        status: inv.status as InvoiceStatus,
+        subtotalUsd: fromCents(inv.subtotalCents),
+        taxRate: inv.taxRateBps / 10000,
+        taxUsd: fromCents(inv.taxCents),
+        totalUsd: fromCents(inv.totalCents),
+        paidUsd: fromCents(effectivePaidCents),
+        creditedUsd: fromCents(inv.creditedCents ?? 0),
+        countryPack: inv.countryPack as CountryPackId,
+        issuedAt: inv.issuedAt.toISOString(),
+        dueDate: inv.dueDate ? inv.dueDate.toISOString() : undefined,
+        paidAt: inv.paidAt ? inv.paidAt.toISOString() : undefined,
+        payments: paymentRows
+          .filter((pay) => pay.invoiceId === inv.id)
+          .map((pay) => ({
+            id: pay.id,
+            invoiceId: pay.invoiceId,
+            amountUsd: fromCents(pay.amountCents),
+            method: pay.method as PaymentMethod,
+            reference: pay.reference,
+            note: pay.note ?? undefined,
+            paidAt: pay.paidAt.toISOString(),
+          })),
+      };
+    }),
+    creditNotes: creditNoteRows.map((cn) => {
+      const srcInv = invoiceRows.find((i) => i.id === cn.invoiceId);
+      return {
+        id: cn.id,
+        number: cn.number,
+        invoiceId: cn.invoiceId,
+        invoiceNumber: srcInv?.number,
+        partyId: cn.partyId,
+        reason: cn.reason,
+        subtotalUsd: fromCents(cn.subtotalCents),
+        taxRate: cn.taxRateBps / 10000,
+        taxUsd: fromCents(cn.taxCents),
+        totalUsd: fromCents(cn.totalCents),
+        refundUsd: fromCents(cn.refundCents),
+        arReducedUsd: fromCents(cn.arReducedCents),
+        createdByName: cn.createdByName,
+        issuedAt: cn.issuedAt.toISOString(),
+      };
+    }),
+    recurringInvoices: recurringRows.map((rec) => ({
+      id: rec.id,
+      title: rec.title,
+      partyId: rec.partyId,
+      frequency: rec.frequency as RecurringFrequency,
+      lines: rec.lines.map((l) => ({
+        description: l.description,
+        quantity: l.quantity,
+        unitPriceUsd: fromCents(l.unitPriceCents),
+        itemId: l.itemId,
+      })),
+      subtotalUsd: fromCents(rec.subtotalCents),
+      taxRate: rec.taxRateBps / 10000,
+      taxUsd: fromCents(rec.taxCents),
+      totalUsd: fromCents(rec.totalCents),
+      status: rec.status as RecurringScheduleStatus,
+      nextRunDate: rec.nextRunDate.toISOString(),
+      lastGeneratedAt: rec.lastGeneratedAt ? rec.lastGeneratedAt.toISOString() : undefined,
+      endDate: rec.endDate ? rec.endDate.toISOString() : undefined,
+      generatedCount: rec.generatedCount,
+      notes: rec.notes ?? undefined,
+      createdByName: rec.createdByName,
+      createdAt: rec.createdAt.toISOString(),
+    })),
+    expenses: expenseRows.map((exp) => ({
+      id: exp.id,
+      number: exp.number,
+      vendorName: exp.vendorName,
+      description: exp.description,
+      accountCode: exp.accountCode,
+      projectId: exp.projectId ?? undefined,
+      amountUsd: fromCents(exp.amountCents),
+      status: exp.status as ExpenseStatus,
+      expenseDate: exp.expenseDate.toISOString(),
+      receiptRef: exp.receiptRef ?? undefined,
+      createdByName: exp.createdByName,
+      approvedAt: exp.approvedAt ? exp.approvedAt.toISOString() : undefined,
+      createdAt: exp.createdAt.toISOString(),
+    })),
+    ledger: entryRows.map((entry) => ({
+      id: entry.id,
+      reference: entry.reference,
+      description: { fa: entry.descriptionFa, en: entry.descriptionEn },
+      createdAt: entry.createdAt.toISOString(),
+      lines: lineRows
+        .filter((l) => l.entryId === entry.id)
+        .map((l) => ({
+          accountCode: l.accountCode,
+          accountName: { fa: l.accountNameFa, en: l.accountNameEn },
+          debitUsd: fromCents(l.debitCents),
+          creditUsd: fromCents(l.creditCents),
+        })),
+    })),
+    activities: activityRows.map((a) => ({
+      id: a.id,
+      entityType: a.entityType as WorkspaceState['activities'][number]['entityType'],
+      entityId: a.entityId,
+      actorType: a.actorType as WorkspaceState['activities'][number]['actorType'],
+      actorName: { fa: a.actorNameFa, en: a.actorNameEn },
+      eventName: a.eventName,
+      summary: { fa: a.summaryFa, en: a.summaryEn },
+      createdAt: a.createdAt.toISOString(),
+    })),
+    automations: autoRows.map((a) => ({
+      id: a.id,
+      name: { fa: a.nameFa, en: a.nameEn },
+      triggerEvent: a.triggerEvent,
+      conditionLabel: { fa: a.conditionFa, en: a.conditionEn },
+      actionLabel: { fa: a.actionFa, en: a.actionEn },
+      targetModule: a.targetModule as ModuleId,
+      enabled: a.enabled,
+      runsCount: a.runsCount,
+      isCustom: a.isCustom ?? false,
+      actionType: (a.actionType || 'builtin') as AutomationActionType,
+      actionConfig: a.actionConfig ?? {},
+    })),
+    workflowRuns: workflowRunRows.map((wfr) => ({
+      id: wfr.id,
+      ruleId: wfr.ruleId ?? undefined,
+      ruleName: { fa: wfr.ruleNameFa, en: wfr.ruleNameEn },
+      triggerEvent: wfr.triggerEvent,
+      actionType: (wfr.actionType || 'builtin') as AutomationActionType,
+      status: wfr.status as 'success' | 'failed' | 'skipped',
+      summary: { fa: wfr.summaryFa, en: wfr.summaryEn },
+      errorMessage: wfr.errorMessage ?? undefined,
+      durationMs: wfr.durationMs,
+      createdAt: wfr.createdAt.toISOString(),
+    })),
+    employees: empRows.map((e) => ({
+      id: e.id,
+      name: { fa: e.nameFa, en: e.nameEn },
+      role: { fa: e.roleFa, en: e.roleEn },
+      department: { fa: e.departmentFa, en: e.departmentEn },
+      email: e.email,
+      status: e.status as 'active' | 'on_leave' | 'inactive',
+      joinedAt: e.joinedAt.toISOString(),
+    })),
+    hrLeaveRequests: leaveRows.map((lr) => ({
+      id: lr.id,
+      employeeId: lr.employeeId,
+      leaveType: lr.leaveType as LeaveType,
+      startDate: lr.startDate.toISOString(),
+      endDate: lr.endDate.toISOString(),
+      reason: lr.reason,
+      status: lr.status as LeaveStatus,
+      reviewedByName: lr.reviewedByName ?? undefined,
+      reviewedAt: lr.reviewedAt ? lr.reviewedAt.toISOString() : undefined,
+      createdAt: lr.createdAt.toISOString(),
+    })),
+    campaigns: campRows.map((c) => ({
+      id: c.id,
+      name: { fa: c.nameFa, en: c.nameEn },
+      channel: { fa: c.channelFa, en: c.channelEn },
+      audience: { fa: c.audienceFa, en: c.audienceEn },
+      sentCount: c.sentCount,
+      conversionRate: Number((c.conversionRateBps / 100).toFixed(1)),
+      status: c.status as 'active' | 'scheduled' | 'completed',
+      launchedAt: c.launchedAt.toISOString(),
+    })),
+    marketingLeadForms: leadFormRows.map((lf) => ({
+      id: lf.id,
+      slug: lf.slug,
+      title: { fa: lf.titleFa, en: lf.titleEn },
+      description: lf.description ?? undefined,
+      defaultSource: (lf.defaultSource || 'inbound') as PartySource,
+      campaignId: lf.campaignId ?? undefined,
+      active: lf.active,
+      submissionsCount: lf.submissionsCount,
+      createdAt: lf.createdAt.toISOString(),
+    })),
+  };
+}
+
+export async function updateWorkspaceSettings(
+  workspaceId: string,
+  patch: Partial<{
+    locale: Locale;
+    calendar: CalendarSystem;
+    currency: CurrencyCode;
+    countryPack: CountryPackId;
+    fiscalYearStartFa: string;
+    fiscalYearStartEn: string;
+  }>,
+): Promise<WorkspaceState> {
+  await db
+    .update(workspaces)
+    .set(patch)
+    .where(eq(workspaces.id, workspaceId));
+  return getWorkspaceState(workspaceId);
+}
+
+const PROTECTED_NAV_SECTIONS = new Set<NavSection>(['overview', 'settings', 'platform']);
+
+export async function updateWorkspaceUiConfig(
+  auth: AuthContext,
+  patch: Partial<WorkspaceUiConfig>,
+  ipAddress: string,
+): Promise<WorkspaceState> {
+  const workspaceId = auth.workspaceId;
+  const [existing] = await db
+    .select()
+    .from(workspaceUiConfig)
+    .where(eq(workspaceUiConfig.workspaceId, workspaceId))
+    .limit(1);
+
+  const current: WorkspaceUiConfig = existing
+    ? {
+        businessMode: (existing.businessMode as BusinessMode) || 'hybrid',
+        primaryActionMode:
+          (existing.primaryActionMode as PrimaryActionMode) || 'quick_menu',
+        dealConversionTargets:
+          (existing.dealConversionTargets as DealConversionTarget[]) ||
+          DEFAULT_WORKSPACE_UI_CONFIG.dealConversionTargets,
+        hiddenNavSections: (existing.hiddenNavSections as NavSection[]) || [],
+        sidebarOrder: (existing.sidebarOrder as NavSection[]) || [],
+        labelOverrides: existing.labelOverrides || {},
+      }
+    : { ...DEFAULT_WORKSPACE_UI_CONFIG };
+
+  const sanitizedHidden = (
+    patch.hiddenNavSections ?? current.hiddenNavSections
+  ).filter((s) => !PROTECTED_NAV_SECTIONS.has(s));
+
+  const rawOverrides = patch.labelOverrides ?? current.labelOverrides;
+  const sanitizedOverrides: Record<string, string> = {};
+  for (const [k, v] of Object.entries(rawOverrides).slice(0, 60)) {
+    const cleanKey = k.trim().slice(0, 60);
+    const cleanVal = String(v ?? '').trim().slice(0, 80);
+    if (cleanKey && cleanVal) {
+      sanitizedOverrides[cleanKey] = cleanVal;
+    }
+  }
+
+  const next: WorkspaceUiConfig = {
+    businessMode: patch.businessMode ?? current.businessMode,
+    primaryActionMode: patch.primaryActionMode ?? current.primaryActionMode,
+    dealConversionTargets:
+      patch.dealConversionTargets ?? current.dealConversionTargets,
+    hiddenNavSections: Array.from(new Set(sanitizedHidden)),
+    sidebarOrder: Array.from(new Set(patch.sidebarOrder ?? current.sidebarOrder)),
+    labelOverrides: sanitizedOverrides,
+  };
+
+  if (existing) {
+    await db
+      .update(workspaceUiConfig)
+      .set({
+        businessMode: next.businessMode,
+        primaryActionMode: next.primaryActionMode,
+        dealConversionTargets: next.dealConversionTargets,
+        hiddenNavSections: next.hiddenNavSections,
+        sidebarOrder: next.sidebarOrder,
+        labelOverrides: next.labelOverrides,
+        updatedAt: new Date(),
+      })
+      .where(eq(workspaceUiConfig.workspaceId, workspaceId));
+  } else {
+    await db.insert(workspaceUiConfig).values({
+      id: uid('uic'),
+      workspaceId,
+      businessMode: next.businessMode,
+      primaryActionMode: next.primaryActionMode,
+      dealConversionTargets: next.dealConversionTargets,
+      hiddenNavSections: next.hiddenNavSections,
+      sidebarOrder: next.sidebarOrder,
+      labelOverrides: next.labelOverrides,
+    });
+  }
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'workspace.ui_config.updated',
+    entityType: 'workspace',
+    entityId: workspaceId,
+    afterJson: {
+      businessMode: next.businessMode,
+      primaryActionMode: next.primaryActionMode,
+      dealConversionTargets: next.dealConversionTargets,
+      hiddenCount: next.hiddenNavSections.length,
+      overrideCount: Object.keys(next.labelOverrides).length,
+    },
+    ipAddress,
+  });
+
+  return getWorkspaceState(workspaceId);
+}
+
+export async function applyBusinessModePreset(
+  auth: AuthContext,
+  mode: BusinessMode,
+  ipAddress: string,
+): Promise<WorkspaceState> {
+  const workspaceId = auth.workspaceId;
+  const presets: Record<
+    BusinessMode,
+    {
+      primaryActionMode: PrimaryActionMode;
+      dealConversionTargets: DealConversionTarget[];
+      moduleFlags: Record<ModuleId, boolean>;
+    }
+  > = {
+    service: {
+      primaryActionMode: 'project',
+      dealConversionTargets: ['project', 'contract', 'quote'],
+      moduleFlags: {
+        crm: true,
+        projects: true,
+        finance: true,
+        sales: false,
+        inventory: false,
+        automation: true,
+        hr: false,
+        marketing: false,
+      },
+    },
+    commerce: {
+      primaryActionMode: 'order',
+      dealConversionTargets: ['order', 'quote'],
+      moduleFlags: {
+        crm: true,
+        sales: true,
+        inventory: true,
+        finance: true,
+        projects: false,
+        automation: true,
+        hr: false,
+        marketing: false,
+      },
+    },
+    hybrid: {
+      primaryActionMode: 'quick_menu',
+      dealConversionTargets: ['project', 'contract', 'quote', 'order'],
+      moduleFlags: {
+        crm: true,
+        sales: true,
+        inventory: true,
+        projects: true,
+        finance: true,
+        automation: true,
+        hr: false,
+        marketing: false,
+      },
+    },
+  };
+
+  const preset = presets[mode];
+  await db.transaction(async (tx) => {
+    for (const [modId, enabled] of Object.entries(preset.moduleFlags)) {
+      await tx
+        .insert(workspaceModules)
+        .values({
+          id: uid('mod'),
+          workspaceId,
+          moduleId: modId,
+          enabled,
+        })
+        .onConflictDoUpdate({
+          target: [workspaceModules.workspaceId, workspaceModules.moduleId],
+          set: { enabled, updatedAt: new Date() },
+        });
+    }
+  });
+
+  return updateWorkspaceUiConfig(
+    auth,
+    {
+      businessMode: mode,
+      primaryActionMode: preset.primaryActionMode,
+      dealConversionTargets: preset.dealConversionTargets,
+    },
+    ipAddress,
+  );
+}
+
+
+export async function toggleWorkspaceModule(
+  workspaceId: string,
+  moduleId: ModuleId,
+  actorName: string,
+): Promise<WorkspaceState> {
+  const targetDef = MODULE_MANIFEST_DEFINITIONS.find((m) => m.id === moduleId);
+  if (!targetDef) throw new Error('Unknown module.');
+
+  await db.transaction(async (tx) => {
+    const currentMods = await tx
+      .select()
+      .from(workspaceModules)
+      .where(eq(workspaceModules.workspaceId, workspaceId));
+    const enabledSet = new Set(
+      currentMods.filter((m) => m.enabled).map((m) => m.moduleId),
+    );
+    const currentlyEnabled = enabledSet.has(moduleId);
+
+    if (currentlyEnabled) {
+      const blocking = MODULE_MANIFEST_DEFINITIONS.find(
+        (m) => enabledSet.has(m.id) && m.dependencies.includes(moduleId),
+      );
+      if (blocking) {
+        throw new Error(`Module is required by ${blocking.id}.`);
+      }
+    }
+
+    const nextEnabled = !currentlyEnabled;
+    const toUpdate = new Set<string>([moduleId]);
+    if (nextEnabled) {
+      for (const dep of targetDef.dependencies) {
+        toUpdate.add(dep);
+      }
+    }
+
+    for (const mid of toUpdate) {
+      await tx
+        .update(workspaceModules)
+        .set({ enabled: mid === moduleId ? nextEnabled : true, updatedAt: new Date() })
+        .where(
+          and(
+            eq(workspaceModules.workspaceId, workspaceId),
+            eq(workspaceModules.moduleId, mid),
+          ),
+        );
+    }
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'workspace',
+      entityId: workspaceId,
+      actorType: 'USER',
+      actorNameFa: actorName,
+      actorNameEn: actorName,
+      eventName: 'core.module.toggled',
+      summaryFa: `ماژول «${targetDef.name.fa}» ${nextEnabled ? 'فعال' : 'غیرفعال'} شد و ناوبری و دسترسی‌ها به‌روزرسانی گردید.`,
+      summaryEn: `Module "${targetDef.name.en}" ${nextEnabled ? 'enabled' : 'disabled'}; navigation and RBAC updated.`,
+    });
+  });
+
+  return getWorkspaceState(workspaceId);
+}
+
+export async function createPartyRecord(
+  workspaceId: string,
+  actorName: string,
+  input: {
+    nameFa: string;
+    nameEn: string;
+    contactFa: string;
+    contactEn: string;
+    email: string;
+    phone: string;
+    cityFa: string;
+    cityEn: string;
+    roles: PartyRole[];
+    source?: PartySource;
+    leadScore?: number;
+  },
+): Promise<WorkspaceState> {
+  await db.transaction(async (tx) => {
+    const existing = await tx
+      .select({ id: parties.id })
+      .from(parties)
+      .where(eq(parties.workspaceId, workspaceId));
+    const code = `PTY-${1001 + existing.length}`;
+    const partyId = uid('pty');
+
+    await tx.insert(parties).values({
+      id: partyId,
+      workspaceId,
+      code,
+      nameFa: input.nameFa,
+      nameEn: input.nameEn,
+      contactFa: input.contactFa,
+      contactEn: input.contactEn,
+      email: input.email,
+      phone: input.phone,
+      cityFa: input.cityFa,
+      cityEn: input.cityEn,
+      roles: input.roles.length ? input.roles : ['lead'],
+      source: input.source ?? 'direct',
+      leadScore: typeof input.leadScore === 'number' ? input.leadScore : 50,
+      lifetimeValueCents: 0,
+    });
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'party',
+      entityId: partyId,
+      actorType: 'USER',
+      actorNameFa: actorName,
+      actorNameEn: actorName,
+      eventName: 'crm.party.created',
+      summaryFa: `طرف حساب جدید «${input.nameFa}» (${code}) ثبت شد.`,
+      summaryEn: `New party "${input.nameEn}" (${code}) created.`,
+    });
+  });
+
+  return getWorkspaceState(workspaceId);
+}
+
+export async function convertLeadRecord(
+  workspaceId: string,
+  partyId: string,
+  actorName: string,
+): Promise<WorkspaceState> {
+  await db.transaction(async (tx) => {
+    const rows = await tx
+      .select()
+      .from(parties)
+      .where(and(eq(parties.workspaceId, workspaceId), eq(parties.id, partyId)))
+      .limit(1);
+    const party = rows[0];
+    if (!party) throw new Error('Party not found.');
+
+    const nextRoles = Array.from(
+      new Set([...party.roles.filter((r) => r !== 'lead'), 'customer']),
+    );
+    await tx
+      .update(parties)
+      .set({ roles: nextRoles })
+      .where(and(eq(parties.workspaceId, workspaceId), eq(parties.id, partyId)));
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'party',
+      entityId: partyId,
+      actorType: 'USER',
+      actorNameFa: actorName,
+      actorNameEn: actorName,
+      eventName: 'crm.deal.won',
+      summaryFa: `سرنخ «${party.nameFa}» به مشتری رسمی تبدیل شد.`,
+      summaryEn: `Lead "${party.nameEn}" converted to active customer.`,
+    });
+  });
+
+  return getWorkspaceState(workspaceId);
+}
+
+export async function confirmOrderTransactional(
+  workspaceId: string,
+  orderId: string,
+): Promise<{ state: WorkspaceState; cascade: CascadeNotice | null }> {
+  let cascade: CascadeNotice | null = null;
+
+  await db.transaction(async (tx) => {
+    const [ws] = await tx
+      .select()
+      .from(workspaces)
+      .where(eq(workspaces.id, workspaceId))
+      .limit(1);
+    const [order] = await tx
+      .select()
+      .from(salesOrders)
+      .where(
+        and(eq(salesOrders.workspaceId, workspaceId), eq(salesOrders.id, orderId)),
+      )
+      .limit(1);
+
+    if (!ws || !order || order.status !== 'draft') {
+      return;
+    }
+
+    const [party] = await tx
+      .select()
+      .from(parties)
+      .where(
+        and(eq(parties.workspaceId, workspaceId), eq(parties.id, order.partyId)),
+      )
+      .limit(1);
+
+    const modRows = await tx
+      .select()
+      .from(workspaceModules)
+      .where(eq(workspaceModules.workspaceId, workspaceId));
+    const autoRows = await tx
+      .select()
+      .from(automations)
+      .where(eq(automations.workspaceId, workspaceId));
+    const catRows = await tx
+      .select()
+      .from(catalogItems)
+      .where(eq(catalogItems.workspaceId, workspaceId));
+
+    const modEnabled = (id: ModuleId) =>
+      modRows.some((m) => m.moduleId === id && m.enabled);
+    const autoByKey = new Map(autoRows.map((a) => [a.ruleKey, a]));
+    const autoEnabled = (ruleKey: string) =>
+      modEnabled('automation')
+        ? (autoByKey.get(ruleKey)?.enabled ?? true)
+        : true;
+
+    const bumpRule = async (ruleKey: string, runSummaryFa: string, runSummaryEn: string) => {
+      const rule = autoByKey.get(ruleKey);
+      if (!rule) return;
+      await tx
+        .update(automations)
+        .set({ runsCount: rule.runsCount + 1 })
+        .where(eq(automations.id, rule.id));
+      await tx.insert(workflowRuns).values({
+        id: uid('wfr'),
+        workspaceId,
+        ruleId: rule.id,
+        ruleNameFa: rule.nameFa,
+        ruleNameEn: rule.nameEn,
+        triggerEvent: rule.triggerEvent,
+        actionType: 'builtin',
+        status: 'success',
+        summaryFa: runSummaryFa,
+        summaryEn: runSummaryEn,
+        durationMs: 12,
+      });
+    };
+
+    const taxRateBps = taxRateBpsForPack(ws.countryPack);
+    const taxCents = Math.round((order.subtotalCents * taxRateBps) / 10000);
+    const totalCents = order.subtotalCents + taxCents;
+    const reactions: BilingualText[] = [];
+
+    // Resolve dispatch warehouse for order physical lines
+    let dispatchWarehouseId = order.warehouseId;
+    if (!dispatchWarehouseId) {
+      const whRows = await tx
+        .select()
+        .from(warehouses)
+        .where(eq(warehouses.workspaceId, workspaceId));
+      dispatchWarehouseId = whRows.find((w) => w.isDefault)?.id ?? whRows[0]?.id ?? null;
+    }
+
+    // 1. Inventory reservation + warehouse stock + movement log (Optional Coupling)
+    const physicalLines = order.lines.filter((line) => {
+      const item = catRows.find((c) => c.id === line.itemId);
+      return item?.itemType === 'PHYSICAL_PRODUCT';
+    });
+
+    if (physicalLines.length > 0) {
+      if (modEnabled('inventory') && autoEnabled('aut_1')) {
+        let totalUnits = 0;
+        const lowStockItems: Array<{ id: string; fa: string; en: string }> = [];
+        const [{ movCount }] = await tx
+          .select({ movCount: sql<number>`count(*)::int` })
+          .from(stockMovements)
+          .where(eq(stockMovements.workspaceId, workspaceId));
+        let movSeq = 101 + Number(movCount);
+
+        for (const line of physicalLines) {
+          const item = catRows.find((c) => c.id === line.itemId);
+          if (!item) continue;
+          totalUnits += line.quantity;
+          const nextReserved = item.stockReserved + line.quantity;
+          await tx
+            .update(catalogItems)
+            .set({ stockReserved: nextReserved })
+            .where(
+              and(
+                eq(catalogItems.workspaceId, workspaceId),
+                eq(catalogItems.id, item.id),
+              ),
+            );
+
+          if (dispatchWarehouseId) {
+            const [whStock] = await tx
+              .select()
+              .from(warehouseStocks)
+              .where(
+                and(
+                  eq(warehouseStocks.workspaceId, workspaceId),
+                  eq(warehouseStocks.warehouseId, dispatchWarehouseId),
+                  eq(warehouseStocks.catalogItemId, item.id),
+                  eq(warehouseStocks.variantKey, ''),
+                ),
+              )
+              .limit(1);
+
+            if (whStock) {
+              await tx
+                .update(warehouseStocks)
+                .set({
+                  quantityReserved: whStock.quantityReserved + line.quantity,
+                  updatedAt: new Date(),
+                })
+                .where(eq(warehouseStocks.id, whStock.id));
+            } else {
+              await tx.insert(warehouseStocks).values({
+                id: uid('whs'),
+                workspaceId,
+                warehouseId: dispatchWarehouseId,
+                catalogItemId: item.id,
+                variantId: null,
+                variantKey: '',
+                quantityOnHand: item.stockOnHand,
+                quantityReserved: line.quantity,
+              });
+            }
+
+            await tx.insert(stockMovements).values({
+              id: uid('smv'),
+              workspaceId,
+              number: `MOV-${new Date().getFullYear()}-${String(movSeq++).padStart(4, '0')}`,
+              movementType: 'sales_reserve',
+              catalogItemId: item.id,
+              variantId: null,
+              fromWarehouseId: dispatchWarehouseId,
+              toWarehouseId: null,
+              quantity: line.quantity,
+              referenceType: 'sales_order',
+              referenceId: order.id,
+              note: `Reserved for ${order.number}`,
+              createdByName: 'Automation Engine',
+            });
+          }
+
+          if (item.stockOnHand - nextReserved <= item.reorderPoint) {
+            lowStockItems.push({
+              id: item.id,
+              fa: item.nameFa,
+              en: item.nameEn,
+            });
+          }
+        }
+
+        await bumpRule(
+          'aut_1',
+          `رزرو ${totalUnits} عدد کالا برای سفارش ${order.number}`,
+          `Reserved ${totalUnits} unit(s) for ${order.number}`,
+        );
+        reactions.push({
+          fa: `انبار (Inventory): ${totalUnits} عدد کالای فیزیکی در انبار انتخاب‌شده رزرو و حواله ثبت شد.`,
+          en: `Inventory: Reserved ${totalUnits} physical SKU unit(s) in warehouse stock & logged movement.`,
+        });
+
+        if (lowStockItems.length > 0 && autoEnabled('aut_4')) {
+          await bumpRule(
+            'aut_4',
+            `هشدار نقطه سفارش برای «${lowStockItems[0].fa}»`,
+            `Low-stock alert for "${lowStockItems[0].en}"`,
+          );
+          await tx.insert(activities).values({
+            id: uid('act'),
+            workspaceId,
+            entityType: 'inventory',
+            entityId: lowStockItems[0].id,
+            actorType: 'AUTOMATION',
+            actorNameFa: 'موتور اتوماسیون',
+            actorNameEn: 'Automation Engine',
+            eventName: 'inventory.stock.low',
+            summaryFa: `هشدار موجودی: «${lowStockItems[0].fa}» به نقطه سفارش مجدد رسید.`,
+            summaryEn: `Low-stock alert: "${lowStockItems[0].en}" reached reorder threshold.`,
+          });
+          reactions.push({
+            fa: `هشدار انبار: رویداد inventory.stock.low برای «${lowStockItems[0].fa}» ثبت شد.`,
+            en: `Stock Alert: Emitted inventory.stock.low for "${lowStockItems[0].en}".`,
+          });
+        }
+      } else {
+        reactions.push({
+          fa: 'انبار غیرفعال است ← رزرواسیون کالا بدون خطا رد شد (Optional Coupling).',
+          en: 'Inventory disabled -> physical reservation safely skipped (Optional Coupling).',
+        });
+      }
+    }
+
+    // 2. Projects & delivery tasks scaffolding (Optional Coupling)
+    let linkedProjectId: string | null = null;
+    const serviceLines = order.lines.filter((line) => {
+      const item = catRows.find((c) => c.id === line.itemId);
+      return item?.itemType === 'SERVICE';
+    });
+
+    if (serviceLines.length > 0) {
+      if (modEnabled('projects') && autoEnabled('aut_2')) {
+        const firstService = catRows.find((c) => c.id === serviceLines[0].itemId);
+        const existingProjects = await tx
+          .select({ id: projects.id })
+          .from(projects)
+          .where(eq(projects.workspaceId, workspaceId));
+        const prjCode = `PRJ-${401 + existingProjects.length}`;
+        const prjId = uid('prj');
+        linkedProjectId = prjId;
+
+        await tx.insert(projects).values({
+          id: prjId,
+          workspaceId,
+          code: prjCode,
+          titleFa: `${firstService?.nameFa ?? 'پروژه اجرایی'} — ${party?.nameFa ?? ''}`,
+          titleEn: `${firstService?.nameEn ?? 'Delivery Project'} — ${party?.nameEn ?? ''}`,
+          partyId: order.partyId,
+          linkedOrderId: order.id,
+          status: 'active',
+        });
+
+        const templateTasks = firstService?.projectTemplateTasks ?? [
+          { fa: 'شروع اجرای خدمت و تحویل به مشتری', en: 'Kickoff service delivery' },
+        ];
+        await tx.insert(projectTasks).values(
+          templateTasks.map((tk, idx) => ({
+            id: uid('tsk'),
+            workspaceId,
+            projectId: prjId,
+            titleFa: tk.fa,
+            titleEn: tk.en,
+            assigneeFa: idx % 2 === 0 ? 'امیر حسینی' : 'نیلوفر شریفی',
+            assigneeEn: idx % 2 === 0 ? 'Amir Hosseini' : 'Niloofar Sharifi',
+            status: 'todo',
+            dueDate: new Date(Date.now() + (idx + 3) * 86400000),
+          })),
+        );
+
+        await bumpRule(
+          'aut_2',
+          `پروژه ${prjCode} برای ${order.number} ساخته شد`,
+          `Scaffolded project ${prjCode} for ${order.number}`,
+        );
+        reactions.push({
+          fa: `پروژه‌ها (Projects): پروژه ${prjCode} با ${templateTasks.length} وظیفه اجرایی ساخته شد.`,
+          en: `Projects: Created ${prjCode} with ${templateTasks.length} delivery tasks.`,
+        });
+      } else {
+        reactions.push({
+          fa: 'ماژول پروژه‌ها غیرفعال است ← ایجاد تسک خدماتی بدون خطا رد شد.',
+          en: 'Projects module disabled -> service task scaffolding skipped cleanly.',
+        });
+      }
+    }
+
+    // 3. Finance Invoice + Balanced Double-Entry Journal
+    let linkedInvoiceId: string | null = null;
+    if (modEnabled('finance') && autoEnabled('aut_3')) {
+      const existingInvoices = await tx
+        .select({ id: invoices.id })
+        .from(invoices)
+        .where(eq(invoices.workspaceId, workspaceId));
+      const invNumber = `INV-2026-${String(101 + existingInvoices.length).padStart(4, '0')}`;
+      const invId = uid('inv');
+      linkedInvoiceId = invId;
+
+      await tx.insert(invoices).values({
+        id: invId,
+        workspaceId,
+        number: invNumber,
+        partyId: order.partyId,
+        orderId: order.id,
+        status: 'unpaid',
+        subtotalCents: order.subtotalCents,
+        taxRateBps,
+        taxCents,
+        totalCents,
+        countryPack: ws.countryPack,
+      });
+
+      const entryId = uid('jrn');
+      await tx.insert(journalEntries).values({
+        id: entryId,
+        workspaceId,
+        reference: invNumber,
+        descriptionFa: `شناسایی درآمد و مالیات سفارش ${order.number}`,
+        descriptionEn: `Revenue & tax recognition for ${order.number}`,
+      });
+
+      await tx.insert(journalLines).values([
+        {
+          id: uid('jln'),
+          workspaceId,
+          entryId,
+          accountCode: '1100',
+          accountNameFa: 'حساب‌های دریافتنی تجاری',
+          accountNameEn: 'Accounts Receivable',
+          debitCents: totalCents,
+          creditCents: 0,
+        },
+        {
+          id: uid('jln'),
+          workspaceId,
+          entryId,
+          accountCode: '4000',
+          accountNameFa: 'درآمد فروش کالا و خدمات',
+          accountNameEn: 'Sales & Service Revenue',
+          debitCents: 0,
+          creditCents: order.subtotalCents,
+        },
+        {
+          id: uid('jln'),
+          workspaceId,
+          entryId,
+          accountCode: '2150',
+          accountNameFa: 'مالیات پرداختنی (Country Pack)',
+          accountNameEn: 'Tax / VAT Payable',
+          debitCents: 0,
+          creditCents: taxCents,
+        },
+      ]);
+
+      await bumpRule(
+        'aut_3',
+        `صدور فاکتور ${invNumber} و سند دوطرفه برای ${order.number}`,
+        `Issued ${invNumber} & balanced ledger entry for ${order.number}`,
+      );
+      reactions.push({
+        fa: `مالی (Finance): فاکتور ${invNumber} با مالیات ${(taxRateBps / 100).toFixed(1)}٪ صادر و سند دوطرفه در دفتر کل ثبت شد.`,
+        en: `Finance: Issued ${invNumber} (${(taxRateBps / 100).toFixed(1)}% tax) and posted balanced Double-Entry Ledger lines.`,
+      });
+    } else {
+      reactions.push({
+        fa: 'ماژول مالی غیرفعال است ← صدور فاکتور و سند حسابداری رد شد.',
+        en: 'Finance disabled -> invoice & ledger posting skipped cleanly.',
+      });
+    }
+
+    await tx
+      .update(salesOrders)
+      .set({
+        status: 'confirmed',
+        warehouseId: dispatchWarehouseId ?? order.warehouseId,
+        taxRateBps,
+        taxCents,
+        totalCents,
+        confirmedAt: new Date(),
+        linkedInvoiceId,
+        linkedProjectId,
+      })
+      .where(
+        and(eq(salesOrders.workspaceId, workspaceId), eq(salesOrders.id, orderId)),
+      );
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'order',
+      entityId: order.id,
+      actorType: 'EVENT_BUS',
+      actorNameFa: 'گذرگاه رویداد هسته',
+      actorNameEn: 'Core Event Bus',
+      eventName: 'sales.order.confirmed',
+      summaryFa: `سفارش ${order.number} برای «${party?.nameFa ?? ''}» تأیید شد (${reactions.length} واکنش تراکنشی).`,
+      summaryEn: `Order ${order.number} for "${party?.nameEn ?? ''}" confirmed (${reactions.length} transactional reactions).`,
+    });
+
+    cascade = {
+      id: uid('csc'),
+      title: {
+        fa: `رویداد sales.order.confirmed برای ${order.number} در دیتابیس ثبت شد`,
+        en: `Event sales.order.confirmed committed for ${order.number}`,
+      },
+      reactions,
+    };
+  });
+
+  const state = await getWorkspaceState(workspaceId);
+  return { state, cascade };
+}
+
+export async function createOrderRecord(
+  workspaceId: string,
+  actorName: string,
+  input: {
+    partyId: string;
+    warehouseId?: string;
+    lines: Array<{ itemId: string; quantity: number }>;
+    confirmImmediately: boolean;
+  },
+): Promise<{ state: WorkspaceState; cascade: CascadeNotice | null }> {
+  let createdOrderId = '';
+
+  await db.transaction(async (tx) => {
+    const [ws] = await tx
+      .select()
+      .from(workspaces)
+      .where(eq(workspaces.id, workspaceId))
+      .limit(1);
+    const [party] = await tx
+      .select()
+      .from(parties)
+      .where(
+        and(
+          eq(parties.workspaceId, workspaceId),
+          eq(parties.id, input.partyId),
+        ),
+      )
+      .limit(1);
+    if (!ws || !party) throw new Error('Invalid workspace or party.');
+
+    let resolvedWarehouseId: string | null = null;
+    const whRows = await tx
+      .select()
+      .from(warehouses)
+      .where(eq(warehouses.workspaceId, workspaceId));
+    if (input.warehouseId?.trim()) {
+      const matchedWh = whRows.find((w) => w.id === input.warehouseId!.trim());
+      if (!matchedWh) throw new Error('Selected dispatch warehouse not found.');
+      resolvedWarehouseId = matchedWh.id;
+    } else {
+      resolvedWarehouseId = whRows.find((w) => w.isDefault)?.id ?? whRows[0]?.id ?? null;
+    }
+
+    const catRows = await tx
+      .select()
+      .from(catalogItems)
+      .where(eq(catalogItems.workspaceId, workspaceId));
+
+    const resolvedLines = input.lines.map((l) => {
+      const cat = catRows.find((c) => c.id === l.itemId);
+      if (!cat) throw new Error('Catalog item not found in workspace.');
+      return {
+        itemId: cat.id,
+        quantity: l.quantity,
+        unitPriceCents: cat.unitPriceCents,
+      };
+    });
+
+    const subtotalCents = resolvedLines.reduce(
+      (sum, l) => sum + l.quantity * l.unitPriceCents,
+      0,
+    );
+    const taxRateBps = taxRateBpsForPack(ws.countryPack);
+    const taxCents = Math.round((subtotalCents * taxRateBps) / 10000);
+    const totalCents = subtotalCents + taxCents;
+
+    const existingOrders = await tx
+      .select({ id: salesOrders.id })
+      .from(salesOrders)
+      .where(eq(salesOrders.workspaceId, workspaceId));
+    const number = `ORD-2026-${String(101 + existingOrders.length).padStart(4, '0')}`;
+    createdOrderId = uid('ord');
+
+    await tx.insert(salesOrders).values({
+      id: createdOrderId,
+      workspaceId,
+      number,
+      partyId: party.id,
+      warehouseId: resolvedWarehouseId,
+      status: 'draft',
+      lines: resolvedLines,
+      subtotalCents,
+      taxRateBps,
+      taxCents,
+      totalCents,
+    });
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'order',
+      entityId: createdOrderId,
+      actorType: 'USER',
+      actorNameFa: actorName,
+      actorNameEn: actorName,
+      eventName: 'sales.order.created',
+      summaryFa: `پیش‌نویس سفارش ترکیبی ${number} در دیتابیس ثبت شد.`,
+      summaryEn: `Draft hybrid order ${number} persisted.`,
+    });
+  });
+
+  if (input.confirmImmediately && createdOrderId) {
+    return confirmOrderTransactional(workspaceId, createdOrderId);
+  }
+
+  return { state: await getWorkspaceState(workspaceId), cascade: null };
+}
+
+export async function cancelOrderTransactional(
+  auth: AuthContext,
+  orderId: string,
+  ipAddress: string | null,
+): Promise<{ state: WorkspaceState; cascade: CascadeNotice | null }> {
+  const workspaceId = auth.workspaceId;
+  let cascade: CascadeNotice | null = null;
+
+  await db.transaction(async (tx) => {
+    const [order] = await tx
+      .select()
+      .from(salesOrders)
+      .where(and(eq(salesOrders.workspaceId, workspaceId), eq(salesOrders.id, orderId)))
+      .limit(1);
+    if (!order) throw new Error('Sales order not found.');
+    if (order.status === 'cancelled' || order.status === 'returned') {
+      throw new Error('Order is already cancelled or returned.');
+    }
+    if (order.status === 'paid') {
+      throw new Error('Paid orders must be returned rather than cancelled.');
+    }
+
+    const reactions: BilingualText[] = [];
+
+    if (order.linkedInvoiceId) {
+      const [inv] = await tx
+        .select()
+        .from(invoices)
+        .where(and(eq(invoices.workspaceId, workspaceId), eq(invoices.id, order.linkedInvoiceId)))
+        .limit(1);
+      if (inv && inv.paidCents > 0) {
+        throw new Error('Order has invoice payments and must be returned rather than cancelled.');
+      }
+      if (inv && inv.creditedCents < inv.totalCents) {
+        const remaining = inv.totalCents - inv.creditedCents;
+        const [{ cnCount }] = await tx
+          .select({ cnCount: sql<number>`count(*)::int` })
+          .from(creditNotes)
+          .where(eq(creditNotes.workspaceId, workspaceId));
+        const cnNumber = `CN-${new Date().getFullYear()}-${String(101 + Number(cnCount)).padStart(4, '0')}`;
+        await tx.insert(creditNotes).values({
+          id: uid('crn'),
+          workspaceId,
+          number: cnNumber,
+          invoiceId: inv.id,
+          partyId: inv.partyId,
+          reason: `Order ${order.number} cancelled`,
+          subtotalCents: inv.subtotalCents,
+          taxRateBps: inv.taxRateBps,
+          taxCents: inv.taxCents,
+          totalCents: remaining,
+          refundCents: 0,
+          arReducedCents: remaining,
+          createdByName: auth.fullName,
+        });
+        await tx
+          .update(invoices)
+          .set({ creditedCents: inv.totalCents, status: 'credited' })
+          .where(eq(invoices.id, inv.id));
+
+        const jrnId = uid('jrn');
+        await tx.insert(journalEntries).values({
+          id: jrnId,
+          workspaceId,
+          reference: cnNumber,
+          descriptionFa: `ابطال و برگشت سند فاکتور ${inv.number} بابت لغو سفارش ${order.number}`,
+          descriptionEn: `Reversal credit note ${cnNumber} for cancelled order ${order.number}`,
+        });
+        await tx.insert(journalLines).values([
+          {
+            id: uid('jln'),
+            workspaceId,
+            entryId: jrnId,
+            accountCode: '4000',
+            accountNameFa: 'درآمد فروش کالا و خدمات',
+            accountNameEn: 'Sales & Service Revenue',
+            debitCents: inv.subtotalCents,
+            creditCents: 0,
+          },
+          {
+            id: uid('jln'),
+            workspaceId,
+            entryId: jrnId,
+            accountCode: '2150',
+            accountNameFa: 'مالیات پرداختنی (Country Pack)',
+            accountNameEn: 'Tax / VAT Payable',
+            debitCents: inv.taxCents,
+            creditCents: 0,
+          },
+          {
+            id: uid('jln'),
+            workspaceId,
+            entryId: jrnId,
+            accountCode: '1100',
+            accountNameFa: 'حساب‌های دریافتنی تجاری',
+            accountNameEn: 'Accounts Receivable',
+            debitCents: 0,
+            creditCents: inv.totalCents,
+          },
+        ]);
+        reactions.push({
+          fa: `مالی: برگشت فروش ${cnNumber} صادر و سند فاکتور ${inv.number} خنثی شد.`,
+          en: `Finance: Issued ${cnNumber} and posted balanced GL reversal for ${inv.number}.`,
+        });
+      }
+    }
+
+    if (order.status === 'confirmed') {
+      const catRows = await tx
+        .select()
+        .from(catalogItems)
+        .where(eq(catalogItems.workspaceId, workspaceId));
+      const whRows = await tx
+        .select()
+        .from(warehouses)
+        .where(eq(warehouses.workspaceId, workspaceId));
+      const fallbackWh =
+        order.warehouseId ?? whRows.find((w) => w.isDefault)?.id ?? whRows[0]?.id ?? null;
+
+      const [{ movCount }] = await tx
+        .select({ movCount: sql<number>`count(*)::int` })
+        .from(stockMovements)
+        .where(eq(stockMovements.workspaceId, workspaceId));
+      let movSeq = 101 + Number(movCount);
+      let releasedUnits = 0;
+
+      for (const line of order.lines) {
+        const item = catRows.find((c) => c.id === line.itemId);
+        if (!item || item.itemType !== 'PHYSICAL_PRODUCT') continue;
+        releasedUnits += line.quantity;
+        await tx
+          .update(catalogItems)
+          .set({ stockReserved: Math.max(0, item.stockReserved - line.quantity) })
+          .where(and(eq(catalogItems.workspaceId, workspaceId), eq(catalogItems.id, item.id)));
+
+        if (fallbackWh) {
+          const [whStock] = await tx
+            .select()
+            .from(warehouseStocks)
+            .where(
+              and(
+                eq(warehouseStocks.workspaceId, workspaceId),
+                eq(warehouseStocks.warehouseId, fallbackWh),
+                eq(warehouseStocks.catalogItemId, item.id),
+                eq(warehouseStocks.variantKey, ''),
+              ),
+            )
+            .limit(1);
+          if (whStock) {
+            await tx
+              .update(warehouseStocks)
+              .set({
+                quantityReserved: Math.max(0, whStock.quantityReserved - line.quantity),
+                updatedAt: new Date(),
+              })
+              .where(eq(warehouseStocks.id, whStock.id));
+          }
+
+          await tx.insert(stockMovements).values({
+            id: uid('smv'),
+            workspaceId,
+            number: `MOV-${new Date().getFullYear()}-${String(movSeq++).padStart(4, '0')}`,
+            movementType: 'sales_release',
+            catalogItemId: item.id,
+            variantId: null,
+            toWarehouseId: fallbackWh,
+            quantity: line.quantity,
+            referenceType: 'order_cancel',
+            referenceId: order.id,
+            note: `Released reservation for cancelled ${order.number}`,
+            createdByName: auth.fullName,
+          });
+        }
+      }
+      if (releasedUnits > 0) {
+        reactions.push({
+          fa: `انبار: ${releasedUnits} عدد کالای رزروشده آزاد شد.`,
+          en: `Inventory: Released ${releasedUnits} reserved SKU unit(s).`,
+        });
+      }
+    }
+
+    await tx
+      .update(salesOrders)
+      .set({ status: 'cancelled' })
+      .where(and(eq(salesOrders.workspaceId, workspaceId), eq(salesOrders.id, order.id)));
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'order',
+      entityId: order.id,
+      actorType: 'USER',
+      actorNameFa: auth.fullName,
+      actorNameEn: auth.fullName,
+      eventName: 'sales.order.cancelled',
+      summaryFa: `سفارش ${order.number} لغو شد و آثار مالی/انبار آن بازگشت خورد.`,
+      summaryEn: `Cancelled sales order ${order.number} and reversed inventory/invoice entries.`,
+    });
+
+    cascade = {
+      id: uid('csc'),
+      title: {
+        fa: `سفارش ${order.number} لغو شد`,
+        en: `Order ${order.number} cancelled`,
+      },
+      reactions,
+    };
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'sales.order.cancelled',
+    entityType: 'sales_order',
+    entityId: orderId,
+    ipAddress,
+  });
+
+  return { state: await getWorkspaceState(workspaceId), cascade };
+}
+
+export async function returnOrderTransactional(
+  auth: AuthContext,
+  orderId: string,
+  reason: string,
+  ipAddress: string | null,
+): Promise<{ state: WorkspaceState; cascade: CascadeNotice | null }> {
+  const workspaceId = auth.workspaceId;
+  let cascade: CascadeNotice | null = null;
+
+  await db.transaction(async (tx) => {
+    const [order] = await tx
+      .select()
+      .from(salesOrders)
+      .where(and(eq(salesOrders.workspaceId, workspaceId), eq(salesOrders.id, orderId)))
+      .limit(1);
+    if (!order) throw new Error('Sales order not found.');
+    if (order.status !== 'confirmed' && order.status !== 'paid') {
+      throw new Error('Only confirmed or paid orders can be returned.');
+    }
+
+    const reactions: BilingualText[] = [];
+    const cleanReason = reason.trim() || 'Customer return';
+
+    const catRows = await tx
+      .select()
+      .from(catalogItems)
+      .where(eq(catalogItems.workspaceId, workspaceId));
+    const whRows = await tx
+      .select()
+      .from(warehouses)
+      .where(eq(warehouses.workspaceId, workspaceId));
+    const targetWh =
+      order.warehouseId ?? whRows.find((w) => w.isDefault)?.id ?? whRows[0]?.id ?? null;
+
+    const [{ movCount }] = await tx
+      .select({ movCount: sql<number>`count(*)::int` })
+      .from(stockMovements)
+      .where(eq(stockMovements.workspaceId, workspaceId));
+    let movSeq = 101 + Number(movCount);
+    let returnedUnits = 0;
+
+    for (const line of order.lines) {
+      const item = catRows.find((c) => c.id === line.itemId);
+      if (!item || item.itemType !== 'PHYSICAL_PRODUCT') continue;
+      returnedUnits += line.quantity;
+
+      const releaseReserved = order.status === 'confirmed' ? Math.min(item.stockReserved, line.quantity) : 0;
+      const addBackOnHand = order.status === 'paid' ? line.quantity : 0;
+
+      await tx
+        .update(catalogItems)
+        .set({
+          stockReserved: Math.max(0, item.stockReserved - releaseReserved),
+          stockOnHand: item.stockOnHand + addBackOnHand,
+        })
+        .where(and(eq(catalogItems.workspaceId, workspaceId), eq(catalogItems.id, item.id)));
+
+      if (targetWh) {
+        const [whStock] = await tx
+          .select()
+          .from(warehouseStocks)
+          .where(
+            and(
+              eq(warehouseStocks.workspaceId, workspaceId),
+              eq(warehouseStocks.warehouseId, targetWh),
+              eq(warehouseStocks.catalogItemId, item.id),
+              eq(warehouseStocks.variantKey, ''),
+            ),
+          )
+          .limit(1);
+
+        if (whStock) {
+          await tx
+            .update(warehouseStocks)
+            .set({
+              quantityReserved: Math.max(0, whStock.quantityReserved - releaseReserved),
+              quantityOnHand: whStock.quantityOnHand + addBackOnHand,
+              updatedAt: new Date(),
+            })
+            .where(eq(warehouseStocks.id, whStock.id));
+        } else {
+          await tx.insert(warehouseStocks).values({
+            id: uid('whs'),
+            workspaceId,
+            warehouseId: targetWh,
+            catalogItemId: item.id,
+            variantId: null,
+            variantKey: '',
+            quantityOnHand: item.stockOnHand + addBackOnHand,
+            quantityReserved: 0,
+          });
+        }
+
+        await tx.insert(stockMovements).values({
+          id: uid('smv'),
+          workspaceId,
+          number: `MOV-${new Date().getFullYear()}-${String(movSeq++).padStart(4, '0')}`,
+          movementType: 'sales_return',
+          catalogItemId: item.id,
+          variantId: null,
+          toWarehouseId: targetWh,
+          quantity: line.quantity,
+          referenceType: 'order_return',
+          referenceId: order.id,
+          note: `${cleanReason} (${order.number})`,
+          createdByName: auth.fullName,
+        });
+      }
+    }
+
+    if (returnedUnits > 0) {
+      reactions.push({
+        fa: `انبار: ${returnedUnits} عدد کالا به موجودی انبار برگشت داده شد.`,
+        en: `Inventory: Returned ${returnedUnits} unit(s) back to warehouse stock.`,
+      });
+    }
+
+    if (order.linkedInvoiceId) {
+      const [inv] = await tx
+        .select()
+        .from(invoices)
+        .where(and(eq(invoices.workspaceId, workspaceId), eq(invoices.id, order.linkedInvoiceId)))
+        .limit(1);
+      if (inv && inv.creditedCents < inv.totalCents) {
+        const remainingToCredit = inv.totalCents - inv.creditedCents;
+        const refundCents = Math.min(inv.paidCents, remainingToCredit);
+        const arReducedCents = remainingToCredit - refundCents;
+
+        const ratio = inv.totalCents > 0 ? remainingToCredit / inv.totalCents : 1;
+        const subCents = Math.round(inv.subtotalCents * ratio);
+        const taxCents = remainingToCredit - subCents;
+
+        const [{ cnCount }] = await tx
+          .select({ cnCount: sql<number>`count(*)::int` })
+          .from(creditNotes)
+          .where(eq(creditNotes.workspaceId, workspaceId));
+        const cnNumber = `CN-${new Date().getFullYear()}-${String(101 + Number(cnCount)).padStart(4, '0')}`;
+
+        await tx.insert(creditNotes).values({
+          id: uid('crn'),
+          workspaceId,
+          number: cnNumber,
+          invoiceId: inv.id,
+          partyId: inv.partyId,
+          reason: `${cleanReason} (${order.number})`,
+          subtotalCents: subCents,
+          taxRateBps: inv.taxRateBps,
+          taxCents,
+          totalCents: remainingToCredit,
+          refundCents,
+          arReducedCents,
+          createdByName: auth.fullName,
+        });
+
+        await tx
+          .update(invoices)
+          .set({ creditedCents: inv.totalCents, status: 'credited' })
+          .where(eq(invoices.id, inv.id));
+
+        const jrnId = uid('jrn');
+        await tx.insert(journalEntries).values({
+          id: jrnId,
+          workspaceId,
+          reference: cnNumber,
+          descriptionFa: `برگشت از فروش ${cnNumber} بابت مرجوعی سفارش ${order.number}`,
+          descriptionEn: `Sales return credit note ${cnNumber} for order ${order.number}`,
+        });
+
+        const jLines = [
+          {
+            id: uid('jln'),
+            workspaceId,
+            entryId: jrnId,
+            accountCode: '4000',
+            accountNameFa: 'درآمد فروش کالا و خدمات',
+            accountNameEn: 'Sales & Service Revenue',
+            debitCents: subCents,
+            creditCents: 0,
+          },
+          {
+            id: uid('jln'),
+            workspaceId,
+            entryId: jrnId,
+            accountCode: '2150',
+            accountNameFa: 'مالیات پرداختنی (Country Pack)',
+            accountNameEn: 'Tax / VAT Payable',
+            debitCents: taxCents,
+            creditCents: 0,
+          },
+        ];
+        if (arReducedCents > 0) {
+          jLines.push({
+            id: uid('jln'),
+            workspaceId,
+            entryId: jrnId,
+            accountCode: '1100',
+            accountNameFa: 'حساب‌های دریافتنی تجاری',
+            accountNameEn: 'Accounts Receivable',
+            debitCents: 0,
+            creditCents: arReducedCents,
+          });
+        }
+        if (refundCents > 0) {
+          jLines.push({
+            id: uid('jln'),
+            workspaceId,
+            entryId: jrnId,
+            accountCode: '1010',
+            accountNameFa: 'نقد و بانک عملیاتی',
+            accountNameEn: 'Operating Cash & Bank',
+            debitCents: 0,
+            creditCents: refundCents,
+          });
+        }
+        await tx.insert(journalLines).values(jLines);
+
+        reactions.push({
+          fa: `مالی: سند برگشت فروش ${cnNumber} صادر و دفتر کل متوازن شد.`,
+          en: `Finance: Issued ${cnNumber} and posted reversing Double-Entry Ledger lines.`,
+        });
+      }
+    }
+
+    await tx
+      .update(salesOrders)
+      .set({ status: 'returned' })
+      .where(and(eq(salesOrders.workspaceId, workspaceId), eq(salesOrders.id, order.id)));
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'order',
+      entityId: order.id,
+      actorType: 'USER',
+      actorNameFa: auth.fullName,
+      actorNameEn: auth.fullName,
+      eventName: 'sales.order.returned',
+      summaryFa: `مرجوعی سفارش ${order.number} ثبت شد (${cleanReason}).`,
+      summaryEn: `Sales order ${order.number} returned (${cleanReason}).`,
+    });
+
+    cascade = {
+      id: uid('csc'),
+      title: {
+        fa: `مرجوعی سفارش ${order.number} ثبت شد`,
+        en: `Sales return processed for ${order.number}`,
+      },
+      reactions,
+    };
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'sales.order.returned',
+    entityType: 'sales_order',
+    entityId: orderId,
+    afterJson: { reason: reason.trim() },
+    ipAddress,
+  });
+
+  return { state: await getWorkspaceState(workspaceId), cascade };
+}
+
+export async function restockCatalogItem(
+  workspaceId: string,
+  itemId: string,
+  amount: number,
+  actorName: string,
+): Promise<WorkspaceState> {
+  await db.transaction(async (tx) => {
+    const [item] = await tx
+      .select()
+      .from(catalogItems)
+      .where(
+        and(
+          eq(catalogItems.workspaceId, workspaceId),
+          eq(catalogItems.id, itemId),
+        ),
+      )
+      .limit(1);
+    if (!item || !item.trackInventory) throw new Error('SKU not found.');
+
+    const nextStockOnHand = item.stockOnHand + amount;
+    await tx
+      .update(catalogItems)
+      .set({ stockOnHand: nextStockOnHand })
+      .where(
+        and(
+          eq(catalogItems.workspaceId, workspaceId),
+          eq(catalogItems.id, itemId),
+        ),
+      );
+
+    // Sync default warehouse stock + log stock movement receipt
+    const whList = await tx
+      .select()
+      .from(warehouses)
+      .where(eq(warehouses.workspaceId, workspaceId));
+    let targetWhId = whList.find((w) => w.isDefault)?.id ?? whList[0]?.id;
+    if (!targetWhId) {
+      targetWhId = uid('wh');
+      await tx.insert(warehouses).values({
+        id: targetWhId,
+        workspaceId,
+        code: 'WH-MAIN',
+        nameFa: 'انبار مرکزی',
+        nameEn: 'Main Warehouse',
+        cityFa: 'تهران',
+        cityEn: 'Tehran',
+        address: null,
+        isDefault: true,
+        status: 'active',
+      });
+    }
+
+    const [whStock] = await tx
+      .select()
+      .from(warehouseStocks)
+      .where(
+        and(
+          eq(warehouseStocks.workspaceId, workspaceId),
+          eq(warehouseStocks.warehouseId, targetWhId),
+          eq(warehouseStocks.catalogItemId, itemId),
+          eq(warehouseStocks.variantKey, ''),
+        ),
+      )
+      .limit(1);
+
+    if (whStock) {
+      await tx
+        .update(warehouseStocks)
+        .set({
+          quantityOnHand: whStock.quantityOnHand + amount,
+          updatedAt: new Date(),
+        })
+        .where(eq(warehouseStocks.id, whStock.id));
+    } else {
+      await tx.insert(warehouseStocks).values({
+        id: uid('whs'),
+        workspaceId,
+        warehouseId: targetWhId,
+        catalogItemId: itemId,
+        variantId: null,
+        variantKey: '',
+        quantityOnHand: nextStockOnHand,
+        quantityReserved: item.stockReserved,
+      });
+    }
+
+    const existingMovs = await tx
+      .select({ id: stockMovements.id })
+      .from(stockMovements)
+      .where(eq(stockMovements.workspaceId, workspaceId));
+    await tx.insert(stockMovements).values({
+      id: uid('smv'),
+      workspaceId,
+      number: `MOV-${new Date().getFullYear()}-${String(101 + existingMovs.length).padStart(4, '0')}`,
+      movementType: 'receipt',
+      catalogItemId: itemId,
+      variantId: null,
+      toWarehouseId: targetWhId,
+      quantity: amount,
+      referenceType: 'restock',
+      referenceId: itemId,
+      note: `Quick restock +${amount} (${item.sku})`,
+      createdByName: actorName,
+    });
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'inventory',
+      entityId: itemId,
+      actorType: 'USER',
+      actorNameFa: actorName,
+      actorNameEn: actorName,
+      eventName: 'inventory.stock.adjusted',
+      summaryFa: `موجودی کالای «${item.nameFa}» به میزان +${amount} عدد شارژ شد.`,
+      summaryEn: `Restocked "${item.nameEn}" by +${amount} units.`,
+    });
+  });
+
+  return getWorkspaceState(workspaceId);
+}
+
+export async function updateProjectTaskStatus(
+  workspaceId: string,
+  projectId: string,
+  taskId: string,
+  status: TaskStatus,
+): Promise<WorkspaceState> {
+  await db
+    .update(projectTasks)
+    .set({ status })
+    .where(
+      and(
+        eq(projectTasks.workspaceId, workspaceId),
+        eq(projectTasks.projectId, projectId),
+        eq(projectTasks.id, taskId),
+      ),
+    );
+  return getWorkspaceState(workspaceId);
+}
+
+export async function completeProjectRecord(
+  workspaceId: string,
+  projectId: string,
+): Promise<WorkspaceState> {
+  await db.transaction(async (tx) => {
+    const [prj] = await tx
+      .select()
+      .from(projects)
+      .where(
+        and(eq(projects.workspaceId, workspaceId), eq(projects.id, projectId)),
+      )
+      .limit(1);
+    if (!prj || prj.status === 'completed') return;
+
+    await tx
+      .update(projects)
+      .set({ status: 'completed' })
+      .where(
+        and(eq(projects.workspaceId, workspaceId), eq(projects.id, projectId)),
+      );
+
+    await tx
+      .update(projectTasks)
+      .set({ status: 'done' })
+      .where(
+        and(
+          eq(projectTasks.workspaceId, workspaceId),
+          eq(projectTasks.projectId, projectId),
+        ),
+      );
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'project',
+      entityId: projectId,
+      actorType: 'EVENT_BUS',
+      actorNameFa: 'گذرگاه رویداد هسته',
+      actorNameEn: 'Core Event Bus',
+      eventName: 'projects.project.completed',
+      summaryFa: `پروژه ${prj.code} با تمام وظایف تکمیل شد.`,
+      summaryEn: `Project ${prj.code} marked completed.`,
+    });
+  });
+
+  return getWorkspaceState(workspaceId);
+}
+
+export async function recordInvoicePaymentTransactional(
+  workspaceId: string,
+  invoiceId: string,
+): Promise<{ state: WorkspaceState; cascade: CascadeNotice | null }> {
+  let cascade: CascadeNotice | null = null;
+
+  await db.transaction(async (tx) => {
+    const [inv] = await tx
+      .select()
+      .from(invoices)
+      .where(
+        and(eq(invoices.workspaceId, workspaceId), eq(invoices.id, invoiceId)),
+      )
+      .limit(1);
+    if (!inv || inv.status === 'paid' || inv.status === 'credited') return;
+
+    const now = new Date();
+    const currentPaidCents = inv.paidCents ?? 0;
+    const creditedCents = inv.creditedCents ?? 0;
+    const netTargetCents = Math.max(0, inv.totalCents - creditedCents);
+    const remainingCents = Math.max(0, netTargetCents - currentPaidCents);
+    if (remainingCents <= 0) return;
+    const payRef = inv.number.replace('INV-', 'PAY-');
+
+    await tx.insert(invoicePayments).values({
+      id: uid('pay'),
+      workspaceId,
+      invoiceId,
+      amountCents: remainingCents,
+      method: 'bank_transfer',
+      reference: payRef,
+      note: null,
+      paidAt: now,
+    });
+
+    await tx
+      .update(invoices)
+      .set({
+        status: 'paid',
+        paidCents: currentPaidCents + remainingCents,
+        paidAt: now,
+      })
+      .where(
+        and(eq(invoices.workspaceId, workspaceId), eq(invoices.id, invoiceId)),
+      );
+
+    if (inv.orderId) {
+      await tx
+        .update(salesOrders)
+        .set({ status: 'paid' })
+        .where(
+          and(
+            eq(salesOrders.workspaceId, workspaceId),
+            eq(salesOrders.id, inv.orderId),
+          ),
+        );
+    }
+
+    const [party] = await tx
+      .select()
+      .from(parties)
+      .where(
+        and(eq(parties.workspaceId, workspaceId), eq(parties.id, inv.partyId)),
+      )
+      .limit(1);
+
+    if (party) {
+      const nextRoles = Array.from(
+        new Set([...party.roles.filter((r) => r !== 'lead'), 'customer']),
+      );
+      await tx
+        .update(parties)
+        .set({
+          roles: nextRoles,
+          lifetimeValueCents: party.lifetimeValueCents + remainingCents,
+        })
+        .where(
+          and(eq(parties.workspaceId, workspaceId), eq(parties.id, party.id)),
+        );
+    }
+
+    const entryId = uid('jrn');
+    await tx.insert(journalEntries).values({
+      id: entryId,
+      workspaceId,
+      reference: payRef,
+      descriptionFa: `تسویه فاکتور ${inv.number} به حساب بانکی`,
+      descriptionEn: `Payment settlement for ${inv.number}`,
+    });
+
+    await tx.insert(journalLines).values([
+      {
+        id: uid('jln'),
+        workspaceId,
+        entryId,
+        accountCode: '1010',
+        accountNameFa: 'نقد و بانک عملیاتی',
+        accountNameEn: 'Operating Cash & Bank',
+        debitCents: remainingCents,
+        creditCents: 0,
+      },
+      {
+        id: uid('jln'),
+        workspaceId,
+        entryId,
+        accountCode: '1100',
+        accountNameFa: 'حساب‌های دریافتنی تجاری',
+        accountNameEn: 'Accounts Receivable',
+        debitCents: 0,
+        creditCents: remainingCents,
+      },
+    ]);
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'invoice',
+      entityId: invoiceId,
+      actorType: 'EVENT_BUS',
+      actorNameFa: 'گذرگاه رویداد هسته',
+      actorNameEn: 'Core Event Bus',
+      eventName: 'finance.invoice.paid',
+      summaryFa: `فاکتور ${inv.number} تسویه شد ← سند بانکی ثبت، سفارش پرداخت‌شده و ارزش مشتری به‌روزرسانی گردید.`,
+      summaryEn: `Invoice ${inv.number} paid -> cash journal posted, order marked paid, party LTV updated.`,
+    });
+
+    cascade = {
+      id: uid('csc'),
+      title: {
+        fa: `رویداد finance.invoice.paid برای ${inv.number} در دیتابیس ثبت شد`,
+        en: `Event finance.invoice.paid committed for ${inv.number}`,
+      },
+      reactions: [
+        {
+          fa: `دفتر کل دوطرفه: سند ${payRef} (بدهکار نقد و بانک / بستانکار دریافتنی) ثبت شد.`,
+          en: `General Ledger: Posted ${payRef} (Debit Cash / Credit Accounts Receivable).`,
+        },
+        {
+          fa: 'فروش و CRM: وضعیت سفارش به تسویه‌شده تغییر کرد و ارزش کل مشتری (LTV) افزایش یافت.',
+          en: 'Sales & CRM: Order marked Paid and customer Lifetime Value updated.',
+        },
+      ],
+    };
+  });
+
+  const state = await getWorkspaceState(workspaceId);
+  return { state, cascade };
+}
+
+export async function toggleAutomationRecord(
+  workspaceId: string,
+  ruleId: string,
+): Promise<WorkspaceState> {
+  const [rule] = await db
+    .select()
+    .from(automations)
+    .where(
+      and(eq(automations.workspaceId, workspaceId), eq(automations.id, ruleId)),
+    )
+    .limit(1);
+  if (!rule) throw new Error('Automation rule not found.');
+
+  await db
+    .update(automations)
+    .set({ enabled: !rule.enabled })
+    .where(
+      and(eq(automations.workspaceId, workspaceId), eq(automations.id, ruleId)),
+    );
+
+  return getWorkspaceState(workspaceId);
+}
+
+export async function createCatalogItemRecord(
+  workspaceId: string,
+  actorName: string,
+  input: {
+    sku: string;
+    barcode?: string;
+    categoryId?: string;
+    nameFa: string;
+    nameEn: string;
+    itemType: CatalogItemType;
+    unitPriceUsd: number;
+    costPriceUsd?: number;
+    trackInventory?: boolean;
+    stockOnHand?: number;
+    reorderPoint?: number;
+    warehouseId?: string;
+  },
+): Promise<WorkspaceState> {
+  const cleanSku = input.sku.trim().toUpperCase();
+  const isPhysical = input.itemType === 'PHYSICAL_PRODUCT';
+  const trackInv = isPhysical ? (input.trackInventory ?? true) : false;
+  const initialStock = trackInv ? Math.max(0, Math.floor(input.stockOnHand ?? 0)) : 0;
+
+  await db.transaction(async (tx) => {
+    const existing = await tx
+      .select({ id: catalogItems.id })
+      .from(catalogItems)
+      .where(
+        and(
+          eq(catalogItems.workspaceId, workspaceId),
+          eq(catalogItems.sku, cleanSku),
+        ),
+      )
+      .limit(1);
+
+    if (existing.length > 0) {
+      throw new Error('A catalog item with this SKU already exists.');
+    }
+
+    let resolvedCategoryId: string | null = null;
+    if (input.categoryId?.trim()) {
+      const [cat] = await tx
+        .select({ id: productCategories.id })
+        .from(productCategories)
+        .where(
+          and(
+            eq(productCategories.workspaceId, workspaceId),
+            eq(productCategories.id, input.categoryId.trim()),
+          ),
+        )
+        .limit(1);
+      if (!cat) throw new Error('Product category not found.');
+      resolvedCategoryId = cat.id;
+    }
+
+    const itemId = uid('cat');
+    await tx.insert(catalogItems).values({
+      id: itemId,
+      workspaceId,
+      sku: cleanSku,
+      barcode: input.barcode?.trim() || null,
+      categoryId: resolvedCategoryId,
+      nameFa: input.nameFa.trim(),
+      nameEn: input.nameEn.trim(),
+      itemType: input.itemType,
+      unitPriceCents: toCents(input.unitPriceUsd),
+      costPriceCents: toCents(input.costPriceUsd ?? 0),
+      trackInventory: trackInv,
+      hasVariants: false,
+      stockOnHand: initialStock,
+      stockReserved: 0,
+      reorderPoint: trackInv ? Math.max(0, Math.floor(input.reorderPoint ?? 5)) : 0,
+      imageUrl: null,
+      projectTemplateTasks: null,
+    });
+
+    if (trackInv && initialStock > 0) {
+      let targetWhId = input.warehouseId?.trim();
+      if (targetWhId) {
+        const [wh] = await tx
+          .select({ id: warehouses.id })
+          .from(warehouses)
+          .where(
+            and(
+              eq(warehouses.workspaceId, workspaceId),
+              eq(warehouses.id, targetWhId),
+            ),
+          )
+          .limit(1);
+        if (!wh) throw new Error('Warehouse not found.');
+      } else {
+        const whList = await tx
+          .select()
+          .from(warehouses)
+          .where(eq(warehouses.workspaceId, workspaceId));
+        targetWhId = whList.find((w) => w.isDefault)?.id ?? whList[0]?.id;
+        if (!targetWhId) {
+          targetWhId = uid('wh');
+          await tx.insert(warehouses).values({
+            id: targetWhId,
+            workspaceId,
+            code: 'WH-MAIN',
+            nameFa: 'انبار مرکزی',
+            nameEn: 'Main Warehouse',
+            cityFa: 'تهران',
+            cityEn: 'Tehran',
+            address: null,
+            isDefault: true,
+            status: 'active',
+          });
+        }
+      }
+
+      await tx.insert(warehouseStocks).values({
+        id: uid('whs'),
+        workspaceId,
+        warehouseId: targetWhId,
+        catalogItemId: itemId,
+        variantId: null,
+        variantKey: '',
+        quantityOnHand: initialStock,
+        quantityReserved: 0,
+      });
+
+      const existingMovs = await tx
+        .select({ id: stockMovements.id })
+        .from(stockMovements)
+        .where(eq(stockMovements.workspaceId, workspaceId));
+      await tx.insert(stockMovements).values({
+        id: uid('smv'),
+        workspaceId,
+        number: `MOV-${new Date().getFullYear()}-${String(101 + existingMovs.length).padStart(4, '0')}`,
+        movementType: 'receipt',
+        catalogItemId: itemId,
+        variantId: null,
+        toWarehouseId: targetWhId,
+        quantity: initialStock,
+        referenceType: 'initial_stock',
+        referenceId: itemId,
+        note: `Initial stock for ${cleanSku}`,
+        createdByName: actorName,
+      });
+    }
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'inventory',
+      entityId: itemId,
+      actorType: 'USER',
+      actorNameFa: actorName,
+      actorNameEn: actorName,
+      eventName: 'catalog.item.created',
+      summaryFa: `آیتم جدید «${input.nameFa.trim()}» (${cleanSku}) در کاتالوگ ثبت شد.`,
+      summaryEn: `Added catalog item "${input.nameEn.trim()}" (${cleanSku}).`,
+    });
+  });
+
+  return getWorkspaceState(workspaceId);
+}
+
+export async function exportWorkspaceBackupSnapshot(auth: AuthContext) {
+  const [state, contractRows, milestoneRows] = await Promise.all([
+    getWorkspaceState(auth.workspaceId),
+    db
+      .select()
+      .from(contracts)
+      .where(eq(contracts.workspaceId, auth.workspaceId)),
+    db
+      .select()
+      .from(contractMilestones)
+      .where(eq(contractMilestones.workspaceId, auth.workspaceId)),
+  ]);
+
+  return {
+    schemaVersion: 'brandyar-backup-v1',
+    exportedAt: new Date().toISOString(),
+    exportedBy: {
+      id: auth.userId,
+      email: auth.email,
+      fullName: auth.fullName,
+    },
+    workspace: state,
+    contracts: contractRows.map((c) => ({
+      ...c,
+      startDate: c.startDate.toISOString(),
+      endDate: c.endDate ? c.endDate.toISOString() : null,
+      createdAt: c.createdAt.toISOString(),
+      updatedAt: c.updatedAt.toISOString(),
+    })),
+    contractMilestones: milestoneRows.map((m) => ({
+      ...m,
+      dueDate: m.dueDate.toISOString(),
+      createdAt: m.createdAt.toISOString(),
+    })),
+  };
+}
+

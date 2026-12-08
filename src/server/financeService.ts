@@ -1,0 +1,1844 @@
+import crypto from 'node:crypto';
+import { and, eq, lte } from 'drizzle-orm';
+import { db } from '../db/index.ts';
+import {
+  activities,
+  creditNotes,
+  financeExpenses,
+  financeQuotes,
+  invoicePayments,
+  invoices,
+  journalEntries,
+  journalLines,
+  ledgerAccounts,
+  parties,
+  projects,
+  recurringInvoices,
+  salesOrders,
+  workspaceModules,
+  workspaces,
+} from '../db/schema.ts';
+import { DEFAULT_LEDGER_ACCOUNTS, type WorkspaceState } from '../data/seed.ts';
+import type {
+  AccountType,
+  CascadeNotice,
+  ExpenseStatus,
+  PaymentMethod,
+  QuoteStatus,
+  RecurringFrequency,
+  RecurringScheduleStatus,
+} from '../types/os.ts';
+import type { AuthContext } from './auth.ts';
+import { recordAuditLog } from './platformService.ts';
+import { hasPermission } from './rbac.ts';
+import { getWorkspaceState } from './workspaceService.ts';
+
+function uid(prefix: string): string {
+  return `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
+}
+
+function toCents(usd: number): number {
+  return Math.max(0, Math.round(usd * 100));
+}
+
+function taxRateBpsForPack(pack: string): number {
+  return pack === 'pack-ir-essentials' ? 1000 : 850;
+}
+
+export async function createLedgerAccountRecord(
+  auth: AuthContext,
+  input: {
+    code: string;
+    nameFa: string;
+    nameEn: string;
+    type: AccountType;
+  },
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  const workspaceId = auth.workspaceId;
+  const normalizedCode = input.code.trim().toUpperCase();
+
+  const [existing] = await db
+    .select()
+    .from(ledgerAccounts)
+    .where(
+      and(
+        eq(ledgerAccounts.workspaceId, workspaceId),
+        eq(ledgerAccounts.code, normalizedCode),
+      ),
+    )
+    .limit(1);
+
+  if (existing) {
+    throw new Error('Account code already exists in this workspace.');
+  }
+
+  const accountId = uid('acc');
+  await db.insert(ledgerAccounts).values({
+    id: accountId,
+    workspaceId,
+    code: normalizedCode,
+    nameFa: input.nameFa.trim(),
+    nameEn: input.nameEn.trim(),
+    accountType: input.type,
+    isSystem: false,
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'finance.account.created',
+    entityType: 'ledger_account',
+    entityId: accountId,
+    afterJson: {
+      code: normalizedCode,
+      type: input.type,
+      nameEn: input.nameEn.trim(),
+    },
+    ipAddress,
+  });
+
+  return getWorkspaceState(workspaceId);
+}
+
+export async function createQuoteRecord(
+  auth: AuthContext,
+  input: {
+    partyId: string;
+    lines: Array<{
+      description: string;
+      quantity: number;
+      unitPriceUsd: number;
+      itemId?: string;
+    }>;
+    validUntil?: string;
+    notes?: string;
+  },
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  const workspaceId = auth.workspaceId;
+
+  const [ws] = await db
+    .select()
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
+    .limit(1);
+  if (!ws) throw new Error('Workspace not found.');
+
+  const [party] = await db
+    .select()
+    .from(parties)
+    .where(
+      and(eq(parties.workspaceId, workspaceId), eq(parties.id, input.partyId)),
+    )
+    .limit(1);
+  if (!party) throw new Error('Party not found.');
+
+  const storedLines = input.lines.map((l) => ({
+    description: l.description.trim(),
+    quantity: Math.max(1, Math.round(l.quantity)),
+    unitPriceCents: toCents(l.unitPriceUsd),
+    itemId: l.itemId,
+  }));
+
+  const subtotalCents = storedLines.reduce(
+    (sum, l) => sum + l.quantity * l.unitPriceCents,
+    0,
+  );
+  if (subtotalCents <= 0) {
+    throw new Error('Quote total must be greater than zero.');
+  }
+
+  const taxRateBps = taxRateBpsForPack(ws.countryPack);
+  const taxCents = Math.round((subtotalCents * taxRateBps) / 10000);
+  const totalCents = subtotalCents + taxCents;
+
+  const existingQuotes = await db
+    .select({ id: financeQuotes.id })
+    .from(financeQuotes)
+    .where(eq(financeQuotes.workspaceId, workspaceId));
+  const seq = String(101 + existingQuotes.length).padStart(4, '0');
+  const year = new Date().getFullYear();
+  const number = `QT-${year}-${seq}`;
+
+  const validUntilDate = input.validUntil
+    ? new Date(input.validUntil)
+    : new Date(Date.now() + 14 * 86400_000);
+  const quoteId = uid('qt');
+
+  await db.transaction(async (tx) => {
+    await tx.insert(financeQuotes).values({
+      id: quoteId,
+      workspaceId,
+      number,
+      partyId: party.id,
+      status: 'draft',
+      lines: storedLines,
+      subtotalCents,
+      taxRateBps,
+      taxCents,
+      totalCents,
+      validUntil: Number.isNaN(validUntilDate.getTime())
+        ? new Date(Date.now() + 14 * 86400_000)
+        : validUntilDate,
+      notes: input.notes?.trim() || null,
+    });
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'quote',
+      entityId: quoteId,
+      actorType: 'USER',
+      actorNameFa: auth.fullName,
+      actorNameEn: auth.fullName,
+      eventName: 'finance.quote.created',
+      summaryFa: `پیش‌فاکتور ${number} برای «${party.nameFa}» صادر شد.`,
+      summaryEn: `Quote ${number} created for ${party.nameEn}.`,
+    });
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'finance.quote.created',
+    entityType: 'quote',
+    entityId: quoteId,
+    afterJson: { number, partyId: party.id, totalCents },
+    ipAddress,
+  });
+
+  return getWorkspaceState(workspaceId);
+}
+
+export async function updateQuoteStatusRecord(
+  auth: AuthContext,
+  quoteId: string,
+  status: Exclude<QuoteStatus, 'converted'>,
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  const workspaceId = auth.workspaceId;
+  const [quote] = await db
+    .select()
+    .from(financeQuotes)
+    .where(
+      and(
+        eq(financeQuotes.workspaceId, workspaceId),
+        eq(financeQuotes.id, quoteId),
+      ),
+    )
+    .limit(1);
+
+  if (!quote) throw new Error('Quote not found.');
+  if (quote.status === 'converted') {
+    throw new Error('Converted quotes cannot be modified.');
+  }
+
+  await db
+    .update(financeQuotes)
+    .set({ status })
+    .where(
+      and(
+        eq(financeQuotes.workspaceId, workspaceId),
+        eq(financeQuotes.id, quoteId),
+      ),
+    );
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'finance.quote.status_updated',
+    entityType: 'quote',
+    entityId: quoteId,
+    beforeJson: { status: quote.status },
+    afterJson: { status },
+    ipAddress,
+  });
+
+  return getWorkspaceState(workspaceId);
+}
+
+export async function convertQuoteToInvoiceTransactional(
+  auth: AuthContext,
+  quoteId: string,
+  ipAddress: string | null,
+): Promise<{ state: WorkspaceState; cascade: CascadeNotice }> {
+  const workspaceId = auth.workspaceId;
+  let cascade: CascadeNotice | null = null;
+  let createdInvoiceId = '';
+  let createdInvoiceNumber = '';
+
+  await db.transaction(async (tx) => {
+    const [ws] = await tx
+      .select()
+      .from(workspaces)
+      .where(eq(workspaces.id, workspaceId))
+      .limit(1);
+    if (!ws) throw new Error('Workspace not found.');
+
+    const [finMod] = await tx
+      .select()
+      .from(workspaceModules)
+      .where(
+        and(
+          eq(workspaceModules.workspaceId, workspaceId),
+          eq(workspaceModules.moduleId, 'finance'),
+        ),
+      )
+      .limit(1);
+    if (finMod && !finMod.enabled) {
+      throw new Error('Finance module must be enabled to generate invoices.');
+    }
+
+    const [quote] = await tx
+      .select()
+      .from(financeQuotes)
+      .where(
+        and(
+          eq(financeQuotes.workspaceId, workspaceId),
+          eq(financeQuotes.id, quoteId),
+        ),
+      )
+      .limit(1);
+    if (!quote) throw new Error('Quote not found.');
+    if (quote.status === 'converted') {
+      throw new Error('Quote has already been converted to an invoice.');
+    }
+
+    const existingInvoices = await tx
+      .select({ id: invoices.id })
+      .from(invoices)
+      .where(eq(invoices.workspaceId, workspaceId));
+    const seq = String(101 + existingInvoices.length).padStart(4, '0');
+    const year = new Date().getFullYear();
+    const invoiceNumber = `INV-${year}-${seq}`;
+    const invoiceId = uid('inv');
+    const now = new Date();
+    const dueDate = new Date(now.getTime() + 15 * 86400_000);
+
+    await tx.insert(invoices).values({
+      id: invoiceId,
+      workspaceId,
+      number: invoiceNumber,
+      partyId: quote.partyId,
+      orderId: null,
+      projectId: null,
+      quoteId: quote.id,
+      status: 'unpaid',
+      subtotalCents: quote.subtotalCents,
+      taxRateBps: quote.taxRateBps,
+      taxCents: quote.taxCents,
+      totalCents: quote.totalCents,
+      paidCents: 0,
+      countryPack: ws.countryPack,
+      issuedAt: now,
+      dueDate,
+      paidAt: null,
+    });
+
+    await tx
+      .update(financeQuotes)
+      .set({ status: 'converted', linkedInvoiceId: invoiceId })
+      .where(
+        and(
+          eq(financeQuotes.workspaceId, workspaceId),
+          eq(financeQuotes.id, quote.id),
+        ),
+      );
+
+    // Balanced Double-Entry Journal: Dr 1100 AR / Cr 4000 Revenue + Cr 2150 Tax
+    const entryId = uid('jrn');
+    await tx.insert(journalEntries).values({
+      id: entryId,
+      workspaceId,
+      reference: invoiceNumber,
+      descriptionFa: `صدور فاکتور ${invoiceNumber} از پیش‌فاکتور ${quote.number}`,
+      descriptionEn: `Invoice ${invoiceNumber} converted from quote ${quote.number}`,
+    });
+
+    const linesToInsert: Array<typeof journalLines.$inferInsert> = [
+      {
+        id: uid('jln'),
+        workspaceId,
+        entryId,
+        accountCode: '1100',
+        accountNameFa: 'حساب‌های دریافتنی تجاری',
+        accountNameEn: 'Accounts Receivable',
+        debitCents: quote.totalCents,
+        creditCents: 0,
+      },
+      {
+        id: uid('jln'),
+        workspaceId,
+        entryId,
+        accountCode: '4000',
+        accountNameFa: 'درآمد فروش کالا و خدمات',
+        accountNameEn: 'Sales & Service Revenue',
+        debitCents: 0,
+        creditCents: quote.subtotalCents,
+      },
+    ];
+    if (quote.taxCents > 0) {
+      linesToInsert.push({
+        id: uid('jln'),
+        workspaceId,
+        entryId,
+        accountCode: '2150',
+        accountNameFa: 'مالیات بر ارزش افزوده پرداختنی',
+        accountNameEn: 'VAT / Tax Payable',
+        debitCents: 0,
+        creditCents: quote.taxCents,
+      });
+    }
+    await tx.insert(journalLines).values(linesToInsert);
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'invoice',
+      entityId: invoiceId,
+      actorType: 'EVENT_BUS',
+      actorNameFa: 'گذرگاه رویداد هسته',
+      actorNameEn: 'Core Event Bus',
+      eventName: 'finance.quote.converted',
+      summaryFa: `پیش‌فاکتور ${quote.number} به فاکتور ${invoiceNumber} تبدیل و سند دوبل ثبت شد.`,
+      summaryEn: `Quote ${quote.number} converted to ${invoiceNumber} with balanced ledger entry.`,
+    });
+
+    createdInvoiceId = invoiceId;
+    createdInvoiceNumber = invoiceNumber;
+    cascade = {
+      id: uid('csc'),
+      title: {
+        fa: `تبدیل پیش‌فاکتور ${quote.number} ← فاکتور ${invoiceNumber}`,
+        en: `Quote ${quote.number} converted -> Invoice ${invoiceNumber}`,
+      },
+      reactions: [
+        {
+          fa: `فاکتور ${invoiceNumber} با نرخ مالیات ${(quote.taxRateBps / 100).toFixed(1)}% ایجاد شد.`,
+          en: `Invoice ${invoiceNumber} issued with ${(quote.taxRateBps / 100).toFixed(1)}% tax.`,
+        },
+        {
+          fa: 'سند حسابداری دوبل متوازن در دفتر کل ثبت گردید (۱۱۰‌۰ / ۴۰۰۰ / ۲۱۵۰).',
+          en: 'Balanced Double-Entry Journal posted (1100 AR / 4000 Revenue / 2150 Tax).',
+        },
+      ],
+    };
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'finance.quote.converted',
+    entityType: 'invoice',
+    entityId: createdInvoiceId,
+    afterJson: { quoteId, invoiceNumber: createdInvoiceNumber },
+    ipAddress,
+  });
+
+  return { state: await getWorkspaceState(workspaceId), cascade: cascade! };
+}
+
+export async function recordPartialInvoicePaymentTransactional(
+  auth: AuthContext,
+  invoiceId: string,
+  input: {
+    amountUsd: number;
+    method: PaymentMethod;
+    reference?: string;
+    note?: string;
+  },
+  ipAddress: string | null,
+): Promise<{ state: WorkspaceState; cascade: CascadeNotice }> {
+  const workspaceId = auth.workspaceId;
+  const amountCents = toCents(input.amountUsd);
+  if (amountCents <= 0) {
+    throw new Error('Payment amount must be greater than zero.');
+  }
+
+  let cascade: CascadeNotice | null = null;
+  let paymentRef = '';
+
+  await db.transaction(async (tx) => {
+    const [inv] = await tx
+      .select()
+      .from(invoices)
+      .where(
+        and(eq(invoices.workspaceId, workspaceId), eq(invoices.id, invoiceId)),
+      )
+      .limit(1);
+    if (!inv) throw new Error('Invoice not found.');
+
+    const currentPaidCents =
+      inv.status === 'paid' && inv.paidCents === 0
+        ? inv.totalCents
+        : inv.paidCents;
+    const creditedCents = inv.creditedCents ?? 0;
+    const netTargetCents = Math.max(0, inv.totalCents - creditedCents);
+    const remainingCents = Math.max(0, netTargetCents - currentPaidCents);
+    if (inv.status === 'credited' || remainingCents <= 0) {
+      throw new Error('Invoice is already fully paid.');
+    }
+    if (amountCents > remainingCents) {
+      throw new Error('Payment amount exceeds remaining invoice balance.');
+    }
+
+    const now = new Date();
+    const existingPayments = await tx
+      .select({ id: invoicePayments.id })
+      .from(invoicePayments)
+      .where(
+        and(
+          eq(invoicePayments.workspaceId, workspaceId),
+          eq(invoicePayments.invoiceId, invoiceId),
+        ),
+      );
+    paymentRef =
+      input.reference?.trim() ||
+      `${inv.number.replace('INV-', 'PAY-')}-${existingPayments.length + 1}`;
+
+    await tx.insert(invoicePayments).values({
+      id: uid('pay'),
+      workspaceId,
+      invoiceId,
+      amountCents,
+      method: input.method,
+      reference: paymentRef,
+      note: input.note?.trim() || null,
+      paidAt: now,
+    });
+
+    const nextPaidCents = currentPaidCents + amountCents;
+    const isFullyPaid = nextPaidCents >= netTargetCents;
+    const nextStatus = isFullyPaid ? 'paid' : 'partial';
+
+    await tx
+      .update(invoices)
+      .set({
+        paidCents: nextPaidCents,
+        status: nextStatus,
+        paidAt: isFullyPaid ? now : inv.paidAt,
+      })
+      .where(
+        and(eq(invoices.workspaceId, workspaceId), eq(invoices.id, invoiceId)),
+      );
+
+    if (isFullyPaid && inv.orderId) {
+      await tx
+        .update(salesOrders)
+        .set({ status: 'paid' })
+        .where(
+          and(
+            eq(salesOrders.workspaceId, workspaceId),
+            eq(salesOrders.id, inv.orderId),
+          ),
+        );
+    }
+
+    const [party] = await tx
+      .select()
+      .from(parties)
+      .where(
+        and(eq(parties.workspaceId, workspaceId), eq(parties.id, inv.partyId)),
+      )
+      .limit(1);
+
+    if (party) {
+      const nextRoles = Array.from(
+        new Set([...party.roles.filter((r) => r !== 'lead'), 'customer']),
+      );
+      await tx
+        .update(parties)
+        .set({
+          roles: nextRoles,
+          lifetimeValueCents: party.lifetimeValueCents + amountCents,
+        })
+        .where(
+          and(eq(parties.workspaceId, workspaceId), eq(parties.id, party.id)),
+        );
+    }
+
+    // Balanced Double-Entry Journal: Dr 1010 Cash / Cr 1100 AR
+    const entryId = uid('jrn');
+    await tx.insert(journalEntries).values({
+      id: entryId,
+      workspaceId,
+      reference: paymentRef,
+      descriptionFa: isFullyPaid
+        ? `تسویه کامل فاکتور ${inv.number} (${paymentRef})`
+        : `دریافت علی‌الحساب فاکتور ${inv.number} (${paymentRef})`,
+      descriptionEn: isFullyPaid
+        ? `Full settlement for ${inv.number} (${paymentRef})`
+        : `Partial payment received for ${inv.number} (${paymentRef})`,
+    });
+
+    await tx.insert(journalLines).values([
+      {
+        id: uid('jln'),
+        workspaceId,
+        entryId,
+        accountCode: '1010',
+        accountNameFa: 'نقد و بانک عملیاتی',
+        accountNameEn: 'Operating Cash & Bank',
+        debitCents: amountCents,
+        creditCents: 0,
+      },
+      {
+        id: uid('jln'),
+        workspaceId,
+        entryId,
+        accountCode: '1100',
+        accountNameFa: 'حساب‌های دریافتنی تجاری',
+        accountNameEn: 'Accounts Receivable',
+        debitCents: 0,
+        creditCents: amountCents,
+      },
+    ]);
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'invoice',
+      entityId: invoiceId,
+      actorType: 'EVENT_BUS',
+      actorNameFa: 'گذرگاه رویداد هسته',
+      actorNameEn: 'Core Event Bus',
+      eventName: isFullyPaid
+        ? 'finance.invoice.paid'
+        : 'finance.invoice.partial_payment',
+      summaryFa: isFullyPaid
+        ? `فاکتور ${inv.number} با پرداخت ${paymentRef} به طور کامل تسویه شد.`
+        : `پرداخت جزئی ${paymentRef} برای فاکتور ${inv.number} ثبت و سند بانکی صادر شد.`,
+      summaryEn: isFullyPaid
+        ? `Invoice ${inv.number} fully settled via ${paymentRef}.`
+        : `Partial payment ${paymentRef} recorded for ${inv.number} and posted to cash ledger.`,
+    });
+
+    cascade = {
+      id: uid('csc'),
+      title: {
+        fa: isFullyPaid
+          ? `تسویه کامل فاکتور ${inv.number}`
+          : `ثبت پرداخت جزئی برای ${inv.number}`,
+        en: isFullyPaid
+          ? `Invoice ${inv.number} settled in full`
+          : `Partial payment recorded for ${inv.number}`,
+      },
+      reactions: [
+        {
+          fa: `سند بانکی ${paymentRef} در دفتر کل ثبت شد (بدهکار ۱۰۱۰ بانک / بستانکار ۱۱۰۰ دریافتنی).`,
+          en: `Cash journal ${paymentRef} posted (Dr 1010 Cash / Cr 1100 AR).`,
+        },
+        {
+          fa: 'ارزش چرخه عمر مشتری (LTV) در CRM به صورت خودکار به‌روزرسانی شد.',
+          en: 'Customer Lifetime Value (LTV) automatically incremented in CRM.',
+        },
+      ],
+    };
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'finance.payment.recorded',
+    entityType: 'invoice',
+    entityId: invoiceId,
+    afterJson: { amountCents, method: input.method, reference: paymentRef },
+    ipAddress,
+  });
+
+  return { state: await getWorkspaceState(workspaceId), cascade: cascade! };
+}
+
+async function resolveAccountInfo(workspaceId: string, code: string) {
+  const [found] = await db
+    .select()
+    .from(ledgerAccounts)
+    .where(
+      and(
+        eq(ledgerAccounts.workspaceId, workspaceId),
+        eq(ledgerAccounts.code, code),
+      ),
+    )
+    .limit(1);
+  if (found) {
+    return {
+      code: found.code,
+      nameFa: found.nameFa,
+      nameEn: found.nameEn,
+    };
+  }
+  const fallback = DEFAULT_LEDGER_ACCOUNTS.find((a) => a.code === code);
+  return {
+    code,
+    nameFa: fallback?.name.fa ?? 'هزینه‌های عملیاتی',
+    nameEn: fallback?.name.en ?? 'Operating Expense',
+  };
+}
+
+export async function createExpenseRecord(
+  auth: AuthContext,
+  input: {
+    vendorName: string;
+    description: string;
+    accountCode: string;
+    projectId?: string | null;
+    amountUsd: number;
+    expenseDate?: string;
+    receiptRef?: string;
+    approveImmediately?: boolean;
+  },
+  ipAddress: string | null,
+): Promise<{ state: WorkspaceState; cascade: CascadeNotice | null }> {
+  const workspaceId = auth.workspaceId;
+  const amountCents = toCents(input.amountUsd);
+  if (amountCents <= 0) {
+    throw new Error('Expense amount must be greater than zero.');
+  }
+
+  let validProjectId: string | null = null;
+  if (input.projectId) {
+    const [prj] = await db
+      .select({ id: projects.id })
+      .from(projects)
+      .where(
+        and(
+          eq(projects.workspaceId, workspaceId),
+          eq(projects.id, input.projectId),
+        ),
+      )
+      .limit(1);
+    if (!prj) throw new Error('Project not found.');
+    validProjectId = prj.id;
+  }
+
+  const account = await resolveAccountInfo(workspaceId, input.accountCode);
+  const existing = await db
+    .select({ id: financeExpenses.id })
+    .from(financeExpenses)
+    .where(eq(financeExpenses.workspaceId, workspaceId));
+  const seq = String(101 + existing.length).padStart(4, '0');
+  const year = new Date().getFullYear();
+  const number = `EXP-${year}-${seq}`;
+  const expenseId = uid('exp');
+
+  const parsedDate = input.expenseDate ? new Date(input.expenseDate) : new Date();
+  const safeDate = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
+  const shouldApprove =
+    Boolean(input.approveImmediately) && hasPermission(auth.role, 'finance:pay');
+  let cascade: CascadeNotice | null = null;
+
+  await db.transaction(async (tx) => {
+    await tx.insert(financeExpenses).values({
+      id: expenseId,
+      workspaceId,
+      number,
+      vendorName: input.vendorName.trim(),
+      description: input.description.trim(),
+      accountCode: account.code,
+      projectId: validProjectId,
+      amountCents,
+      status: shouldApprove ? 'approved' : 'pending',
+      expenseDate: safeDate,
+      receiptRef: input.receiptRef?.trim() || null,
+      createdByName: auth.fullName,
+      approvedAt: shouldApprove ? new Date() : null,
+    });
+
+    if (shouldApprove) {
+      const entryId = uid('jrn');
+      await tx.insert(journalEntries).values({
+        id: entryId,
+        workspaceId,
+        reference: number,
+        descriptionFa: `تأیید و ثبت هزینه ${number} — ${input.vendorName.trim()}`,
+        descriptionEn: `Approved expense ${number} — ${input.vendorName.trim()}`,
+      });
+      await tx.insert(journalLines).values([
+        {
+          id: uid('jln'),
+          workspaceId,
+          entryId,
+          accountCode: account.code,
+          accountNameFa: account.nameFa,
+          accountNameEn: account.nameEn,
+          debitCents: amountCents,
+          creditCents: 0,
+        },
+        {
+          id: uid('jln'),
+          workspaceId,
+          entryId,
+          accountCode: '1010',
+          accountNameFa: 'نقد و بانک عملیاتی',
+          accountNameEn: 'Operating Cash & Bank',
+          debitCents: 0,
+          creditCents: amountCents,
+        },
+      ]);
+
+      cascade = {
+        id: uid('csc'),
+        title: {
+          fa: `ثبت و تأیید هزینه ${number} در دفتر کل`,
+          en: `Expense ${number} approved & posted to ledger`,
+        },
+        reactions: [
+          {
+            fa: `سند هزینه ${number} ثبت شد (بدهکار ${account.code} / بستانکار ۱۰۱۰ بانک).`,
+            en: `Balanced journal posted (Dr ${account.code} / Cr 1010 Cash).`,
+          },
+        ],
+      };
+    }
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'expense',
+      entityId: expenseId,
+      actorType: 'USER',
+      actorNameFa: auth.fullName,
+      actorNameEn: auth.fullName,
+      eventName: shouldApprove
+        ? 'finance.expense.approved'
+        : 'finance.expense.created',
+      summaryFa: shouldApprove
+        ? `هزینه ${number} (${input.vendorName.trim()}) تأیید و در دفتر کل ثبت شد.`
+        : `درخواست هزینه ${number} (${input.vendorName.trim()}) ثبت و در انتظار تأیید است.`,
+      summaryEn: shouldApprove
+        ? `Expense ${number} (${input.vendorName.trim()}) approved and posted.`
+        : `Expense ${number} (${input.vendorName.trim()}) submitted for approval.`,
+    });
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: shouldApprove ? 'finance.expense.approved' : 'finance.expense.created',
+    entityType: 'expense',
+    entityId: expenseId,
+    afterJson: { number, accountCode: account.code, amountCents, status: shouldApprove ? 'approved' : 'pending' },
+    ipAddress,
+  });
+
+  return { state: await getWorkspaceState(workspaceId), cascade };
+}
+
+export async function updateExpenseStatusTransactional(
+  auth: AuthContext,
+  expenseId: string,
+  decision: Exclude<ExpenseStatus, 'pending'>,
+  ipAddress: string | null,
+): Promise<{ state: WorkspaceState; cascade: CascadeNotice | null }> {
+  const workspaceId = auth.workspaceId;
+  let cascade: CascadeNotice | null = null;
+
+  await db.transaction(async (tx) => {
+    const [exp] = await tx
+      .select()
+      .from(financeExpenses)
+      .where(
+        and(
+          eq(financeExpenses.workspaceId, workspaceId),
+          eq(financeExpenses.id, expenseId),
+        ),
+      )
+      .limit(1);
+
+    if (!exp) throw new Error('Expense not found.');
+    if (exp.status !== 'pending') {
+      throw new Error('Only pending expenses can be approved or rejected.');
+    }
+
+    const now = new Date();
+    await tx
+      .update(financeExpenses)
+      .set({
+        status: decision,
+        approvedAt: decision === 'approved' ? now : null,
+      })
+      .where(
+        and(
+          eq(financeExpenses.workspaceId, workspaceId),
+          eq(financeExpenses.id, expenseId),
+        ),
+      );
+
+    if (decision === 'approved') {
+      const account = await resolveAccountInfo(workspaceId, exp.accountCode);
+      const entryId = uid('jrn');
+      await tx.insert(journalEntries).values({
+        id: entryId,
+        workspaceId,
+        reference: exp.number,
+        descriptionFa: `تأیید و ثبت هزینه ${exp.number} — ${exp.vendorName}`,
+        descriptionEn: `Approved expense ${exp.number} — ${exp.vendorName}`,
+      });
+      await tx.insert(journalLines).values([
+        {
+          id: uid('jln'),
+          workspaceId,
+          entryId,
+          accountCode: account.code,
+          accountNameFa: account.nameFa,
+          accountNameEn: account.nameEn,
+          debitCents: exp.amountCents,
+          creditCents: 0,
+        },
+        {
+          id: uid('jln'),
+          workspaceId,
+          entryId,
+          accountCode: '1010',
+          accountNameFa: 'نقد و بانک عملیاتی',
+          accountNameEn: 'Operating Cash & Bank',
+          debitCents: 0,
+          creditCents: exp.amountCents,
+        },
+      ]);
+
+      await tx.insert(activities).values({
+        id: uid('act'),
+        workspaceId,
+        entityType: 'expense',
+        entityId: expenseId,
+        actorType: 'EVENT_BUS',
+        actorNameFa: 'گذرگاه رویداد هسته',
+        actorNameEn: 'Core Event Bus',
+        eventName: 'finance.expense.approved',
+        summaryFa: `هزینه ${exp.number} تأیید شد ← سند هزینه در دفتر کل و صورت سود و زیان ثبت گردید.`,
+        summaryEn: `Expense ${exp.number} approved -> double-entry expense journal posted.`,
+      });
+
+      cascade = {
+        id: uid('csc'),
+        title: {
+          fa: `تأیید هزینه ${exp.number} و ثبت در دفتر کل`,
+          en: `Expense ${exp.number} approved & posted`,
+        },
+        reactions: [
+          {
+            fa: `سند هزینه ثبت شد (بدهکار ${account.code} / بستانکار ۱۰۱۰ نقد و بانک).`,
+            en: `Balanced journal posted (Dr ${account.code} / Cr 1010 Operating Cash).`,
+          },
+        ],
+      };
+    }
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: `finance.expense.${decision}`,
+    entityType: 'expense',
+    entityId: expenseId,
+    afterJson: { decision },
+    ipAddress,
+  });
+
+  return { state: await getWorkspaceState(workspaceId), cascade };
+}
+
+export async function deleteExpenseRecord(
+  auth: AuthContext,
+  expenseId: string,
+): Promise<WorkspaceState> {
+  const workspaceId = auth.workspaceId;
+  const [exp] = await db
+    .select()
+    .from(financeExpenses)
+    .where(
+      and(
+        eq(financeExpenses.workspaceId, workspaceId),
+        eq(financeExpenses.id, expenseId),
+      ),
+    )
+    .limit(1);
+
+  if (!exp) throw new Error('Expense not found.');
+  if (exp.status === 'approved') {
+    throw new Error('Approved expenses posted to the ledger cannot be deleted.');
+  }
+
+  await db
+    .delete(financeExpenses)
+    .where(
+      and(
+        eq(financeExpenses.workspaceId, workspaceId),
+        eq(financeExpenses.id, expenseId),
+      ),
+    );
+
+  return getWorkspaceState(workspaceId);
+}
+
+export async function issueCreditNoteTransactional(
+  auth: AuthContext,
+  invoiceId: string,
+  input: {
+    amountUsd?: number;
+    fullCredit?: boolean;
+    reason: string;
+  },
+  ipAddress: string | null,
+): Promise<{ state: WorkspaceState; cascade: CascadeNotice }> {
+  const workspaceId = auth.workspaceId;
+  const reason = input.reason.trim();
+  if (!reason) {
+    throw new Error('A credit note reason is required.');
+  }
+
+  let cascade: CascadeNotice | null = null;
+  let createdCreditNoteId = '';
+  let createdNumber = '';
+  let totalCreditCents = 0;
+
+  await db.transaction(async (tx) => {
+    const [finMod] = await tx
+      .select({ enabled: workspaceModules.enabled })
+      .from(workspaceModules)
+      .where(
+        and(
+          eq(workspaceModules.workspaceId, workspaceId),
+          eq(workspaceModules.moduleId, 'finance'),
+        ),
+      )
+      .limit(1);
+    if (finMod && !finMod.enabled) {
+      throw new Error('Finance module is disabled in this workspace.');
+    }
+
+    const [inv] = await tx
+      .select()
+      .from(invoices)
+      .where(
+        and(eq(invoices.workspaceId, workspaceId), eq(invoices.id, invoiceId)),
+      )
+      .limit(1);
+    if (!inv) throw new Error('Invoice not found.');
+
+    const prevCreditedCents = inv.creditedCents ?? 0;
+    const maxCreditableCents = Math.max(0, inv.totalCents - prevCreditedCents);
+    if (maxCreditableCents <= 0) {
+      throw new Error('Invoice has already been fully credited.');
+    }
+
+    const currentPaidCents =
+      inv.status === 'paid' && inv.paidCents === 0
+        ? inv.totalCents
+        : inv.paidCents;
+
+    let creditTotalCents = input.fullCredit
+      ? maxCreditableCents
+      : toCents(input.amountUsd ?? 0);
+
+    if (creditTotalCents <= 0) {
+      throw new Error('Credit amount must be greater than zero.');
+    }
+    if (creditTotalCents > maxCreditableCents) {
+      throw new Error('Credit amount exceeds remaining uncredited invoice balance.');
+    }
+    // Snap near-full credit to exact remaining cents to prevent 1-cent rounding dust
+    if (maxCreditableCents - creditTotalCents <= 1 && input.fullCredit) {
+      creditTotalCents = maxCreditableCents;
+    }
+
+    let creditSubtotalCents: number;
+    let creditTaxCents: number;
+    if (prevCreditedCents === 0 && creditTotalCents === inv.totalCents) {
+      creditSubtotalCents = inv.subtotalCents;
+      creditTaxCents = inv.taxCents;
+    } else if (inv.totalCents > 0) {
+      creditSubtotalCents = Math.round(
+        (creditTotalCents * inv.subtotalCents) / inv.totalCents,
+      );
+      creditTaxCents = creditTotalCents - creditSubtotalCents;
+    } else {
+      creditSubtotalCents = creditTotalCents;
+      creditTaxCents = 0;
+    }
+
+    // Determine how much reduces unpaid AR (1100) vs refunds cash already collected (1010)
+    const arBeforeCents = Math.max(0, maxCreditableCents - currentPaidCents);
+    const arReducedCents = Math.min(creditTotalCents, arBeforeCents);
+    const refundCents = Math.max(0, creditTotalCents - arReducedCents);
+
+    const existingNotes = await tx
+      .select({ id: creditNotes.id })
+      .from(creditNotes)
+      .where(eq(creditNotes.workspaceId, workspaceId));
+    const seq = String(101 + existingNotes.length).padStart(4, '0');
+    const year = new Date().getFullYear();
+    const number = `CN-${year}-${seq}`;
+    const creditNoteId = uid('cn');
+    const now = new Date();
+
+    await tx.insert(creditNotes).values({
+      id: creditNoteId,
+      workspaceId,
+      number,
+      invoiceId: inv.id,
+      partyId: inv.partyId,
+      reason,
+      subtotalCents: creditSubtotalCents,
+      taxRateBps: inv.taxRateBps,
+      taxCents: creditTaxCents,
+      totalCents: creditTotalCents,
+      refundCents,
+      arReducedCents,
+      createdByName: auth.fullName,
+      issuedAt: now,
+    });
+
+    const nextCreditedCents = prevCreditedCents + creditTotalCents;
+    const nextPaidCents = Math.max(0, currentPaidCents - refundCents);
+    const netRemainingDueCents = Math.max(
+      0,
+      inv.totalCents - nextCreditedCents - nextPaidCents,
+    );
+
+    const nextStatus =
+      nextCreditedCents >= inv.totalCents
+        ? 'credited'
+        : netRemainingDueCents === 0 && nextPaidCents > 0
+          ? 'paid'
+          : nextPaidCents > 0
+            ? 'partial'
+            : 'unpaid';
+
+    await tx
+      .update(invoices)
+      .set({
+        creditedCents: nextCreditedCents,
+        paidCents: nextPaidCents,
+        status: nextStatus,
+        paidAt: nextStatus === 'paid' ? inv.paidAt ?? now : null,
+      })
+      .where(
+        and(eq(invoices.workspaceId, workspaceId), eq(invoices.id, inv.id)),
+      );
+
+    if (refundCents > 0) {
+      const [party] = await tx
+        .select()
+        .from(parties)
+        .where(
+          and(eq(parties.workspaceId, workspaceId), eq(parties.id, inv.partyId)),
+        )
+        .limit(1);
+      if (party) {
+        await tx
+          .update(parties)
+          .set({
+            lifetimeValueCents: Math.max(
+              0,
+              party.lifetimeValueCents - refundCents,
+            ),
+          })
+          .where(
+            and(eq(parties.workspaceId, workspaceId), eq(parties.id, party.id)),
+          );
+      }
+    }
+
+    // Balanced Double-Entry Reversing Journal:
+    // Dr 4000 Revenue (subtotal) + Dr 2150 Tax Payable (tax)
+    // Cr 1100 Accounts Receivable (arReducedCents) + Cr 1010 Cash (refundCents)
+    const entryId = uid('jrn');
+    await tx.insert(journalEntries).values({
+      id: entryId,
+      workspaceId,
+      reference: number,
+      descriptionFa: `اعلامیه بستانکار ${number} بابت فاکتور ${inv.number} — ${reason}`,
+      descriptionEn: `Credit note ${number} for invoice ${inv.number} — ${reason}`,
+    });
+
+    const jLines: Array<typeof journalLines.$inferInsert> = [
+      {
+        id: uid('jln'),
+        workspaceId,
+        entryId,
+        accountCode: '4000',
+        accountNameFa: 'درآمد فروش کالا و خدمات',
+        accountNameEn: 'Sales & Service Revenue',
+        debitCents: creditSubtotalCents,
+        creditCents: 0,
+      },
+    ];
+    if (creditTaxCents > 0) {
+      jLines.push({
+        id: uid('jln'),
+        workspaceId,
+        entryId,
+        accountCode: '2150',
+        accountNameFa: 'مالیات بر ارزش افزوده پرداختنی',
+        accountNameEn: 'VAT / Tax Payable',
+        debitCents: creditTaxCents,
+        creditCents: 0,
+      });
+    }
+    if (arReducedCents > 0) {
+      jLines.push({
+        id: uid('jln'),
+        workspaceId,
+        entryId,
+        accountCode: '1100',
+        accountNameFa: 'حساب‌های دریافتنی تجاری',
+        accountNameEn: 'Accounts Receivable',
+        debitCents: 0,
+        creditCents: arReducedCents,
+      });
+    }
+    if (refundCents > 0) {
+      jLines.push({
+        id: uid('jln'),
+        workspaceId,
+        entryId,
+        accountCode: '1010',
+        accountNameFa: 'نقد و بانک عملیاتی',
+        accountNameEn: 'Operating Cash & Bank',
+        debitCents: 0,
+        creditCents: refundCents,
+      });
+    }
+    await tx.insert(journalLines).values(jLines);
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'credit_note',
+      entityId: creditNoteId,
+      actorType: 'USER',
+      actorNameFa: auth.fullName,
+      actorNameEn: auth.fullName,
+      eventName: 'finance.credit_note.issued',
+      summaryFa: `اعلامیه بستانکار ${number} برای فاکتور ${inv.number} صادر و سند برگشتی متوازن در دفتر کل ثبت شد.`,
+      summaryEn: `Credit note ${number} issued for ${inv.number} with balanced reversing journal entry.`,
+    });
+
+    createdCreditNoteId = creditNoteId;
+    createdNumber = number;
+    totalCreditCents = creditTotalCents;
+    cascade = {
+      id: uid('csc'),
+      title: {
+        fa: `صدور اعلامیه بستانکار ${number} ← ${inv.number}`,
+        en: `Credit note ${number} issued -> ${inv.number}`,
+      },
+      reactions: [
+        {
+          fa:
+            refundCents > 0
+              ? 'سند معکوس درآمد و مالیات ثبت و مبلغ مازاد از حساب نقد و بانک (۱۰۱۰) مسترد شد.'
+              : 'سند معکوس درآمد و مالیات ثبت و از مانده حساب‌های دریافتنی (۱۱۰۰) کسر گردید.',
+          en:
+            refundCents > 0
+              ? 'Reversing revenue/tax journal posted and paid cash balance refunded from 1010 Operating Cash.'
+              : 'Reversing revenue/tax journal posted and Accounts Receivable (1100) reduced.',
+        },
+      ],
+    };
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'finance.credit_note.issued',
+    entityType: 'credit_note',
+    entityId: createdCreditNoteId,
+    afterJson: { number: createdNumber, invoiceId, totalCreditCents, reason },
+    ipAddress,
+  });
+
+  return { state: await getWorkspaceState(workspaceId), cascade: cascade! };
+}
+
+function advanceRecurringDate(from: Date, frequency: RecurringFrequency): Date {
+  const next = new Date(from.getTime());
+  if (frequency === 'weekly') {
+    next.setDate(next.getDate() + 7);
+  } else if (frequency === 'monthly') {
+    next.setMonth(next.getMonth() + 1);
+  } else if (frequency === 'quarterly') {
+    next.setMonth(next.getMonth() + 3);
+  } else {
+    next.setFullYear(next.getFullYear() + 1);
+  }
+  return next;
+}
+
+export async function createRecurringInvoiceRecord(
+  auth: AuthContext,
+  input: {
+    title: string;
+    partyId: string;
+    frequency: RecurringFrequency;
+    lines: Array<{
+      description: string;
+      quantity: number;
+      unitPriceUsd: number;
+      itemId?: string;
+    }>;
+    nextRunDate?: string;
+    endDate?: string;
+    notes?: string;
+  },
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  const workspaceId = auth.workspaceId;
+
+  const [finMod] = await db
+    .select({ enabled: workspaceModules.enabled })
+    .from(workspaceModules)
+    .where(
+      and(
+        eq(workspaceModules.workspaceId, workspaceId),
+        eq(workspaceModules.moduleId, 'finance'),
+      ),
+    )
+    .limit(1);
+  if (finMod && !finMod.enabled) {
+    throw new Error('Finance module is disabled in this workspace.');
+  }
+
+  const [ws] = await db
+    .select()
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
+    .limit(1);
+  if (!ws) throw new Error('Workspace not found.');
+
+  const [party] = await db
+    .select()
+    .from(parties)
+    .where(
+      and(eq(parties.workspaceId, workspaceId), eq(parties.id, input.partyId)),
+    )
+    .limit(1);
+  if (!party) throw new Error('Party not found.');
+
+  const storedLines = input.lines.map((l) => ({
+    description: l.description.trim(),
+    quantity: Math.max(1, Math.round(l.quantity)),
+    unitPriceCents: toCents(l.unitPriceUsd),
+    itemId: l.itemId,
+  }));
+
+  const subtotalCents = storedLines.reduce(
+    (sum, l) => sum + l.quantity * l.unitPriceCents,
+    0,
+  );
+  if (subtotalCents <= 0) {
+    throw new Error('Recurring schedule total must be greater than zero.');
+  }
+
+  const taxRateBps = taxRateBpsForPack(ws.countryPack);
+  const taxCents = Math.round((subtotalCents * taxRateBps) / 10000);
+  const totalCents = subtotalCents + taxCents;
+
+  const parsedNext = input.nextRunDate ? new Date(input.nextRunDate) : new Date();
+  const nextRunDate = Number.isNaN(parsedNext.getTime()) ? new Date() : parsedNext;
+  const parsedEnd = input.endDate ? new Date(input.endDate) : null;
+  const endDate =
+    parsedEnd && !Number.isNaN(parsedEnd.getTime()) ? parsedEnd : null;
+
+  const scheduleId = uid('rec');
+  await db.transaction(async (tx) => {
+    await tx.insert(recurringInvoices).values({
+      id: scheduleId,
+      workspaceId,
+      title: input.title.trim(),
+      partyId: party.id,
+      frequency: input.frequency,
+      lines: storedLines,
+      subtotalCents,
+      taxRateBps,
+      taxCents,
+      totalCents,
+      status: 'active',
+      nextRunDate,
+      endDate,
+      generatedCount: 0,
+      notes: input.notes?.trim() || null,
+      createdByName: auth.fullName,
+    });
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'recurring_invoice',
+      entityId: scheduleId,
+      actorType: 'USER',
+      actorNameFa: auth.fullName,
+      actorNameEn: auth.fullName,
+      eventName: 'finance.recurring.created',
+      summaryFa: `برنامه فاکتور دوره‌ای «${input.title.trim()}» برای «${party.nameFa}» ثبت شد.`,
+      summaryEn: `Recurring invoice schedule "${input.title.trim()}" created for ${party.nameEn}.`,
+    });
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'finance.recurring.created',
+    entityType: 'recurring_invoice',
+    entityId: scheduleId,
+    afterJson: {
+      title: input.title.trim(),
+      partyId: party.id,
+      frequency: input.frequency,
+      totalCents,
+    },
+    ipAddress,
+  });
+
+  return getWorkspaceState(workspaceId);
+}
+
+export async function updateRecurringInvoiceStatusRecord(
+  auth: AuthContext,
+  scheduleId: string,
+  status: Extract<RecurringScheduleStatus, 'active' | 'paused'>,
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  const workspaceId = auth.workspaceId;
+  const [finMod] = await db
+    .select({ enabled: workspaceModules.enabled })
+    .from(workspaceModules)
+    .where(
+      and(
+        eq(workspaceModules.workspaceId, workspaceId),
+        eq(workspaceModules.moduleId, 'finance'),
+      ),
+    )
+    .limit(1);
+  if (finMod && !finMod.enabled) {
+    throw new Error('Finance module is disabled in this workspace.');
+  }
+  const [rec] = await db
+    .select()
+    .from(recurringInvoices)
+    .where(
+      and(
+        eq(recurringInvoices.workspaceId, workspaceId),
+        eq(recurringInvoices.id, scheduleId),
+      ),
+    )
+    .limit(1);
+  if (!rec) throw new Error('Recurring invoice schedule not found.');
+  if (rec.status === 'completed') {
+    throw new Error('Completed recurring schedules cannot be resumed.');
+  }
+
+  await db
+    .update(recurringInvoices)
+    .set({ status })
+    .where(
+      and(
+        eq(recurringInvoices.workspaceId, workspaceId),
+        eq(recurringInvoices.id, scheduleId),
+      ),
+    );
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'finance.recurring.status_updated',
+    entityType: 'recurring_invoice',
+    entityId: scheduleId,
+    beforeJson: { status: rec.status },
+    afterJson: { status },
+    ipAddress,
+  });
+
+  return getWorkspaceState(workspaceId);
+}
+
+export async function deleteRecurringInvoiceRecord(
+  auth: AuthContext,
+  scheduleId: string,
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  const workspaceId = auth.workspaceId;
+  const [finMod] = await db
+    .select({ enabled: workspaceModules.enabled })
+    .from(workspaceModules)
+    .where(
+      and(
+        eq(workspaceModules.workspaceId, workspaceId),
+        eq(workspaceModules.moduleId, 'finance'),
+      ),
+    )
+    .limit(1);
+  if (finMod && !finMod.enabled) {
+    throw new Error('Finance module is disabled in this workspace.');
+  }
+  const [rec] = await db
+    .select()
+    .from(recurringInvoices)
+    .where(
+      and(
+        eq(recurringInvoices.workspaceId, workspaceId),
+        eq(recurringInvoices.id, scheduleId),
+      ),
+    )
+    .limit(1);
+  if (!rec) throw new Error('Recurring invoice schedule not found.');
+
+  await db
+    .delete(recurringInvoices)
+    .where(
+      and(
+        eq(recurringInvoices.workspaceId, workspaceId),
+        eq(recurringInvoices.id, scheduleId),
+      ),
+    );
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'finance.recurring.deleted',
+    entityType: 'recurring_invoice',
+    entityId: scheduleId,
+    beforeJson: { title: rec.title, partyId: rec.partyId },
+    ipAddress,
+  });
+
+  return getWorkspaceState(workspaceId);
+}
+
+async function generateInvoiceFromRecurringTx(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  workspaceId: string,
+  countryPack: string,
+  rec: typeof recurringInvoices.$inferSelect,
+  actorName: string,
+  seqOffset: number,
+): Promise<{ invoiceId: string; invoiceNumber: string }> {
+  const existingInvoices = await tx
+    .select({ id: invoices.id })
+    .from(invoices)
+    .where(eq(invoices.workspaceId, workspaceId));
+  const seq = String(101 + existingInvoices.length + seqOffset).padStart(4, '0');
+  const year = new Date().getFullYear();
+  const invoiceNumber = `INV-${year}-${seq}`;
+  const invoiceId = uid('inv');
+  const now = new Date();
+  const dueDate = new Date(now.getTime() + 15 * 86400_000);
+
+  await tx.insert(invoices).values({
+    id: invoiceId,
+    workspaceId,
+    number: invoiceNumber,
+    partyId: rec.partyId,
+    orderId: null,
+    projectId: null,
+    quoteId: null,
+    status: 'unpaid',
+    subtotalCents: rec.subtotalCents,
+    taxRateBps: rec.taxRateBps,
+    taxCents: rec.taxCents,
+    totalCents: rec.totalCents,
+    paidCents: 0,
+    creditedCents: 0,
+    countryPack,
+    issuedAt: now,
+    dueDate,
+    paidAt: null,
+  });
+
+  const entryId = uid('jrn');
+  await tx.insert(journalEntries).values({
+    id: entryId,
+    workspaceId,
+    reference: invoiceNumber,
+    descriptionFa: `صدور فاکتور دوره‌ای ${invoiceNumber} — ${rec.title}`,
+    descriptionEn: `Recurring invoice ${invoiceNumber} — ${rec.title}`,
+  });
+
+  const jLines: Array<typeof journalLines.$inferInsert> = [
+    {
+      id: uid('jln'),
+      workspaceId,
+      entryId,
+      accountCode: '1100',
+      accountNameFa: 'حساب‌های دریافتنی تجاری',
+      accountNameEn: 'Accounts Receivable',
+      debitCents: rec.totalCents,
+      creditCents: 0,
+    },
+    {
+      id: uid('jln'),
+      workspaceId,
+      entryId,
+      accountCode: '4000',
+      accountNameFa: 'درآمد فروش کالا و خدمات',
+      accountNameEn: 'Sales & Service Revenue',
+      debitCents: 0,
+      creditCents: rec.subtotalCents,
+    },
+  ];
+  if (rec.taxCents > 0) {
+    jLines.push({
+      id: uid('jln'),
+      workspaceId,
+      entryId,
+      accountCode: '2150',
+      accountNameFa: 'مالیات بر ارزش افزوده پرداختنی',
+      accountNameEn: 'VAT / Tax Payable',
+      debitCents: 0,
+      creditCents: rec.taxCents,
+    });
+  }
+  await tx.insert(journalLines).values(jLines);
+
+  const nextDate = advanceRecurringDate(
+    rec.nextRunDate > now ? now : rec.nextRunDate,
+    rec.frequency as RecurringFrequency,
+  );
+  const completed = Boolean(rec.endDate && nextDate > rec.endDate);
+
+  await tx
+    .update(recurringInvoices)
+    .set({
+      nextRunDate: nextDate,
+      lastGeneratedAt: now,
+      generatedCount: rec.generatedCount + 1,
+      status: completed ? 'completed' : rec.status,
+    })
+    .where(
+      and(
+        eq(recurringInvoices.workspaceId, workspaceId),
+        eq(recurringInvoices.id, rec.id),
+      ),
+    );
+
+  await tx.insert(activities).values({
+    id: uid('act'),
+    workspaceId,
+    entityType: 'invoice',
+    entityId: invoiceId,
+    actorType: 'AUTOMATION',
+    actorNameFa: actorName,
+    actorNameEn: actorName,
+    eventName: 'finance.recurring.generated',
+    summaryFa: `فاکتور دوره‌ای ${invoiceNumber} از برنامه «${rec.title}» صادر و در دفتر کل ثبت شد.`,
+    summaryEn: `Recurring invoice ${invoiceNumber} generated from "${rec.title}" and posted to ledger.`,
+  });
+
+  return { invoiceId, invoiceNumber };
+}
+
+export async function runRecurringInvoiceNowTransactional(
+  auth: AuthContext,
+  scheduleId: string,
+  ipAddress: string | null,
+): Promise<{ state: WorkspaceState; cascade: CascadeNotice }> {
+  const workspaceId = auth.workspaceId;
+  let generatedNumber = '';
+  let generatedInvoiceId = '';
+
+  await db.transaction(async (tx) => {
+    const [finMod] = await tx
+      .select({ enabled: workspaceModules.enabled })
+      .from(workspaceModules)
+      .where(
+        and(
+          eq(workspaceModules.workspaceId, workspaceId),
+          eq(workspaceModules.moduleId, 'finance'),
+        ),
+      )
+      .limit(1);
+    if (finMod && !finMod.enabled) {
+      throw new Error('Finance module is disabled in this workspace.');
+    }
+
+    const [ws] = await tx
+      .select()
+      .from(workspaces)
+      .where(eq(workspaces.id, workspaceId))
+      .limit(1);
+    if (!ws) throw new Error('Workspace not found.');
+
+    const [rec] = await tx
+      .select()
+      .from(recurringInvoices)
+      .where(
+        and(
+          eq(recurringInvoices.workspaceId, workspaceId),
+          eq(recurringInvoices.id, scheduleId),
+        ),
+      )
+      .limit(1);
+    if (!rec) throw new Error('Recurring invoice schedule not found.');
+    if (rec.status === 'completed') {
+      throw new Error('Recurring invoice schedule has already completed.');
+    }
+
+    const res = await generateInvoiceFromRecurringTx(
+      tx,
+      workspaceId,
+      ws.countryPack,
+      rec,
+      auth.fullName,
+      0,
+    );
+    generatedInvoiceId = res.invoiceId;
+    generatedNumber = res.invoiceNumber;
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'finance.recurring.generated',
+    entityType: 'invoice',
+    entityId: generatedInvoiceId,
+    afterJson: { scheduleId, invoiceNumber: generatedNumber },
+    ipAddress,
+  });
+
+  const cascade: CascadeNotice = {
+    id: uid('csc'),
+    title: {
+      fa: `صدور فاکتور دوره‌ای ${generatedNumber}`,
+      en: `Recurring invoice ${generatedNumber} generated`,
+    },
+    reactions: [
+      {
+        fa: 'فاکتور جدید با تاریخ سررسید ۱۵ روزه ایجاد و سند دوبل متوازن (۱۱۰۰ / ۴۰۰۰ / ۲۱۵۰) ثبت شد.',
+        en: 'Invoice issued with 15-day due date and balanced journal entry (1100 AR / 4000 Revenue / 2150 Tax).',
+      },
+    ],
+  };
+
+  return { state: await getWorkspaceState(workspaceId), cascade };
+}
+
+export async function runDueRecurringInvoicesTransactional(
+  auth: AuthContext,
+  ipAddress: string | null,
+): Promise<{ state: WorkspaceState; cascade: CascadeNotice; generatedCount: number }> {
+  const workspaceId = auth.workspaceId;
+  const generatedNumbers: string[] = [];
+
+  await db.transaction(async (tx) => {
+    const [finMod] = await tx
+      .select({ enabled: workspaceModules.enabled })
+      .from(workspaceModules)
+      .where(
+        and(
+          eq(workspaceModules.workspaceId, workspaceId),
+          eq(workspaceModules.moduleId, 'finance'),
+        ),
+      )
+      .limit(1);
+    if (finMod && !finMod.enabled) {
+      throw new Error('Finance module is disabled in this workspace.');
+    }
+
+    const [ws] = await tx
+      .select()
+      .from(workspaces)
+      .where(eq(workspaces.id, workspaceId))
+      .limit(1);
+    if (!ws) throw new Error('Workspace not found.');
+
+    const now = new Date();
+    const dueRows = await tx
+      .select()
+      .from(recurringInvoices)
+      .where(
+        and(
+          eq(recurringInvoices.workspaceId, workspaceId),
+          eq(recurringInvoices.status, 'active'),
+          lte(recurringInvoices.nextRunDate, now),
+        ),
+      );
+
+    if (dueRows.length === 0) {
+      throw new Error('No recurring invoice schedules are currently due.');
+    }
+
+    for (const rec of dueRows) {
+      const res = await generateInvoiceFromRecurringTx(
+        tx,
+        workspaceId,
+        ws.countryPack,
+        rec,
+        auth.fullName,
+        0,
+      );
+      generatedNumbers.push(res.invoiceNumber);
+    }
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'finance.recurring.run_due',
+    entityType: 'recurring_invoice',
+    entityId: workspaceId,
+    afterJson: { generatedNumbers },
+    ipAddress,
+  });
+
+  const cascade: CascadeNotice = {
+    id: uid('csc'),
+    title: {
+      fa: `${generatedNumbers.length} فاکتور دوره‌ای سررسیدشده صادر شد`,
+      en: `Generated ${generatedNumbers.length} due recurring invoice(s)`,
+    },
+    reactions: [
+      {
+        fa: `شماره فاکتورها: ${generatedNumbers.join('، ')}`,
+        en: `Issued invoices: ${generatedNumbers.join(', ')}`,
+      },
+    ],
+  };
+
+  return {
+    state: await getWorkspaceState(workspaceId),
+    cascade,
+    generatedCount: generatedNumbers.length,
+  };
+}

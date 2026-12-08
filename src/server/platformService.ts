@@ -1,0 +1,1253 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { and, asc, desc, eq, gt } from 'drizzle-orm';
+import { db, getPool } from '../db/index.ts';
+import {
+  auditLogs,
+  invitations,
+  memberships,
+  organizations,
+  platformSettings,
+  sessions,
+  users,
+  workspaces,
+} from '../db/schema.ts';
+import {
+  createSession,
+  hashPassword,
+  hashToken,
+  setSessionActiveWorkspace,
+  verifyPassword,
+  type AuthContext,
+} from './auth.ts';
+import {
+  canAssignRole,
+  getPermissionsForRole,
+  getRbacMatrixSummary,
+  type WorkspaceRole,
+} from './rbac.ts';
+import { getWorkspaceState, seedWorkspaceData } from './workspaceService.ts';
+
+function uid(prefix: string): string {
+  return `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
+}
+
+function makeSlug(name: string, fallback: string): string {
+  const base =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || fallback;
+  return `${base}-${crypto.randomBytes(3).toString('hex')}`;
+}
+
+export async function recordAuditLog(input: {
+  organizationId?: string | null;
+  workspaceId?: string | null;
+  actorUserId?: string | null;
+  actorType?: 'USER' | 'MCP_AGENT';
+  apiKeyId?: string | null;
+  actorEmail: string;
+  actorName: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  beforeJson?: Record<string, unknown> | null;
+  afterJson?: Record<string, unknown> | null;
+  ipAddress?: string | null;
+}): Promise<void> {
+  await db.insert(auditLogs).values({
+    id: uid('aud'),
+    organizationId: input.organizationId ?? null,
+    workspaceId: input.workspaceId ?? null,
+    actorUserId: input.actorUserId ?? null,
+    actorType: input.actorType ?? 'USER',
+    apiKeyId: input.apiKeyId ?? null,
+    actorEmail: input.actorEmail,
+    actorName: input.actorName,
+    action: input.action,
+    entityType: input.entityType,
+    entityId: input.entityId,
+    beforeJson: input.beforeJson ?? null,
+    afterJson: input.afterJson ?? null,
+    ipAddress: input.ipAddress ?? null,
+  });
+}
+
+export async function getPublicPlatformConfig() {
+  const [settingsRow] = await db
+    .select()
+    .from(platformSettings)
+    .where(eq(platformSettings.id, 'default'))
+    .limit(1);
+
+  const existingUsers = await db.select({ id: users.id }).from(users).limit(1);
+  const isFirstRunBootstrap = existingUsers.length === 0;
+
+  return {
+    instanceName: {
+      fa: settingsRow?.instanceNameFa ?? 'برندیار',
+      en: settingsRow?.instanceNameEn ?? 'Brandyar',
+    },
+    deploymentMode: (settingsRow?.deploymentMode ?? 'self_hosted') as
+      | 'self_hosted'
+      | 'cloud',
+    allowPublicRegistration:
+      isFirstRunBootstrap || (settingsRow?.allowPublicRegistration ?? true),
+    inviteDeliveryMode: (settingsRow?.inviteDeliveryMode ?? 'link_only') as
+      | 'link_only'
+      | 'smtp_optional',
+    isFirstRunBootstrap,
+  };
+}
+
+export interface UserWorkspaceSummary {
+  id: string;
+  slug: string;
+  name: { fa: string; en: string };
+  organizationId: string | null;
+  organizationName: { fa: string; en: string };
+  role: WorkspaceRole;
+  currency: string;
+  locale: string;
+}
+
+export async function getUserWorkspaces(
+  userId: string,
+): Promise<UserWorkspaceSummary[]> {
+  const rows = await db
+    .select({
+      id: workspaces.id,
+      slug: workspaces.slug,
+      nameFa: workspaces.nameFa,
+      nameEn: workspaces.nameEn,
+      organizationId: workspaces.organizationId,
+      orgNameFa: organizations.nameFa,
+      orgNameEn: organizations.nameEn,
+      role: memberships.role,
+      currency: workspaces.currency,
+      locale: workspaces.locale,
+    })
+    .from(memberships)
+    .innerJoin(workspaces, eq(memberships.workspaceId, workspaces.id))
+    .leftJoin(organizations, eq(workspaces.organizationId, organizations.id))
+    .where(
+      and(
+        eq(memberships.userId, userId),
+        eq(memberships.status, 'active'),
+        eq(workspaces.status, 'active'),
+      ),
+    )
+    .orderBy(asc(memberships.createdAt));
+
+  return rows.map((r) => ({
+    id: r.id,
+    slug: r.slug,
+    name: { fa: r.nameFa, en: r.nameEn },
+    organizationId: r.organizationId ?? null,
+    organizationName: {
+      fa: r.orgNameFa ?? r.nameFa,
+      en: r.orgNameEn ?? r.nameEn,
+    },
+    role: r.role as WorkspaceRole,
+    currency: r.currency,
+    locale: r.locale,
+  }));
+}
+
+export async function createOrganizationAndWorkspaceForUser(input: {
+  userId: string;
+  email: string;
+  fullName: string;
+  organizationName: string;
+  workspaceName: string;
+  preset: 'iran' | 'global';
+  includeDemoData?: boolean;
+  ipAddress?: string | null;
+}) {
+  const orgId = uid('org');
+  const workspaceId = uid('ws');
+  const country = input.preset === 'iran' ? 'IR' : 'US';
+  const includeDemo = input.includeDemoData ?? true;
+
+  await db.insert(organizations).values({
+    id: orgId,
+    slug: makeSlug(input.organizationName, 'org'),
+    nameFa: input.organizationName,
+    nameEn: input.organizationName,
+    country,
+    status: 'active',
+    ownerUserId: input.userId,
+  });
+
+  await seedWorkspaceData(workspaceId, {
+    organizationId: orgId,
+    nameFa: input.workspaceName,
+    nameEn: input.workspaceName,
+    preset: input.preset,
+    ownerUserId: input.userId,
+    includeDemoData: includeDemo,
+  });
+
+  await recordAuditLog({
+    organizationId: orgId,
+    workspaceId,
+    actorUserId: input.userId,
+    actorEmail: input.email,
+    actorName: input.fullName,
+    action: 'organization.created',
+    entityType: 'organization',
+    entityId: orgId,
+    afterJson: {
+      organizationName: input.organizationName,
+      workspaceName: input.workspaceName,
+      preset: input.preset,
+      includeDemoData: includeDemo,
+    },
+    ipAddress: input.ipAddress,
+  });
+
+  return { orgId, workspaceId };
+}
+
+export async function createWorkspaceInOrganization(
+  auth: AuthContext,
+  input: {
+    nameFa: string;
+    nameEn: string;
+    preset: 'iran' | 'global';
+    includeDemoData?: boolean;
+  },
+  ipAddress?: string | null,
+) {
+  let orgId = auth.organizationId;
+  if (!orgId) {
+    orgId = uid('org');
+    await db.insert(organizations).values({
+      id: orgId,
+      slug: makeSlug(input.nameEn, 'org'),
+      nameFa: input.nameFa,
+      nameEn: input.nameEn,
+      country: input.preset === 'iran' ? 'IR' : 'US',
+      status: 'active',
+      ownerUserId: auth.userId,
+    });
+  }
+
+  const includeDemo = input.includeDemoData ?? true;
+  const workspaceId = uid('ws');
+  await seedWorkspaceData(workspaceId, {
+    organizationId: orgId,
+    nameFa: input.nameFa,
+    nameEn: input.nameEn,
+    preset: input.preset,
+    ownerUserId: auth.userId,
+    includeDemoData: includeDemo,
+  });
+
+  await setSessionActiveWorkspace(auth.rawToken, workspaceId);
+
+  await recordAuditLog({
+    organizationId: orgId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'workspace.created',
+    entityType: 'workspace',
+    entityId: workspaceId,
+    afterJson: {
+      nameFa: input.nameFa,
+      nameEn: input.nameEn,
+      preset: input.preset,
+      includeDemoData: includeDemo,
+    },
+    ipAddress,
+  });
+
+  const [state, availableWorkspaces] = await Promise.all([
+    getWorkspaceState(workspaceId),
+    getUserWorkspaces(auth.userId),
+  ]);
+
+  return {
+    user: {
+      id: auth.userId,
+      email: auth.email,
+      fullName: auth.fullName,
+      role: 'owner' as WorkspaceRole,
+      permissions: getPermissionsForRole('owner'),
+      isPlatformAdmin: auth.isPlatformAdmin,
+    },
+    workspaces: availableWorkspaces,
+    state,
+  };
+}
+
+export async function switchUserActiveWorkspace(
+  auth: AuthContext,
+  targetWorkspaceId: string,
+  ipAddress?: string | null,
+) {
+  const [mem] = await db
+    .select({
+      workspaceId: memberships.workspaceId,
+      role: memberships.role,
+      organizationId: workspaces.organizationId,
+    })
+    .from(memberships)
+    .innerJoin(workspaces, eq(memberships.workspaceId, workspaces.id))
+    .where(
+      and(
+        eq(memberships.userId, auth.userId),
+        eq(memberships.workspaceId, targetWorkspaceId),
+        eq(memberships.status, 'active'),
+        eq(workspaces.status, 'active'),
+      ),
+    )
+    .limit(1);
+
+  if (!mem) {
+    throw new Error('You do not have active access to the selected workspace.');
+  }
+
+  await setSessionActiveWorkspace(auth.rawToken, targetWorkspaceId);
+
+  await recordAuditLog({
+    organizationId: mem.organizationId,
+    workspaceId: targetWorkspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'workspace.switched',
+    entityType: 'workspace',
+    entityId: targetWorkspaceId,
+    beforeJson: { workspaceId: auth.workspaceId },
+    afterJson: { workspaceId: targetWorkspaceId },
+    ipAddress,
+  });
+
+  const role = mem.role as WorkspaceRole;
+  const [state, availableWorkspaces] = await Promise.all([
+    getWorkspaceState(targetWorkspaceId),
+    getUserWorkspaces(auth.userId),
+  ]);
+
+  return {
+    user: {
+      id: auth.userId,
+      email: auth.email,
+      fullName: auth.fullName,
+      role,
+      permissions: getPermissionsForRole(role),
+      isPlatformAdmin: auth.isPlatformAdmin,
+    },
+    workspaces: availableWorkspaces,
+    state,
+  };
+}
+
+export async function getWorkspaceGovernance(workspaceId: string) {
+  const [wsRow] = await db
+    .select()
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
+    .limit(1);
+
+  const [orgRow] = wsRow?.organizationId
+    ? await db
+        .select()
+        .from(organizations)
+        .where(eq(organizations.id, wsRow.organizationId))
+        .limit(1)
+    : [];
+
+  const [memberRows, inviteRows, auditRows] = await Promise.all([
+    db
+      .select({
+        membershipId: memberships.id,
+        userId: users.id,
+        fullName: users.fullName,
+        email: users.email,
+        role: memberships.role,
+        status: memberships.status,
+        isPlatformAdmin: users.isPlatformAdmin,
+        joinedAt: memberships.createdAt,
+      })
+      .from(memberships)
+      .innerJoin(users, eq(memberships.userId, users.id))
+      .where(eq(memberships.workspaceId, workspaceId))
+      .orderBy(asc(memberships.createdAt)),
+    db
+      .select()
+      .from(invitations)
+      .where(eq(invitations.workspaceId, workspaceId))
+      .orderBy(desc(invitations.createdAt))
+      .limit(30),
+    db
+      .select()
+      .from(auditLogs)
+      .where(eq(auditLogs.workspaceId, workspaceId))
+      .orderBy(desc(auditLogs.createdAt))
+      .limit(50),
+  ]);
+
+  return {
+    organization: orgRow
+      ? {
+          id: orgRow.id,
+          slug: orgRow.slug,
+          name: { fa: orgRow.nameFa, en: orgRow.nameEn },
+          country: orgRow.country,
+          status: orgRow.status,
+        }
+      : null,
+    members: memberRows.map((m) => ({
+      membershipId: m.membershipId,
+      userId: m.userId,
+      fullName: m.fullName,
+      email: m.email,
+      role: m.role as WorkspaceRole,
+      status: m.status as 'active' | 'suspended',
+      isPlatformAdmin: m.isPlatformAdmin,
+      joinedAt: m.joinedAt.toISOString(),
+    })),
+    invitations: inviteRows.map((inv) => ({
+      id: inv.id,
+      email: inv.email,
+      role: inv.role as WorkspaceRole,
+      tokenHint: inv.tokenHint,
+      status: inv.status as 'pending' | 'accepted' | 'revoked',
+      expiresAt: inv.expiresAt.toISOString(),
+      createdAt: inv.createdAt.toISOString(),
+    })),
+    auditLogs: auditRows.map((log) => ({
+      id: log.id,
+      actorType: (log.actorType === 'MCP_AGENT' ? 'MCP_AGENT' : 'USER') as
+        | 'USER'
+        | 'MCP_AGENT',
+      apiKeyId: log.apiKeyId ?? null,
+      actorName: log.actorName,
+      actorEmail: log.actorEmail,
+      action: log.action,
+      entityType: log.entityType,
+      entityId: log.entityId,
+      beforeJson: log.beforeJson,
+      afterJson: log.afterJson,
+      createdAt: log.createdAt.toISOString(),
+    })),
+    rbacMatrix: getRbacMatrixSummary(),
+  };
+}
+
+export async function createWorkspaceInvitation(
+  auth: AuthContext,
+  input: { email: string; role: WorkspaceRole },
+  ipAddress?: string | null,
+) {
+  if (!canAssignRole(auth.role, input.role)) {
+    throw new Error('You cannot assign a role higher than or equal to Owner.');
+  }
+
+  const normalizedEmail = input.email.trim().toLowerCase();
+
+  const existingMember = await db
+    .select({ id: memberships.id })
+    .from(memberships)
+    .innerJoin(users, eq(memberships.userId, users.id))
+    .where(
+      and(
+        eq(memberships.workspaceId, auth.workspaceId),
+        eq(users.email, normalizedEmail),
+      ),
+    )
+    .limit(1);
+
+  if (existingMember.length > 0) {
+    throw new Error('This user is already a member of the workspace.');
+  }
+
+  const rawToken = crypto.randomBytes(24).toString('base64url');
+  const tokenHash = hashToken(rawToken);
+  const tokenHint = rawToken.slice(0, 8);
+  const inviteId = uid('invt');
+  const expiresAt = new Date(Date.now() + 1000 * 60 * 60 * 24 * 7); // 7 days
+
+  await db.insert(invitations).values({
+    id: inviteId,
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    email: normalizedEmail,
+    role: input.role,
+    tokenHash,
+    tokenHint,
+    invitedByUserId: auth.userId,
+    status: 'pending',
+    expiresAt,
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'invitation.created',
+    entityType: 'invitation',
+    entityId: inviteId,
+    afterJson: { email: normalizedEmail, role: input.role },
+    ipAddress,
+  });
+
+  const governance = await getWorkspaceGovernance(auth.workspaceId);
+  return {
+    inviteToken: rawToken,
+    inviteEmail: normalizedEmail,
+    inviteRole: input.role,
+    governance,
+  };
+}
+
+export async function revokeWorkspaceInvitation(
+  auth: AuthContext,
+  invitationId: string,
+  ipAddress?: string | null,
+) {
+  const [inv] = await db
+    .select()
+    .from(invitations)
+    .where(
+      and(
+        eq(invitations.id, invitationId),
+        eq(invitations.workspaceId, auth.workspaceId),
+      ),
+    )
+    .limit(1);
+
+  if (!inv) {
+    throw new Error('Invitation not found.');
+  }
+
+  await db
+    .update(invitations)
+    .set({ status: 'revoked' })
+    .where(eq(invitations.id, invitationId));
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'invitation.revoked',
+    entityType: 'invitation',
+    entityId: invitationId,
+    beforeJson: { status: inv.status, email: inv.email },
+    afterJson: { status: 'revoked' },
+    ipAddress,
+  });
+
+  return getWorkspaceGovernance(auth.workspaceId);
+}
+
+export async function updateWorkspaceMember(
+  auth: AuthContext,
+  membershipId: string,
+  patch: { role?: WorkspaceRole; status?: 'active' | 'suspended' },
+  ipAddress?: string | null,
+) {
+  const [target] = await db
+    .select()
+    .from(memberships)
+    .where(
+      and(
+        eq(memberships.id, membershipId),
+        eq(memberships.workspaceId, auth.workspaceId),
+      ),
+    )
+    .limit(1);
+
+  if (!target) {
+    throw new Error('Workspace member not found.');
+  }
+
+  if (target.role === 'owner' && auth.role !== 'owner') {
+    throw new Error('Only an owner can modify another owner.');
+  }
+
+  if (patch.role && !canAssignRole(auth.role, patch.role)) {
+    throw new Error('You do not have permission to assign this role.');
+  }
+
+  if (patch.status === 'suspended' && target.userId === auth.userId) {
+    throw new Error('You cannot suspend your own membership.');
+  }
+
+  const isDemotingOwner =
+    target.role === 'owner' &&
+    ((patch.role && patch.role !== 'owner') || patch.status === 'suspended');
+
+  if (isDemotingOwner) {
+    const activeOwners = await db
+      .select({ id: memberships.id })
+      .from(memberships)
+      .where(
+        and(
+          eq(memberships.workspaceId, auth.workspaceId),
+          eq(memberships.role, 'owner'),
+          eq(memberships.status, 'active'),
+        ),
+      );
+    if (activeOwners.length <= 1) {
+      throw new Error('Workspace must retain at least one active owner.');
+    }
+  }
+
+  const nextRole = patch.role ?? (target.role as WorkspaceRole);
+  const nextStatus = patch.status ?? (target.status as 'active' | 'suspended');
+
+  await db
+    .update(memberships)
+    .set({ role: nextRole, status: nextStatus })
+    .where(eq(memberships.id, membershipId));
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'member.updated',
+    entityType: 'membership',
+    entityId: membershipId,
+    beforeJson: { role: target.role, status: target.status },
+    afterJson: { role: nextRole, status: nextStatus },
+    ipAddress,
+  });
+
+  return getWorkspaceGovernance(auth.workspaceId);
+}
+
+export async function removeWorkspaceMember(
+  auth: AuthContext,
+  membershipId: string,
+  ipAddress?: string | null,
+) {
+  const [target] = await db
+    .select()
+    .from(memberships)
+    .where(
+      and(
+        eq(memberships.id, membershipId),
+        eq(memberships.workspaceId, auth.workspaceId),
+      ),
+    )
+    .limit(1);
+
+  if (!target) {
+    throw new Error('Member not found.');
+  }
+
+  if (target.userId === auth.userId) {
+    throw new Error('You cannot remove yourself from the active workspace.');
+  }
+
+  if (target.role === 'owner' && auth.role !== 'owner') {
+    throw new Error('Only an owner can remove another owner.');
+  }
+
+  if (target.role === 'owner') {
+    const activeOwners = await db
+      .select({ id: memberships.id })
+      .from(memberships)
+      .where(
+        and(
+          eq(memberships.workspaceId, auth.workspaceId),
+          eq(memberships.role, 'owner'),
+          eq(memberships.status, 'active'),
+        ),
+      );
+    if (activeOwners.length <= 1) {
+      throw new Error('Cannot remove the last active owner.');
+    }
+  }
+
+  await db.delete(memberships).where(eq(memberships.id, membershipId));
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'member.removed',
+    entityType: 'membership',
+    entityId: membershipId,
+    beforeJson: { userId: target.userId, role: target.role },
+    ipAddress,
+  });
+
+  return getWorkspaceGovernance(auth.workspaceId);
+}
+
+export async function inspectInviteToken(rawToken: string) {
+  const tokenHash = hashToken(rawToken.trim());
+  const now = new Date();
+
+  const [row] = await db
+    .select({
+      id: invitations.id,
+      email: invitations.email,
+      role: invitations.role,
+      expiresAt: invitations.expiresAt,
+      workspaceNameFa: workspaces.nameFa,
+      workspaceNameEn: workspaces.nameEn,
+      orgNameFa: organizations.nameFa,
+      orgNameEn: organizations.nameEn,
+    })
+    .from(invitations)
+    .innerJoin(workspaces, eq(invitations.workspaceId, workspaces.id))
+    .leftJoin(organizations, eq(invitations.organizationId, organizations.id))
+    .where(
+      and(
+        eq(invitations.tokenHash, tokenHash),
+        eq(invitations.status, 'pending'),
+        gt(invitations.expiresAt, now),
+      ),
+    )
+    .limit(1);
+
+  if (!row) {
+    throw new Error('Invitation link is invalid, already used, or expired.');
+  }
+
+  const [existingUser] = await db
+    .select({ id: users.id, fullName: users.fullName })
+    .from(users)
+    .where(eq(users.email, row.email))
+    .limit(1);
+
+  return {
+    email: row.email,
+    role: row.role as WorkspaceRole,
+    workspaceName: { fa: row.workspaceNameFa, en: row.workspaceNameEn },
+    organizationName: {
+      fa: row.orgNameFa ?? row.workspaceNameFa,
+      en: row.orgNameEn ?? row.workspaceNameEn,
+    },
+    accountExists: Boolean(existingUser),
+    expiresAt: row.expiresAt.toISOString(),
+  };
+}
+
+export async function acceptInviteToken(input: {
+  token: string;
+  fullName?: string;
+  password: string;
+  userAgent?: string | null;
+  ipAddress?: string | null;
+}) {
+  const tokenHash = hashToken(input.token.trim());
+  const now = new Date();
+
+  const [inv] = await db
+    .select()
+    .from(invitations)
+    .where(
+      and(
+        eq(invitations.tokenHash, tokenHash),
+        eq(invitations.status, 'pending'),
+        gt(invitations.expiresAt, now),
+      ),
+    )
+    .limit(1);
+
+  if (!inv) {
+    throw new Error('Invitation link is invalid, already used, or expired.');
+  }
+
+  const [existingUser] = await db
+    .select()
+    .from(users)
+    .where(eq(users.email, inv.email))
+    .limit(1);
+
+  let userId: string;
+  let fullName: string;
+  let isPlatformAdmin = false;
+
+  if (existingUser) {
+    if (existingUser.status !== 'active') {
+      throw new Error('Your account has been suspended.');
+    }
+    if (!verifyPassword(input.password, existingUser.passwordHash)) {
+      throw new Error('Incorrect password for existing account.');
+    }
+    userId = existingUser.id;
+    fullName = existingUser.fullName;
+    isPlatformAdmin = existingUser.isPlatformAdmin;
+  } else {
+    if (!input.fullName || input.fullName.trim().length < 2) {
+      throw new Error('Please enter your full name to complete registration.');
+    }
+    if (input.password.length < 8) {
+      throw new Error('Password must be at least 8 characters.');
+    }
+    userId = uid('usr');
+    fullName = input.fullName.trim();
+    await db.insert(users).values({
+      id: userId,
+      email: inv.email,
+      fullName,
+      passwordHash: hashPassword(input.password),
+      isPlatformAdmin: false,
+      status: 'active',
+    });
+  }
+
+  await db.transaction(async (tx) => {
+    const [existingMem] = await tx
+      .select({ id: memberships.id })
+      .from(memberships)
+      .where(
+        and(
+          eq(memberships.workspaceId, inv.workspaceId),
+          eq(memberships.userId, userId),
+        ),
+      )
+      .limit(1);
+
+    if (existingMem) {
+      await tx
+        .update(memberships)
+        .set({ role: inv.role, status: 'active' })
+        .where(eq(memberships.id, existingMem.id));
+    } else {
+      await tx.insert(memberships).values({
+        id: uid('mem'),
+        workspaceId: inv.workspaceId,
+        userId,
+        role: inv.role,
+        status: 'active',
+      });
+    }
+
+    await tx
+      .update(invitations)
+      .set({ status: 'accepted', acceptedAt: now })
+      .where(eq(invitations.id, inv.id));
+  });
+
+  await recordAuditLog({
+    organizationId: inv.organizationId,
+    workspaceId: inv.workspaceId,
+    actorUserId: userId,
+    actorEmail: inv.email,
+    actorName: fullName,
+    action: 'invitation.accepted',
+    entityType: 'invitation',
+    entityId: inv.id,
+    afterJson: { email: inv.email, role: inv.role },
+    ipAddress: input.ipAddress,
+  });
+
+  const sessionToken = await createSession(userId, inv.workspaceId, {
+    userAgent: input.userAgent,
+    ipAddress: input.ipAddress,
+  });
+  const [state, availableWorkspaces] = await Promise.all([
+    getWorkspaceState(inv.workspaceId),
+    getUserWorkspaces(userId),
+  ]);
+  const role = inv.role as WorkspaceRole;
+
+  return {
+    token: sessionToken,
+    user: {
+      id: userId,
+      email: inv.email,
+      fullName,
+      role,
+      permissions: getPermissionsForRole(role),
+      isPlatformAdmin,
+    },
+    workspaces: availableWorkspaces,
+    state,
+  };
+}
+
+// --- Platform Super Admin Services ---
+
+export async function getPlatformAdminOverview() {
+  const [
+    [settingsRow],
+    orgRows,
+    wsRows,
+    userRows,
+    memRows,
+    invRows,
+    auditRows,
+  ] = await Promise.all([
+    db
+      .select()
+      .from(platformSettings)
+      .where(eq(platformSettings.id, 'default'))
+      .limit(1),
+    db.select().from(organizations).orderBy(desc(organizations.createdAt)),
+    db.select().from(workspaces).orderBy(desc(workspaces.createdAt)),
+    db.select().from(users).orderBy(desc(users.createdAt)),
+    db.select().from(memberships),
+    db
+      .select()
+      .from(invitations)
+      .where(eq(invitations.status, 'pending')),
+    db
+      .select()
+      .from(auditLogs)
+      .orderBy(desc(auditLogs.createdAt))
+      .limit(60),
+  ]);
+
+  return {
+    settings: {
+      instanceNameFa: settingsRow?.instanceNameFa ?? 'برندیار',
+      instanceNameEn: settingsRow?.instanceNameEn ?? 'Brandyar',
+      deploymentMode: (settingsRow?.deploymentMode ?? 'self_hosted') as
+        | 'self_hosted'
+        | 'cloud',
+      allowPublicRegistration: settingsRow?.allowPublicRegistration ?? true,
+      inviteDeliveryMode: (settingsRow?.inviteDeliveryMode ?? 'link_only') as
+        | 'link_only'
+        | 'smtp_optional',
+    },
+    stats: {
+      organizations: orgRows.length,
+      workspaces: wsRows.length,
+      users: userRows.length,
+      pendingInvitations: invRows.length,
+    },
+    organizations: orgRows.map((org) => {
+      const orgWs = wsRows.filter((w) => w.organizationId === org.id);
+      const wsIds = new Set(orgWs.map((w) => w.id));
+      const orgMembers = new Set(
+        memRows.filter((m) => wsIds.has(m.workspaceId)).map((m) => m.userId),
+      );
+      return {
+        id: org.id,
+        slug: org.slug,
+        name: { fa: org.nameFa, en: org.nameEn },
+        country: org.country,
+        status: org.status as 'active' | 'suspended',
+        workspaceCount: orgWs.length,
+        memberCount: orgMembers.size,
+        createdAt: org.createdAt.toISOString(),
+      };
+    }),
+    users: userRows.map((u) => {
+      const count = memRows.filter(
+        (m) => m.userId === u.id && m.status === 'active',
+      ).length;
+      return {
+        id: u.id,
+        email: u.email,
+        fullName: u.fullName,
+        isPlatformAdmin: u.isPlatformAdmin,
+        status: u.status as 'active' | 'suspended',
+        workspaceCount: count,
+        createdAt: u.createdAt.toISOString(),
+      };
+    }),
+    auditLogs: auditRows.map((a) => ({
+      id: a.id,
+      workspaceId: a.workspaceId,
+      actorType: (a.actorType === 'MCP_AGENT' ? 'MCP_AGENT' : 'USER') as
+        | 'USER'
+        | 'MCP_AGENT',
+      apiKeyId: a.apiKeyId ?? null,
+      actorName: a.actorName,
+      actorEmail: a.actorEmail,
+      action: a.action,
+      entityType: a.entityType,
+      entityId: a.entityId,
+      createdAt: a.createdAt.toISOString(),
+    })),
+  };
+}
+
+export async function updatePlatformSettings(
+  auth: AuthContext,
+  patch: Partial<{
+    instanceNameFa: string;
+    instanceNameEn: string;
+    deploymentMode: 'self_hosted' | 'cloud';
+    allowPublicRegistration: boolean;
+    inviteDeliveryMode: 'link_only' | 'smtp_optional';
+  }>,
+  ipAddress?: string | null,
+) {
+  await db
+    .update(platformSettings)
+    .set({ ...patch, updatedAt: new Date() })
+    .where(eq(platformSettings.id, 'default'));
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'platform.settings.updated',
+    entityType: 'platform_settings',
+    entityId: 'default',
+    afterJson: patch as Record<string, unknown>,
+    ipAddress,
+  });
+
+  return getPlatformAdminOverview();
+}
+
+export async function adminUpdateUserAccount(
+  auth: AuthContext,
+  targetUserId: string,
+  patch: { status?: 'active' | 'suspended'; isPlatformAdmin?: boolean },
+  ipAddress?: string | null,
+) {
+  const [target] = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, targetUserId))
+    .limit(1);
+
+  if (!target) {
+    throw new Error('User not found.');
+  }
+
+  if (target.id === auth.userId && patch.status === 'suspended') {
+    throw new Error('You cannot suspend your own administrator account.');
+  }
+
+  const demotingAdmin =
+    target.isPlatformAdmin &&
+    (patch.isPlatformAdmin === false || patch.status === 'suspended');
+
+  if (demotingAdmin) {
+    const activeAdmins = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(
+        and(eq(users.isPlatformAdmin, true), eq(users.status, 'active')),
+      );
+    if (activeAdmins.length <= 1) {
+      throw new Error('Instance must retain at least one active Platform Admin.');
+    }
+  }
+
+  const nextStatus = patch.status ?? target.status;
+  const nextAdmin = patch.isPlatformAdmin ?? target.isPlatformAdmin;
+
+  await db
+    .update(users)
+    .set({ status: nextStatus, isPlatformAdmin: nextAdmin })
+    .where(eq(users.id, targetUserId));
+
+  if (nextStatus === 'suspended') {
+    await db.delete(sessions).where(eq(sessions.userId, targetUserId));
+  }
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'platform.user.updated',
+    entityType: 'user',
+    entityId: targetUserId,
+    beforeJson: { status: target.status, isPlatformAdmin: target.isPlatformAdmin },
+    afterJson: { status: nextStatus, isPlatformAdmin: nextAdmin },
+    ipAddress,
+  });
+
+  return getPlatformAdminOverview();
+}
+
+export async function adminProvisionOrganization(
+  auth: AuthContext,
+  input: {
+    organizationName: string;
+    workspaceName: string;
+    ownerEmail: string;
+    preset: 'iran' | 'global';
+    includeDemoData?: boolean;
+  },
+  ipAddress?: string | null,
+) {
+  const orgId = uid('org');
+  const workspaceId = uid('ws');
+  const normalizedEmail = input.ownerEmail.trim().toLowerCase();
+  const includeDemo = input.includeDemoData ?? true;
+
+  await db.insert(organizations).values({
+    id: orgId,
+    slug: makeSlug(input.organizationName, 'org'),
+    nameFa: input.organizationName,
+    nameEn: input.organizationName,
+    country: input.preset === 'iran' ? 'IR' : 'US',
+    status: 'active',
+    ownerUserId: null,
+  });
+
+  await seedWorkspaceData(workspaceId, {
+    organizationId: orgId,
+    nameFa: input.workspaceName,
+    nameEn: input.workspaceName,
+    preset: input.preset,
+    includeDemoData: includeDemo,
+  });
+
+  const rawToken = crypto.randomBytes(24).toString('base64url');
+  const tokenHash = hashToken(rawToken);
+  const inviteId = uid('invt');
+  const expiresAt = new Date(Date.now() + 1000 * 60 * 60 * 24 * 14); // 14 days
+
+  await db.insert(invitations).values({
+    id: inviteId,
+    organizationId: orgId,
+    workspaceId,
+    email: normalizedEmail,
+    role: 'owner',
+    tokenHash,
+    tokenHint: rawToken.slice(0, 8),
+    invitedByUserId: auth.userId,
+    status: 'pending',
+    expiresAt,
+  });
+
+  await recordAuditLog({
+    organizationId: orgId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'platform.organization.provisioned',
+    entityType: 'organization',
+    entityId: orgId,
+    afterJson: {
+      organizationName: input.organizationName,
+      workspaceName: input.workspaceName,
+      ownerEmail: normalizedEmail,
+      includeDemoData: includeDemo,
+    },
+    ipAddress,
+  });
+
+  const overview = await getPlatformAdminOverview();
+  return {
+    inviteToken: rawToken,
+    ownerEmail: normalizedEmail,
+    overview,
+  };
+}
+
+export interface PlatformReadinessReport {
+  database: {
+    connected: boolean;
+    latencyMs: number | null;
+    pgVectorInstalled: boolean;
+    pgVectorVersion: string | null;
+  };
+  security: {
+    sessionSecretConfigured: boolean;
+    sessionSecretStrong: boolean;
+    appUrlConfigured: boolean;
+    appUrlHttps: boolean;
+  };
+  storage: {
+    driver: 'local' | 's3';
+    localDirWritable: boolean;
+    s3Configured: boolean;
+  };
+  runtime: {
+    nodeVersion: string;
+    nodeEnv: string;
+    uptimeSeconds: number;
+  };
+}
+
+export async function getPlatformReadinessReport(): Promise<PlatformReadinessReport> {
+  let dbConnected = false;
+  let latencyMs: number | null = null;
+  let pgVectorInstalled = false;
+  let pgVectorVersion: string | null = null;
+
+  try {
+    const pool = getPool();
+    const start = Date.now();
+    await pool.query('SELECT 1');
+    latencyMs = Date.now() - start;
+    dbConnected = true;
+
+    const extRes = await pool.query<{ extversion: string }>(
+      "SELECT extversion FROM pg_extension WHERE extname = 'vector' LIMIT 1",
+    );
+    if (extRes.rows[0]) {
+      pgVectorInstalled = true;
+      pgVectorVersion = extRes.rows[0].extversion;
+    }
+  } catch {
+    dbConnected = false;
+  }
+
+  const sessionSecret = process.env.SESSION_SECRET?.trim() ?? '';
+  const appUrl = process.env.APP_URL?.trim() ?? '';
+
+  const requestedDriver = (process.env.STORAGE_DRIVER || 'local')
+    .toLowerCase()
+    .trim();
+  const driver: 'local' | 's3' = requestedDriver === 's3' ? 's3' : 'local';
+
+  let localDirWritable = false;
+  try {
+    const configuredDir = process.env.STORAGE_LOCAL_DIR?.trim();
+    const baseDir = configuredDir
+      ? path.resolve(process.cwd(), configuredDir)
+      : path.resolve(process.cwd(), 'storage', 'uploads');
+    await fs.mkdir(baseDir, { recursive: true });
+    await fs.access(baseDir, fs.constants.W_OK);
+    localDirWritable = true;
+  } catch {
+    localDirWritable = false;
+  }
+
+  const s3Configured = Boolean(
+    process.env.S3_BUCKET &&
+      process.env.S3_ACCESS_KEY_ID &&
+      process.env.S3_SECRET_ACCESS_KEY,
+  );
+
+  return {
+    database: {
+      connected: dbConnected,
+      latencyMs,
+      pgVectorInstalled,
+      pgVectorVersion,
+    },
+    security: {
+      sessionSecretConfigured: sessionSecret.length > 0,
+      sessionSecretStrong: sessionSecret.length >= 24,
+      appUrlConfigured: appUrl.length > 0,
+      appUrlHttps: appUrl.toLowerCase().startsWith('https://'),
+    },
+    storage: {
+      driver,
+      localDirWritable,
+      s3Configured,
+    },
+    runtime: {
+      nodeVersion: process.version,
+      nodeEnv: process.env.NODE_ENV || 'development',
+      uptimeSeconds: Math.floor(process.uptime()),
+    },
+  };
+}

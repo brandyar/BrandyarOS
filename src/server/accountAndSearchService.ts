@@ -1,0 +1,553 @@
+import { and, desc, eq, gt, ilike, ne, or } from 'drizzle-orm';
+import { db } from '../db/index.ts';
+import {
+  catalogItems,
+  contracts,
+  crmDeals,
+  invoices,
+  parties,
+  projects,
+  projectTasks,
+  salesOrders,
+  sessions,
+  users,
+  workspaceFiles,
+  workspaceModules,
+} from '../db/schema.ts';
+import { hashPassword, verifyPassword, type AuthContext } from './auth.ts';
+import { recordAuditLog } from './platformService.ts';
+import { hasPermission } from './rbac.ts';
+import type { NavSection } from '../types/os.ts';
+
+function parseDeviceLabel(ua: string | null): string {
+  if (!ua) return 'Unknown Device';
+  const browser = /Edg\//i.test(ua)
+    ? 'Edge'
+    : /Chrome\//i.test(ua) && !/Edg\//i.test(ua)
+      ? 'Chrome'
+      : /Firefox\//i.test(ua)
+        ? 'Firefox'
+        : /Safari\//i.test(ua) && !/Chrome\//i.test(ua)
+          ? 'Safari'
+          : 'Browser';
+
+  const os = /iPhone|iPad|iOS/i.test(ua)
+    ? 'iOS'
+    : /Android/i.test(ua)
+      ? 'Android'
+      : /Mac OS X|Macintosh/i.test(ua)
+        ? 'macOS'
+        : /Windows/i.test(ua)
+          ? 'Windows'
+          : /Linux/i.test(ua)
+            ? 'Linux'
+            : 'Web';
+
+  return `${browser} · ${os}`;
+}
+
+export interface ActiveSessionSummary {
+  id: string;
+  deviceLabel: string;
+  ipAddress: string;
+  createdAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+  isCurrent: boolean;
+}
+
+export async function listUserActiveSessions(
+  auth: AuthContext,
+): Promise<ActiveSessionSummary[]> {
+  const now = new Date();
+  const rows = await db
+    .select({
+      id: sessions.id,
+      userAgent: sessions.userAgent,
+      ipAddress: sessions.ipAddress,
+      createdAt: sessions.createdAt,
+      lastSeenAt: sessions.lastSeenAt,
+      expiresAt: sessions.expiresAt,
+    })
+    .from(sessions)
+    .where(and(eq(sessions.userId, auth.userId), gt(sessions.expiresAt, now)))
+    .orderBy(desc(sessions.lastSeenAt));
+
+  return rows.map((r) => ({
+    id: r.id,
+    deviceLabel: parseDeviceLabel(r.userAgent),
+    ipAddress: r.ipAddress ?? '—',
+    createdAt: r.createdAt.toISOString(),
+    lastSeenAt: r.lastSeenAt.toISOString(),
+    expiresAt: r.expiresAt.toISOString(),
+    isCurrent: r.id === auth.sessionId,
+  }));
+}
+
+export async function revokeUserSessionById(
+  auth: AuthContext,
+  targetSessionId: string,
+  ipAddress?: string | null,
+) {
+  const [target] = await db
+    .select({ id: sessions.id })
+    .from(sessions)
+    .where(
+      and(eq(sessions.id, targetSessionId), eq(sessions.userId, auth.userId)),
+    )
+    .limit(1);
+
+  if (!target) {
+    throw new Error('Session not found.');
+  }
+
+  await db
+    .delete(sessions)
+    .where(
+      and(eq(sessions.id, targetSessionId), eq(sessions.userId, auth.userId)),
+    );
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'auth.session.revoked',
+    entityType: 'session',
+    entityId: targetSessionId,
+    ipAddress,
+  });
+
+  const remaining = await listUserActiveSessions(auth);
+  return {
+    sessions: remaining,
+    revokedCurrent: targetSessionId === auth.sessionId,
+  };
+}
+
+export async function revokeOtherUserSessions(
+  auth: AuthContext,
+  ipAddress?: string | null,
+) {
+  await db
+    .delete(sessions)
+    .where(
+      and(eq(sessions.userId, auth.userId), ne(sessions.id, auth.sessionId)),
+    );
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'auth.sessions.revoked_others',
+    entityType: 'user',
+    entityId: auth.userId,
+    ipAddress,
+  });
+
+  const remaining = await listUserActiveSessions(auth);
+  return { sessions: remaining };
+}
+
+export async function changeUserPassword(
+  auth: AuthContext,
+  input: {
+    currentPassword: string;
+    newPassword: string;
+    revokeOtherSessions: boolean;
+  },
+  ipAddress?: string | null,
+) {
+  const [userRow] = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, auth.userId))
+    .limit(1);
+
+  if (!userRow) {
+    throw new Error('Account not found.');
+  }
+
+  if (!verifyPassword(input.currentPassword, userRow.passwordHash)) {
+    throw new Error('Current password is incorrect.');
+  }
+
+  if (input.currentPassword === input.newPassword) {
+    throw new Error('New password must be different from your current password.');
+  }
+
+  const nextHash = hashPassword(input.newPassword);
+  await db
+    .update(users)
+    .set({ passwordHash: nextHash })
+    .where(eq(users.id, auth.userId));
+
+  if (input.revokeOtherSessions) {
+    await db
+      .delete(sessions)
+      .where(
+        and(eq(sessions.userId, auth.userId), ne(sessions.id, auth.sessionId)),
+      );
+  }
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'auth.password.changed',
+    entityType: 'user',
+    entityId: auth.userId,
+    afterJson: { revokedOtherSessions: input.revokeOtherSessions },
+    ipAddress,
+  });
+
+  const activeSessions = await listUserActiveSessions(auth);
+  return { sessions: activeSessions };
+}
+
+export interface GlobalSearchResult {
+  id: string;
+  kind:
+    | 'party'
+    | 'deal'
+    | 'order'
+    | 'catalog'
+    | 'project'
+    | 'task'
+    | 'invoice'
+    | 'contract'
+    | 'file';
+  section: NavSection;
+  titleFa: string;
+  titleEn: string;
+  subtitleFa: string;
+  subtitleEn: string;
+  amountUsd?: number;
+  partyId?: string;
+}
+
+function escapeLikePattern(raw: string): string {
+  return raw.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+export async function searchWorkspaceGlobal(
+  auth: Pick<AuthContext, 'workspaceId' | 'role'>,
+  rawQuery: string,
+  allowedPermissions?: import('./rbac.ts').PermissionKey[],
+): Promise<GlobalSearchResult[]> {
+  const cleaned = rawQuery.trim().slice(0, 100);
+  if (!cleaned) return [];
+
+  const pattern = `%${escapeLikePattern(cleaned)}%`;
+
+  const modRows = await db
+    .select({
+      moduleId: workspaceModules.moduleId,
+      enabled: workspaceModules.enabled,
+    })
+    .from(workspaceModules)
+    .where(eq(workspaceModules.workspaceId, auth.workspaceId));
+
+  const isEnabled = (modId: string) =>
+    modRows.some((m) => m.moduleId === modId && m.enabled);
+
+  const canPerm = (perm: import('./rbac.ts').PermissionKey) =>
+    allowedPermissions
+      ? allowedPermissions.includes(perm)
+      : hasPermission(auth.role, perm);
+
+  const canCrm = isEnabled('crm') && canPerm('crm:read');
+  const canSales = isEnabled('sales') && canPerm('sales:read');
+  const canInventory = isEnabled('inventory') && canPerm('inventory:read');
+  const canProjects = isEnabled('projects') && canPerm('projects:read');
+  const canFinance = isEnabled('finance') && canPerm('finance:read');
+  const canFiles = canPerm('files:read');
+  const canContracts = canPerm('contracts:read');
+
+  const [
+    partyRows,
+    dealRows,
+    orderRows,
+    catRows,
+    prjRows,
+    taskRows,
+    invRows,
+    fileRows,
+    contractRows,
+  ] = await Promise.all([
+      canCrm
+        ? db
+            .select()
+            .from(parties)
+            .where(
+              and(
+                eq(parties.workspaceId, auth.workspaceId),
+                or(
+                  ilike(parties.code, pattern),
+                  ilike(parties.nameFa, pattern),
+                  ilike(parties.nameEn, pattern),
+                  ilike(parties.contactFa, pattern),
+                  ilike(parties.contactEn, pattern),
+                  ilike(parties.email, pattern),
+                  ilike(parties.cityFa, pattern),
+                  ilike(parties.cityEn, pattern),
+                ),
+              ),
+            )
+            .limit(6)
+        : Promise.resolve([]),
+      canCrm
+        ? db
+            .select()
+            .from(crmDeals)
+            .where(
+              and(
+                eq(crmDeals.workspaceId, auth.workspaceId),
+                or(
+                  ilike(crmDeals.code, pattern),
+                  ilike(crmDeals.titleFa, pattern),
+                  ilike(crmDeals.titleEn, pattern),
+                  ilike(crmDeals.stage, pattern),
+                ),
+              ),
+            )
+            .orderBy(desc(crmDeals.updatedAt))
+            .limit(5)
+        : Promise.resolve([]),
+      canSales
+        ? db
+            .select()
+            .from(salesOrders)
+            .where(
+              and(
+                eq(salesOrders.workspaceId, auth.workspaceId),
+                or(
+                  ilike(salesOrders.number, pattern),
+                  ilike(salesOrders.status, pattern),
+                ),
+              ),
+            )
+            .orderBy(desc(salesOrders.createdAt))
+            .limit(6)
+        : Promise.resolve([]),
+      canInventory
+        ? db
+            .select()
+            .from(catalogItems)
+            .where(
+              and(
+                eq(catalogItems.workspaceId, auth.workspaceId),
+                or(
+                  ilike(catalogItems.sku, pattern),
+                  ilike(catalogItems.nameFa, pattern),
+                  ilike(catalogItems.nameEn, pattern),
+                ),
+              ),
+            )
+            .limit(6)
+        : Promise.resolve([]),
+      canProjects
+        ? db
+            .select()
+            .from(projects)
+            .where(
+              and(
+                eq(projects.workspaceId, auth.workspaceId),
+                or(
+                  ilike(projects.code, pattern),
+                  ilike(projects.titleFa, pattern),
+                  ilike(projects.titleEn, pattern),
+                ),
+              ),
+            )
+            .limit(5)
+        : Promise.resolve([]),
+      canProjects
+        ? db
+            .select()
+            .from(projectTasks)
+            .where(
+              and(
+                eq(projectTasks.workspaceId, auth.workspaceId),
+                or(
+                  ilike(projectTasks.titleFa, pattern),
+                  ilike(projectTasks.titleEn, pattern),
+                  ilike(projectTasks.assigneeFa, pattern),
+                  ilike(projectTasks.assigneeEn, pattern),
+                ),
+              ),
+            )
+            .limit(5)
+        : Promise.resolve([]),
+      canFinance
+        ? db
+            .select()
+            .from(invoices)
+            .where(
+              and(
+                eq(invoices.workspaceId, auth.workspaceId),
+                or(
+                  ilike(invoices.number, pattern),
+                  ilike(invoices.status, pattern),
+                ),
+              ),
+            )
+            .orderBy(desc(invoices.issuedAt))
+            .limit(6)
+        : Promise.resolve([]),
+      canFiles
+        ? db
+            .select()
+            .from(workspaceFiles)
+            .where(
+              and(
+                eq(workspaceFiles.workspaceId, auth.workspaceId),
+                ilike(workspaceFiles.name, pattern),
+              ),
+            )
+            .orderBy(desc(workspaceFiles.updatedAt))
+            .limit(5)
+        : Promise.resolve([]),
+      canContracts
+        ? db
+            .select()
+            .from(contracts)
+            .where(
+              and(
+                eq(contracts.workspaceId, auth.workspaceId),
+                or(
+                  ilike(contracts.number, pattern),
+                  ilike(contracts.title, pattern),
+                  ilike(contracts.status, pattern),
+                ),
+              ),
+            )
+            .orderBy(desc(contracts.updatedAt))
+            .limit(5)
+        : Promise.resolve([]),
+    ]);
+
+  const results: GlobalSearchResult[] = [];
+
+  for (const p of partyRows) {
+    results.push({
+      id: `pty_${p.id}`,
+      kind: 'party',
+      section: 'crm',
+      titleFa: p.nameFa,
+      titleEn: p.nameEn,
+      subtitleFa: `${p.code} · ${p.contactFa} · ${p.cityFa}`,
+      subtitleEn: `${p.code} · ${p.contactEn} · ${p.cityEn}`,
+      partyId: p.id,
+    });
+  }
+
+  for (const d of dealRows) {
+    results.push({
+      id: `dl_${d.id}`,
+      kind: 'deal',
+      section: 'crm',
+      titleFa: d.titleFa,
+      titleEn: d.titleEn,
+      subtitleFa: `${d.code} · معامله · ${d.probability}%`,
+      subtitleEn: `${d.code} · Deal · ${d.probability}%`,
+      amountUsd: Number((d.valueCents / 100).toFixed(2)),
+      partyId: d.partyId,
+    });
+  }
+
+  for (const o of orderRows) {
+    results.push({
+      id: `ord_${o.id}`,
+      kind: 'order',
+      section: 'sales',
+      titleFa: o.number,
+      titleEn: o.number,
+      subtitleFa: `سفارش · ${o.status}`,
+      subtitleEn: `Order · ${o.status}`,
+      amountUsd: Number((o.totalCents / 100).toFixed(2)),
+    });
+  }
+
+  for (const c of catRows) {
+    results.push({
+      id: `cat_${c.id}`,
+      kind: 'catalog',
+      section: 'inventory',
+      titleFa: c.nameFa,
+      titleEn: c.nameEn,
+      subtitleFa: `${c.sku} · موجودی ${c.stockOnHand}`,
+      subtitleEn: `${c.sku} · Stock ${c.stockOnHand}`,
+      amountUsd: Number((c.unitPriceCents / 100).toFixed(2)),
+    });
+  }
+
+  for (const prj of prjRows) {
+    results.push({
+      id: `prj_${prj.id}`,
+      kind: 'project',
+      section: 'projects',
+      titleFa: prj.titleFa,
+      titleEn: prj.titleEn,
+      subtitleFa: `${prj.code} · پروژه`,
+      subtitleEn: `${prj.code} · Project`,
+    });
+  }
+
+  for (const tk of taskRows) {
+    results.push({
+      id: `tsk_${tk.id}`,
+      kind: 'task',
+      section: 'projects',
+      titleFa: tk.titleFa,
+      titleEn: tk.titleEn,
+      subtitleFa: `وظیفه · ${tk.assigneeFa}`,
+      subtitleEn: `Task · ${tk.assigneeEn}`,
+    });
+  }
+
+  for (const inv of invRows) {
+    results.push({
+      id: `inv_${inv.id}`,
+      kind: 'invoice',
+      section: 'finance',
+      titleFa: inv.number,
+      titleEn: inv.number,
+      subtitleFa: `فاکتور · ${inv.status}`,
+      subtitleEn: `Invoice · ${inv.status}`,
+      amountUsd: Number((inv.totalCents / 100).toFixed(2)),
+    });
+  }
+
+  for (const fl of fileRows) {
+    results.push({
+      id: `fil_${fl.id}`,
+      kind: 'file',
+      section: 'files',
+      titleFa: fl.name,
+      titleEn: fl.name,
+      subtitleFa: `سند · نسخه ${fl.currentVersion}`,
+      subtitleEn: `File · v${fl.currentVersion}`,
+    });
+  }
+
+  for (const ctr of contractRows) {
+    results.push({
+      id: `ctr_${ctr.id}`,
+      kind: 'contract',
+      section: 'contracts',
+      titleFa: ctr.title,
+      titleEn: ctr.title,
+      subtitleFa: `${ctr.number} · قرارداد`,
+      subtitleEn: `${ctr.number} · Contract`,
+      amountUsd: Number((ctr.totalCents / 100).toFixed(2)),
+    });
+  }
+
+  return results.slice(0, 24);
+}

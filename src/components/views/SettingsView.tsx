@@ -1,0 +1,2306 @@
+import { useEffect, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Bot,
+  Check,
+  Copy,
+  Download,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Laptop,
+  Link2,
+  LogOut,
+  RotateCcw,
+  ShieldAlert,
+  Terminal,
+  Trash2,
+  UserPlus,
+} from 'lucide-react';
+import type { ActiveSessionSummary, WorkspaceGovernance } from '../../lib/api';
+import { formatDate, pickText } from '../../lib/format';
+import {
+  CUSTOMIZABLE_LABEL_KEYS,
+  t,
+  tDefault,
+  tModuleName,
+  tRoleName,
+  translateError,
+} from '../../lib/i18n';
+import type { SettingsTab } from '../../lib/navigation';
+import { useWorkspace } from '../../store/useWorkspaceStore';
+import type {
+  ApiKeySummary,
+  BusinessMode,
+  CalendarSystem,
+  CountryPackId,
+  CurrencyCode,
+  DealConversionTarget,
+  NavSection,
+  PermissionKey,
+  PrimaryActionMode,
+  WorkspaceRole,
+} from '../../types/os';
+
+const ALL_ROLES: WorkspaceRole[] = ['owner', 'admin', 'manager', 'member', 'viewer'];
+
+const CONFIGURABLE_NAV_SECTIONS: NavSection[] = [
+  'crm',
+  'sales',
+  'inventory',
+  'projects',
+  'finance',
+  'automation',
+  'hr',
+  'marketing',
+  'contracts',
+  'files',
+  'modules',
+];
+
+const PRIMARY_ACTION_MODES: PrimaryActionMode[] = [
+  'quick_menu',
+  'deal',
+  'project',
+  'contract',
+  'quote',
+  'order',
+  'file',
+];
+
+const DEAL_CONVERSION_OPTIONS: DealConversionTarget[] = [
+  'project',
+  'contract',
+  'quote',
+  'order',
+];
+
+const BUSINESS_MODES: BusinessMode[] = ['service', 'commerce', 'hybrid'];
+
+interface SettingsViewProps {
+  activeTab?: SettingsTab;
+  onTabChange?: (tab: SettingsTab) => void;
+}
+
+export function SettingsView({ activeTab }: SettingsViewProps = {}) {
+  const {
+    state,
+    user,
+    languages,
+    hasPermission,
+    setLocale,
+    setCalendar,
+    setCurrency,
+    setCountryPack,
+    resetWorkspaceData,
+    exportWorkspaceBackup,
+    fetchGovernance,
+    createInvitation,
+    revokeInvitation,
+    updateMember,
+    removeMember,
+    issueMemberResetLink,
+    fetchActiveSessions,
+    revokeSessionById,
+    revokeOtherSessions,
+    changePassword,
+    fetchApiKeys,
+    createApiKey,
+    revokeApiKey,
+    updateWorkspaceUiConfig,
+    applyBusinessMode,
+  } = useWorkspace();
+
+  const { locale, calendar, currency, countryPack, uiConfig } = state.config;
+
+  const [localTab] = useState<SettingsTab>('general');
+  const rawTab = activeTab ?? localTab;
+  const isSettingsManager = hasPermission('settings:manage');
+  const tab: SettingsTab =
+    !isSettingsManager && (rawTab === 'customization' || rawTab === 'apiKeys')
+      ? 'general'
+      : rawTab;
+  const [governance, setGovernance] = useState<WorkspaceGovernance | null>(null);
+  const [govLoading, setGovLoading] = useState(false);
+  const [govError, setGovError] = useState<string | null>(null);
+
+  // Workspace Customization Studio State
+  const [custPrimaryAction, setCustPrimaryAction] = useState<PrimaryActionMode>(
+    uiConfig?.primaryActionMode ?? 'quick_menu',
+  );
+  const [custDealTargets, setCustDealTargets] = useState<DealConversionTarget[]>(
+    uiConfig?.dealConversionTargets ?? ['project', 'contract', 'quote', 'order'],
+  );
+  const [custHiddenSections, setCustHiddenSections] = useState<NavSection[]>(
+    uiConfig?.hiddenNavSections ?? [],
+  );
+  const [custSidebarOrder, setCustSidebarOrder] = useState<NavSection[]>(() => {
+    const existing = (uiConfig?.sidebarOrder ?? []).filter((s) =>
+      CONFIGURABLE_NAV_SECTIONS.includes(s),
+    );
+    const missing = CONFIGURABLE_NAV_SECTIONS.filter(
+      (s) => !existing.includes(s),
+    );
+    return [...existing, ...missing];
+  });
+  const [custLabels, setCustLabels] = useState<Record<string, string>>(
+    uiConfig?.labelOverrides ?? {},
+  );
+  const [custSaving, setCustSaving] = useState(false);
+  const [custSaved, setCustSaved] = useState(false);
+
+  useEffect(() => {
+    if (!uiConfig) return;
+    setCustPrimaryAction(uiConfig.primaryActionMode ?? 'quick_menu');
+    setCustDealTargets(
+      uiConfig.dealConversionTargets ?? ['project', 'contract', 'quote', 'order'],
+    );
+    setCustHiddenSections(uiConfig.hiddenNavSections ?? []);
+    const existing = (uiConfig.sidebarOrder ?? []).filter((s) =>
+      CONFIGURABLE_NAV_SECTIONS.includes(s),
+    );
+    const missing = CONFIGURABLE_NAV_SECTIONS.filter(
+      (s) => !existing.includes(s),
+    );
+    setCustSidebarOrder([...existing, ...missing]);
+    setCustLabels(uiConfig.labelOverrides ?? {});
+  }, [uiConfig]);
+
+  const [activeSessions, setActiveSessions] = useState<ActiveSessionSummary[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [sessionsError, setSessionsError] = useState<string | null>(null);
+  const [sessionBusyId, setSessionBusyId] = useState<string | null>(null);
+  const [revokingOthers, setRevokingOthers] = useState(false);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [revokeOthersOnPwChange, setRevokeOthersOnPwChange] = useState(true);
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwSuccess, setPwSuccess] = useState<string | null>(null);
+
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<WorkspaceRole>('member');
+  const [creatingInvite, setCreatingInvite] = useState(false);
+  const [generatedInvite, setGeneratedInvite] = useState<{
+    email: string;
+    role: WorkspaceRole;
+    token: string;
+    url: string;
+  } | null>(null);
+  const [generatedReset, setGeneratedReset] = useState<{
+    email: string;
+    fullName: string;
+    url: string;
+    expiresAt: string;
+  } | null>(null);
+  const [issuingResetId, setIssuingResetId] = useState<string | null>(null);
+  const [copiedField, setCopiedField] = useState<
+    'url' | 'code' | 'resetUrl' | 'mcpEndpoint' | 'apiSecret' | 'mcpSnippet' | null
+  >(null);
+
+  // Scoped API Keys & MCP State
+  const [apiKeys, setApiKeys] = useState<ApiKeySummary[]>([]);
+  const [availableScopes, setAvailableScopes] = useState<PermissionKey[]>([]);
+  const [apiKeysLoading, setApiKeysLoading] = useState(false);
+  const [apiKeysError, setApiKeysError] = useState<string | null>(null);
+  const [keyName, setKeyName] = useState('');
+  const [keyScopes, setKeyScopes] = useState<PermissionKey[]>([
+    'crm:read',
+    'projects:read',
+    'finance:read',
+  ]);
+  const [keyExpiryDays, setKeyExpiryDays] = useState<string>('90');
+  const [keyRateLimit, setKeyRateLimit] = useState<string>('60');
+  const [keyAllowSensitive, setKeyAllowSensitive] = useState(false);
+  const [issuingKey, setIssuingKey] = useState(false);
+  const [revealedKey, setRevealedKey] = useState<{
+    name: string;
+    rawSecret: string;
+  } | null>(null);
+  const [pendingRevokeKeyId, setPendingRevokeKeyId] = useState<string | null>(null);
+  const [revokingKeyId, setRevokingKeyId] = useState<string | null>(null);
+
+  const canManageSettings = hasPermission('settings:manage');
+  const canManageMembers = hasPermission('members:manage');
+  const canReadAudit = hasPermission('audit:read');
+
+  const [pendingResetMode, setPendingResetMode] = useState<'clean' | 'demo' | null>(null);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [exportingBackup, setExportingBackup] = useState(false);
+  const [backupError, setBackupError] = useState<string | null>(null);
+
+  const handleConfirmReset = async () => {
+    if (!pendingResetMode) return;
+    setResetBusy(true);
+    await resetWorkspaceData(pendingResetMode === 'demo');
+    setResetBusy(false);
+    setPendingResetMode(null);
+  };
+
+  const handleDownloadBackup = async () => {
+    setExportingBackup(true);
+    setBackupError(null);
+    try {
+      const snapshot = await exportWorkspaceBackup();
+      const jsonText = JSON.stringify(snapshot, null, 2);
+      const blob = new Blob([jsonText], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `brandyar-backup-${state.config.id}-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setBackupError(
+        err instanceof Error ? err.message : 'Failed to export workspace backup.',
+      );
+    } finally {
+      setExportingBackup(false);
+    }
+  };
+
+  useEffect(() => {
+    if (tab === 'team' || tab === 'rbac' || tab === 'audit') {
+      setGovLoading(true);
+      setGovError(null);
+      fetchGovernance()
+        .then((data) => setGovernance(data))
+        .catch((err) =>
+          setGovError(
+            err instanceof Error ? err.message : 'Unable to load workspace governance.',
+          ),
+        )
+        .finally(() => setGovLoading(false));
+    }
+    if (tab === 'security') {
+      setSessionsLoading(true);
+      setSessionsError(null);
+      fetchActiveSessions()
+        .then((rows) => setActiveSessions(rows))
+        .catch((err) =>
+          setSessionsError(
+            err instanceof Error ? err.message : 'Unable to load active sessions.',
+          ),
+        )
+        .finally(() => setSessionsLoading(false));
+    }
+    if (tab === 'apiKeys' && canManageSettings) {
+      setApiKeysLoading(true);
+      setApiKeysError(null);
+      fetchApiKeys()
+        .then((res) => {
+          setApiKeys(res.apiKeys);
+          setAvailableScopes(res.availableScopes);
+          setKeyScopes((prev) => {
+            const valid = prev.filter((s) => res.availableScopes.includes(s));
+            return valid.length > 0
+              ? valid
+              : res.availableScopes.slice(0, Math.min(3, res.availableScopes.length));
+          });
+        })
+        .catch((err) =>
+          setApiKeysError(
+            err instanceof Error ? err.message : 'Failed to load workspace API keys.',
+          ),
+        )
+        .finally(() => setApiKeysLoading(false));
+    }
+  }, [
+    tab,
+    state.config.id,
+    canManageSettings,
+    fetchGovernance,
+    fetchActiveSessions,
+    fetchApiKeys,
+  ]);
+
+  const handleCreateInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteEmail.trim()) return;
+    setCreatingInvite(true);
+    setGovError(null);
+    try {
+      const res = await createInvitation({
+        email: inviteEmail.trim(),
+        role: inviteRole,
+      });
+      setGovernance(res.governance);
+      const url = `${window.location.origin}/?invite=${encodeURIComponent(res.inviteToken)}`;
+      setGeneratedInvite({
+        email: res.inviteEmail,
+        role: res.inviteRole,
+        token: res.inviteToken,
+        url,
+      });
+      setInviteEmail('');
+    } catch (err) {
+      setGovError(err instanceof Error ? err.message : 'Failed to create invite.');
+    } finally {
+      setCreatingInvite(false);
+    }
+  };
+
+  const handleCopy = async (
+    value: string,
+    field: 'url' | 'code' | 'resetUrl' | 'mcpEndpoint' | 'apiSecret' | 'mcpSnippet',
+  ) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedField(field);
+      setTimeout(() => setCopiedField(null), 1800);
+    } catch {
+      // Fallback ignored if clipboard blocked
+    }
+  };
+
+  const handleIssueApiKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!keyName.trim()) return;
+    setApiKeysError(null);
+    if (keyScopes.length === 0) {
+      setApiKeysError('Select at least one permission scope for this API key.');
+      return;
+    }
+    setIssuingKey(true);
+    try {
+      const rateNum = Math.max(1, Math.min(300, Number(keyRateLimit) || 60));
+      const expiresNum =
+        keyExpiryDays === 'never' ? null : Number(keyExpiryDays) || 90;
+      const result = await createApiKey({
+        name: keyName.trim(),
+        scopes: keyScopes,
+        expiresInDays: expiresNum,
+        rateLimitPerMin: rateNum,
+        allowSensitiveActions: keyAllowSensitive,
+      });
+      setApiKeys((prev) => [result.apiKey, ...prev]);
+      setRevealedKey({
+        name: result.apiKey.name,
+        rawSecret: result.rawSecret,
+      });
+      setKeyName('');
+      setKeyAllowSensitive(false);
+    } catch (err) {
+      setApiKeysError(
+        err instanceof Error ? err.message : 'Failed to issue API key.',
+      );
+    } finally {
+      setIssuingKey(false);
+    }
+  };
+
+  const handleConfirmRevokeKey = async (keyId: string) => {
+    setRevokingKeyId(keyId);
+    setApiKeysError(null);
+    try {
+      const next = await revokeApiKey(keyId);
+      setApiKeys(next);
+      setPendingRevokeKeyId(null);
+    } catch (err) {
+      setApiKeysError(
+        err instanceof Error ? err.message : 'Failed to revoke API key.',
+      );
+    } finally {
+      setRevokingKeyId(null);
+    }
+  };
+
+  const handleRoleChange = async (membershipId: string, role: WorkspaceRole) => {
+    setGovError(null);
+    try {
+      const next = await updateMember(membershipId, { role });
+      setGovernance(next);
+    } catch (err) {
+      setGovError(err instanceof Error ? err.message : 'Failed to update role.');
+    }
+  };
+
+  const handleStatusToggle = async (
+    membershipId: string,
+    currentStatus: 'active' | 'suspended',
+  ) => {
+    setGovError(null);
+    try {
+      const next = await updateMember(membershipId, {
+        status: currentStatus === 'active' ? 'suspended' : 'active',
+      });
+      setGovernance(next);
+    } catch (err) {
+      setGovError(err instanceof Error ? err.message : 'Failed to update status.');
+    }
+  };
+
+  const handleRemoveMember = async (membershipId: string) => {
+    setGovError(null);
+    try {
+      const next = await removeMember(membershipId);
+      setGovernance(next);
+    } catch (err) {
+      setGovError(err instanceof Error ? err.message : 'Failed to remove member.');
+    }
+  };
+
+  const handleRevokeInvite = async (invitationId: string) => {
+    setGovError(null);
+    try {
+      const next = await revokeInvitation(invitationId);
+      setGovernance(next);
+    } catch (err) {
+      setGovError(err instanceof Error ? err.message : 'Failed to revoke invite.');
+    }
+  };
+
+  const handleRevokeSession = async (sessionId: string) => {
+    setSessionBusyId(sessionId);
+    setSessionsError(null);
+    try {
+      const remaining = await revokeSessionById(sessionId);
+      setActiveSessions(remaining);
+    } catch (err) {
+      setSessionsError(
+        err instanceof Error ? err.message : 'Failed to revoke session.',
+      );
+    } finally {
+      setSessionBusyId(null);
+    }
+  };
+
+  const handleRevokeOtherSessions = async () => {
+    setRevokingOthers(true);
+    setSessionsError(null);
+    try {
+      const remaining = await revokeOtherSessions();
+      setActiveSessions(remaining);
+    } catch (err) {
+      setSessionsError(
+        err instanceof Error ? err.message : 'Failed to revoke other sessions.',
+      );
+    } finally {
+      setRevokingOthers(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwError(null);
+    setPwSuccess(null);
+
+    if (newPassword.length < 8) {
+      setPwError(t(locale, 'errPasswordTooShort'));
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwError(t(locale, 'errPasswordMismatch'));
+      return;
+    }
+
+    setPwBusy(true);
+    try {
+      const updatedSessions = await changePassword({
+        currentPassword,
+        newPassword,
+        revokeOtherSessions: revokeOthersOnPwChange,
+      });
+      setActiveSessions(updatedSessions);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPwSuccess(t(locale, 'noticePasswordUpdated'));
+    } catch (err) {
+      setPwError(
+        err instanceof Error ? err.message : 'Failed to update password.',
+      );
+    } finally {
+      setPwBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f] tracking-tight">
+        {t(
+          locale,
+          (
+            {
+              general: 'settingsGeneral',
+              customization: 'settingsCustomization',
+              apiKeys: 'settingsApiKeys',
+              team: 'settingsTeam',
+              security: 'settingsSecurity',
+              rbac: 'settingsRbac',
+              audit: 'settingsAudit',
+            } as const
+          )[tab],
+        )}
+      </h2>
+
+      {govError && (
+        <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px]">
+          {translateError(locale, govError)}
+        </div>
+      )}
+
+      {tab === 'general' && (
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7] max-w-3xl">
+          <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'languageLabel')}
+              </div>
+              <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                LTR / RTL · CSS Logical Properties
+              </div>
+            </div>
+            <div className="inline-flex flex-wrap gap-1 p-1 bg-[#f5f5f7] rounded-2xl self-start">
+              {languages.map((lang) => (
+                <button
+                  key={lang.code}
+                  type="button"
+                  disabled={!canManageSettings}
+                  onClick={() => setLocale(lang.code)}
+                  className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all disabled:opacity-60 whitespace-nowrap ${
+                    locale === lang.code
+                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
+                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                  }`}
+                >
+                  {lang.nameNative} ({lang.direction.toUpperCase()})
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'calendarLabel')}
+              </div>
+              <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                UTC TIMESTAMPTZ → CalendarEngine
+              </div>
+            </div>
+            <div className="inline-flex p-1 bg-[#f5f5f7] rounded-full self-start">
+              {(
+                [
+                  ['jalali', t(locale, 'jalali')],
+                  ['gregorian', t(locale, 'gregorian')],
+                ] as [CalendarSystem, string][]
+              ).map(([cal, label]) => (
+                <button
+                  key={cal}
+                  type="button"
+                  disabled={!canManageSettings}
+                  onClick={() => setCalendar(cal)}
+                  className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all disabled:opacity-60 ${
+                    calendar === cal
+                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
+                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'currencyLabel')}
+              </div>
+              <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                ISO 4217 · Minor-unit BIGINT storage
+              </div>
+            </div>
+            <div className="inline-flex p-1 bg-[#f5f5f7] rounded-full self-start">
+              {(['IRT', 'USD', 'EUR'] as CurrencyCode[]).map((cur) => (
+                <button
+                  key={cur}
+                  type="button"
+                  disabled={!canManageSettings}
+                  onClick={() => setCurrency(cur)}
+                  className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all disabled:opacity-60 ${
+                    currency === cur
+                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
+                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                  }`}
+                >
+                  {cur}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'countryPackLabel')}
+              </div>
+              <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                Pluggable TaxEngine & PaymentGateway
+              </div>
+            </div>
+            <div className="inline-flex p-1 bg-[#f5f5f7] rounded-full self-start">
+              {(
+                [
+                  ['pack-ir-essentials', t(locale, 'packIranShort')],
+                  ['pack-global-standard', t(locale, 'packGlobalShort')],
+                ] as [CountryPackId, string][]
+              ).map(([packId, label]) => (
+                <button
+                  key={packId}
+                  type="button"
+                  disabled={!canManageSettings}
+                  onClick={() => setCountryPack(packId)}
+                  className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all disabled:opacity-60 ${
+                    countryPack === packId
+                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
+                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {canManageSettings && (
+            <div className="p-6 space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                    {t(locale, 'wsBackupTitle')}
+                  </div>
+                  <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                    {t(locale, 'wsBackupDesc')}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={exportingBackup}
+                  onClick={() => void handleDownloadBackup()}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-60 shrink-0 self-start"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>
+                    {exportingBackup
+                      ? t(locale, 'wsExportingBackup')
+                      : t(locale, 'wsDownloadBackupBtn')}
+                  </span>
+                </button>
+              </div>
+
+              {backupError && (
+                <div className="p-3 text-[12.5px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[12px]">
+                  {translateError(locale, backupError)}
+                </div>
+              )}
+
+              <div className="pt-4 border-t border-[#f5f5f7] space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                      {t(locale, 'wsCleanStartTitle')}
+                    </div>
+                    <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                      {t(locale, 'wsCleanStartDesc')}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0 self-start">
+                    <button
+                      type="button"
+                      onClick={() => setPendingResetMode('clean')}
+                      className="px-4 py-1.5 text-[12.5px] font-medium text-rose-700 bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-rose-400 transition-colors"
+                    >
+                      {t(locale, 'wsStartCleanBtn')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPendingResetMode('demo')}
+                      className="px-4 py-1.5 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] transition-colors"
+                    >
+                      {t(locale, 'resetDemo')}
+                    </button>
+                  </div>
+                </div>
+
+                {pendingResetMode && (
+                  <div className="p-4 bg-rose-50 border border-rose-200 rounded-[14px] space-y-3">
+                    <p className="text-[12.5px] text-rose-800 leading-relaxed">
+                      {pendingResetMode === 'clean'
+                        ? t(locale, 'wsConfirmCleanMsg')
+                        : t(locale, 'wsConfirmLoadDemoMsg')}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={resetBusy}
+                        onClick={() => setPendingResetMode(null)}
+                        className="px-3.5 py-1.5 text-[12px] font-medium text-[#424245] bg-white border border-[#d2d2d7] rounded-full"
+                      >
+                        {t(locale, 'cancel')}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={resetBusy}
+                        onClick={() => void handleConfirmReset()}
+                        className="px-4 py-1.5 text-[12px] font-medium text-white bg-rose-700 rounded-full hover:bg-rose-800 disabled:opacity-60"
+                      >
+                        {t(locale, 'wsConfirmProceedBtn')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+            <div className="text-[12px] text-[#6e6e73] font-mono">
+              workspace_id: {state.config.id} · role: {user?.role}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'team' && (
+        <div className="space-y-6">
+          {/* Zero-SMTP Invite Link Composer */}
+          {canManageMembers && (
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2">
+                    <UserPlus className="h-4.5 w-4.5 text-[#0071e3]" />
+                    <span>{t(locale, 'inviteComposerTitle')}</span>
+                  </h3>
+                  <p className="text-[13px] text-[#6e6e73] mt-1">
+                    {t(locale, 'inviteComposerDesc')}
+                  </p>
+                </div>
+              </div>
+
+              <form
+                onSubmit={handleCreateInvite}
+                className="grid grid-cols-1 sm:grid-cols-12 gap-3"
+              >
+                <input
+                  required
+                  type="email"
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  placeholder="teammate@company.com"
+                  dir="ltr"
+                  className="sm:col-span-6 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                />
+                <select
+                  value={inviteRole}
+                  onChange={(e) => setInviteRole(e.target.value as WorkspaceRole)}
+                  className="sm:col-span-3 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                >
+                  {ALL_ROLES.filter(
+                    (r) => user?.role === 'owner' || r !== 'owner',
+                  ).map((role) => (
+                    <option key={role} value={role}>
+                      {tRoleName(locale, role)}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="submit"
+                  disabled={creatingInvite}
+                  className="sm:col-span-3 px-4 py-2.5 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60 whitespace-nowrap"
+                >
+                  {creatingInvite
+                    ? t(locale, 'generatingInvite')
+                    : t(locale, 'generateInviteBtn')}
+                </button>
+              </form>
+
+              {generatedInvite && (
+                <div className="p-4 bg-[#f5f5f7] border border-[#d2d2d7] rounded-[14px] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[13px] font-medium text-[#1d1d1f] flex items-center gap-2">
+                      <Link2 className="h-4 w-4 text-[#0071e3]" />
+                      <span>
+                        {t(locale, 'inviteReadyPrefix')} ({generatedInvite.email})
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setGeneratedInvite(null)}
+                      className="text-[12px] text-[#6e6e73] hover:text-[#1d1d1f]"
+                    >
+                      {t(locale, 'close')}
+                    </button>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      readOnly
+                      value={generatedInvite.url}
+                      dir="ltr"
+                      className="flex-1 px-4 py-2 text-[12px] font-mono bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleCopy(generatedInvite.url, 'url')}
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] rounded-full hover:bg-black whitespace-nowrap"
+                    >
+                      {copiedField === 'url' ? (
+                        <Check className="h-3.5 w-3.5" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                      <span>
+                        {copiedField === 'url'
+                          ? t(locale, 'copied')
+                          : t(locale, 'copyFullLink')}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopy(generatedInvite.token, 'code')}
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] whitespace-nowrap"
+                    >
+                      {copiedField === 'code'
+                        ? t(locale, 'codeCopied')
+                        : t(locale, 'copyCodeOnly')}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Issued One-Time Password Reset Link Banner */}
+          {generatedReset && (
+            <div className="p-4 bg-[#f5f5f7] border border-[#d2d2d7] rounded-[18px] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[13px] font-medium text-[#1d1d1f] flex items-center gap-2">
+                  <KeyRound className="h-4 w-4 text-[#0071e3]" />
+                  <span>
+                    {t(locale, 'resetLinkReadyPrefix')} ({generatedReset.fullName} · {generatedReset.email})
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGeneratedReset(null)}
+                  className="text-[12px] text-[#6e6e73] hover:text-[#1d1d1f]"
+                >
+                  {t(locale, 'close')}
+                </button>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  readOnly
+                  value={generatedReset.url}
+                  dir="ltr"
+                  className="flex-1 px-4 py-2 text-[12px] font-mono bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3]"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleCopy(generatedReset.url, 'resetUrl')}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] rounded-full hover:bg-black whitespace-nowrap"
+                >
+                  {copiedField === 'resetUrl' ? (
+                    <Check className="h-3.5 w-3.5" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {copiedField === 'resetUrl' ? t(locale, 'copied') : t(locale, 'copyFullLink')}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Workspace Members Table */}
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f]">
+                  {t(locale, 'workspaceMembersTitle')}
+                </h3>
+                {governance?.organization && (
+                  <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                    {t(locale, 'organizationPrefix')}{' '}
+                    {pickText(governance.organization.name, locale)}
+                  </p>
+                )}
+              </div>
+              <span className="text-[12px] text-[#6e6e73] tabular-nums">
+                {governance?.members.length ?? 0}{' '}
+                {t(locale, 'membersCountLabel')}
+              </span>
+            </div>
+
+            {govLoading && !governance ? (
+              <div className="p-6 text-[13px] text-[#6e6e73]">
+                {t(locale, 'loadingMembers')}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-[13px]">
+                  <thead>
+                    <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                      <th className="text-start font-medium px-6 py-3">
+                        {t(locale, 'memberColHeader')}
+                      </th>
+                      <th className="text-start font-medium px-4 py-3">
+                        {t(locale, 'rbacRoleColHeader')}
+                      </th>
+                      <th className="text-start font-medium px-4 py-3">
+                        {t(locale, 'status')}
+                      </th>
+                      <th className="text-start font-medium px-4 py-3">
+                        {t(locale, 'joinedColHeader')}
+                      </th>
+                      {canManageMembers && (
+                        <th className="text-end font-medium px-6 py-3">
+                          {t(locale, 'actions')}
+                        </th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#f5f5f7]">
+                    {(governance?.members ?? []).map((m) => {
+                      const isSelf = m.userId === user?.id;
+                      const canEditRow =
+                        canManageMembers &&
+                        (user?.role === 'owner' || m.role !== 'owner');
+                      return (
+                        <tr key={m.membershipId} className="hover:bg-[#f5f5f7]/60">
+                          <td className="px-6 py-3.5">
+                            <div className="font-medium text-[#1d1d1f]">
+                              {m.fullName}
+                              {isSelf && (
+                                <span className="text-[11.5px] text-[#0066cc] ms-2">
+                                  ({t(locale, 'youLabel')})
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[12px] text-[#6e6e73] font-mono">
+                              {m.email}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3.5">
+                            {canEditRow ? (
+                              <select
+                                value={m.role}
+                                onChange={(e) =>
+                                  void handleRoleChange(
+                                    m.membershipId,
+                                    e.target.value as WorkspaceRole,
+                                  )
+                                }
+                                className="px-3 py-1 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors"
+                              >
+                                {ALL_ROLES.filter(
+                                  (r) => user?.role === 'owner' || r !== 'owner',
+                                ).map((r) => (
+                                  <option key={r} value={r}>
+                                    {tRoleName(locale, r)}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <span className="text-[#1d1d1f]">
+                                {tRoleName(locale, m.role)}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <span
+                              className={
+                                m.status === 'active'
+                                  ? 'text-emerald-700 font-medium'
+                                  : 'text-rose-700 font-medium'
+                              }
+                            >
+                              {m.status === 'active'
+                                ? t(locale, 'active')
+                                : t(locale, 'suspended')}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5 text-[#6e6e73] tabular-nums whitespace-nowrap">
+                            {formatDate(m.joinedAt, calendar, locale)}
+                          </td>
+                          {canManageMembers && (
+                            <td className="px-6 py-3.5 text-end whitespace-nowrap">
+                              {!isSelf && canEditRow && (
+                                <div className="inline-flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={issuingResetId === m.membershipId}
+                                    onClick={async () => {
+                                      setIssuingResetId(m.membershipId);
+                                      setGovError(null);
+                                      try {
+                                        const res = await issueMemberResetLink(m.membershipId);
+                                        setGeneratedReset({
+                                          email: res.email,
+                                          fullName: res.fullName,
+                                          url: `${window.location.origin}/?reset=${encodeURIComponent(res.resetToken)}`,
+                                          expiresAt: res.expiresAt,
+                                        });
+                                      } catch (err) {
+                                        setGovError(
+                                          err instanceof Error
+                                            ? err.message
+                                            : 'Failed to issue password reset link.',
+                                        );
+                                      } finally {
+                                        setIssuingResetId(null);
+                                      }
+                                    }}
+                                    className="text-[12px] font-medium text-[#424245] hover:text-[#0066cc] hover:underline disabled:opacity-50"
+                                  >
+                                    {t(locale, 'resetLinkBtn')}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleStatusToggle(
+                                        m.membershipId,
+                                        m.status,
+                                      )
+                                    }
+                                    className="text-[12px] font-medium text-[#0066cc] hover:underline"
+                                  >
+                                    {m.status === 'active'
+                                      ? t(locale, 'suspendBtn')
+                                      : t(locale, 'activateBtn')}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label={t(locale, 'remove')}
+                                    onClick={() =>
+                                      void handleRemoveMember(m.membershipId)
+                                    }
+                                    className="text-[#6e6e73] hover:text-rose-600 p-1"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Pending & Past Invitations */}
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+              <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'invitationsLogTitle')}
+              </h3>
+              <span className="text-[12px] text-[#6e6e73] tabular-nums">
+                {governance?.invitations.length ?? 0}
+              </span>
+            </div>
+            {(governance?.invitations.length ?? 0) === 0 ? (
+              <div className="p-6 text-[13px] text-[#6e6e73]">
+                {t(locale, 'noInvitationsYet')}
+              </div>
+            ) : (
+              <div className="divide-y divide-[#f5f5f7]">
+                {governance!.invitations.map((inv) => (
+                  <div
+                    key={inv.id}
+                    className="px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 text-[13px]"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="font-mono text-[#1d1d1f]">{inv.email}</div>
+                      <div className="text-[12px] text-[#6e6e73] flex items-center gap-2">
+                        <span>{tRoleName(locale, inv.role)}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono">
+                          {inv.tokenHint}…
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {inv.status === 'pending'
+                            ? t(locale, 'inviteStatusPending')
+                            : inv.status === 'accepted'
+                              ? t(locale, 'inviteStatusAccepted')
+                              : t(locale, 'inviteStatusRevoked')}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <span className="text-[12px] text-[#6e6e73] tabular-nums">
+                        {formatDate(inv.createdAt, calendar, locale)}
+                      </span>
+                      {canManageMembers && inv.status === 'pending' && (
+                        <button
+                          type="button"
+                          onClick={() => void handleRevokeInvite(inv.id)}
+                          className="px-3 py-1 text-[12px] font-medium text-rose-700 bg-[#f5f5f7] rounded-full hover:bg-rose-50"
+                        >
+                          {t(locale, 'revokeLinkBtn')}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'rbac' && (
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+          <div className="px-6 py-4 border-b border-[#f5f5f7] flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'rbacMatrixTitle')}
+              </h3>
+              <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                {t(locale, 'activeRolePrefix')}{' '}
+                {user ? tRoleName(locale, user.role) : '—'}
+              </p>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead>
+                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                  <th className="text-start font-medium px-6 py-3.5">
+                    {t(locale, 'permissionKey')}
+                  </th>
+                  {ALL_ROLES.map((role) => (
+                    <th
+                      key={role}
+                      className={`text-center font-medium px-3 py-3.5 whitespace-nowrap ${
+                        user?.role === role ? 'text-[#0066cc]' : ''
+                      }`}
+                    >
+                      {tRoleName(locale, role)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#f5f5f7]">
+                {(governance?.rbacMatrix ?? []).map((row) => (
+                  <tr key={row.permission} className="hover:bg-[#f5f5f7]/60">
+                    <td className="px-6 py-3 font-mono text-[#1d1d1f]">
+                      {row.permission}
+                    </td>
+                    {ALL_ROLES.map((role) => (
+                      <td key={role} className="px-3 py-3 text-center">
+                        {row.roles[role] ? (
+                          <span className="text-[#0066cc] font-semibold">
+                            {t(locale, 'allowLabel')}
+                          </span>
+                        ) : (
+                          <span className="text-[#86868b]">—</span>
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'audit' && (
+        <div className="space-y-6">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f]">
+                  {t(locale, 'auditTrailTitle')}
+                </h3>
+                <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                  {t(locale, 'auditTrailDesc')}
+                </p>
+              </div>
+              <span className="text-[12px] text-[#6e6e73] tabular-nums">
+                {governance?.auditLogs.length ?? 0}
+              </span>
+            </div>
+
+            {!canReadAudit ? (
+              <div className="p-6 text-[13px] text-[#6e6e73]">
+                {t(locale, 'noAuditPermission')}
+              </div>
+            ) : (governance?.auditLogs.length ?? 0) === 0 ? (
+              <div className="p-6 text-[13px] text-[#6e6e73]">
+                {t(locale, 'noAuditEntries')}
+              </div>
+            ) : (
+              <div className="divide-y divide-[#f5f5f7]">
+                {governance!.auditLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="text-[13px] flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-medium text-[#0066cc]">
+                          {log.action}
+                        </span>
+                        {log.actorType === 'MCP_AGENT' && (
+                          <>
+                            <span aria-hidden="true" className="text-[#86868b]">
+                              ·
+                            </span>
+                            <span className="inline-flex items-center gap-1 font-mono text-[11.5px] font-semibold text-amber-700">
+                              <Bot className="h-3.5 w-3.5" />
+                              <span>{t(locale, 'auditActorMcpAgent')}</span>
+                            </span>
+                          </>
+                        )}
+                        <span aria-hidden="true" className="text-[#86868b]">
+                          ·
+                        </span>
+                        <span className="text-[#1d1d1f] font-medium">
+                          {log.actorName}
+                        </span>
+                        <span className="text-[12px] font-mono text-[#6e6e73]">
+                          ({log.actorEmail})
+                        </span>
+                      </div>
+                      <div className="text-[12px] text-[#6e6e73] font-mono">
+                        {log.entityType} / {log.entityId}
+                      </div>
+                    </div>
+                    <div className="text-[12px] text-[#6e6e73] tabular-nums whitespace-nowrap shrink-0">
+                      {formatDate(log.createdAt, calendar, locale, true)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7]">
+            <div className="px-6 py-4">
+              <h3 className="font-display text-[15px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'operationalEventStreamTitle')}
+              </h3>
+            </div>
+            {state.activities.map((act) => (
+              <div
+                key={act.id}
+                className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+              >
+                <div className="space-y-1">
+                  <div className="text-[12.5px] text-[#6e6e73] flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-[#0066cc] font-medium">
+                      {act.eventName}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{pickText(act.actorName, locale)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono text-[#86868b]">
+                      {act.actorType}
+                    </span>
+                  </div>
+                  <div className="text-[14px] text-[#1d1d1f]">
+                    {pickText(act.summary, locale)}
+                  </div>
+                </div>
+                <div className="text-[12px] text-[#6e6e73] tabular-nums whitespace-nowrap shrink-0">
+                  {formatDate(act.createdAt, calendar, locale, true)}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {tab === 'security' && (
+        <div className="space-y-6 max-w-3xl">
+          {/* Change Password Card */}
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
+            <div>
+              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2">
+                <KeyRound className="h-4.5 w-4.5 text-[#0071e3]" />
+                <span>{t(locale, 'changePasswordTitle')}</span>
+              </h3>
+              <p className="text-[13px] text-[#6e6e73] mt-1">
+                {t(locale, 'changePasswordDesc')}
+              </p>
+            </div>
+
+            {pwError && (
+              <div className="p-3 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[12px]">
+                {translateError(locale, pwError)}
+              </div>
+            )}
+            {pwSuccess && (
+              <div className="p-3 text-[13px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-[12px]">
+                {pwSuccess}
+              </div>
+            )}
+
+            <form onSubmit={handleChangePassword} className="space-y-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label className="block space-y-1">
+                  <span className="text-[12px] font-medium text-[#6e6e73]">
+                    {t(locale, 'currentPasswordLabel')}
+                  </span>
+                  <input
+                    required
+                    type="password"
+                    autoComplete="current-password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    dir="ltr"
+                    className="w-full px-4 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  />
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="text-[12px] font-medium text-[#6e6e73]">
+                    {t(locale, 'newPasswordLabel')}
+                  </span>
+                  <input
+                    required
+                    type="password"
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    dir="ltr"
+                    className="w-full px-4 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  />
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="text-[12px] font-medium text-[#6e6e73]">
+                    {t(locale, 'confirmNewPasswordLabel')}
+                  </span>
+                  <input
+                    required
+                    type="password"
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    dir="ltr"
+                    className="w-full px-4 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  />
+                </label>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                <label className="inline-flex items-center gap-2 text-[13px] text-[#1d1d1f] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={revokeOthersOnPwChange}
+                    onChange={(e) => setRevokeOthersOnPwChange(e.target.checked)}
+                    className="h-4 w-4 accent-[#0071e3] rounded"
+                  />
+                  <span>{t(locale, 'revokeOtherDevicesCheck')}</span>
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={pwBusy}
+                  className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60 whitespace-nowrap self-start sm:self-auto"
+                >
+                  {pwBusy
+                    ? t(locale, 'updatingEllipsis')
+                    : t(locale, 'updatePasswordBtn')}
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {/* Active Sessions & Devices Card */}
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2">
+                  <Laptop className="h-4.5 w-4.5 text-[#0071e3]" />
+                  <span>{t(locale, 'activeSessionsTitle')}</span>
+                </h3>
+                <p className="text-[12.5px] text-[#6e6e73] mt-0.5 tabular-nums">
+                  {activeSessions.length} {t(locale, 'activeSessionsCountLabel')} ({user?.email ?? ''})
+                </p>
+              </div>
+
+              {activeSessions.length > 1 && (
+                <button
+                  type="button"
+                  disabled={revokingOthers}
+                  onClick={() => void handleRevokeOtherSessions()}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 text-[12.5px] font-medium text-rose-700 bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-rose-400 disabled:opacity-60 whitespace-nowrap"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span>
+                    {revokingOthers
+                      ? t(locale, 'signingOutEllipsis')
+                      : t(locale, 'signOutOtherDevicesBtn')}
+                  </span>
+                </button>
+              )}
+            </div>
+
+            {sessionsError && (
+              <div className="mx-6 mt-4 p-3 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[12px]">
+                {translateError(locale, sessionsError)}
+              </div>
+            )}
+
+            {sessionsLoading && activeSessions.length === 0 ? (
+              <div className="p-6 text-[13px] text-[#6e6e73]">
+                {t(locale, 'loadingSessions')}
+              </div>
+            ) : activeSessions.length === 0 ? (
+              <div className="p-6 text-[13px] text-[#6e6e73]">
+                {t(locale, 'noSessionsFound')}
+              </div>
+            ) : (
+              <div className="divide-y divide-[#f5f5f7]">
+                {activeSessions.map((s) => (
+                  <div
+                    key={s.id}
+                    className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="text-[14px] font-medium text-[#1d1d1f] flex flex-wrap items-center gap-2">
+                        <span>{s.deviceLabel}</span>
+                        {s.isCurrent && (
+                          <>
+                            <span aria-hidden="true" className="text-[#86868b]">
+                              ·
+                            </span>
+                            <span className="text-[12.5px] font-semibold text-[#0066cc]">
+                              {t(locale, 'currentDeviceLabel')}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      <div className="text-[12px] text-[#6e6e73] flex flex-wrap items-center gap-2 tabular-nums">
+                        <span className="font-mono" dir="ltr">
+                          IP: {s.ipAddress}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {t(locale, 'lastSeenPrefix')}{' '}
+                          {formatDate(s.lastSeenAt, calendar, locale, true)}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {t(locale, 'expiresPrefix')}{' '}
+                          {formatDate(s.expiresAt, calendar, locale)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={sessionBusyId === s.id}
+                      onClick={() => void handleRevokeSession(s.id)}
+                      className="px-3.5 py-1.5 text-[12px] font-medium text-rose-700 bg-[#f5f5f7] rounded-full hover:bg-rose-50 disabled:opacity-60 whitespace-nowrap self-start sm:self-auto"
+                    >
+                      {sessionBusyId === s.id
+                        ? t(locale, 'revokingEllipsis')
+                        : s.isCurrent
+                          ? t(locale, 'signOutThisDeviceBtn')
+                          : t(locale, 'revokeSessionBtn')}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'apiKeys' && canManageSettings && (
+        <div className="space-y-6 max-w-4xl">
+          {/* MCP Endpoint Banner */}
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+              <div>
+                <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2">
+                  <Terminal className="h-4.5 w-4.5 text-[#0071e3]" />
+                  <span>{t(locale, 'mcpEndpointTitle')}</span>
+                </h3>
+                <p className="text-[13px] text-[#6e6e73] mt-1">
+                  {t(locale, 'mcpEndpointDesc')}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-[12px] font-medium text-[#6e6e73]">
+                {t(locale, 'mcpEndpointUrlLabel')}
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  readOnly
+                  dir="ltr"
+                  value={`${typeof window !== 'undefined' ? window.location.origin : ''}/api/mcp`}
+                  className="flex-1 px-4 py-2 text-[12.5px] font-mono bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    void handleCopy(
+                      `${window.location.origin}/api/mcp`,
+                      'mcpEndpoint',
+                    )
+                  }
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] whitespace-nowrap"
+                >
+                  {copiedField === 'mcpEndpoint' ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-700" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {copiedField === 'mcpEndpoint'
+                      ? t(locale, 'copied')
+                      : t(locale, 'mcpCopyEndpointBtn')}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-[#f5f5f7] grid grid-cols-1 sm:grid-cols-2 gap-4 text-[12.5px]">
+              <div>
+                <div className="font-medium text-[#1d1d1f] mb-1.5">
+                  {t(locale, 'mcpToolsLabel')}
+                </div>
+                <div className="font-mono text-[12px] text-[#424245] space-y-1" dir="ltr">
+                  <div>crm_list_deals · crm_create_party</div>
+                  <div>sales_create_order · projects_list_tasks</div>
+                  <div>finance_summary · workspace_search</div>
+                </div>
+              </div>
+              <div>
+                <div className="font-medium text-[#1d1d1f] mb-1.5">
+                  {t(locale, 'mcpResourcesLabel')}
+                </div>
+                <div className="font-mono text-[12px] text-[#424245] space-y-1" dir="ltr">
+                  <div>brandyar://workspace/overview</div>
+                  <div>brandyar://crm/pipeline</div>
+                  <div>brandyar://finance/ledger</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {apiKeysError && (
+            <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px]">
+              {translateError(locale, apiKeysError)}
+            </div>
+          )}
+
+          {/* One-Time Revealed Secret + Copyable MCP Client Config */}
+          {revealedKey && (
+            <div className="bg-white border border-emerald-300 rounded-[18px] p-6 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h4 className="font-display text-[15.5px] font-semibold text-emerald-900">
+                    {t(locale, 'mcpSecretRevealTitle')} ({revealedKey.name})
+                  </h4>
+                  <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                    {t(locale, 'mcpSecretRevealDesc')}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRevealedKey(null)}
+                  className="text-[12px] text-[#6e6e73] hover:text-[#1d1d1f]"
+                >
+                  {t(locale, 'close')}
+                </button>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  readOnly
+                  dir="ltr"
+                  value={revealedKey.rawSecret}
+                  className="flex-1 px-4 py-2 text-[12.5px] font-mono bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleCopy(revealedKey.rawSecret, 'apiSecret')}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] rounded-full hover:bg-black whitespace-nowrap"
+                >
+                  {copiedField === 'apiSecret' ? (
+                    <Check className="h-3.5 w-3.5" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {copiedField === 'apiSecret'
+                      ? t(locale, 'copied')
+                      : t(locale, 'mcpCopySecretBtn')}
+                  </span>
+                </button>
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-[#f5f5f7]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12px] font-medium text-[#6e6e73]">
+                    {t(locale, 'mcpSnippetLabel')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const snippet = JSON.stringify(
+                        {
+                          mcpServers: {
+                            brandyar: {
+                              type: 'http',
+                              url: `${window.location.origin}/api/mcp`,
+                              headers: {
+                                Authorization: `Bearer ${revealedKey.rawSecret}`,
+                              },
+                            },
+                          },
+                        },
+                        null,
+                        2,
+                      );
+                      void handleCopy(snippet, 'mcpSnippet');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b]"
+                  >
+                    {copiedField === 'mcpSnippet' ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-700" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {copiedField === 'mcpSnippet'
+                        ? t(locale, 'copied')
+                        : t(locale, 'mcpCopySnippetBtn')}
+                    </span>
+                  </button>
+                </div>
+                <pre
+                  dir="ltr"
+                  className="p-4 text-[11.5px] font-mono bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-[14px] text-[#1d1d1f] overflow-x-auto"
+                >
+                  {JSON.stringify(
+                    {
+                      mcpServers: {
+                        brandyar: {
+                          type: 'http',
+                          url: `${typeof window !== 'undefined' ? window.location.origin : ''}/api/mcp`,
+                          headers: {
+                            Authorization: `Bearer ${revealedKey.rawSecret}`,
+                          },
+                        },
+                      },
+                    },
+                    null,
+                    2,
+                  )}
+                </pre>
+              </div>
+            </div>
+          )}
+
+          {/* Create Scoped API Key Form */}
+          <form
+            onSubmit={handleIssueApiKey}
+            className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5"
+          >
+            <div>
+              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2">
+                <KeyRound className="h-4.5 w-4.5 text-[#0071e3]" />
+                <span>{t(locale, 'mcpCreateKeyTitle')}</span>
+              </h3>
+              <p className="text-[13px] text-[#6e6e73] mt-1">
+                {t(locale, 'mcpCreateKeyDesc')}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <label className="sm:col-span-6 block space-y-1">
+                <span className="text-[12px] font-medium text-[#6e6e73]">
+                  {t(locale, 'mcpKeyNameLabel')}
+                </span>
+                <input
+                  required
+                  minLength={2}
+                  maxLength={120}
+                  value={keyName}
+                  onChange={(e) => setKeyName(e.target.value)}
+                  placeholder={t(locale, 'mcpKeyNamePh')}
+                  className="w-full px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                />
+              </label>
+
+              <label className="sm:col-span-3 block space-y-1">
+                <span className="text-[12px] font-medium text-[#6e6e73]">
+                  {t(locale, 'mcpKeyExpiryLabel')}
+                </span>
+                <select
+                  value={keyExpiryDays}
+                  onChange={(e) => setKeyExpiryDays(e.target.value)}
+                  className="w-full px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                >
+                  <option value="30">{t(locale, 'mcpExpiry30d')}</option>
+                  <option value="90">{t(locale, 'mcpExpiry90d')}</option>
+                  <option value="365">{t(locale, 'mcpExpiry365d')}</option>
+                  <option value="never">{t(locale, 'mcpExpiryNever')}</option>
+                </select>
+              </label>
+
+              <label className="sm:col-span-3 block space-y-1">
+                <span className="text-[12px] font-medium text-[#6e6e73]">
+                  {t(locale, 'mcpKeyRateLimitLabel')}
+                </span>
+                <input
+                  type="number"
+                  min={1}
+                  max={300}
+                  value={keyRateLimit}
+                  onChange={(e) => setKeyRateLimit(e.target.value)}
+                  dir="ltr"
+                  className="w-full px-4 py-2.5 text-[13.5px] tabular-nums text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                />
+              </label>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-[12px] font-medium text-[#6e6e73]">
+                {t(locale, 'mcpScopesLabel')}
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {availableScopes.map((scope) => {
+                  const checked = keyScopes.includes(scope);
+                  return (
+                    <label
+                      key={scope}
+                      className={`flex items-center gap-2 px-3.5 py-2 rounded-full border cursor-pointer transition-colors text-[12.5px] ${
+                        checked
+                          ? 'border-[#0071e3] bg-[#0071e3]/5 text-[#1d1d1f]'
+                          : 'border-[#d2d2d7]/70 text-[#6e6e73] hover:border-[#86868b]'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setKeyScopes((prev) =>
+                            prev.includes(scope)
+                              ? prev.filter((s) => s !== scope)
+                              : [...prev, scope],
+                          )
+                        }
+                        className="accent-[#0071e3]"
+                      />
+                      <span className="font-mono" dir="ltr">
+                        {scope}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-[#f5f5f7] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <label className="flex items-start gap-2.5 cursor-pointer select-none max-w-xl">
+                <input
+                  type="checkbox"
+                  checked={keyAllowSensitive}
+                  onChange={(e) => setKeyAllowSensitive(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-[#0071e3] rounded"
+                />
+                <span className="space-y-0.5">
+                  <span className="block text-[13px] font-medium text-[#1d1d1f]">
+                    {t(locale, 'mcpSensitiveGuardrailLabel')}
+                  </span>
+                  <span className="block text-[12px] text-[#6e6e73]">
+                    {t(locale, 'mcpSensitiveGuardrailHint')}
+                  </span>
+                </span>
+              </label>
+
+              <button
+                type="submit"
+                disabled={issuingKey}
+                className="px-5 py-2.5 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60 whitespace-nowrap self-start sm:self-auto"
+              >
+                {issuingKey
+                  ? t(locale, 'mcpIssuingKeyBtn')
+                  : t(locale, 'mcpIssueKeyBtn')}
+              </button>
+            </div>
+          </form>
+
+          {/* Issued API Keys List */}
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+              <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'mcpIssuedKeysTitle')}
+              </h3>
+              <span className="text-[12px] text-[#6e6e73] tabular-nums">
+                {apiKeys.length}
+              </span>
+            </div>
+
+            {apiKeysLoading && apiKeys.length === 0 ? (
+              <div className="p-6 text-[13px] text-[#6e6e73]">
+                {t(locale, 'loadingMembers')}
+              </div>
+            ) : apiKeys.length === 0 ? (
+              <div className="p-6 text-[13px] text-[#6e6e73]">
+                {t(locale, 'mcpNoKeysYet')}
+              </div>
+            ) : (
+              <div className="divide-y divide-[#f5f5f7]">
+                {apiKeys.map((k) => {
+                  const isPendingRevoke = pendingRevokeKeyId === k.id;
+                  return (
+                    <div key={k.id} className="px-6 py-4 space-y-2.5">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2 text-[14px]">
+                            <span className="font-semibold text-[#1d1d1f]">
+                              {k.name}
+                            </span>
+                            <span aria-hidden="true" className="text-[#86868b]">
+                              ·
+                            </span>
+                            <span className="font-mono text-[12px] text-[#424245]" dir="ltr">
+                              {k.keyPrefix}
+                            </span>
+                            <span aria-hidden="true" className="text-[#86868b]">
+                              ·
+                            </span>
+                            <span
+                              className={
+                                k.status === 'active'
+                                  ? 'text-[12.5px] font-medium text-emerald-700'
+                                  : 'text-[12.5px] font-medium text-rose-700'
+                              }
+                            >
+                              {k.status === 'active'
+                                ? t(locale, 'mcpKeyStatusActive')
+                                : t(locale, 'mcpKeyStatusRevoked')}
+                            </span>
+                          </div>
+
+                          <div className="text-[12px] text-[#6e6e73] flex flex-wrap items-center gap-2 tabular-nums">
+                            <span>
+                              {k.scopes.length} {t(locale, 'mcpKeyScopesCountLabel')}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                              {k.rateLimitPerMin} {t(locale, 'mcpKeyRateUnit')}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span className="inline-flex items-center gap-1">
+                              <ShieldAlert className="h-3.5 w-3.5" />
+                              <span>
+                                {k.allowSensitiveActions
+                                  ? t(locale, 'mcpKeyGuardrailAuto')
+                                  : t(locale, 'mcpKeyGuardrailStrict')}
+                              </span>
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                              {t(locale, 'lastSeenPrefix')}{' '}
+                              {k.lastUsedAt
+                                ? formatDate(k.lastUsedAt, calendar, locale, true)
+                                : t(locale, 'mcpKeyLastUsedNever')}
+                            </span>
+                            {k.expiresAt && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span>
+                                  {t(locale, 'expiresPrefix')}{' '}
+                                  {formatDate(k.expiresAt, calendar, locale)}
+                                </span>
+                              </>
+                            )}
+                          </div>
+
+                          <div className="text-[11.5px] font-mono text-[#86868b]" dir="ltr">
+                            {k.scopes.join(', ')}
+                          </div>
+                        </div>
+
+                        {k.status === 'active' && !isPendingRevoke && (
+                          <button
+                            type="button"
+                            onClick={() => setPendingRevokeKeyId(k.id)}
+                            className="px-3.5 py-1.5 text-[12px] font-medium text-rose-700 bg-[#f5f5f7] rounded-full hover:bg-rose-50 whitespace-nowrap self-start sm:self-auto"
+                          >
+                            {t(locale, 'mcpRevokeKeyBtn')}
+                          </button>
+                        )}
+                      </div>
+
+                      {isPendingRevoke && (
+                        <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-[14px] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <span className="text-[12.5px] text-rose-800">
+                            {t(locale, 'mcpConfirmRevokeMsg')}
+                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              disabled={revokingKeyId === k.id}
+                              onClick={() => setPendingRevokeKeyId(null)}
+                              className="px-3 py-1 text-[12px] font-medium text-[#424245] bg-white border border-[#d2d2d7] rounded-full"
+                            >
+                              {t(locale, 'cancel')}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={revokingKeyId === k.id}
+                              onClick={() => void handleConfirmRevokeKey(k.id)}
+                              className="px-3.5 py-1 text-[12px] font-medium text-white bg-rose-700 rounded-full hover:bg-rose-800 disabled:opacity-60"
+                            >
+                              {revokingKeyId === k.id
+                                ? t(locale, 'revokingEllipsis')
+                                : t(locale, 'mcpConfirmRevokeBtn')}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'customization' && canManageSettings && (
+        <div className="space-y-6 max-w-4xl">
+          <div>
+            <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f]">
+              {t(locale, 'custTitle')}
+            </h2>
+            <p className="text-[13.5px] text-[#6e6e73] mt-1">
+              {t(locale, 'custSubtitle')}
+            </p>
+          </div>
+
+          {custSaved && (
+            <div className="p-3.5 text-[13px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-[14px] flex items-center gap-2">
+              <Check className="h-4 w-4 shrink-0" />
+              <span>{t(locale, 'custSavedNotice')}</span>
+            </div>
+          )}
+
+          {/* 1. Business Mode Presets */}
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
+            <div>
+              <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'custBusinessModeHeading')}
+              </div>
+              <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                {t(locale, 'custBusinessModeDesc')}
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {BUSINESS_MODES.map((mode) => {
+                const active = (uiConfig?.businessMode ?? 'hybrid') === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    disabled={custSaving}
+                    onClick={async () => {
+                      setCustSaving(true);
+                      setCustSaved(false);
+                      const ok = await applyBusinessMode(mode);
+                      setCustSaving(false);
+                      if (ok) setCustSaved(true);
+                    }}
+                    className={`p-4 rounded-[16px] border text-start transition-all ${
+                      active
+                        ? 'border-[#0071e3] bg-[#0071e3]/5'
+                        : 'border-[#d2d2d7]/70 hover:border-[#86868b] bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[14px] font-semibold text-[#1d1d1f]">
+                        {t(locale, `bizMode_${mode}` as const)}
+                      </span>
+                      {active && (
+                        <Check className="h-4 w-4 text-[#0071e3] shrink-0" />
+                      )}
+                    </div>
+                    <p className="text-[12px] text-[#6e6e73] mt-1.5 leading-relaxed">
+                      {t(locale, `bizModeDesc_${mode}` as const)}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2. TopBar Primary Action & CRM Deal Conversion Targets */}
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7]">
+            <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="max-w-md">
+                <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                  {t(locale, 'custPrimaryActionHeading')}
+                </div>
+                <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                  {t(locale, 'custPrimaryActionDesc')}
+                </div>
+              </div>
+              <select
+                value={custPrimaryAction}
+                onChange={(e) =>
+                  setCustPrimaryAction(e.target.value as PrimaryActionMode)
+                }
+                className="px-4 py-2 text-[13px] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+              >
+                {PRIMARY_ACTION_MODES.map((m) => (
+                  <option key={m} value={m}>
+                    {t(locale, `quickAct_${m}` as const)}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="p-6 space-y-3">
+              <div>
+                <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                  {t(locale, 'custDealTargetsHeading')}
+                </div>
+                <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                  {t(locale, 'custDealTargetsDesc')}
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                {DEAL_CONVERSION_OPTIONS.map((target) => {
+                  const checked = custDealTargets.includes(target);
+                  return (
+                    <label
+                      key={target}
+                      className={`flex items-center gap-3 px-4 py-2.5 rounded-full border cursor-pointer transition-colors ${
+                        checked
+                          ? 'border-[#0071e3] bg-[#0071e3]/5 text-[#1d1d1f]'
+                          : 'border-[#d2d2d7]/70 text-[#6e6e73] hover:border-[#86868b]'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setCustDealTargets((prev) =>
+                            prev.includes(target)
+                              ? prev.filter((x) => x !== target)
+                              : [...prev, target],
+                          )
+                        }
+                        className="accent-[#0071e3]"
+                      />
+                      <span className="text-[13px] font-medium">
+                        {t(locale, `dealTarget_${target}` as const)}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* 3. Sidebar Navigation Visibility & Order */}
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
+            <div>
+              <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'custSidebarHeading')}
+              </div>
+              <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                {t(locale, 'custSidebarDesc')}
+              </div>
+            </div>
+
+            <div className="divide-y divide-[#f5f5f7] border border-[#d2d2d7]/60 rounded-[16px] overflow-hidden">
+              {custSidebarOrder.map((sec, idx) => {
+                const isHidden = custHiddenSections.includes(sec);
+                const label =
+                  sec === 'contracts'
+                    ? t(locale, 'contractsNav')
+                    : sec === 'files'
+                      ? t(locale, 'filesNav')
+                      : sec === 'modules'
+                        ? t(locale, 'modules')
+                        : tModuleName(locale, sec as Parameters<typeof tModuleName>[1]);
+                return (
+                  <div
+                    key={sec}
+                    className="px-4 py-2.5 flex items-center justify-between gap-3 bg-white"
+                  >
+                    <span
+                      className={`text-[13.5px] font-medium ${
+                        isHidden ? 'text-[#86868b] line-through' : 'text-[#1d1d1f]'
+                      }`}
+                    >
+                      {label}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        aria-label={t(locale, 'custMoveUp')}
+                        onClick={() =>
+                          setCustSidebarOrder((prev) => {
+                            if (idx === 0) return prev;
+                            const next = [...prev];
+                            [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                            return next;
+                          })
+                        }
+                        className="h-7 w-7 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#424245] hover:bg-[#e8e8ed] disabled:opacity-35"
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === custSidebarOrder.length - 1}
+                        aria-label={t(locale, 'custMoveDown')}
+                        onClick={() =>
+                          setCustSidebarOrder((prev) => {
+                            if (idx === prev.length - 1) return prev;
+                            const next = [...prev];
+                            [next[idx + 1], next[idx]] = [next[idx], next[idx + 1]];
+                            return next;
+                          })
+                        }
+                        className="h-7 w-7 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#424245] hover:bg-[#e8e8ed] disabled:opacity-35"
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCustHiddenSections((prev) =>
+                            prev.includes(sec)
+                              ? prev.filter((x) => x !== sec)
+                              : [...prev, sec],
+                          )
+                        }
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 text-[12px] font-medium rounded-full transition-colors ${
+                          isHidden
+                            ? 'bg-[#f5f5f7] text-[#6e6e73]'
+                            : 'bg-[#0071e3]/10 text-[#0066cc]'
+                        }`}
+                      >
+                        {isHidden ? (
+                          <EyeOff className="h-3.5 w-3.5" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" />
+                        )}
+                        <span>
+                          {isHidden
+                            ? t(locale, 'custHidden')
+                            : t(locale, 'custVisible')}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 4. Workspace Terminology & Label Overrides */}
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                  {t(locale, 'custLabelsHeading')}
+                </div>
+                <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                  {t(locale, 'custLabelsDesc')}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCustLabels({})}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full self-start sm:self-auto whitespace-nowrap"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>{t(locale, 'custLabelsResetBtn')}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {CUSTOMIZABLE_LABEL_KEYS.map((key) => {
+                const defaultText = tDefault(locale, key);
+                return (
+                  <div key={key} className="space-y-1">
+                    <label className="block text-[11.5px] text-[#6e6e73] px-1">
+                      {t(locale, 'custDefaultLabelHint')} {defaultText}
+                    </label>
+                    <input
+                      value={custLabels[key] ?? ''}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setCustLabels((prev) => {
+                          const next = { ...prev };
+                          if (val.trim()) {
+                            next[key] = val;
+                          } else {
+                            delete next[key];
+                          }
+                          return next;
+                        });
+                      }}
+                      placeholder={defaultText}
+                      className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] placeholder:text-[#86868b] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end">
+            <button
+              type="button"
+              disabled={custSaving}
+              onClick={async () => {
+                setCustSaving(true);
+                setCustSaved(false);
+                const ok = await updateWorkspaceUiConfig({
+                  primaryActionMode: custPrimaryAction,
+                  dealConversionTargets: custDealTargets,
+                  hiddenNavSections: custHiddenSections,
+                  sidebarOrder: custSidebarOrder,
+                  labelOverrides: custLabels,
+                });
+                setCustSaving(false);
+                if (ok) setCustSaved(true);
+              }}
+              className="px-6 py-2.5 text-[13.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full transition-colors disabled:opacity-50"
+            >
+              {custSaving ? t(locale, 'contractSaving') : t(locale, 'custSaveBtn')}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+

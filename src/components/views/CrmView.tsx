@@ -1,0 +1,1466 @@
+import { useMemo, useState, type FormEvent } from 'react';
+import {
+  ArrowRightLeft,
+  Download,
+  FileSignature,
+  FolderKanban,
+  GitMerge,
+  Plus,
+  Receipt,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import { usePaginatedQuery } from '../../hooks/usePaginatedQuery';
+import {
+  currencyInputToUsd,
+  formatDate,
+  formatMoney,
+  pickText,
+} from '../../lib/format';
+import { t, tPartySource, type UiKey } from '../../lib/i18n';
+import { useWorkspace } from '../../store/useWorkspaceStore';
+import type {
+  CsvImportResult,
+  DealStage,
+  DuplicatePartyGroup,
+  Party,
+  PartyRole,
+  PartySource,
+} from '../../types/os';
+import { PaginationBar } from '../ui/PaginationBar';
+import { SearchableSelect } from '../ui/SearchableSelect';
+import type { CrmTab } from '../../lib/navigation';
+import { PartyProfileDrawer } from './PartyProfileDrawer';
+
+interface CrmViewProps {
+  activeTab?: CrmTab;
+  onTabChange?: (tab: CrmTab) => void;
+  selectedPartyId: string | null;
+  onSelectParty: (id: string | null) => void;
+  newPartyModalOpen: boolean;
+  onOpenNewPartyModal?: () => void;
+  onCloseNewPartyModal: () => void;
+  newDealModalOpen?: boolean;
+  onCloseNewDealModal?: () => void;
+}
+
+const ACTIVE_STAGES: DealStage[] = [
+  'qualification',
+  'discovery',
+  'proposal',
+  'negotiation',
+  'won',
+];
+
+const ALL_STAGES: DealStage[] = [...ACTIVE_STAGES, 'lost'];
+
+const STAGE_LABEL_KEYS: Record<
+  DealStage,
+  | 'stageQualification'
+  | 'stageDiscovery'
+  | 'stageProposal'
+  | 'stageNegotiation'
+  | 'stageWon'
+  | 'stageLost'
+> = {
+  qualification: 'stageQualification',
+  discovery: 'stageDiscovery',
+  proposal: 'stageProposal',
+  negotiation: 'stageNegotiation',
+  won: 'stageWon',
+  lost: 'stageLost',
+};
+
+const PARTY_SOURCES: PartySource[] = [
+  'direct',
+  'inbound',
+  'referral',
+  'campaign',
+  'partner',
+];
+
+export function CrmView({
+  activeTab,
+  onTabChange,
+  selectedPartyId,
+  onSelectParty,
+  newPartyModalOpen,
+  onOpenNewPartyModal,
+  onCloseNewPartyModal,
+  newDealModalOpen: externalNewDealOpen = false,
+  onCloseNewDealModal,
+}: CrmViewProps) {
+  const {
+    state,
+    hasPermission,
+    isModuleEnabled,
+    createParty,
+    createDeal,
+    updateDeal,
+    deleteDeal,
+    convertDealToOrder,
+    convertDealToProject,
+    convertDealToQuote,
+    convertDealToContract,
+    fetchDuplicateParties,
+    mergeParties,
+    exportCsvResource,
+    importCsvResource,
+  } = useWorkspace();
+  const { locale, calendar, currency, uiConfig } = state.config;
+  const canWriteCrm = hasPermission('crm:write');
+  const conversionTargets = new Set(
+    uiConfig?.dealConversionTargets ?? ['project', 'contract', 'quote', 'order'],
+  );
+  const canConvertOrder =
+    canWriteCrm &&
+    conversionTargets.has('order') &&
+    hasPermission('sales:write') &&
+    isModuleEnabled('sales');
+  const canConvertProject =
+    canWriteCrm &&
+    conversionTargets.has('project') &&
+    hasPermission('projects:write') &&
+    isModuleEnabled('projects');
+  const canConvertQuote =
+    canWriteCrm &&
+    conversionTargets.has('quote') &&
+    hasPermission('sales:write') &&
+    isModuleEnabled('finance');
+  const canConvertContract =
+    canWriteCrm &&
+    conversionTargets.has('contract') &&
+    hasPermission('contracts:write');
+
+  const [localViewMode, setLocalViewMode] = useState<CrmTab>('pipeline');
+  const viewMode = activeTab ?? localViewMode;
+  const setViewMode = (mode: CrmTab) => {
+    setLocalViewMode(mode);
+    onTabChange?.(mode);
+  };
+  const [showLostColumn, setShowLostColumn] = useState(false);
+  const [draggedDealId, setDraggedDealId] = useState<string | null>(null);
+  const [dragOverStage, setDragOverStage] = useState<DealStage | null>(null);
+
+  const [roleFilter, setRoleFilter] = useState<'all' | PartyRole>('all');
+  const [query, setQuery] = useState('');
+  const [dirPage, setDirPage] = useState(1);
+  const [dirPageSize, setDirPageSize] = useState(10);
+
+  const partiesQuery = usePaginatedQuery<Party>({
+    resource: 'parties',
+    page: dirPage,
+    pageSize: dirPageSize,
+    q: query,
+    filters: { role: roleFilter },
+    enabled: viewMode === 'directory',
+    initialItems: state.parties,
+  });
+
+  // New Party Modal State
+  const [nameFa, setNameFa] = useState('');
+  const [nameEn, setNameEn] = useState('');
+  const [contactName, setContactName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [city, setCity] = useState('');
+  const [role, setRole] = useState<PartyRole>('lead');
+  const [partySource, setPartySource] = useState<PartySource>('inbound');
+
+  // New Deal Modal State
+  const [localDealModalOpen, setLocalDealModalOpen] = useState(false);
+  const isDealModalOpen = externalNewDealOpen || localDealModalOpen;
+  const setNewDealModalOpen = (open: boolean) => {
+    setLocalDealModalOpen(open);
+    if (!open) onCloseNewDealModal?.();
+  };
+  const [dealTitle, setDealTitle] = useState('');
+  const [dealPartyId, setDealPartyId] = useState('');
+  const [dealStage, setDealStage] = useState<DealStage>('qualification');
+  const [dealAmount, setDealAmount] = useState('');
+  const [dealProbability, setDealProbability] = useState('35');
+  const [dealCloseDate, setDealCloseDate] = useState(() => {
+    const dt = new Date(Date.now() + 14 * 86400000);
+    return dt.toISOString().slice(0, 10);
+  });
+  const [dealNotes, setDealNotes] = useState('');
+  const [creatingDeal, setCreatingDeal] = useState(false);
+
+  // Duplicate Detection & Merge Modal State
+  const [dupModalOpen, setDupModalOpen] = useState(false);
+  const [dupGroups, setDupGroups] = useState<DuplicatePartyGroup[]>([]);
+  const [dupLoading, setDupLoading] = useState(false);
+  const [primaryByGroup, setPrimaryByGroup] = useState<Record<number, string>>({});
+  const [mergingId, setMergingId] = useState<string | null>(null);
+
+  // CSV Export & Import Modal State
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const [csvModalOpen, setCsvModalOpen] = useState(false);
+  const [csvText, setCsvText] = useState('');
+  const [csvImporting, setCsvImporting] = useState(false);
+  const [csvResult, setCsvResult] = useState<CsvImportResult | null>(null);
+
+  const roleLabel = (r: PartyRole) => {
+    if (r === 'lead') return t(locale, 'roleLead');
+    if (r === 'customer') return t(locale, 'roleCustomer');
+    if (r === 'vendor') return t(locale, 'roleVendor');
+    return t(locale, 'rolePartner');
+  };
+
+  const partyById = useMemo(
+    () => new Map(state.parties.map((p) => [p.id, p])),
+    [state.parties],
+  );
+
+  const orderById = useMemo(
+    () => new Map(state.orders.map((o) => [o.id, o])),
+    [state.orders],
+  );
+
+  const projectById = useMemo(
+    () => new Map(state.projects.map((p) => [p.id, p])),
+    [state.projects],
+  );
+
+  const quoteById = useMemo(
+    () => new Map(state.quotes.map((q) => [q.id, q])),
+    [state.quotes],
+  );
+
+  // Pipeline KPI Metrics
+  const pipelineStats = useMemo(() => {
+    const openDeals = state.deals.filter(
+      (d) => d.stage !== 'won' && d.stage !== 'lost',
+    );
+    const wonDeals = state.deals.filter((d) => d.stage === 'won');
+    const lostDeals = state.deals.filter((d) => d.stage === 'lost');
+
+    const openTotalUsd = openDeals.reduce((sum, d) => sum + d.valueUsd, 0);
+    const weightedUsd = openDeals.reduce(
+      (sum, d) => sum + (d.valueUsd * d.probability) / 100,
+      0,
+    );
+    const wonTotalUsd = wonDeals.reduce((sum, d) => sum + d.valueUsd, 0);
+    const closedCount = wonDeals.length + lostDeals.length;
+    const winRatePct =
+      closedCount > 0 ? Math.round((wonDeals.length / closedCount) * 100) : 0;
+
+    return {
+      openTotalUsd,
+      openCount: openDeals.length,
+      weightedUsd,
+      wonTotalUsd,
+      wonCount: wonDeals.length,
+      lostCount: lostDeals.length,
+      winRatePct,
+    };
+  }, [state.deals]);
+
+  const filteredDeals = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return state.deals;
+    return state.deals.filter((d) => {
+      const party = partyById.get(d.partyId);
+      return (
+        pickText(d.title, locale).toLowerCase().includes(q) ||
+        d.code.toLowerCase().includes(q) ||
+        (party && pickText(party.name, locale).toLowerCase().includes(q))
+      );
+    });
+  }, [state.deals, query, locale, partyById]);
+
+  const selectedParty =
+    state.parties.find((p) => p.id === selectedPartyId) ??
+    partiesQuery.items.find((p) => p.id === selectedPartyId) ??
+    null;
+
+  const visibleStages = showLostColumn ? ALL_STAGES : ACTIVE_STAGES;
+
+  const openNewDealModal = (presetPartyId?: string) => {
+    setDealPartyId(presetPartyId ?? state.parties[0]?.id ?? '');
+    setDealTitle('');
+    setDealStage('qualification');
+    setDealAmount('');
+    setDealProbability('35');
+    setDealNotes('');
+    setNewDealModalOpen(true);
+  };
+
+  const handleSubmitParty = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nameFa.trim() && !nameEn.trim()) return;
+    createParty({
+      nameFa: nameFa.trim() || nameEn.trim(),
+      nameEn: nameEn.trim() || nameFa.trim(),
+      contactFa: contactName.trim() || '—',
+      contactEn: contactName.trim() || '—',
+      email: email.trim() || 'contact@company.com',
+      phone: phone.trim() || '+98 21 0000 0000',
+      cityFa: city.trim() || 'تهران',
+      cityEn: city.trim() || 'Tehran',
+      roles: [role],
+      source: partySource,
+      leadScore: role === 'customer' ? 85 : 55,
+    });
+    setNameFa('');
+    setNameEn('');
+    setContactName('');
+    setEmail('');
+    setPhone('');
+    setCity('');
+    onCloseNewPartyModal();
+  };
+
+  const handleSubmitDeal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!dealTitle.trim() || !dealPartyId) return;
+    const rawNum = Number(dealAmount.replace(/,/g, ''));
+    const valueUsd = Number.isFinite(rawNum) && rawNum >= 0
+      ? currencyInputToUsd(rawNum, currency)
+      : 0;
+    const prob = Math.min(100, Math.max(0, Number(dealProbability) || 25));
+
+    setCreatingDeal(true);
+    try {
+      const ok = await createDeal({
+        partyId: dealPartyId,
+        titleFa: dealTitle.trim(),
+        titleEn: dealTitle.trim(),
+        stage: dealStage,
+        valueUsd,
+        probability: prob,
+        expectedCloseAt: dealCloseDate
+          ? new Date(dealCloseDate).toISOString()
+          : undefined,
+        notes: dealNotes.trim() || undefined,
+      });
+      if (ok) {
+        setNewDealModalOpen(false);
+        setViewMode('pipeline');
+      }
+    } finally {
+      setCreatingDeal(false);
+    }
+  };
+
+  const handleDropOnStage = (stage: DealStage) => {
+    setDragOverStage(null);
+    if (!draggedDealId || !canWriteCrm) return;
+    const targetDeal = state.deals.find((d) => d.id === draggedDealId);
+    setDraggedDealId(null);
+    if (targetDeal && targetDeal.stage !== stage) {
+      updateDeal(targetDeal.id, { stage });
+    }
+  };
+
+  const openDuplicatesModal = async () => {
+    setDupModalOpen(true);
+    setDupLoading(true);
+    try {
+      const groups = await fetchDuplicateParties();
+      setDupGroups(groups);
+      const defaults: Record<number, string> = {};
+      groups.forEach((g, idx) => {
+        if (g.parties[0]) defaults[idx] = g.parties[0].id;
+      });
+      setPrimaryByGroup(defaults);
+    } finally {
+      setDupLoading(false);
+    }
+  };
+
+  const handleMergePair = async (primaryId: string, duplicateId: string) => {
+    if (!primaryId || !duplicateId || primaryId === duplicateId) return;
+    setMergingId(duplicateId);
+    const ok = await mergeParties(primaryId, duplicateId);
+    setMergingId(null);
+    if (ok) {
+      await openDuplicatesModal();
+    }
+  };
+
+  const handleExportPartiesCsv = async () => {
+    setExportingCsv(true);
+    try {
+      const { blob, filename } = await exportCsvResource('parties');
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } finally {
+      setExportingCsv(false);
+    }
+  };
+
+  const handleImportPartiesCsv = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!csvText.trim()) return;
+    setCsvImporting(true);
+    try {
+      const res = await importCsvResource('parties', csvText);
+      setCsvResult(res);
+    } finally {
+      setCsvImporting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Top CRM Toolbar: Sub-section Heading / Role Filter + Search + New Deal CTA */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          {viewMode === 'pipeline' && (
+            <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f] tracking-tight">
+              {t(locale, 'crmPipelineTab')}
+            </h2>
+          )}
+
+          {viewMode === 'directory' && (
+            <div className="inline-flex items-center gap-1 p-1 bg-[#e8e8ed]/80 rounded-full">
+              {(
+                [
+                  ['all', t(locale, 'all')],
+                  ['customer', t(locale, 'customers')],
+                  ['lead', t(locale, 'leads')],
+                  ['vendor', t(locale, 'vendors')],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => {
+                    setRoleFilter(key);
+                    setDirPage(1);
+                  }}
+                  className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all whitespace-nowrap shrink-0 ${
+                    roleFilter === key
+                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
+                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative flex-1 sm:flex-initial sm:w-64">
+            <Search className="h-4 w-4 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setDirPage(1);
+              }}
+              placeholder={t(locale, 'searchPlaceholder')}
+              className="w-full ps-10 pe-4 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] placeholder:text-[#86868b] focus:outline-none focus:border-[#0071e3]"
+            />
+          </div>
+
+          {viewMode === 'pipeline' && canWriteCrm && (
+            <button
+              type="button"
+              onClick={() => openNewDealModal()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] whitespace-nowrap shrink-0"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{t(locale, 'newDeal')}</span>
+            </button>
+          )}
+
+          {viewMode === 'directory' && (
+            <>
+              <button
+                type="button"
+                disabled={exportingCsv}
+                onClick={() => void handleExportPartiesCsv()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>{t(locale, 'csvExportBtn')}</span>
+              </button>
+
+              {canWriteCrm && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCsvResult(null);
+                      setCsvModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] whitespace-nowrap shrink-0"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>{t(locale, 'csvImportBtn')}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void openDuplicatesModal()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] whitespace-nowrap shrink-0"
+                  >
+                    <GitMerge className="h-3.5 w-3.5" />
+                    <span>{t(locale, 'crmFindDuplicatesBtn')}</span>
+                  </button>
+
+                  {onOpenNewPartyModal && (
+                    <button
+                      type="button"
+                      onClick={onOpenNewPartyModal}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] whitespace-nowrap shrink-0"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>{t(locale, 'newParty')}</span>
+                    </button>
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* VIEW 1: SALES PIPELINE KANBAN */}
+      {viewMode === 'pipeline' && (
+        <div className="space-y-5">
+          {/* 4-Column Pipeline KPI Summary Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5">
+              <div className="text-[12.5px] text-[#6e6e73]">
+                {t(locale, 'openPipeline')}
+              </div>
+              <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums mt-1">
+                {formatMoney(pipelineStats.openTotalUsd, currency, locale)}
+              </div>
+              <div className="text-[12px] text-[#6e6e73] mt-1 tabular-nums">
+                {pipelineStats.openCount} {t(locale, 'openOpportunitiesLabel')}
+              </div>
+            </div>
+
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5">
+              <div className="text-[12.5px] text-[#6e6e73]">
+                {t(locale, 'weightedForecast')}
+              </div>
+              <div className="font-display text-[22px] font-semibold text-[#0066cc] tabular-nums mt-1">
+                {formatMoney(pipelineStats.weightedUsd, currency, locale)}
+              </div>
+              <div className="text-[12px] text-[#6e6e73] mt-1">
+                {t(locale, 'weightedForecastHint')}
+              </div>
+            </div>
+
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5">
+              <div className="text-[12.5px] text-[#6e6e73]">
+                {t(locale, 'wonRevenue')}
+              </div>
+              <div className="font-display text-[22px] font-semibold text-emerald-700 tabular-nums mt-1">
+                {formatMoney(pipelineStats.wonTotalUsd, currency, locale)}
+              </div>
+              <div className="text-[12px] text-[#6e6e73] mt-1 tabular-nums">
+                {pipelineStats.wonCount} {t(locale, 'dealsClosedWonLabel')}
+              </div>
+            </div>
+
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 flex flex-col justify-between">
+              <div>
+                <div className="text-[12.5px] text-[#6e6e73]">
+                  {t(locale, 'winRate')}
+                </div>
+                <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums mt-1">
+                  {pipelineStats.winRatePct}%
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowLostColumn((v) => !v)}
+                className="text-[12px] text-[#0066cc] hover:underline self-start mt-1 whitespace-nowrap"
+              >
+                {showLostColumn
+                  ? t(locale, 'hideLostColumn')
+                  : `${t(locale, 'showLostColumn')} (${pipelineStats.lostCount})`}
+              </button>
+            </div>
+          </div>
+
+          {/* Kanban Board */}
+          <div className="overflow-x-auto pb-2">
+            <div
+              className={`grid gap-4 min-w-[980px] ${
+                showLostColumn ? 'grid-cols-6' : 'grid-cols-5'
+              }`}
+            >
+              {visibleStages.map((stage) => {
+                const stageDeals = filteredDeals.filter((d) => d.stage === stage);
+                const stageTotalUsd = stageDeals.reduce(
+                  (sum, d) => sum + d.valueUsd,
+                  0,
+                );
+                const isDropTarget = dragOverStage === stage;
+
+                return (
+                  <div
+                    key={stage}
+                    onDragOver={(e) => {
+                      if (!canWriteCrm) return;
+                      e.preventDefault();
+                      setDragOverStage(stage);
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverStage === stage) setDragOverStage(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      handleDropOnStage(stage);
+                    }}
+                    className={`rounded-[18px] p-3.5 transition-colors flex flex-col gap-3 min-h-[380px] ${
+                      isDropTarget
+                        ? 'bg-[#0071e3]/8 ring-1 ring-[#0071e3]'
+                        : 'bg-[#ebebef]/70'
+                    }`}
+                  >
+                    {/* Column Header */}
+                    <div className="px-1 pb-2.5 border-b border-[#d2d2d7]/70 flex items-baseline justify-between gap-2">
+                      <div>
+                        <h3
+                          className={`text-[13.5px] font-semibold ${
+                            stage === 'won'
+                              ? 'text-emerald-700'
+                              : stage === 'lost'
+                                ? 'text-rose-700'
+                                : 'text-[#1d1d1f]'
+                          }`}
+                        >
+                          {t(locale, STAGE_LABEL_KEYS[stage])}
+                        </h3>
+                        <div className="text-[11.5px] text-[#6e6e73] tabular-nums mt-0.5">
+                          {formatMoney(stageTotalUsd, currency, locale)}
+                        </div>
+                      </div>
+                      <span className="text-[12px] font-medium text-[#6e6e73] tabular-nums">
+                        {stageDeals.length}
+                      </span>
+                    </div>
+
+                    {/* Deal Cards */}
+                    <div className="space-y-3 flex-1">
+                      {stageDeals.map((deal) => {
+                        const party = partyById.get(deal.partyId);
+                        const linkedOrder = deal.linkedOrderId
+                          ? orderById.get(deal.linkedOrderId)
+                          : undefined;
+
+                        return (
+                          <div
+                            key={deal.id}
+                            draggable={canWriteCrm}
+                            onDragStart={() => setDraggedDealId(deal.id)}
+                            onDragEnd={() => {
+                              setDraggedDealId(null);
+                              setDragOverStage(null);
+                            }}
+                            className={`bg-white border border-[#d2d2d7]/70 rounded-[14px] p-3.5 space-y-2.5 transition-all ${
+                              canWriteCrm
+                                ? 'cursor-grab active:cursor-grabbing hover:border-[#86868b]'
+                                : ''
+                            } ${draggedDealId === deal.id ? 'opacity-50' : ''}`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="text-[11.5px] font-mono text-[#6e6e73] tabular-nums">
+                                {deal.code} · {deal.probability}%
+                              </div>
+                              {canWriteCrm && (
+                                <button
+                                  type="button"
+                                  aria-label="Delete deal"
+                                  onClick={() => deleteDeal(deal.id)}
+                                  className="text-[#86868b] hover:text-rose-600 p-0.5 shrink-0"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="text-[13.5px] font-semibold text-[#1d1d1f] leading-snug">
+                              {pickText(deal.title, locale)}
+                            </div>
+
+                            {party && (
+                              <button
+                                type="button"
+                                onClick={() => onSelectParty(party.id)}
+                                className="text-[12px] text-[#0066cc] hover:underline text-start block truncate max-w-full"
+                              >
+                                {pickText(party.name, locale)}
+                              </button>
+                            )}
+
+                            <div className="flex items-center justify-between gap-2 pt-1 text-[12px] tabular-nums">
+                              <span className="font-semibold text-[#1d1d1f]">
+                                {formatMoney(deal.valueUsd, currency, locale)}
+                              </span>
+                              <span className="text-[#6e6e73]">
+                                {formatDate(
+                                  deal.expectedCloseAt,
+                                  calendar,
+                                  locale,
+                                )}
+                              </span>
+                            </div>
+
+                            {(linkedOrder ||
+                              deal.linkedProjectId ||
+                              deal.linkedQuoteId ||
+                              deal.linkedContractId) && (
+                              <div className="text-[11.5px] font-mono text-emerald-700 pt-1.5 border-t border-[#f5f5f7] space-y-0.5">
+                                {linkedOrder && (
+                                  <div>
+                                    {t(locale, 'linkedOrderPrefix')}{' '}
+                                    {linkedOrder.number}
+                                  </div>
+                                )}
+                                {deal.linkedProjectId && (
+                                  <div>
+                                    {t(locale, 'linkedProjectPrefix')}{' '}
+                                    {projectById.get(deal.linkedProjectId)?.code ??
+                                      deal.linkedProjectId.slice(0, 8)}
+                                  </div>
+                                )}
+                                {deal.linkedQuoteId && (
+                                  <div>
+                                    {t(locale, 'linkedQuotePrefix')}{' '}
+                                    {quoteById.get(deal.linkedQuoteId)?.number ??
+                                      deal.linkedQuoteId.slice(0, 8)}
+                                  </div>
+                                )}
+                                {deal.linkedContractId && (
+                                  <div>
+                                    {t(locale, 'linkedContractPrefix')}{' '}
+                                    {deal.linkedContractId.slice(0, 10)}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Stage selector + Flexible Deal Conversion Bridges */}
+                            {canWriteCrm && (
+                              <div className="pt-2 border-t border-[#f5f5f7] space-y-2">
+                                <select
+                                  aria-label={t(locale, 'moveStageLabel')}
+                                  value={deal.stage}
+                                  onChange={(e) =>
+                                    updateDeal(deal.id, {
+                                      stage: e.target.value as DealStage,
+                                    })
+                                  }
+                                  className="w-full px-3 py-1 text-[12px] bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors"
+                                >
+                                  {ALL_STAGES.map((st) => (
+                                    <option key={st} value={st}>
+                                      {t(locale, STAGE_LABEL_KEYS[st])}
+                                    </option>
+                                  ))}
+                                </select>
+
+                                {(deal.stage === 'proposal' ||
+                                  deal.stage === 'negotiation' ||
+                                  deal.stage === 'won') && (
+                                  <div className="flex flex-col gap-1.5">
+                                    {canConvertProject && !deal.linkedProjectId && (
+                                      <button
+                                        type="button"
+                                        onClick={() => void convertDealToProject(deal.id)}
+                                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-[#0066cc] bg-[#0071e3]/8 rounded-full hover:bg-[#0071e3]/15 transition-colors whitespace-nowrap"
+                                      >
+                                        <FolderKanban className="h-3 w-3" />
+                                        <span>{t(locale, 'convertDealToProject')}</span>
+                                      </button>
+                                    )}
+                                    {canConvertContract && !deal.linkedContractId && (
+                                      <button
+                                        type="button"
+                                        onClick={() => void convertDealToContract(deal.id)}
+                                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] rounded-full hover:bg-[#e8e8ed] transition-colors whitespace-nowrap"
+                                      >
+                                        <FileSignature className="h-3 w-3" />
+                                        <span>{t(locale, 'convertDealToContract')}</span>
+                                      </button>
+                                    )}
+                                    {canConvertQuote && !deal.linkedQuoteId && (
+                                      <button
+                                        type="button"
+                                        onClick={() => void convertDealToQuote(deal.id)}
+                                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] rounded-full hover:bg-[#e8e8ed] transition-colors whitespace-nowrap"
+                                      >
+                                        <Receipt className="h-3 w-3" />
+                                        <span>{t(locale, 'convertDealToQuote')}</span>
+                                      </button>
+                                    )}
+                                    {canConvertOrder && !deal.linkedOrderId && (
+                                      <button
+                                        type="button"
+                                        onClick={() => convertDealToOrder(deal.id)}
+                                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-[#0066cc] bg-[#0071e3]/8 rounded-full hover:bg-[#0071e3]/15 transition-colors whitespace-nowrap"
+                                      >
+                                        <ArrowRightLeft className="h-3 w-3" />
+                                        <span>{t(locale, 'convertDealToOrder')}</span>
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+
+                      {stageDeals.length === 0 && (
+                        <div className="py-8 text-center text-[12px] text-[#86868b]">
+                          {t(locale, 'noDealsInStage')}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* VIEW 2: UNIFIED PARTIES DIRECTORY */}
+      {viewMode === 'directory' && (
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-[14px]">
+              <thead>
+                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                  <th className="text-start font-medium px-6 py-3.5">
+                    {t(locale, 'name')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'contact')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'roles')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'acquisitionSource')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'leadScore')}
+                  </th>
+                  <th className="text-end font-medium px-6 py-3.5">
+                    {t(locale, 'ltv')}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#f5f5f7]">
+                {partiesQuery.items.map((party) => (
+                  <tr
+                    key={party.id}
+                    onClick={() => onSelectParty(party.id)}
+                    className="hover:bg-[#f5f5f7]/70 cursor-pointer transition-colors"
+                  >
+                    <td className="px-6 py-4">
+                      <div className="font-semibold text-[#1d1d1f]">
+                        {pickText(party.name, locale)}
+                      </div>
+                      <div className="text-[12px] text-[#6e6e73] font-mono mt-0.5">
+                        {party.code} · {party.email}
+                      </div>
+                    </td>
+                    <td className="px-4 py-4 text-[#424245]">
+                      <div>{pickText(party.contactName, locale)}</div>
+                      <div className="text-[12px] text-[#6e6e73]">
+                        {pickText(party.city, locale)}
+                      </div>
+                    </td>
+                    <td className="px-4 py-4 text-[13px] text-[#6e6e73]">
+                      {party.roles.map(roleLabel).join(' · ')}
+                    </td>
+                    <td className="px-4 py-4 text-[13px] text-[#6e6e73]">
+                      {tPartySource(locale, party.source)}
+                    </td>
+                    <td className="px-4 py-4 text-[13px] font-medium tabular-nums">
+                      <span
+                        className={
+                          party.leadScore >= 80
+                            ? 'text-emerald-700'
+                            : party.leadScore >= 50
+                              ? 'text-[#0066cc]'
+                              : 'text-[#6e6e73]'
+                        }
+                      >
+                        {party.leadScore}
+                      </span>
+                      <span className="text-[#86868b]"> / 100</span>
+                    </td>
+                    <td className="px-6 py-4 text-end font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap">
+                      {formatMoney(party.lifetimeValueUsd, currency, locale)}
+                    </td>
+                  </tr>
+                ))}
+                {partiesQuery.items.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={6}
+                      className="px-6 py-12 text-center text-[14px] text-[#6e6e73]"
+                    >
+                      {t(locale, 'noResults')}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <PaginationBar
+            page={partiesQuery.page}
+            pageSize={partiesQuery.pageSize}
+            total={partiesQuery.total}
+            totalPages={partiesQuery.totalPages}
+            loading={partiesQuery.loading}
+            onPageChange={setDirPage}
+            onPageSizeChange={setDirPageSize}
+          />
+        </div>
+      )}
+
+      {/* 360° Party Profile Drawer */}
+      {selectedParty && (
+        <PartyProfileDrawer
+          party={selectedParty}
+          onClose={() => onSelectParty(null)}
+          onCreateDealForParty={(pid) => {
+            onSelectParty(null);
+            openNewDealModal(pid);
+          }}
+        />
+      )}
+
+      {/* New Deal Modal */}
+      {isDealModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4"
+          onClick={() => setNewDealModalOpen(false)}
+        >
+          <form
+            onSubmit={handleSubmitDeal}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[24px] p-6 sm:p-7 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)]"
+          >
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
+              <h3 className="font-display text-[20px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'newDeal')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setNewDealModalOpen(false)}
+                aria-label={t(locale, 'close')}
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3.5">
+              <div>
+                <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1">
+                  {t(locale, 'dealTitleLabel')}
+                </label>
+                <input
+                  required
+                  value={dealTitle}
+                  onChange={(e) => setDealTitle(e.target.value)}
+                  placeholder={t(locale, 'dealTitlePlaceholder')}
+                  className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1">
+                  {t(locale, 'selectParty')}
+                </label>
+                <SearchableSelect<Party>
+                  resource="parties"
+                  value={dealPartyId}
+                  onChange={(id) => setDealPartyId(id)}
+                  selectedLabel={(() => {
+                    const p = partyById.get(dealPartyId);
+                    return p ? pickText(p.name, locale) : undefined;
+                  })()}
+                  selectedSublabel={partyById.get(dealPartyId)?.code}
+                  placeholder={t(locale, 'selectParty')}
+                  getOptionId={(p) => p.id}
+                  getOptionLabel={(p) => pickText(p.name, locale)}
+                  getOptionSublabel={(p) => `${p.code} · ${p.email}`}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1">
+                    {t(locale, 'dealValueLabel')} ({currency})
+                  </label>
+                  <input
+                    required
+                    type="number"
+                    min={0}
+                    step="any"
+                    dir="ltr"
+                    value={dealAmount}
+                    onChange={(e) => setDealAmount(e.target.value)}
+                    placeholder={currency === 'IRT' ? '150000000' : '2500'}
+                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 tabular-nums transition-colors"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1">
+                    {t(locale, 'dealProbabilityLabel')}
+                  </label>
+                  <input
+                    required
+                    type="number"
+                    min={0}
+                    max={100}
+                    dir="ltr"
+                    value={dealProbability}
+                    onChange={(e) => setDealProbability(e.target.value)}
+                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 tabular-nums transition-colors"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1">
+                    {t(locale, 'pipelineStageLabel')}
+                  </label>
+                  <select
+                    value={dealStage}
+                    onChange={(e) => setDealStage(e.target.value as DealStage)}
+                    className="w-full px-3.5 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  >
+                    {ALL_STAGES.map((st) => (
+                      <option key={st} value={st}>
+                        {t(locale, STAGE_LABEL_KEYS[st])}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1">
+                    {t(locale, 'expectedCloseLabel')}
+                  </label>
+                  <input
+                    type="date"
+                    dir="ltr"
+                    value={dealCloseDate}
+                    onChange={(e) => setDealCloseDate(e.target.value)}
+                    className="w-full px-3.5 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1">
+                  {t(locale, 'notesLabel')}
+                </label>
+                <textarea
+                  rows={2}
+                  value={dealNotes}
+                  onChange={(e) => setDealNotes(e.target.value)}
+                  className="w-full px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setNewDealModalOpen(false)}
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+              >
+                {t(locale, 'cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={creatingDeal}
+                className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60"
+              >
+                {creatingDeal
+                  ? t(locale, 'creatingEllipsis')
+                  : t(locale, 'create')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* New Party Modal */}
+      {newPartyModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4"
+          onClick={onCloseNewPartyModal}
+        >
+          <form
+            onSubmit={handleSubmitParty}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[24px] p-6 sm:p-7 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)]"
+          >
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
+              <h3 className="font-display text-[20px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'newParty')}
+              </h3>
+              <button
+                type="button"
+                onClick={onCloseNewPartyModal}
+                aria-label={t(locale, 'close')}
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3.5">
+              <div>
+                <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                  {t(locale, 'partyNameLabel')}
+                </label>
+                <input
+                  required
+                  value={locale === 'fa' ? nameFa : nameEn}
+                  onChange={(e) =>
+                    locale === 'fa'
+                      ? setNameFa(e.target.value)
+                      : setNameEn(e.target.value)
+                  }
+                  className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                    {t(locale, 'contact')}
+                  </label>
+                  <input
+                    value={contactName}
+                    onChange={(e) => setContactName(e.target.value)}
+                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                    {t(locale, 'city')}
+                  </label>
+                  <input
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                    {t(locale, 'emailLabel')}
+                  </label>
+                  <input
+                    type="email"
+                    dir="ltr"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                    {t(locale, 'phoneLabel')}
+                  </label>
+                  <input
+                    dir="ltr"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                    {t(locale, 'roles')}
+                  </label>
+                  <select
+                    value={role}
+                    onChange={(e) => setRole(e.target.value as PartyRole)}
+                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  >
+                    <option value="lead">{t(locale, 'roleLead')}</option>
+                    <option value="customer">{t(locale, 'roleCustomer')}</option>
+                    <option value="vendor">{t(locale, 'roleVendor')}</option>
+                    <option value="partner">{t(locale, 'rolePartner')}</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                    {t(locale, 'acquisitionSource')}
+                  </label>
+                  <select
+                    value={partySource}
+                    onChange={(e) =>
+                      setPartySource(e.target.value as PartySource)
+                    }
+                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  >
+                    {PARTY_SOURCES.map((src) => (
+                      <option key={src} value={src}>
+                        {tPartySource(locale, src)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={onCloseNewPartyModal}
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+              >
+                {t(locale, 'cancel')}
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all"
+              >
+                {t(locale, 'create')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Duplicate Parties Detection & Merge */}
+      {dupModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 overflow-y-auto"
+          onClick={() => setDupModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6"
+          >
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
+              <div>
+                <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
+                  {t(locale, 'crmFindDuplicatesBtn')}
+                </h3>
+                <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                  {t(locale, 'crmDuplicatesDesc')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDupModalOpen(false)}
+                aria-label={t(locale, 'close')}
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {dupLoading ? (
+              <div className="py-10 text-center text-[13px] text-[#6e6e73]">
+                {t(locale, 'loadingMembers')}
+              </div>
+            ) : dupGroups.length === 0 ? (
+              <div className="py-10 text-center text-[13.5px] text-emerald-700 bg-emerald-50/70 rounded-[16px]">
+                {t(locale, 'crmNoDuplicatesFound')}
+              </div>
+            ) : (
+              <div className="space-y-4 max-h-[60vh] overflow-y-auto pe-1">
+                {dupGroups.map((group, idx) => {
+                  const chosenPrimaryId =
+                    primaryByGroup[idx] ?? group.parties[0]?.id ?? '';
+                  return (
+                    <div
+                      key={`${group.reason}-${group.matchValue}-${idx}`}
+                      className="border border-[#d2d2d7]/70 rounded-[16px] p-4 space-y-3"
+                    >
+                      <div className="flex items-center justify-between text-[12px]">
+                        <span className="font-semibold text-[#0066cc]">
+                          {t(locale, `crmDupReason_${group.reason}` as UiKey)}
+                        </span>
+                        <span className="font-mono text-[#6e6e73]" dir="ltr">
+                          {group.matchValue}
+                        </span>
+                      </div>
+
+                      <div className="space-y-2">
+                        {group.parties.map((party) => {
+                          const isPrimary = party.id === chosenPrimaryId;
+                          return (
+                            <div
+                              key={party.id}
+                              className={`flex flex-wrap items-center justify-between gap-2 p-3 rounded-[12px] border ${
+                                isPrimary
+                                  ? 'bg-[#0071e3]/[0.05] border-[#0071e3]/50'
+                                  : 'bg-[#f5f5f7]/60 border-[#d2d2d7]/50'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="text-[13.5px] font-semibold text-[#1d1d1f]">
+                                  {pickText(party.name, locale)}{' '}
+                                  <span className="font-mono text-[11.5px] text-[#6e6e73]">
+                                    ({party.code})
+                                  </span>
+                                </div>
+                                <div className="text-[12px] text-[#6e6e73] font-mono">
+                                  {party.email} · {party.phone}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                {isPrimary ? (
+                                  <span className="px-3 py-1 text-[11.5px] font-medium text-[#0066cc] bg-white border border-[#0071e3]/40 rounded-full">
+                                    {t(locale, 'crmPrimaryRecordBadge')}
+                                  </span>
+                                ) : (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setPrimaryByGroup((prev) => ({
+                                          ...prev,
+                                          [idx]: party.id,
+                                        }))
+                                      }
+                                      className="px-3 py-1 text-[11.5px] font-medium text-[#424245] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b]"
+                                    >
+                                      {t(locale, 'crmKeepAsPrimaryBtn')}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={mergingId === party.id}
+                                      onClick={() =>
+                                        void handleMergePair(chosenPrimaryId, party.id)
+                                      }
+                                      className="px-3 py-1 text-[11.5px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-50"
+                                    >
+                                      {t(locale, 'crmMergeIntoPrimaryBtn')}
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Modal: CSV Import Parties */}
+      {csvModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 overflow-y-auto"
+          onClick={() => setCsvModalOpen(false)}
+        >
+          <form
+            onSubmit={handleImportPartiesCsv}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6"
+          >
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
+              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'csvImportPartiesTitle')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCsvModalOpen(false)}
+                aria-label={t(locale, 'close')}
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="text-[12px] text-[#6e6e73] font-mono bg-[#f5f5f7] p-3 rounded-[12px]" dir="ltr">
+              nameFa, nameEn, contactName, email, phone, city, roles, source
+            </div>
+
+            <div>
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  file.text().then((txt) => setCsvText(txt));
+                }}
+                className="text-[12.5px] text-[#424245]"
+              />
+            </div>
+
+            <textarea
+              rows={6}
+              required
+              dir="ltr"
+              value={csvText}
+              onChange={(e) => setCsvText(e.target.value)}
+              placeholder={t(locale, 'csvPastePlaceholder')}
+              className="w-full px-4 py-2.5 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] focus:bg-white focus:outline-none focus:border-[#0071e3] resize-none"
+            />
+
+            {csvResult && (
+              <div className="p-3.5 bg-[#f5f5f7] rounded-[14px] space-y-1 text-[12.5px]">
+                <div className="font-semibold text-[#1d1d1f]">
+                  {t(locale, 'csvImportResultLabel')}: {csvResult.importedCount} ·{' '}
+                  {t(locale, 'csvSkippedLabel')}: {csvResult.skippedCount}
+                </div>
+                {csvResult.errors.slice(0, 5).map((err, i) => (
+                  <div key={i} className="text-rose-700 font-mono text-[11.5px]">
+                    #{err.row}: {err.message}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setCsvModalOpen(false)}
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+              >
+                {t(locale, 'close')}
+              </button>
+              <button
+                type="submit"
+                disabled={csvImporting || !csvText.trim()}
+                className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60"
+              >
+                {csvImporting ? t(locale, 'savingEllipsis') : t(locale, 'csvImportBtn')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

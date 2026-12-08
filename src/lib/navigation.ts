@@ -1,0 +1,163 @@
+import type { UiKey } from './i18n';
+import type { NavSection } from '../types/os';
+
+export type CrmTab = 'pipeline' | 'directory';
+export type InventoryTab = 'catalog' | 'warehouses' | 'purchaseOrders';
+export type ProjectsTab = 'kanban' | 'list' | 'timeline' | 'time';
+export type HrTab = 'employees' | 'leaves';
+export type MarketingTab = 'campaigns' | 'leadForms';
+export type AutomationTab = 'rules' | 'runs';
+export type FinanceTab =
+  | 'invoices'
+  | 'quotes'
+  | 'creditNotes'
+  | 'recurring'
+  | 'expenses'
+  | 'vendorBills'
+  | 'accounts'
+  | 'statements'
+  | 'ledger';
+export type SettingsTab =
+  | 'general'
+  | 'customization'
+  | 'apiKeys'
+  | 'team'
+  | 'security'
+  | 'rbac'
+  | 'audit';
+export type PlatformTab =
+  | 'policies'
+  | 'organizations'
+  | 'users'
+  | 'languages'
+  | 'audit';
+
+export type SubTabMap = {
+  crm: CrmTab;
+  inventory: InventoryTab;
+  projects: ProjectsTab;
+  finance: FinanceTab;
+  automation: AutomationTab;
+  hr: HrTab;
+  marketing: MarketingTab;
+  settings: SettingsTab;
+  platform: PlatformTab;
+};
+
+export interface NavSubmenuItem {
+  id: string;
+  labelKey: UiKey;
+}
+
+export const DEFAULT_SUB_TABS: SubTabMap = {
+  crm: 'pipeline',
+  inventory: 'catalog',
+  projects: 'kanban',
+  finance: 'invoices',
+  automation: 'rules',
+  hr: 'employees',
+  marketing: 'campaigns',
+  settings: 'general',
+  platform: 'policies',
+};
+
+export function hasSubTabSupport(section: NavSection): section is keyof SubTabMap {
+  return (
+    section === 'crm' ||
+    section === 'inventory' ||
+    section === 'projects' ||
+    section === 'finance' ||
+    section === 'automation' ||
+    section === 'hr' ||
+    section === 'marketing' ||
+    section === 'settings' ||
+    section === 'platform'
+  );
+}
+
+export function getSectionSubmenus(
+  section: NavSection,
+  opts?: { canManageSettings?: boolean },
+): NavSubmenuItem[] {
+  switch (section) {
+    case 'crm':
+      return [
+        { id: 'pipeline', labelKey: 'crmPipelineTab' },
+        { id: 'directory', labelKey: 'crmDirectoryTab' },
+      ];
+    case 'inventory':
+      return [
+        { id: 'catalog', labelKey: 'invTabCatalog' },
+        { id: 'warehouses', labelKey: 'invTabWarehouses' },
+        { id: 'purchaseOrders', labelKey: 'invTabPurchaseOrders' },
+      ];
+    case 'projects':
+      return [
+        { id: 'kanban', labelKey: 'projectsViewKanban' },
+        { id: 'list', labelKey: 'projectsViewList' },
+        { id: 'timeline', labelKey: 'projectsViewTimeline' },
+        { id: 'time', labelKey: 'projectsViewTime' },
+      ];
+    case 'automation':
+      return [
+        { id: 'rules', labelKey: 'autoTabRules' },
+        { id: 'runs', labelKey: 'autoTabRuns' },
+      ];
+    case 'hr':
+      return [
+        { id: 'employees', labelKey: 'hrTabEmployees' },
+        { id: 'leaves', labelKey: 'hrTabLeaves' },
+      ];
+    case 'marketing':
+      return [
+        { id: 'campaigns', labelKey: 'mktTabCampaigns' },
+        { id: 'leadForms', labelKey: 'mktTabLeadForms' },
+      ];
+    case 'finance':
+      return [
+        { id: 'invoices', labelKey: 'invoicesTab' },
+        { id: 'quotes', labelKey: 'quotesTab' },
+        { id: 'creditNotes', labelKey: 'creditNotesTab' },
+        { id: 'recurring', labelKey: 'recurringTab' },
+        { id: 'expenses', labelKey: 'expensesTab' },
+        { id: 'vendorBills', labelKey: 'vendorBillsTab' },
+        { id: 'accounts', labelKey: 'accountsTab' },
+        { id: 'statements', labelKey: 'statementsTab' },
+        { id: 'ledger', labelKey: 'ledgerTab' },
+      ];
+    case 'settings':
+      return [
+        { id: 'general', labelKey: 'settingsGeneral' },
+        ...(opts?.canManageSettings
+          ? [
+              { id: 'customization', labelKey: 'settingsCustomization' as UiKey },
+              { id: 'apiKeys', labelKey: 'settingsApiKeys' as UiKey },
+            ]
+          : []),
+        { id: 'team', labelKey: 'settingsTeam' },
+        { id: 'security', labelKey: 'settingsSecurity' },
+        { id: 'rbac', labelKey: 'settingsRbac' },
+        { id: 'audit', labelKey: 'settingsAudit' },
+      ];
+    case 'platform':
+      return [
+        { id: 'policies', labelKey: 'platformTabPolicies' },
+        { id: 'organizations', labelKey: 'platformTabOrganizations' },
+        { id: 'users', labelKey: 'platformTabUsers' },
+        { id: 'languages', labelKey: 'platformTabLanguages' },
+        { id: 'audit', labelKey: 'platformTabAudit' },
+      ];
+    default:
+      return [];
+  }
+}
+
+export function getSubmenuLabelKey(
+  section: NavSection,
+  subTab: string | undefined,
+  opts?: { canManageSettings?: boolean },
+): UiKey | null {
+  if (!subTab) return null;
+  const item = getSectionSubmenus(section, opts).find((s) => s.id === subTab);
+  return item ? item.labelKey : null;
+}

@@ -1,0 +1,2481 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from 'react';
+import { createInitialWorkspaceState, type WorkspaceState } from '../data/seed';
+import {
+  apiFetchBlob,
+  apiRequest,
+  type ActiveSessionSummary,
+  type AuthResponse,
+  type AuthUser,
+  type GlobalSearchResult,
+  type InviteInspection,
+  type MutationResponse,
+  type NotificationsPaginatedResponse,
+  type PaginatedResource,
+  type PaginatedResponse,
+  type PasswordResetLinkResult,
+  type PlatformOverview,
+  type PlatformReadinessReport,
+  type PublicLeadFormDetails,
+  type PublicPlatformConfig,
+  type ResetTokenInspection,
+  type SwitchWorkspaceResponse,
+  type WorkspaceGovernance,
+  type WorkspaceSummary,
+} from '../lib/api';
+
+export interface RecordQueryParams {
+  page?: number;
+  pageSize?: number;
+  q?: string;
+  status?: string;
+  role?: string;
+  type?: string;
+  itemType?: string;
+  categoryId?: string;
+  warehouseId?: string;
+  movementType?: string;
+  projectId?: string;
+  partyId?: string;
+  folderId?: string;
+  linkedEntityType?: string;
+  linkedEntityId?: string;
+}
+import {
+  DEFAULT_PLATFORM_LANGUAGES,
+  getLocaleDirection,
+  registerPlatformLanguages,
+  registerWorkspaceLabelOverrides,
+} from '../lib/i18n';
+import type {
+  AccountType,
+  ApiKeySummary,
+  AutomationActionType,
+  BusinessMode,
+  CalendarSystem,
+  CascadeNotice,
+  CatalogItemType,
+  ContractBillingCycle,
+  ContractStatus,
+  CountryPackId,
+  CreateApiKeyResult,
+  CsvImportResult,
+  CurrencyCode,
+  DealStage,
+  DuplicatePartyGroup,
+  ExpenseStatus,
+  FileFolder,
+  LeaveStatus,
+  LeaveType,
+  LinkedEntityType,
+  Locale,
+  ModuleId,
+  NotificationPreferences,
+  OrderLine,
+  PartyNoteKind,
+  PartyRole,
+  PartySource,
+  PaymentMethod,
+  PermissionKey,
+  PlatformLanguage,
+  PurchaseOrderStatus,
+  QuoteStatus,
+  RecurringFrequency,
+  RecurringScheduleStatus,
+  StockMovementType,
+  TaskPriority,
+  TaskStatus,
+  TextDirection,
+  WorkspaceFile,
+  WorkspaceRole,
+  WorkspaceUiConfig,
+} from '../types/os';
+
+interface CreateOrderInput {
+  partyId: string;
+  warehouseId?: string;
+  lines: OrderLine[];
+  confirmImmediately: boolean;
+}
+
+interface CreatePartyInput {
+  nameFa: string;
+  nameEn: string;
+  contactFa: string;
+  contactEn: string;
+  email: string;
+  phone: string;
+  cityFa: string;
+  cityEn: string;
+  roles: PartyRole[];
+  source?: PartySource;
+  leadScore?: number;
+}
+
+interface CreateDealInput {
+  partyId: string;
+  titleFa: string;
+  titleEn: string;
+  stage: DealStage;
+  valueUsd: number;
+  probability?: number;
+  expectedCloseAt?: string;
+  source?: PartySource;
+  notes?: string;
+}
+
+interface UpdateDealPatch {
+  stage?: DealStage;
+  valueUsd?: number;
+  probability?: number;
+  expectedCloseAt?: string;
+  notes?: string;
+  titleFa?: string;
+  titleEn?: string;
+}
+
+interface AddPartyNoteInput {
+  kind: PartyNoteKind;
+  content: string;
+  dealId?: string;
+  followUpAt?: string;
+}
+
+interface UpdatePartyPatch {
+  source?: PartySource;
+  leadScore?: number;
+  nextFollowUpAt?: string | null;
+  roles?: PartyRole[];
+  phone?: string;
+  email?: string;
+}
+
+interface RegisterInput {
+  fullName: string;
+  email: string;
+  password: string;
+  organizationName?: string;
+  workspaceName: string;
+  preset: 'iran' | 'global';
+  includeDemoData?: boolean;
+}
+
+interface LoginInput {
+  email: string;
+  password: string;
+}
+
+interface AcceptInviteInput {
+  token: string;
+  fullName?: string;
+  password: string;
+}
+
+interface CreateWorkspaceInput {
+  nameFa: string;
+  nameEn: string;
+  preset: 'iran' | 'global';
+  includeDemoData?: boolean;
+}
+
+interface CreateCatalogItemInput {
+  sku: string;
+  barcode?: string;
+  categoryId?: string;
+  nameFa: string;
+  nameEn: string;
+  itemType: CatalogItemType;
+  unitPriceUsd: number;
+  costPriceUsd?: number;
+  trackInventory?: boolean;
+  stockOnHand?: number;
+  reorderPoint?: number;
+  warehouseId?: string;
+}
+
+interface UpdateCatalogItemInput {
+  barcode?: string | null;
+  categoryId?: string | null;
+  costPriceUsd?: number;
+  unitPriceUsd?: number;
+  reorderPoint?: number;
+}
+
+interface CreateProductVariantInput {
+  sku: string;
+  barcode?: string;
+  nameFa: string;
+  nameEn: string;
+  attributes?: Record<string, string>;
+  priceDeltaUsd?: number;
+  costPriceUsd?: number;
+  stockOnHand?: number;
+  warehouseId?: string;
+}
+
+interface CreateWarehouseInput {
+  code: string;
+  nameFa: string;
+  nameEn: string;
+  cityFa: string;
+  cityEn: string;
+  address?: string;
+  isDefault?: boolean;
+}
+
+interface RecordStockMovementInput {
+  movementType: Exclude<StockMovementType, 'po_receipt' | 'sales_issue'>;
+  catalogItemId: string;
+  variantId?: string | null;
+  fromWarehouseId?: string | null;
+  toWarehouseId?: string | null;
+  quantity: number;
+  note?: string;
+}
+
+interface CreatePurchaseOrderInput {
+  vendorId: string;
+  warehouseId: string;
+  lines: Array<{
+    itemId: string;
+    variantId?: string;
+    description?: string;
+    orderedQty: number;
+    unitCostUsd: number;
+  }>;
+  expectedDate?: string;
+  notes?: string;
+  markOrdered?: boolean;
+}
+
+interface ReceivePurchaseOrderInput {
+  quantities?: Array<{ itemId: string; variantId?: string; receiveQty: number }>;
+  note?: string;
+}
+
+interface CreateVendorBillInput {
+  vendorId?: string;
+  purchaseOrderId?: string;
+  subtotalUsd?: number;
+  dueDate?: string;
+  notes?: string;
+}
+
+interface CreateProjectInput {
+  partyId: string;
+  titleFa: string;
+  titleEn: string;
+  description?: string;
+  hourlyRateUsd: number;
+}
+
+interface CreateTaskInput {
+  titleFa: string;
+  titleEn: string;
+  assigneeFa?: string;
+  assigneeEn?: string;
+  status?: TaskStatus;
+  priority?: TaskPriority;
+  estimatedMinutes?: number;
+  dueDate?: string;
+}
+
+interface UpdateTaskPatch {
+  status?: TaskStatus;
+  priority?: TaskPriority;
+  estimatedMinutes?: number;
+  dueDate?: string;
+  assigneeFa?: string;
+  assigneeEn?: string;
+}
+
+interface StartTimerInput {
+  projectId: string;
+  taskId?: string | null;
+  description: string;
+  billable?: boolean;
+  hourlyRateUsd?: number;
+}
+
+interface ManualTimeInput {
+  projectId: string;
+  taskId?: string | null;
+  description: string;
+  durationMinutes: number;
+  billable?: boolean;
+  hourlyRateUsd?: number;
+}
+
+interface CreateLedgerAccountInput {
+  code: string;
+  nameFa: string;
+  nameEn: string;
+  type: AccountType;
+}
+
+interface CreateQuoteInput {
+  partyId: string;
+  lines: Array<{
+    description: string;
+    quantity: number;
+    unitPriceUsd: number;
+    itemId?: string;
+  }>;
+  validUntil?: string;
+  notes?: string;
+}
+
+interface RecordPartialPaymentInput {
+  amountUsd: number;
+  method: PaymentMethod;
+  reference?: string;
+  note?: string;
+}
+
+interface CreateExpenseInput {
+  vendorName: string;
+  description: string;
+  accountCode: string;
+  projectId?: string | null;
+  amountUsd: number;
+  expenseDate?: string;
+  receiptRef?: string;
+  approveImmediately?: boolean;
+}
+
+interface IssueCreditNoteInput {
+  fullCredit?: boolean;
+  amountUsd?: number;
+  reason: string;
+}
+
+interface CreateRecurringInvoiceInput {
+  title: string;
+  partyId: string;
+  frequency: RecurringFrequency;
+  lines: Array<{
+    description: string;
+    quantity: number;
+    unitPriceUsd: number;
+    itemId?: string;
+  }>;
+  nextRunDate?: string;
+  endDate?: string;
+  notes?: string;
+}
+
+interface WorkspaceContextValue {
+  authenticated: boolean;
+  user: AuthUser | null;
+  workspaces: WorkspaceSummary[];
+  publicPlatformConfig: PublicPlatformConfig | null;
+  languages: PlatformLanguage[];
+  authLocale: Locale;
+  setAuthLocale: (locale: Locale) => void;
+  authError: string | null;
+  clearAuthError: () => void;
+  authBusy: boolean;
+  actionError: string | null;
+  clearActionError: () => void;
+  hasPermission: (permission: PermissionKey) => boolean;
+  register: (input: RegisterInput) => Promise<void>;
+  login: (input: LoginInput) => Promise<void>;
+  inspectInvite: (inviteToken: string) => Promise<InviteInspection>;
+  acceptInvite: (input: AcceptInviteInput) => Promise<void>;
+  logout: () => Promise<void>;
+  switchWorkspace: (workspaceId: string) => Promise<void>;
+  createWorkspace: (input: CreateWorkspaceInput) => Promise<boolean>;
+  fetchGovernance: () => Promise<WorkspaceGovernance>;
+  createInvitation: (input: {
+    email: string;
+    role: WorkspaceRole;
+  }) => Promise<{
+    inviteToken: string;
+    inviteEmail: string;
+    inviteRole: WorkspaceRole;
+    governance: WorkspaceGovernance;
+  }>;
+  revokeInvitation: (invitationId: string) => Promise<WorkspaceGovernance>;
+  updateMember: (
+    membershipId: string,
+    patch: { role?: WorkspaceRole; status?: 'active' | 'suspended' },
+  ) => Promise<WorkspaceGovernance>;
+  removeMember: (membershipId: string) => Promise<WorkspaceGovernance>;
+  fetchApiKeys: () => Promise<{
+    apiKeys: ApiKeySummary[];
+    availableScopes: PermissionKey[];
+  }>;
+  createApiKey: (input: {
+    name: string;
+    scopes: PermissionKey[];
+    expiresInDays?: number | null;
+    rateLimitPerMin?: number;
+    allowSensitiveActions?: boolean;
+  }) => Promise<CreateApiKeyResult>;
+  revokeApiKey: (keyId: string) => Promise<ApiKeySummary[]>;
+  fetchPlatformOverview: () => Promise<PlatformOverview>;
+  fetchPlatformReadiness: () => Promise<PlatformReadinessReport>;
+  updatePlatformSettings: (
+    patch: Partial<PlatformOverview['settings']>,
+  ) => Promise<PlatformOverview>;
+  adminUpdateUser: (
+    userId: string,
+    patch: { status?: 'active' | 'suspended'; isPlatformAdmin?: boolean },
+  ) => Promise<PlatformOverview>;
+  adminProvisionOrganization: (input: {
+    organizationName: string;
+    workspaceName: string;
+    ownerEmail: string;
+    preset: 'iran' | 'global';
+    includeDemoData?: boolean;
+  }) => Promise<{
+    inviteToken: string;
+    ownerEmail: string;
+    overview: PlatformOverview;
+  }>;
+  fetchAdminLanguages: () => Promise<PlatformLanguage[]>;
+  createPlatformLanguage: (input: {
+    code: string;
+    nameNative: string;
+    nameEn: string;
+    direction: TextDirection;
+    defaultCalendar: CalendarSystem;
+    enabled?: boolean;
+    translations?: Record<string, string>;
+  }) => Promise<PlatformLanguage[]>;
+  updatePlatformLanguage: (
+    code: string,
+    patch: {
+      nameNative?: string;
+      nameEn?: string;
+      direction?: TextDirection;
+      defaultCalendar?: CalendarSystem;
+      enabled?: boolean;
+      translations?: Record<string, string>;
+    },
+  ) => Promise<PlatformLanguage[]>;
+  deletePlatformLanguage: (code: string) => Promise<PlatformLanguage[]>;
+  fetchActiveSessions: () => Promise<ActiveSessionSummary[]>;
+  revokeSessionById: (sessionId: string) => Promise<ActiveSessionSummary[]>;
+  revokeOtherSessions: () => Promise<ActiveSessionSummary[]>;
+  changePassword: (input: {
+    currentPassword: string;
+    newPassword: string;
+    revokeOtherSessions: boolean;
+  }) => Promise<ActiveSessionSummary[]>;
+  searchGlobal: (query: string) => Promise<GlobalSearchResult[]>;
+  stateVersion: number;
+  queryRecords: <T>(
+    resource: PaginatedResource,
+    params?: RecordQueryParams,
+    signal?: AbortSignal,
+  ) => Promise<PaginatedResponse<T>>;
+  state: WorkspaceState;
+  lastCascade: CascadeNotice | null;
+  clearCascade: () => void;
+  isModuleEnabled: (id: ModuleId) => boolean;
+  toggleModule: (id: ModuleId) => void;
+  setLocale: (locale: Locale) => void;
+  setCalendar: (calendar: CalendarSystem) => void;
+  setCurrency: (currency: CurrencyCode) => void;
+  setCountryPack: (pack: CountryPackId) => void;
+  applyMarketPreset: (preset: 'iran' | 'global') => void;
+  createParty: (input: CreatePartyInput) => void;
+  updatePartyProfile: (partyId: string, patch: UpdatePartyPatch) => void;
+  addPartyNote: (partyId: string, input: AddPartyNoteInput) => Promise<boolean>;
+  convertLeadToCustomer: (partyId: string) => void;
+  createDeal: (input: CreateDealInput) => Promise<boolean>;
+  updateDeal: (dealId: string, patch: UpdateDealPatch) => void;
+  deleteDeal: (dealId: string) => void;
+  convertDealToOrder: (dealId: string) => void;
+  convertDealToProject: (dealId: string) => Promise<boolean>;
+  convertDealToQuote: (dealId: string) => Promise<boolean>;
+  convertDealToContract: (dealId: string) => Promise<boolean>;
+  createContract: (input: {
+    title: string;
+    partyId: string;
+    projectId?: string;
+    dealId?: string;
+    fileId?: string;
+    status?: ContractStatus;
+    billingCycle: ContractBillingCycle;
+    totalUsd: number;
+    startDate: string;
+    endDate?: string;
+    notes?: string;
+    milestones?: Array<{ title: string; amountUsd: number; dueDate: string }>;
+  }) => Promise<boolean>;
+  updateContract: (
+    contractId: string,
+    patch: {
+      title?: string;
+      status?: ContractStatus;
+      billingCycle?: ContractBillingCycle;
+      projectId?: string | null;
+      fileId?: string | null;
+      endDate?: string | null;
+      notes?: string | null;
+    },
+  ) => Promise<boolean>;
+  deleteContract: (contractId: string) => Promise<boolean>;
+  addContractMilestone: (
+    contractId: string,
+    input: { title: string; amountUsd: number; dueDate: string },
+  ) => Promise<boolean>;
+  invoiceContractMilestone: (
+    contractId: string,
+    milestoneId: string,
+  ) => Promise<boolean>;
+  updateWorkspaceUiConfig: (patch: Partial<WorkspaceUiConfig>) => Promise<boolean>;
+  applyBusinessMode: (mode: BusinessMode) => Promise<boolean>;
+  createOrder: (input: CreateOrderInput) => void;
+  confirmOrder: (orderId: string) => void;
+  createCatalogItem: (input: CreateCatalogItemInput) => Promise<boolean>;
+  updateCatalogItem: (itemId: string, patch: UpdateCatalogItemInput) => Promise<boolean>;
+  createCategory: (input: { nameFa: string; nameEn: string; slug?: string }) => Promise<boolean>;
+  deleteCategory: (categoryId: string) => Promise<boolean>;
+  createProductVariant: (itemId: string, input: CreateProductVariantInput) => Promise<boolean>;
+  deleteProductVariant: (itemId: string, variantId: string) => Promise<boolean>;
+  createWarehouse: (input: CreateWarehouseInput) => Promise<boolean>;
+  recordStockMovement: (input: RecordStockMovementInput) => Promise<boolean>;
+  createPurchaseOrder: (input: CreatePurchaseOrderInput) => Promise<boolean>;
+  updatePurchaseOrderStatus: (
+    poId: string,
+    status: Extract<PurchaseOrderStatus, 'ordered' | 'cancelled'>,
+  ) => Promise<boolean>;
+  receivePurchaseOrder: (poId: string, input?: ReceivePurchaseOrderInput) => Promise<boolean>;
+  createVendorBill: (input: CreateVendorBillInput) => Promise<boolean>;
+  recordVendorBillPayment: (
+    billId: string,
+    input: RecordPartialPaymentInput,
+  ) => Promise<boolean>;
+  restockItem: (itemId: string, amount?: number) => void;
+  createProject: (input: CreateProjectInput) => Promise<boolean>;
+  createTask: (projectId: string, input: CreateTaskInput) => Promise<boolean>;
+  updateTaskStatus: (projectId: string, taskId: string, status: TaskStatus) => void;
+  updateTask: (projectId: string, taskId: string, patch: UpdateTaskPatch) => void;
+  deleteTask: (projectId: string, taskId: string) => void;
+  createSubtask: (projectId: string, taskId: string, title: string) => Promise<boolean>;
+  toggleSubtask: (subtaskId: string, completed: boolean) => void;
+  deleteSubtask: (subtaskId: string) => void;
+  startTimer: (input: StartTimerInput) => Promise<boolean>;
+  stopTimer: (entryId: string) => Promise<boolean>;
+  logManualTime: (input: ManualTimeInput) => Promise<boolean>;
+  deleteTimeEntry: (entryId: string) => void;
+  invoiceProjectTime: (projectId: string, entryIds?: string[]) => Promise<boolean>;
+  completeProject: (projectId: string) => void;
+  recordInvoicePayment: (invoiceId: string) => void;
+  recordPartialPayment: (
+    invoiceId: string,
+    input: RecordPartialPaymentInput,
+  ) => Promise<boolean>;
+  createLedgerAccount: (input: CreateLedgerAccountInput) => Promise<boolean>;
+  createQuote: (input: CreateQuoteInput) => Promise<boolean>;
+  updateQuoteStatus: (
+    quoteId: string,
+    status: Exclude<QuoteStatus, 'converted'>,
+  ) => void;
+  convertQuoteToInvoice: (quoteId: string) => Promise<boolean>;
+  createExpense: (input: CreateExpenseInput) => Promise<boolean>;
+  decideExpense: (
+    expenseId: string,
+    decision: Exclude<ExpenseStatus, 'pending'>,
+  ) => Promise<boolean>;
+  deleteExpense: (expenseId: string) => void;
+  issueCreditNote: (
+    invoiceId: string,
+    input: IssueCreditNoteInput,
+  ) => Promise<boolean>;
+  createRecurringInvoice: (
+    input: CreateRecurringInvoiceInput,
+  ) => Promise<boolean>;
+  updateRecurringStatus: (
+    scheduleId: string,
+    status: Extract<RecurringScheduleStatus, 'active' | 'paused'>,
+  ) => Promise<boolean>;
+  deleteRecurringInvoice: (scheduleId: string) => Promise<boolean>;
+  runRecurringInvoiceNow: (scheduleId: string) => Promise<boolean>;
+  runDueRecurringInvoices: () => Promise<boolean>;
+  toggleAutomation: (ruleId: string) => void;
+  resetDemoData: () => void;
+  resetWorkspaceData: (includeDemoData: boolean) => Promise<boolean>;
+  exportWorkspaceBackup: () => Promise<Record<string, unknown>>;
+  // --- Document & File Management ---
+  fetchFolders: () => Promise<FileFolder[]>;
+  createFolder: (input: { name: string; parentId?: string | null }) => Promise<FileFolder[]>;
+  renameFolder: (folderId: string, name: string) => Promise<FileFolder[]>;
+  deleteFolder: (folderId: string) => Promise<FileFolder[]>;
+  uploadFile: (input: {
+    name: string;
+    mimeType: string;
+    base64Content: string;
+    folderId?: string | null;
+    linkedEntityType?: LinkedEntityType | null;
+    linkedEntityId?: string | null;
+    changeNote?: string;
+  }) => Promise<WorkspaceFile>;
+  uploadFileVersion: (
+    fileId: string,
+    input: {
+      name?: string;
+      mimeType: string;
+      base64Content: string;
+      changeNote?: string;
+    },
+  ) => Promise<WorkspaceFile>;
+  updateFileMeta: (
+    fileId: string,
+    patch: {
+      name?: string;
+      folderId?: string | null;
+      linkedEntityType?: LinkedEntityType | null;
+      linkedEntityId?: string | null;
+    },
+  ) => Promise<WorkspaceFile>;
+  deleteFile: (fileId: string) => Promise<void>;
+  fetchFileBlob: (
+    fileId: string,
+    options?: { version?: number; inline?: boolean },
+  ) => Promise<{ blob: Blob; contentType: string }>;
+  // --- Central Notification Center ---
+  unreadNotificationCount: number;
+  refreshUnreadCount: () => Promise<void>;
+  fetchNotifications: (options?: {
+    page?: number;
+    pageSize?: number;
+    unreadOnly?: boolean;
+  }) => Promise<NotificationsPaginatedResponse>;
+  markNotificationRead: (notificationId: string) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
+  fetchNotificationPreferences: () => Promise<NotificationPreferences>;
+  updateNotificationPreferences: (
+    patch: Partial<NotificationPreferences>,
+  ) => Promise<NotificationPreferences>;
+  // --- Essential Operational Suites (HR, Marketing, Automation, Dispatch/Returns, Merge, Recovery, CSV) ---
+  cancelOrder: (orderId: string) => Promise<boolean>;
+  returnOrder: (orderId: string, reason: string) => Promise<boolean>;
+  createReorderPo: (input: {
+    vendorId: string;
+    warehouseId: string;
+    itemIds?: string[];
+    notes?: string;
+  }) => Promise<boolean>;
+  fetchDuplicateParties: () => Promise<DuplicatePartyGroup[]>;
+  mergeParties: (primaryPartyId: string, duplicatePartyId: string) => Promise<boolean>;
+  addTaskComment: (projectId: string, taskId: string, content: string) => Promise<boolean>;
+  deleteTaskComment: (
+    projectId: string,
+    taskId: string,
+    commentId: string,
+  ) => Promise<boolean>;
+  createEmployee: (input: {
+    nameFa: string;
+    nameEn: string;
+    roleFa: string;
+    roleEn: string;
+    departmentFa: string;
+    departmentEn: string;
+    email: string;
+    status?: 'active' | 'on_leave' | 'inactive';
+  }) => Promise<boolean>;
+  updateEmployee: (
+    employeeId: string,
+    patch: {
+      nameFa?: string;
+      nameEn?: string;
+      roleFa?: string;
+      roleEn?: string;
+      departmentFa?: string;
+      departmentEn?: string;
+      status?: 'active' | 'on_leave' | 'inactive';
+    },
+  ) => Promise<boolean>;
+  deleteEmployee: (employeeId: string) => Promise<boolean>;
+  createLeaveRequest: (input: {
+    employeeId: string;
+    leaveType: LeaveType;
+    startDate: string;
+    endDate: string;
+    reason: string;
+  }) => Promise<boolean>;
+  reviewLeaveRequest: (
+    leaveId: string,
+    status: Extract<LeaveStatus, 'approved' | 'rejected'>,
+  ) => Promise<boolean>;
+  createCampaign: (input: {
+    nameFa: string;
+    nameEn: string;
+    channelFa: string;
+    channelEn: string;
+    audienceFa: string;
+    audienceEn: string;
+    sentCount?: number;
+    conversionRate?: number;
+    status?: 'active' | 'scheduled' | 'completed';
+  }) => Promise<boolean>;
+  updateCampaign: (
+    campaignId: string,
+    patch: {
+      status?: 'active' | 'scheduled' | 'completed';
+      sentCount?: number;
+      conversionRate?: number;
+    },
+  ) => Promise<boolean>;
+  deleteCampaign: (campaignId: string) => Promise<boolean>;
+  createLeadForm: (input: {
+    titleFa: string;
+    titleEn: string;
+    description?: string;
+    defaultSource?: PartySource;
+    campaignId?: string;
+    slug?: string;
+  }) => Promise<boolean>;
+  toggleLeadForm: (formId: string) => Promise<boolean>;
+  deleteLeadForm: (formId: string) => Promise<boolean>;
+  createCustomAutomation: (input: {
+    nameFa: string;
+    nameEn: string;
+    triggerEvent: 'order.confirmed' | 'deal.won' | 'invoice.paid' | 'stock.low' | 'lead.captured';
+    actionType: Exclude<AutomationActionType, 'builtin'>;
+    targetModule: ModuleId;
+    conditionLabelFa?: string;
+    conditionLabelEn?: string;
+    actionLabelFa?: string;
+    actionLabelEn?: string;
+    actionConfig: Record<string, unknown>;
+  }) => Promise<boolean>;
+  deleteAutomation: (ruleId: string) => Promise<boolean>;
+  testRunAutomation: (ruleId: string) => Promise<boolean>;
+  issueMemberResetLink: (membershipId: string) => Promise<PasswordResetLinkResult>;
+  adminIssueResetLink: (userId: string) => Promise<PasswordResetLinkResult>;
+  requestPasswordReset: (email: string) => Promise<void>;
+  inspectResetToken: (resetToken: string) => Promise<ResetTokenInspection>;
+  completePasswordReset: (resetToken: string, newPassword: string) => Promise<void>;
+  fetchPublicLeadForm: (slug: string) => Promise<PublicLeadFormDetails>;
+  submitPublicLeadForm: (
+    slug: string,
+    input: {
+      name: string;
+      company?: string;
+      email: string;
+      phone?: string;
+      city?: string;
+      notes?: string;
+    },
+  ) => Promise<void>;
+  exportCsvResource: (
+    resource:
+      | 'parties'
+      | 'catalog'
+      | 'orders'
+      | 'invoices'
+      | 'vendor_bills'
+      | 'expenses'
+      | 'ledger',
+  ) => Promise<{ blob: Blob; filename: string }>;
+  importCsvResource: (
+    resource: 'parties' | 'catalog',
+    csvText: string,
+  ) => Promise<CsvImportResult>;
+}
+
+const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
+
+export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
+  // Keep auth token strictly in memory (never in localStorage or sessionStorage)
+  const [token, setToken] = useState<string | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
+  const [publicPlatformConfig, setPublicPlatformConfig] =
+    useState<PublicPlatformConfig | null>(null);
+  const [languages, setLanguages] = useState<PlatformLanguage[]>(
+    DEFAULT_PLATFORM_LANGUAGES,
+  );
+  const [state, setState] = useState<WorkspaceState>(() =>
+    createInitialWorkspaceState(),
+  );
+  const [stateVersion, setStateVersion] = useState(0);
+  const [authLocale, setAuthLocale] = useState<Locale>('fa');
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [lastCascade, setLastCascade] = useState<CascadeNotice | null>(null);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+
+  const activeLocale = token ? state.config.locale : authLocale;
+
+  useEffect(() => {
+    const dir = getLocaleDirection(activeLocale);
+    document.documentElement.lang = activeLocale;
+    document.documentElement.dir = dir;
+  }, [activeLocale, languages]);
+
+  useEffect(() => {
+    apiRequest<PublicPlatformConfig>('/api/auth/platform-config')
+      .then((cfg) => setPublicPlatformConfig(cfg))
+      .catch(() => undefined);
+
+    apiRequest<{ languages: PlatformLanguage[] }>('/api/i18n/languages')
+      .then((res) => {
+        if (res.languages?.length > 0) {
+          registerPlatformLanguages(res.languages);
+          setLanguages(res.languages);
+        }
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const refreshUnreadCount = useCallback(async () => {
+    if (!token) {
+      setUnreadNotificationCount(0);
+      return;
+    }
+    try {
+      const res = await apiRequest<{ unreadCount: number }>(
+        '/api/workspace/notifications/unread-count',
+        { token },
+      );
+      setUnreadNotificationCount(res.unreadCount ?? 0);
+    } catch {
+      // ignore transient polling errors
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) {
+      setUnreadNotificationCount(0);
+      return;
+    }
+    void refreshUnreadCount();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refreshUnreadCount();
+      }
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [token, stateVersion, refreshUnreadCount]);
+
+  const hasPermission = useCallback(
+    (permission: PermissionKey) => {
+      if (!user) return false;
+      return user.permissions.includes(permission);
+    },
+    [user],
+  );
+
+  const runMutation = async (
+    path: string,
+    method: 'POST' | 'PATCH' | 'DELETE',
+    body?: unknown,
+  ): Promise<boolean> => {
+    if (!token) return false;
+    setActionError(null);
+    try {
+      const res = await apiRequest<MutationResponse>(path, {
+        method,
+        token,
+        body,
+      });
+      setState(res.state);
+      setStateVersion((v) => v + 1);
+      if (res.cascade) {
+        setLastCascade(res.cascade);
+      }
+      return true;
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Operation failed.',
+      );
+      return false;
+    }
+  };
+
+  const register = async (input: RegisterInput) => {
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      const res = await apiRequest<AuthResponse>('/api/auth/register', {
+        method: 'POST',
+        body: input,
+      });
+      setToken(res.token);
+      setUser(res.user);
+      setWorkspaces(res.workspaces);
+      setState(res.state);
+      setStateVersion((v) => v + 1);
+      setLastCascade(null);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Registration failed.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const login = async (input: LoginInput) => {
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      const res = await apiRequest<AuthResponse>('/api/auth/login', {
+        method: 'POST',
+        body: input,
+      });
+      setToken(res.token);
+      setUser(res.user);
+      setWorkspaces(res.workspaces);
+      setState(res.state);
+      setStateVersion((v) => v + 1);
+      setLastCascade(null);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Sign-in failed.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const inspectInvite = useCallback(async (inviteToken: string) => {
+    return apiRequest<InviteInspection>(
+      `/api/auth/invite/${encodeURIComponent(inviteToken.trim())}`,
+    );
+  }, []);
+
+  const acceptInvite = async (input: AcceptInviteInput) => {
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      const res = await apiRequest<AuthResponse>('/api/auth/accept-invite', {
+        method: 'POST',
+        body: input,
+      });
+      setToken(res.token);
+      setUser(res.user);
+      setWorkspaces(res.workspaces);
+      setState(res.state);
+      setStateVersion((v) => v + 1);
+      setLastCascade(null);
+      if (window.location.search.includes('invite=')) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+    } catch (err) {
+      setAuthError(
+        err instanceof Error ? err.message : 'Unable to accept invitation.',
+      );
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const logout = async () => {
+    if (token) {
+      await apiRequest('/api/auth/logout', { method: 'POST', token }).catch(
+        () => undefined,
+      );
+    }
+    setToken(null);
+    setUser(null);
+    setWorkspaces([]);
+    setLastCascade(null);
+    setActionError(null);
+  };
+
+  const switchWorkspace = async (workspaceId: string) => {
+    if (!token || workspaceId === state.config.id) return;
+    setActionError(null);
+    try {
+      const res = await apiRequest<SwitchWorkspaceResponse>(
+        '/api/workspaces/switch',
+        {
+          method: 'POST',
+          token,
+          body: { workspaceId },
+        },
+      );
+      setUser(res.user);
+      setWorkspaces(res.workspaces);
+      setState(res.state);
+      setStateVersion((v) => v + 1);
+      setLastCascade(null);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to switch workspace.',
+      );
+    }
+  };
+
+  const createWorkspace = async (input: CreateWorkspaceInput): Promise<boolean> => {
+    if (!token) return false;
+    setActionError(null);
+    try {
+      const res = await apiRequest<SwitchWorkspaceResponse>('/api/workspaces', {
+        method: 'POST',
+        token,
+        body: input,
+      });
+      setUser(res.user);
+      setWorkspaces(res.workspaces);
+      setState(res.state);
+      setStateVersion((v) => v + 1);
+      setLastCascade(null);
+      return true;
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to create workspace.',
+      );
+      return false;
+    }
+  };
+
+  const fetchGovernance = useCallback(async () => {
+    if (!token) throw new Error('Not authenticated.');
+    return apiRequest<WorkspaceGovernance>('/api/workspace/governance', {
+      token,
+    });
+  }, [token]);
+
+  const createInvitation = async (input: {
+    email: string;
+    role: WorkspaceRole;
+  }) => {
+    if (!token) throw new Error('Not authenticated.');
+    return apiRequest<{
+      inviteToken: string;
+      inviteEmail: string;
+      inviteRole: WorkspaceRole;
+      governance: WorkspaceGovernance;
+    }>('/api/workspace/invitations', {
+      method: 'POST',
+      token,
+      body: input,
+    });
+  };
+
+  const revokeInvitation = async (invitationId: string) => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{ governance: WorkspaceGovernance }>(
+      `/api/workspace/invitations/${invitationId}`,
+      { method: 'DELETE', token },
+    );
+    return res.governance;
+  };
+
+  const updateMember = async (
+    membershipId: string,
+    patch: { role?: WorkspaceRole; status?: 'active' | 'suspended' },
+  ) => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{ governance: WorkspaceGovernance }>(
+      `/api/workspace/members/${membershipId}`,
+      { method: 'PATCH', token, body: patch },
+    );
+    return res.governance;
+  };
+
+  const removeMember = async (membershipId: string) => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{ governance: WorkspaceGovernance }>(
+      `/api/workspace/members/${membershipId}`,
+      { method: 'DELETE', token },
+    );
+    return res.governance;
+  };
+
+  const fetchApiKeys = useCallback(async () => {
+    if (!token) throw new Error('Not authenticated.');
+    return apiRequest<{
+      apiKeys: ApiKeySummary[];
+      availableScopes: PermissionKey[];
+    }>('/api/workspace/api-keys', { token });
+  }, [token]);
+
+  const createApiKey = async (input: {
+    name: string;
+    scopes: PermissionKey[];
+    expiresInDays?: number | null;
+    rateLimitPerMin?: number;
+    allowSensitiveActions?: boolean;
+  }) => {
+    if (!token) throw new Error('Not authenticated.');
+    return apiRequest<CreateApiKeyResult>('/api/workspace/api-keys', {
+      method: 'POST',
+      token,
+      body: input,
+    });
+  };
+
+  const revokeApiKey = async (keyId: string) => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{ apiKeys: ApiKeySummary[] }>(
+      `/api/workspace/api-keys/${encodeURIComponent(keyId)}`,
+      { method: 'DELETE', token },
+    );
+    return res.apiKeys;
+  };
+
+  const fetchPlatformOverview = useCallback(async () => {
+    if (!token) throw new Error('Not authenticated.');
+    return apiRequest<PlatformOverview>('/api/platform/overview', { token });
+  }, [token]);
+
+  const fetchPlatformReadiness = useCallback(async () => {
+    if (!token) throw new Error('Not authenticated.');
+    return apiRequest<PlatformReadinessReport>('/api/platform/readiness', {
+      token,
+    });
+  }, [token]);
+
+  const updatePlatformSettings = async (
+    patch: Partial<PlatformOverview['settings']>,
+  ) => {
+    if (!token) throw new Error('Not authenticated.');
+    const overview = await apiRequest<PlatformOverview>('/api/platform/settings', {
+      method: 'PATCH',
+      token,
+      body: patch,
+    });
+    setPublicPlatformConfig((prev) =>
+      prev
+        ? {
+            ...prev,
+            instanceName: {
+              fa: overview.settings.instanceNameFa,
+              en: overview.settings.instanceNameEn,
+            },
+            deploymentMode: overview.settings.deploymentMode,
+            allowPublicRegistration: overview.settings.allowPublicRegistration,
+            inviteDeliveryMode: overview.settings.inviteDeliveryMode,
+          }
+        : null,
+    );
+    return overview;
+  };
+
+  const adminUpdateUser = async (
+    userId: string,
+    patch: { status?: 'active' | 'suspended'; isPlatformAdmin?: boolean },
+  ) => {
+    if (!token) throw new Error('Not authenticated.');
+    return apiRequest<PlatformOverview>(`/api/platform/users/${userId}`, {
+      method: 'PATCH',
+      token,
+      body: patch,
+    });
+  };
+
+  const adminProvisionOrganization = async (input: {
+    organizationName: string;
+    workspaceName: string;
+    ownerEmail: string;
+    preset: 'iran' | 'global';
+    includeDemoData?: boolean;
+  }) => {
+    if (!token) throw new Error('Not authenticated.');
+    return apiRequest<{
+      inviteToken: string;
+      ownerEmail: string;
+      overview: PlatformOverview;
+    }>('/api/platform/organizations', {
+      method: 'POST',
+      token,
+      body: input,
+    });
+  };
+
+  const syncRuntimeLanguages = useCallback((allLangs: PlatformLanguage[]) => {
+    const enabled = allLangs.filter((l) => l.enabled);
+    if (enabled.length > 0) {
+      registerPlatformLanguages(enabled);
+      setLanguages(enabled);
+    }
+  }, []);
+
+  const fetchAdminLanguages = useCallback(async () => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{ languages: PlatformLanguage[] }>(
+      '/api/platform/languages',
+      { token },
+    );
+    syncRuntimeLanguages(res.languages);
+    return res.languages;
+  }, [token, syncRuntimeLanguages]);
+
+  const createPlatformLanguage = async (input: {
+    code: string;
+    nameNative: string;
+    nameEn: string;
+    direction: TextDirection;
+    defaultCalendar: CalendarSystem;
+    enabled?: boolean;
+    translations?: Record<string, string>;
+  }) => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{ languages: PlatformLanguage[] }>(
+      '/api/platform/languages',
+      { method: 'POST', token, body: input },
+    );
+    syncRuntimeLanguages(res.languages);
+    return res.languages;
+  };
+
+  const updatePlatformLanguage = async (
+    code: string,
+    patch: {
+      nameNative?: string;
+      nameEn?: string;
+      direction?: TextDirection;
+      defaultCalendar?: CalendarSystem;
+      enabled?: boolean;
+      translations?: Record<string, string>;
+    },
+  ) => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{ languages: PlatformLanguage[] }>(
+      `/api/platform/languages/${encodeURIComponent(code)}`,
+      { method: 'PATCH', token, body: patch },
+    );
+    syncRuntimeLanguages(res.languages);
+    return res.languages;
+  };
+
+  const deletePlatformLanguage = async (code: string) => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{ languages: PlatformLanguage[] }>(
+      `/api/platform/languages/${encodeURIComponent(code)}`,
+      { method: 'DELETE', token },
+    );
+    syncRuntimeLanguages(res.languages);
+    return res.languages;
+  };
+
+  const fetchActiveSessions = useCallback(async () => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{ sessions: ActiveSessionSummary[] }>(
+      '/api/account/sessions',
+      { token },
+    );
+    return res.sessions;
+  }, [token]);
+
+  const revokeSessionById = async (sessionId: string) => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{
+      sessions: ActiveSessionSummary[];
+      revokedCurrent: boolean;
+    }>(`/api/account/sessions/${sessionId}`, {
+      method: 'DELETE',
+      token,
+    });
+    if (res.revokedCurrent) {
+      setToken(null);
+      setUser(null);
+      setWorkspaces([]);
+      setLastCascade(null);
+      setActionError(null);
+      return [];
+    }
+    return res.sessions;
+  };
+
+  const revokeOtherSessions = async () => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{ sessions: ActiveSessionSummary[] }>(
+      '/api/account/sessions/revoke-others',
+      { method: 'POST', token },
+    );
+    return res.sessions;
+  };
+
+  const changePassword = async (input: {
+    currentPassword: string;
+    newPassword: string;
+    revokeOtherSessions: boolean;
+  }) => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{ sessions: ActiveSessionSummary[] }>(
+      '/api/account/change-password',
+      { method: 'POST', token, body: input },
+    );
+    return res.sessions;
+  };
+
+  const searchGlobal = useCallback(
+    async (query: string) => {
+      if (!token || !query.trim()) return [];
+      const res = await apiRequest<{ results: GlobalSearchResult[] }>(
+        `/api/workspace/search?q=${encodeURIComponent(query.trim())}`,
+        { token },
+      );
+      return res.results;
+    },
+    [token],
+  );
+
+  const queryRecords = useCallback(
+    async <T,>(
+      resource: PaginatedResource,
+      params: RecordQueryParams = {},
+      signal?: AbortSignal,
+    ): Promise<PaginatedResponse<T>> => {
+      if (!token) {
+        return {
+          items: [],
+          page: params.page ?? 1,
+          pageSize: params.pageSize ?? 10,
+          total: 0,
+          totalPages: 1,
+        };
+      }
+      const qs = new URLSearchParams();
+      if (params.page !== undefined) qs.set('page', String(params.page));
+      if (params.pageSize !== undefined) qs.set('pageSize', String(params.pageSize));
+      if (params.q && params.q.trim()) qs.set('q', params.q.trim());
+      if (params.status && params.status !== 'all') qs.set('status', params.status);
+      if (params.role && params.role !== 'all') qs.set('role', params.role);
+      if (params.type && params.type !== 'all') qs.set('type', params.type);
+      if (params.itemType && params.itemType !== 'all') qs.set('itemType', params.itemType);
+      if (params.categoryId && params.categoryId !== 'all') qs.set('categoryId', params.categoryId);
+      if (params.warehouseId && params.warehouseId !== 'all') qs.set('warehouseId', params.warehouseId);
+      if (params.movementType && params.movementType !== 'all') qs.set('movementType', params.movementType);
+      if (params.projectId && params.projectId !== 'all') qs.set('projectId', params.projectId);
+      if (params.partyId && params.partyId !== 'all') qs.set('partyId', params.partyId);
+      if (params.folderId && params.folderId !== 'all') qs.set('folderId', params.folderId);
+      if (params.linkedEntityType && params.linkedEntityType !== 'all') {
+        qs.set('linkedEntityType', params.linkedEntityType);
+      }
+      if (params.linkedEntityId) qs.set('linkedEntityId', params.linkedEntityId);
+      const suffix = qs.toString() ? `?${qs.toString()}` : '';
+      return apiRequest<PaginatedResponse<T>>(
+        `/api/workspace/records/${resource}${suffix}`,
+        { token, signal },
+      );
+    },
+    [token],
+  );
+
+  const isModuleEnabled = (id: ModuleId) =>
+    state.modules.some((m) => m.id === id && m.enabled);
+
+  const toggleModule = (id: ModuleId) => {
+    void runMutation('/api/workspace/modules/toggle', 'POST', { moduleId: id });
+  };
+
+  const setLocale = (locale: Locale) => {
+    void runMutation('/api/workspace/settings', 'PATCH', { locale });
+  };
+
+  const setCalendar = (calendar: CalendarSystem) => {
+    void runMutation('/api/workspace/settings', 'PATCH', { calendar });
+  };
+
+  const setCurrency = (currency: CurrencyCode) => {
+    void runMutation('/api/workspace/settings', 'PATCH', { currency });
+  };
+
+  const setCountryPack = (countryPack: CountryPackId) => {
+    void runMutation('/api/workspace/settings', 'PATCH', { countryPack });
+  };
+
+  const applyMarketPreset = (preset: 'iran' | 'global') => {
+    const patch =
+      preset === 'iran'
+        ? {
+            locale: 'fa',
+            calendar: 'jalali',
+            currency: 'IRT',
+            countryPack: 'pack-ir-essentials',
+            fiscalYearStartFa: 'فروردین (۱۴۰۵)',
+            fiscalYearStartEn: 'Farvardin (1405)',
+          }
+        : {
+            locale: 'en',
+            calendar: 'gregorian',
+            currency: 'USD',
+            countryPack: 'pack-global-standard',
+            fiscalYearStartFa: 'ژانویه (۲۰۲۶)',
+            fiscalYearStartEn: 'January (FY26)',
+          };
+    void runMutation('/api/workspace/settings', 'PATCH', patch);
+  };
+
+  const createParty = (input: CreatePartyInput) => {
+    void runMutation('/api/workspace/parties', 'POST', input);
+  };
+
+  const updatePartyProfile = (partyId: string, patch: UpdatePartyPatch) => {
+    void runMutation(`/api/workspace/parties/${partyId}`, 'PATCH', patch);
+  };
+
+  const addPartyNote = (partyId: string, input: AddPartyNoteInput) => {
+    return runMutation(`/api/workspace/parties/${partyId}/notes`, 'POST', input);
+  };
+
+  const convertLeadToCustomer = (partyId: string) => {
+    void runMutation(`/api/workspace/parties/${partyId}/convert`, 'POST');
+  };
+
+  const createDeal = (input: CreateDealInput) => {
+    return runMutation('/api/workspace/deals', 'POST', input);
+  };
+
+  const updateDeal = (dealId: string, patch: UpdateDealPatch) => {
+    void runMutation(`/api/workspace/deals/${dealId}`, 'PATCH', patch);
+  };
+
+  const deleteDeal = (dealId: string) => {
+    void runMutation(`/api/workspace/deals/${dealId}`, 'DELETE');
+  };
+
+  const convertDealToOrder = (dealId: string) => {
+    void runMutation(`/api/workspace/deals/${dealId}/convert-order`, 'POST');
+  };
+
+  const convertDealToProject = (dealId: string) => {
+    return runMutation(`/api/workspace/deals/${dealId}/convert-project`, 'POST');
+  };
+
+  const convertDealToQuote = (dealId: string) => {
+    return runMutation(`/api/workspace/deals/${dealId}/convert-quote`, 'POST');
+  };
+
+  const convertDealToContract = (dealId: string) => {
+    return runMutation(`/api/workspace/deals/${dealId}/convert-contract`, 'POST');
+  };
+
+  const createContract = (input: {
+    title: string;
+    partyId: string;
+    projectId?: string;
+    dealId?: string;
+    fileId?: string;
+    status?: ContractStatus;
+    billingCycle: ContractBillingCycle;
+    totalUsd: number;
+    startDate: string;
+    endDate?: string;
+    notes?: string;
+    milestones?: Array<{ title: string; amountUsd: number; dueDate: string }>;
+  }) => {
+    return runMutation('/api/workspace/contracts', 'POST', input);
+  };
+
+  const updateContract = (
+    contractId: string,
+    patch: {
+      title?: string;
+      status?: ContractStatus;
+      billingCycle?: ContractBillingCycle;
+      projectId?: string | null;
+      fileId?: string | null;
+      endDate?: string | null;
+      notes?: string | null;
+    },
+  ) => {
+    return runMutation(`/api/workspace/contracts/${contractId}`, 'PATCH', patch);
+  };
+
+  const deleteContract = (contractId: string) => {
+    return runMutation(`/api/workspace/contracts/${contractId}`, 'DELETE');
+  };
+
+  const addContractMilestone = (
+    contractId: string,
+    input: { title: string; amountUsd: number; dueDate: string },
+  ) => {
+    return runMutation(
+      `/api/workspace/contracts/${contractId}/milestones`,
+      'POST',
+      input,
+    );
+  };
+
+  const invoiceContractMilestone = (contractId: string, milestoneId: string) => {
+    return runMutation(
+      `/api/workspace/contracts/${contractId}/milestones/${milestoneId}/invoice`,
+      'POST',
+    );
+  };
+
+  const updateWorkspaceUiConfig = (patch: Partial<WorkspaceUiConfig>) => {
+    return runMutation('/api/workspace/ui-config', 'PATCH', patch);
+  };
+
+  const applyBusinessMode = (mode: BusinessMode) => {
+    return runMutation('/api/workspace/business-mode', 'POST', { mode });
+  };
+
+  useEffect(() => {
+    registerWorkspaceLabelOverrides(
+      token ? (state.config.uiConfig?.labelOverrides ?? {}) : {},
+    );
+  }, [token, state.config.uiConfig]);
+
+  const createOrder = (input: CreateOrderInput) => {
+    void runMutation('/api/workspace/orders', 'POST', {
+      partyId: input.partyId,
+      warehouseId: input.warehouseId,
+      lines: input.lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity })),
+      confirmImmediately: input.confirmImmediately,
+    });
+  };
+
+  const confirmOrder = (orderId: string) => {
+    void runMutation(`/api/workspace/orders/${orderId}/confirm`, 'POST');
+  };
+
+  const cancelOrder = (orderId: string) => {
+    return runMutation(`/api/workspace/orders/${orderId}/cancel`, 'POST');
+  };
+
+  const returnOrder = (orderId: string, reason: string) => {
+    return runMutation(`/api/workspace/orders/${orderId}/return`, 'POST', {
+      reason,
+    });
+  };
+
+  const createCatalogItem = (input: CreateCatalogItemInput) => {
+    return runMutation('/api/workspace/catalog', 'POST', input);
+  };
+
+  const updateCatalogItem = (itemId: string, patch: UpdateCatalogItemInput) => {
+    return runMutation(`/api/workspace/catalog/${itemId}`, 'PATCH', patch);
+  };
+
+  const createCategory = (input: { nameFa: string; nameEn: string; slug?: string }) => {
+    return runMutation('/api/workspace/inventory/categories', 'POST', input);
+  };
+
+  const deleteCategory = (categoryId: string) => {
+    return runMutation(`/api/workspace/inventory/categories/${categoryId}`, 'DELETE');
+  };
+
+  const createProductVariant = (itemId: string, input: CreateProductVariantInput) => {
+    return runMutation(`/api/workspace/catalog/${itemId}/variants`, 'POST', input);
+  };
+
+  const deleteProductVariant = (itemId: string, variantId: string) => {
+    return runMutation(`/api/workspace/catalog/${itemId}/variants/${variantId}`, 'DELETE');
+  };
+
+  const createWarehouse = (input: CreateWarehouseInput) => {
+    return runMutation('/api/workspace/inventory/warehouses', 'POST', input);
+  };
+
+  const recordStockMovement = (input: RecordStockMovementInput) => {
+    return runMutation('/api/workspace/inventory/movements', 'POST', input);
+  };
+
+  const createPurchaseOrder = (input: CreatePurchaseOrderInput) => {
+    return runMutation('/api/workspace/procurement/purchase-orders', 'POST', input);
+  };
+
+  const updatePurchaseOrderStatus = (
+    poId: string,
+    status: Extract<PurchaseOrderStatus, 'ordered' | 'cancelled'>,
+  ) => {
+    return runMutation(`/api/workspace/procurement/purchase-orders/${poId}/status`, 'PATCH', {
+      status,
+    });
+  };
+
+  const receivePurchaseOrder = (poId: string, input: ReceivePurchaseOrderInput = {}) => {
+    return runMutation(`/api/workspace/procurement/purchase-orders/${poId}/receive`, 'POST', input);
+  };
+
+  const createVendorBill = (input: CreateVendorBillInput) => {
+    return runMutation('/api/workspace/finance/vendor-bills', 'POST', input);
+  };
+
+  const recordVendorBillPayment = (
+    billId: string,
+    input: RecordPartialPaymentInput,
+  ) => {
+    return runMutation(`/api/workspace/finance/vendor-bills/${billId}/payments`, 'POST', input);
+  };
+
+  const restockItem = (itemId: string, amount = 5) => {
+    void runMutation(`/api/workspace/inventory/${itemId}/restock`, 'POST', {
+      amount,
+    });
+  };
+
+  const createProject = (input: CreateProjectInput) => {
+    return runMutation('/api/workspace/projects', 'POST', input);
+  };
+
+  const createTask = (projectId: string, input: CreateTaskInput) => {
+    return runMutation(`/api/workspace/projects/${projectId}/tasks`, 'POST', input);
+  };
+
+  const updateTaskStatus = (
+    projectId: string,
+    taskId: string,
+    status: TaskStatus,
+  ) => {
+    void runMutation(
+      `/api/workspace/projects/${projectId}/tasks/${taskId}`,
+      'PATCH',
+      { status },
+    );
+  };
+
+  const updateTask = (
+    projectId: string,
+    taskId: string,
+    patch: UpdateTaskPatch,
+  ) => {
+    void runMutation(
+      `/api/workspace/projects/${projectId}/tasks/${taskId}`,
+      'PATCH',
+      patch,
+    );
+  };
+
+  const deleteTask = (projectId: string, taskId: string) => {
+    void runMutation(
+      `/api/workspace/projects/${projectId}/tasks/${taskId}`,
+      'DELETE',
+    );
+  };
+
+  const createSubtask = (projectId: string, taskId: string, title: string) => {
+    return runMutation(
+      `/api/workspace/projects/${projectId}/tasks/${taskId}/subtasks`,
+      'POST',
+      { title },
+    );
+  };
+
+  const toggleSubtask = (subtaskId: string, completed: boolean) => {
+    void runMutation(`/api/workspace/subtasks/${subtaskId}`, 'PATCH', {
+      completed,
+    });
+  };
+
+  const deleteSubtask = (subtaskId: string) => {
+    void runMutation(`/api/workspace/subtasks/${subtaskId}`, 'DELETE');
+  };
+
+  const startTimer = (input: StartTimerInput) => {
+    return runMutation('/api/workspace/time-entries/start', 'POST', input);
+  };
+
+  const stopTimer = (entryId: string) => {
+    return runMutation(`/api/workspace/time-entries/${entryId}/stop`, 'POST');
+  };
+
+  const logManualTime = (input: ManualTimeInput) => {
+    return runMutation('/api/workspace/time-entries', 'POST', input);
+  };
+
+  const deleteTimeEntry = (entryId: string) => {
+    void runMutation(`/api/workspace/time-entries/${entryId}`, 'DELETE');
+  };
+
+  const invoiceProjectTime = (projectId: string, entryIds?: string[]) => {
+    return runMutation(
+      `/api/workspace/projects/${projectId}/invoice-time`,
+      'POST',
+      entryIds ? { entryIds } : {},
+    );
+  };
+
+  const completeProject = (projectId: string) => {
+    void runMutation(`/api/workspace/projects/${projectId}/complete`, 'POST');
+  };
+
+  const recordInvoicePayment = (invoiceId: string) => {
+    void runMutation(`/api/workspace/invoices/${invoiceId}/pay`, 'POST');
+  };
+
+  const recordPartialPayment = (
+    invoiceId: string,
+    input: RecordPartialPaymentInput,
+  ) => {
+    return runMutation(
+      `/api/workspace/invoices/${invoiceId}/payments`,
+      'POST',
+      input,
+    );
+  };
+
+  const createLedgerAccount = (input: CreateLedgerAccountInput) => {
+    return runMutation('/api/workspace/finance/accounts', 'POST', input);
+  };
+
+  const createQuote = (input: CreateQuoteInput) => {
+    return runMutation('/api/workspace/finance/quotes', 'POST', input);
+  };
+
+  const updateQuoteStatus = (
+    quoteId: string,
+    status: Exclude<QuoteStatus, 'converted'>,
+  ) => {
+    void runMutation(`/api/workspace/finance/quotes/${quoteId}`, 'PATCH', {
+      status,
+    });
+  };
+
+  const convertQuoteToInvoice = (quoteId: string) => {
+    return runMutation(
+      `/api/workspace/finance/quotes/${quoteId}/convert`,
+      'POST',
+    );
+  };
+
+  const createExpense = (input: CreateExpenseInput) => {
+    return runMutation('/api/workspace/finance/expenses', 'POST', input);
+  };
+
+  const decideExpense = (
+    expenseId: string,
+    decision: Exclude<ExpenseStatus, 'pending'>,
+  ) => {
+    return runMutation(
+      `/api/workspace/finance/expenses/${expenseId}/decision`,
+      'POST',
+      { decision },
+    );
+  };
+
+  const deleteExpense = (expenseId: string) => {
+    void runMutation(`/api/workspace/finance/expenses/${expenseId}`, 'DELETE');
+  };
+
+  const issueCreditNote = (
+    invoiceId: string,
+    input: IssueCreditNoteInput,
+  ) => {
+    return runMutation(
+      `/api/workspace/invoices/${invoiceId}/credit-notes`,
+      'POST',
+      input,
+    );
+  };
+
+  const createRecurringInvoice = (input: CreateRecurringInvoiceInput) => {
+    return runMutation('/api/workspace/finance/recurring', 'POST', input);
+  };
+
+  const updateRecurringStatus = (
+    scheduleId: string,
+    status: Extract<RecurringScheduleStatus, 'active' | 'paused'>,
+  ) => {
+    return runMutation(
+      `/api/workspace/finance/recurring/${scheduleId}`,
+      'PATCH',
+      { status },
+    );
+  };
+
+  const deleteRecurringInvoice = (scheduleId: string) => {
+    return runMutation(
+      `/api/workspace/finance/recurring/${scheduleId}`,
+      'DELETE',
+    );
+  };
+
+  const runRecurringInvoiceNow = (scheduleId: string) => {
+    return runMutation(
+      `/api/workspace/finance/recurring/${scheduleId}/run`,
+      'POST',
+    );
+  };
+
+  const runDueRecurringInvoices = () => {
+    return runMutation('/api/workspace/finance/recurring/run-due', 'POST');
+  };
+
+  const toggleAutomation = (ruleId: string) => {
+    void runMutation(`/api/workspace/automations/${ruleId}/toggle`, 'POST');
+  };
+
+  const resetWorkspaceData = (includeDemoData: boolean) => {
+    setLastCascade(null);
+    return runMutation('/api/workspace/reset', 'POST', { includeDemoData });
+  };
+
+  const resetDemoData = () => {
+    void resetWorkspaceData(true);
+  };
+
+  const exportWorkspaceBackup = async () => {
+    if (!token) throw new Error('Not authenticated.');
+    return apiRequest<Record<string, unknown>>('/api/workspace/backup', {
+      token,
+    });
+  };
+
+  // --- Document & File Management Actions ---
+  const fetchFolders = useCallback(async () => {
+    if (!token) return [];
+    const res = await apiRequest<{ folders: FileFolder[] }>('/api/workspace/folders', {
+      token,
+    });
+    return res.folders;
+  }, [token]);
+
+  const createFolder = async (input: { name: string; parentId?: string | null }) => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{ folders: FileFolder[] }>('/api/workspace/folders', {
+      method: 'POST',
+      token,
+      body: input,
+    });
+    setStateVersion((v) => v + 1);
+    return res.folders;
+  };
+
+  const renameFolder = async (folderId: string, name: string) => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{ folders: FileFolder[] }>(
+      `/api/workspace/folders/${encodeURIComponent(folderId)}`,
+      { method: 'PATCH', token, body: { name } },
+    );
+    setStateVersion((v) => v + 1);
+    return res.folders;
+  };
+
+  const deleteFolder = async (folderId: string) => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{ folders: FileFolder[] }>(
+      `/api/workspace/folders/${encodeURIComponent(folderId)}`,
+      { method: 'DELETE', token },
+    );
+    setStateVersion((v) => v + 1);
+    return res.folders;
+  };
+
+  const uploadFile = async (input: {
+    name: string;
+    mimeType: string;
+    base64Content: string;
+    folderId?: string | null;
+    linkedEntityType?: LinkedEntityType | null;
+    linkedEntityId?: string | null;
+    changeNote?: string;
+  }) => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{ file: WorkspaceFile }>('/api/workspace/files', {
+      method: 'POST',
+      token,
+      body: input,
+    });
+    setStateVersion((v) => v + 1);
+    return res.file;
+  };
+
+  const uploadFileVersion = async (
+    fileId: string,
+    input: {
+      name?: string;
+      mimeType: string;
+      base64Content: string;
+      changeNote?: string;
+    },
+  ) => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{ file: WorkspaceFile }>(
+      `/api/workspace/files/${encodeURIComponent(fileId)}/versions`,
+      { method: 'POST', token, body: input },
+    );
+    setStateVersion((v) => v + 1);
+    return res.file;
+  };
+
+  const updateFileMeta = async (
+    fileId: string,
+    patch: {
+      name?: string;
+      folderId?: string | null;
+      linkedEntityType?: LinkedEntityType | null;
+      linkedEntityId?: string | null;
+    },
+  ) => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{ file: WorkspaceFile }>(
+      `/api/workspace/files/${encodeURIComponent(fileId)}`,
+      { method: 'PATCH', token, body: patch },
+    );
+    setStateVersion((v) => v + 1);
+    return res.file;
+  };
+
+  const deleteFile = async (fileId: string) => {
+    if (!token) throw new Error('Not authenticated.');
+    await apiRequest<{ ok: boolean }>(
+      `/api/workspace/files/${encodeURIComponent(fileId)}`,
+      { method: 'DELETE', token },
+    );
+    setStateVersion((v) => v + 1);
+  };
+
+  const fetchFileBlob = useCallback(
+    async (
+      fileId: string,
+      options: { version?: number; inline?: boolean } = {},
+    ) => {
+      if (!token) throw new Error('Not authenticated.');
+      const qs = new URLSearchParams();
+      if (options.version !== undefined) qs.set('version', String(options.version));
+      if (options.inline) qs.set('inline', '1');
+      const suffix = qs.toString() ? `?${qs.toString()}` : '';
+      return apiFetchBlob(
+        `/api/workspace/files/${encodeURIComponent(fileId)}/download${suffix}`,
+        token,
+      );
+    },
+    [token],
+  );
+
+  // --- Central Notification Center Actions ---
+  const fetchNotifications = useCallback(
+    async (options: { page?: number; pageSize?: number; unreadOnly?: boolean } = {}) => {
+      if (!token) {
+        return {
+          items: [],
+          unreadCount: 0,
+          page: 1,
+          pageSize: 15,
+          total: 0,
+          totalPages: 1,
+        };
+      }
+      const qs = new URLSearchParams();
+      if (options.page) qs.set('page', String(options.page));
+      if (options.pageSize) qs.set('pageSize', String(options.pageSize));
+      if (options.unreadOnly) qs.set('unreadOnly', '1');
+      const suffix = qs.toString() ? `?${qs.toString()}` : '';
+      const res = await apiRequest<NotificationsPaginatedResponse>(
+        `/api/workspace/notifications${suffix}`,
+        { token },
+      );
+      setUnreadNotificationCount(res.unreadCount ?? 0);
+      return res;
+    },
+    [token],
+  );
+
+  const markNotificationRead = async (notificationId: string) => {
+    if (!token) return;
+    const res = await apiRequest<{ unreadCount: number }>(
+      `/api/workspace/notifications/${encodeURIComponent(notificationId)}/read`,
+      { method: 'POST', token },
+    );
+    setUnreadNotificationCount(res.unreadCount ?? 0);
+  };
+
+  const markAllNotificationsRead = async () => {
+    if (!token) return;
+    const res = await apiRequest<{ unreadCount: number }>(
+      '/api/workspace/notifications/read-all',
+      { method: 'POST', token },
+    );
+    setUnreadNotificationCount(res.unreadCount ?? 0);
+  };
+
+  const fetchNotificationPreferences = useCallback(async () => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{ preferences: NotificationPreferences }>(
+      '/api/workspace/notifications/preferences',
+      { token },
+    );
+    return res.preferences;
+  }, [token]);
+
+  const updateNotificationPreferences = async (
+    patch: Partial<NotificationPreferences>,
+  ) => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{ preferences: NotificationPreferences }>(
+      '/api/workspace/notifications/preferences',
+      { method: 'PATCH', token, body: patch },
+    );
+    return res.preferences;
+  };
+
+  const createReorderPo = (input: {
+    vendorId: string;
+    warehouseId: string;
+    itemIds?: string[];
+    notes?: string;
+  }) => {
+    return runMutation('/api/workspace/procurement/reorder-po', 'POST', input);
+  };
+
+  const fetchDuplicateParties = useCallback(async () => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{ groups: DuplicatePartyGroup[] }>(
+      '/api/workspace/crm/duplicates',
+      { token },
+    );
+    return res.groups;
+  }, [token]);
+
+  const mergeParties = (primaryPartyId: string, duplicatePartyId: string) => {
+    return runMutation('/api/workspace/crm/parties/merge', 'POST', {
+      primaryPartyId,
+      duplicatePartyId,
+    });
+  };
+
+  const addTaskComment = (projectId: string, taskId: string, content: string) => {
+    return runMutation(
+      `/api/workspace/projects/${projectId}/tasks/${taskId}/comments`,
+      'POST',
+      { content },
+    );
+  };
+
+  const deleteTaskComment = (
+    projectId: string,
+    taskId: string,
+    commentId: string,
+  ) => {
+    return runMutation(
+      `/api/workspace/projects/${projectId}/tasks/${taskId}/comments/${commentId}`,
+      'DELETE',
+    );
+  };
+
+  const createEmployee = (input: {
+    nameFa: string;
+    nameEn: string;
+    roleFa: string;
+    roleEn: string;
+    departmentFa: string;
+    departmentEn: string;
+    email: string;
+    status?: 'active' | 'on_leave' | 'inactive';
+  }) => {
+    return runMutation('/api/workspace/hr/employees', 'POST', input);
+  };
+
+  const updateEmployee = (
+    employeeId: string,
+    patch: {
+      nameFa?: string;
+      nameEn?: string;
+      roleFa?: string;
+      roleEn?: string;
+      departmentFa?: string;
+      departmentEn?: string;
+      status?: 'active' | 'on_leave' | 'inactive';
+    },
+  ) => {
+    return runMutation(
+      `/api/workspace/hr/employees/${encodeURIComponent(employeeId)}`,
+      'PATCH',
+      patch,
+    );
+  };
+
+  const deleteEmployee = (employeeId: string) => {
+    return runMutation(
+      `/api/workspace/hr/employees/${encodeURIComponent(employeeId)}`,
+      'DELETE',
+    );
+  };
+
+  const createLeaveRequest = (input: {
+    employeeId: string;
+    leaveType: LeaveType;
+    startDate: string;
+    endDate: string;
+    reason: string;
+  }) => {
+    return runMutation('/api/workspace/hr/leaves', 'POST', input);
+  };
+
+  const reviewLeaveRequest = (
+    leaveId: string,
+    status: Extract<LeaveStatus, 'approved' | 'rejected'>,
+  ) => {
+    return runMutation(
+      `/api/workspace/hr/leaves/${encodeURIComponent(leaveId)}/review`,
+      'PATCH',
+      { status },
+    );
+  };
+
+  const createCampaign = (input: {
+    nameFa: string;
+    nameEn: string;
+    channelFa: string;
+    channelEn: string;
+    audienceFa: string;
+    audienceEn: string;
+    sentCount?: number;
+    conversionRate?: number;
+    status?: 'active' | 'scheduled' | 'completed';
+  }) => {
+    return runMutation('/api/workspace/marketing/campaigns', 'POST', input);
+  };
+
+  const updateCampaign = (
+    campaignId: string,
+    patch: {
+      status?: 'active' | 'scheduled' | 'completed';
+      sentCount?: number;
+      conversionRate?: number;
+    },
+  ) => {
+    return runMutation(
+      `/api/workspace/marketing/campaigns/${encodeURIComponent(campaignId)}`,
+      'PATCH',
+      patch,
+    );
+  };
+
+  const deleteCampaign = (campaignId: string) => {
+    return runMutation(
+      `/api/workspace/marketing/campaigns/${encodeURIComponent(campaignId)}`,
+      'DELETE',
+    );
+  };
+
+  const createLeadForm = (input: {
+    titleFa: string;
+    titleEn: string;
+    description?: string;
+    defaultSource?: PartySource;
+    campaignId?: string;
+    slug?: string;
+  }) => {
+    return runMutation('/api/workspace/marketing/lead-forms', 'POST', input);
+  };
+
+  const toggleLeadForm = (formId: string) => {
+    return runMutation(
+      `/api/workspace/marketing/lead-forms/${encodeURIComponent(formId)}/toggle`,
+      'POST',
+    );
+  };
+
+  const deleteLeadForm = (formId: string) => {
+    return runMutation(
+      `/api/workspace/marketing/lead-forms/${encodeURIComponent(formId)}`,
+      'DELETE',
+    );
+  };
+
+  const createCustomAutomation = (input: {
+    nameFa: string;
+    nameEn: string;
+    triggerEvent: 'order.confirmed' | 'deal.won' | 'invoice.paid' | 'stock.low' | 'lead.captured';
+    actionType: Exclude<AutomationActionType, 'builtin'>;
+    targetModule: ModuleId;
+    conditionLabelFa?: string;
+    conditionLabelEn?: string;
+    actionLabelFa?: string;
+    actionLabelEn?: string;
+    actionConfig: Record<string, unknown>;
+  }) => {
+    return runMutation('/api/workspace/automations', 'POST', input);
+  };
+
+  const deleteAutomation = (ruleId: string) => {
+    return runMutation(
+      `/api/workspace/automations/${encodeURIComponent(ruleId)}`,
+      'DELETE',
+    );
+  };
+
+  const testRunAutomation = (ruleId: string) => {
+    return runMutation(
+      `/api/workspace/automations/${encodeURIComponent(ruleId)}/test`,
+      'POST',
+    );
+  };
+
+  const issueMemberResetLink = async (membershipId: string) => {
+    if (!token) throw new Error('Not authenticated.');
+    return apiRequest<PasswordResetLinkResult>(
+      `/api/workspace/members/${encodeURIComponent(membershipId)}/reset-link`,
+      { method: 'POST', token },
+    );
+  };
+
+  const adminIssueResetLink = async (userId: string) => {
+    if (!token) throw new Error('Not authenticated.');
+    return apiRequest<PasswordResetLinkResult>(
+      `/api/platform/users/${encodeURIComponent(userId)}/reset-link`,
+      { method: 'POST', token },
+    );
+  };
+
+  const requestPasswordReset = useCallback(async (email: string) => {
+    await apiRequest<{ ok: true }>('/api/auth/forgot-password', {
+      method: 'POST',
+      body: { email },
+    });
+  }, []);
+
+  const inspectResetToken = useCallback(async (resetToken: string) => {
+    return apiRequest<ResetTokenInspection>(
+      `/api/auth/reset-password/${encodeURIComponent(resetToken.trim())}`,
+    );
+  }, []);
+
+  const completePasswordReset = useCallback(
+    async (resetToken: string, newPassword: string) => {
+      await apiRequest<{ ok: true }>('/api/auth/reset-password', {
+        method: 'POST',
+        body: { token: resetToken, newPassword },
+      });
+    },
+    [],
+  );
+
+  const fetchPublicLeadForm = useCallback(async (slug: string) => {
+    return apiRequest<PublicLeadFormDetails>(
+      `/api/public/lead-forms/${encodeURIComponent(slug.trim().toLowerCase())}`,
+    );
+  }, []);
+
+  const submitPublicLeadForm = useCallback(
+    async (
+      slug: string,
+      input: {
+        name: string;
+        company?: string;
+        email: string;
+        phone?: string;
+        city?: string;
+        notes?: string;
+      },
+    ) => {
+      await apiRequest<{ ok: true; leadId: string }>(
+        `/api/public/lead-forms/${encodeURIComponent(slug.trim().toLowerCase())}`,
+        { method: 'POST', body: input },
+      );
+    },
+    [],
+  );
+
+  const exportCsvResource = useCallback(
+    async (
+      resource:
+        | 'parties'
+        | 'catalog'
+        | 'orders'
+        | 'invoices'
+        | 'vendor_bills'
+        | 'expenses'
+        | 'ledger',
+    ) => {
+      if (!token) throw new Error('Not authenticated.');
+      const res = await apiFetchBlob(
+        `/api/workspace/export/csv/${encodeURIComponent(resource)}`,
+        token,
+      );
+      return {
+        blob: res.blob,
+        filename: res.filename || `${resource}.csv`,
+      };
+    },
+    [token],
+  );
+
+  const importCsvResource = async (
+    resource: 'parties' | 'catalog',
+    csvText: string,
+  ) => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{ result: CsvImportResult; state: WorkspaceState }>(
+      `/api/workspace/import/csv/${encodeURIComponent(resource)}`,
+      {
+        method: 'POST',
+        token,
+        body: { csvText },
+      },
+    );
+    setState(res.state);
+    setStateVersion((v) => v + 1);
+    return res.result;
+  };
+
+  return (
+    <WorkspaceContext.Provider
+      value={{
+        authenticated: Boolean(token && user),
+        user,
+        workspaces,
+        publicPlatformConfig,
+        languages,
+        authLocale,
+        setAuthLocale,
+        authError,
+        clearAuthError: () => setAuthError(null),
+        authBusy,
+        actionError,
+        clearActionError: () => setActionError(null),
+        hasPermission,
+        register,
+        login,
+        inspectInvite,
+        acceptInvite,
+        logout,
+        switchWorkspace,
+        createWorkspace,
+        fetchGovernance,
+        createInvitation,
+        revokeInvitation,
+        updateMember,
+        removeMember,
+        fetchApiKeys,
+        createApiKey,
+        revokeApiKey,
+        fetchPlatformOverview,
+        fetchPlatformReadiness,
+        updatePlatformSettings,
+        adminUpdateUser,
+        adminProvisionOrganization,
+        fetchAdminLanguages,
+        createPlatformLanguage,
+        updatePlatformLanguage,
+        deletePlatformLanguage,
+        fetchActiveSessions,
+        revokeSessionById,
+        revokeOtherSessions,
+        changePassword,
+        searchGlobal,
+        stateVersion,
+        queryRecords,
+        state,
+        lastCascade,
+        clearCascade: () => setLastCascade(null),
+        isModuleEnabled,
+        toggleModule,
+        setLocale,
+        setCalendar,
+        setCurrency,
+        setCountryPack,
+        applyMarketPreset,
+        createParty,
+        updatePartyProfile,
+        addPartyNote,
+        convertLeadToCustomer,
+        createDeal,
+        updateDeal,
+        deleteDeal,
+        convertDealToOrder,
+        convertDealToProject,
+        convertDealToQuote,
+        convertDealToContract,
+        createContract,
+        updateContract,
+        deleteContract,
+        addContractMilestone,
+        invoiceContractMilestone,
+        updateWorkspaceUiConfig,
+        applyBusinessMode,
+        createOrder,
+        confirmOrder,
+        cancelOrder,
+        returnOrder,
+        createCatalogItem,
+        updateCatalogItem,
+        createCategory,
+        deleteCategory,
+        createProductVariant,
+        deleteProductVariant,
+        createWarehouse,
+        recordStockMovement,
+        createPurchaseOrder,
+        createReorderPo,
+        updatePurchaseOrderStatus,
+        receivePurchaseOrder,
+        createVendorBill,
+        recordVendorBillPayment,
+        restockItem,
+        createProject,
+        createTask,
+        updateTaskStatus,
+        updateTask,
+        deleteTask,
+        createSubtask,
+        toggleSubtask,
+        deleteSubtask,
+        addTaskComment,
+        deleteTaskComment,
+        startTimer,
+        stopTimer,
+        logManualTime,
+        deleteTimeEntry,
+        invoiceProjectTime,
+        completeProject,
+        recordInvoicePayment,
+        recordPartialPayment,
+        createLedgerAccount,
+        createQuote,
+        updateQuoteStatus,
+        convertQuoteToInvoice,
+        createExpense,
+        decideExpense,
+        deleteExpense,
+        issueCreditNote,
+        createRecurringInvoice,
+        updateRecurringStatus,
+        deleteRecurringInvoice,
+        runRecurringInvoiceNow,
+        runDueRecurringInvoices,
+        toggleAutomation,
+        createCustomAutomation,
+        deleteAutomation,
+        testRunAutomation,
+        resetDemoData,
+        resetWorkspaceData,
+        exportWorkspaceBackup,
+        fetchFolders,
+        createFolder,
+        renameFolder,
+        deleteFolder,
+        uploadFile,
+        uploadFileVersion,
+        updateFileMeta,
+        deleteFile,
+        fetchFileBlob,
+        unreadNotificationCount,
+        refreshUnreadCount,
+        fetchNotifications,
+        markNotificationRead,
+        markAllNotificationsRead,
+        fetchNotificationPreferences,
+        updateNotificationPreferences,
+        fetchDuplicateParties,
+        mergeParties,
+        createEmployee,
+        updateEmployee,
+        deleteEmployee,
+        createLeaveRequest,
+        reviewLeaveRequest,
+        createCampaign,
+        updateCampaign,
+        deleteCampaign,
+        createLeadForm,
+        toggleLeadForm,
+        deleteLeadForm,
+        issueMemberResetLink,
+        adminIssueResetLink,
+        requestPasswordReset,
+        inspectResetToken,
+        completePasswordReset,
+        fetchPublicLeadForm,
+        submitPublicLeadForm,
+        exportCsvResource,
+        importCsvResource,
+      }}
+    >
+      {children}
+    </WorkspaceContext.Provider>
+  );
+}
+
+export function useWorkspace() {
+  const ctx = useContext(WorkspaceContext);
+  if (!ctx) throw new Error('useWorkspace must be used inside WorkspaceProvider');
+  return ctx;
+}

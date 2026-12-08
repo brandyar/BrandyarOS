@@ -1,0 +1,819 @@
+export type Locale = string;
+export type TextDirection = 'rtl' | 'ltr';
+export type CalendarSystem = 'jalali' | 'gregorian';
+export type CurrencyCode = 'IRT' | 'USD' | 'EUR';
+export type CountryPackId = 'pack-ir-essentials' | 'pack-global-standard';
+
+export interface PlatformLanguage {
+  code: string;
+  nameNative: string;
+  nameEn: string;
+  direction: TextDirection;
+  defaultCalendar: CalendarSystem;
+  enabled: boolean;
+  isSystem: boolean;
+  translations: Record<string, string>;
+  updatedAt?: string;
+}
+
+export type ModuleId =
+  | 'crm'
+  | 'sales'
+  | 'inventory'
+  | 'projects'
+  | 'finance'
+  | 'automation'
+  | 'hr'
+  | 'marketing';
+
+export type NavSection =
+  | 'overview'
+  | ModuleId
+  | 'contracts'
+  | 'files'
+  | 'modules'
+  | 'settings'
+  | 'platform';
+
+export type WorkspaceRole = 'owner' | 'admin' | 'manager' | 'member' | 'viewer';
+
+export type PermissionKey =
+  | 'crm:read'
+  | 'crm:write'
+  | 'sales:read'
+  | 'sales:write'
+  | 'sales:confirm'
+  | 'inventory:read'
+  | 'inventory:write'
+  | 'projects:read'
+  | 'projects:write'
+  | 'finance:read'
+  | 'finance:pay'
+  | 'contracts:read'
+  | 'contracts:write'
+  | 'files:read'
+  | 'files:write'
+  | 'automation:read'
+  | 'automation:write'
+  | 'modules:manage'
+  | 'members:read'
+  | 'members:manage'
+  | 'settings:manage'
+  | 'audit:read'
+  | 'workspaces:create';
+
+export type PartyRole = 'lead' | 'customer' | 'vendor' | 'partner';
+export type PartySource = 'direct' | 'inbound' | 'referral' | 'campaign' | 'partner';
+export type DealStage =
+  | 'qualification'
+  | 'discovery'
+  | 'proposal'
+  | 'negotiation'
+  | 'won'
+  | 'lost';
+export type PartyNoteKind = 'note' | 'call' | 'meeting' | 'email' | 'followup';
+export type CatalogItemType = 'PHYSICAL_PRODUCT' | 'SERVICE' | 'DIGITAL';
+export type OrderStatus = 'draft' | 'confirmed' | 'paid' | 'cancelled' | 'returned';
+export type InvoiceStatus = 'unpaid' | 'partial' | 'paid' | 'credited';
+export type TaskStatus = 'todo' | 'in_progress' | 'done';
+export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent';
+export type AccountType = 'asset' | 'liability' | 'equity' | 'revenue' | 'expense';
+export type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'declined' | 'converted';
+export type RecurringFrequency = 'weekly' | 'monthly' | 'quarterly' | 'annual';
+export type RecurringScheduleStatus = 'active' | 'paused' | 'completed';
+export type ExpenseStatus = 'pending' | 'approved' | 'rejected';
+export type PaymentMethod = 'bank_transfer' | 'card' | 'cash' | 'check';
+
+export interface BilingualText {
+  fa: string;
+  en: string;
+}
+
+export type BusinessMode = 'hybrid' | 'service' | 'commerce';
+export type PrimaryActionMode =
+  | 'quick_menu'
+  | 'deal'
+  | 'project'
+  | 'contract'
+  | 'quote'
+  | 'order'
+  | 'file';
+export type DealConversionTarget = 'project' | 'contract' | 'quote' | 'order';
+
+export interface WorkspaceUiConfig {
+  businessMode: BusinessMode;
+  primaryActionMode: PrimaryActionMode;
+  dealConversionTargets: DealConversionTarget[];
+  hiddenNavSections: NavSection[];
+  sidebarOrder: NavSection[];
+  labelOverrides: Record<string, string>;
+}
+
+export interface WorkspaceConfig {
+  id: string;
+  slug: string;
+  name: BilingualText;
+  locale: Locale;
+  calendar: CalendarSystem;
+  currency: CurrencyCode;
+  countryPack: CountryPackId;
+  fiscalYearStart: BilingualText;
+  uiConfig: WorkspaceUiConfig;
+}
+
+export interface ModuleManifest {
+  id: ModuleId;
+  name: BilingualText;
+  category: BilingualText;
+  description: BilingualText;
+  version: string;
+  author: string;
+  dependencies: ModuleId[];
+  optionalDependencies: ModuleId[];
+  permissions: string[];
+  emits: string[];
+  subscribes: string[];
+  enabled: boolean;
+}
+
+export interface Party {
+  id: string;
+  code: string;
+  name: BilingualText;
+  contactName: BilingualText;
+  email: string;
+  phone: string;
+  city: BilingualText;
+  roles: PartyRole[];
+  source: PartySource;
+  leadScore: number;
+  nextFollowUpAt?: string;
+  lifetimeValueUsd: number;
+  createdAt: string;
+}
+
+export interface Deal {
+  id: string;
+  code: string;
+  partyId: string;
+  title: BilingualText;
+  stage: DealStage;
+  valueUsd: number;
+  probability: number;
+  expectedCloseAt: string;
+  ownerName: BilingualText;
+  source: PartySource;
+  linkedOrderId?: string;
+  linkedProjectId?: string;
+  linkedQuoteId?: string;
+  linkedContractId?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PartyNote {
+  id: string;
+  partyId: string;
+  dealId?: string;
+  kind: PartyNoteKind;
+  authorName: string;
+  content: string;
+  followUpAt?: string;
+  createdAt: string;
+}
+
+export interface ProductCategory {
+  id: string;
+  name: BilingualText;
+  slug: string;
+  parentId?: string;
+  createdAt: string;
+}
+
+export interface ProductVariant {
+  id: string;
+  catalogItemId: string;
+  sku: string;
+  barcode?: string;
+  name: BilingualText;
+  attributes: Record<string, string>;
+  priceDeltaUsd: number;
+  costPriceUsd: number;
+  stockOnHand: number;
+  stockReserved: number;
+  createdAt: string;
+}
+
+export interface Warehouse {
+  id: string;
+  code: string;
+  name: BilingualText;
+  city: BilingualText;
+  address?: string;
+  isDefault: boolean;
+  status: 'active' | 'inactive';
+  createdAt: string;
+}
+
+export interface WarehouseStock {
+  id: string;
+  warehouseId: string;
+  catalogItemId: string;
+  variantId?: string;
+  quantityOnHand: number;
+  quantityReserved: number;
+  updatedAt: string;
+}
+
+export type StockMovementType =
+  | 'receipt'
+  | 'issue'
+  | 'transfer'
+  | 'adjustment'
+  | 'po_receipt'
+  | 'sales_reserve'
+  | 'sales_release'
+  | 'sales_return';
+
+export interface StockMovement {
+  id: string;
+  number: string;
+  movementType: StockMovementType;
+  catalogItemId: string;
+  variantId?: string;
+  fromWarehouseId?: string;
+  toWarehouseId?: string;
+  quantity: number;
+  referenceType?: string;
+  referenceId?: string;
+  note?: string;
+  createdByName: string;
+  createdAt: string;
+}
+
+export type PurchaseOrderStatus =
+  | 'draft'
+  | 'ordered'
+  | 'partial_received'
+  | 'received'
+  | 'cancelled';
+
+export interface PurchaseOrderLine {
+  itemId: string;
+  variantId?: string;
+  description: string;
+  orderedQty: number;
+  receivedQty: number;
+  unitCostUsd: number;
+}
+
+export interface PurchaseOrder {
+  id: string;
+  number: string;
+  vendorId: string;
+  warehouseId: string;
+  status: PurchaseOrderStatus;
+  lines: PurchaseOrderLine[];
+  subtotalUsd: number;
+  taxRate: number;
+  taxUsd: number;
+  totalUsd: number;
+  expectedDate?: string;
+  notes?: string;
+  linkedBillId?: string;
+  createdByName: string;
+  createdAt: string;
+  receivedAt?: string;
+}
+
+export type VendorBillStatus = 'unpaid' | 'partial' | 'paid';
+
+export interface VendorBillPayment {
+  id: string;
+  billId: string;
+  amountUsd: number;
+  method: PaymentMethod;
+  reference: string;
+  note?: string;
+  paidAt: string;
+}
+
+export interface VendorBill {
+  id: string;
+  number: string;
+  vendorId: string;
+  purchaseOrderId?: string;
+  status: VendorBillStatus;
+  subtotalUsd: number;
+  taxRate: number;
+  taxUsd: number;
+  totalUsd: number;
+  paidUsd: number;
+  issuedAt: string;
+  dueDate?: string;
+  paidAt?: string;
+  notes?: string;
+  createdByName: string;
+  payments: VendorBillPayment[];
+}
+
+export interface CatalogItem {
+  id: string;
+  sku: string;
+  barcode?: string;
+  categoryId?: string;
+  name: BilingualText;
+  itemType: CatalogItemType;
+  unitPriceUsd: number;
+  costPriceUsd?: number;
+  trackInventory: boolean;
+  hasVariants?: boolean;
+  stockOnHand: number;
+  stockReserved: number;
+  reorderPoint: number;
+  imageUrl?: string;
+  projectTemplateTasks?: BilingualText[];
+  variants?: ProductVariant[];
+}
+
+export interface OrderLine {
+  itemId: string;
+  quantity: number;
+  unitPriceUsd: number;
+}
+
+export interface SalesOrder {
+  id: string;
+  number: string;
+  partyId: string;
+  warehouseId?: string;
+  status: OrderStatus;
+  lines: OrderLine[];
+  subtotalUsd: number;
+  taxRate: number;
+  taxUsd: number;
+  totalUsd: number;
+  createdAt: string;
+  confirmedAt?: string;
+  linkedInvoiceId?: string;
+  linkedProjectId?: string;
+}
+
+export interface ProjectSubtask {
+  id: string;
+  taskId: string;
+  title: string;
+  completed: boolean;
+  createdAt: string;
+}
+
+export interface ProjectTaskComment {
+  id: string;
+  projectId: string;
+  taskId: string;
+  authorUserId?: string;
+  authorName: string;
+  content: string;
+  createdAt: string;
+}
+
+export interface ProjectTask {
+  id: string;
+  title: BilingualText;
+  assignee: BilingualText;
+  status: TaskStatus;
+  priority: TaskPriority;
+  estimatedMinutes: number;
+  dueDate: string;
+  subtasks: ProjectSubtask[];
+  comments?: ProjectTaskComment[];
+}
+
+export interface Project {
+  id: string;
+  code: string;
+  title: BilingualText;
+  description?: string;
+  partyId: string;
+  linkedOrderId?: string;
+  hourlyRateUsd: number;
+  status: 'active' | 'completed';
+  createdAt: string;
+  tasks: ProjectTask[];
+}
+
+export interface TimeEntry {
+  id: string;
+  projectId: string;
+  taskId?: string;
+  userId?: string;
+  userName: string;
+  description: string;
+  startedAt: string;
+  endedAt?: string;
+  durationMinutes: number;
+  billable: boolean;
+  hourlyRateUsd: number;
+  invoiceId?: string;
+  createdAt: string;
+}
+
+export interface LedgerAccount {
+  id: string;
+  code: string;
+  name: BilingualText;
+  type: AccountType;
+  isSystem: boolean;
+  createdAt: string;
+}
+
+export interface QuoteLine {
+  description: string;
+  quantity: number;
+  unitPriceUsd: number;
+  itemId?: string;
+}
+
+export interface FinanceQuote {
+  id: string;
+  number: string;
+  partyId: string;
+  status: QuoteStatus;
+  lines: QuoteLine[];
+  subtotalUsd: number;
+  taxRate: number;
+  taxUsd: number;
+  totalUsd: number;
+  validUntil: string;
+  notes?: string;
+  linkedInvoiceId?: string;
+  createdAt: string;
+}
+
+export interface InvoicePayment {
+  id: string;
+  invoiceId: string;
+  amountUsd: number;
+  method: PaymentMethod;
+  reference: string;
+  note?: string;
+  paidAt: string;
+}
+
+export interface FinanceExpense {
+  id: string;
+  number: string;
+  vendorName: string;
+  description: string;
+  accountCode: string;
+  projectId?: string;
+  amountUsd: number;
+  status: ExpenseStatus;
+  expenseDate: string;
+  receiptRef?: string;
+  createdByName: string;
+  approvedAt?: string;
+  createdAt: string;
+}
+
+export interface CreditNote {
+  id: string;
+  number: string;
+  invoiceId: string;
+  invoiceNumber?: string;
+  partyId: string;
+  reason: string;
+  subtotalUsd: number;
+  taxRate: number;
+  taxUsd: number;
+  totalUsd: number;
+  refundUsd: number;
+  arReducedUsd: number;
+  createdByName: string;
+  issuedAt: string;
+}
+
+export interface RecurringInvoiceSchedule {
+  id: string;
+  title: string;
+  partyId: string;
+  frequency: RecurringFrequency;
+  lines: QuoteLine[];
+  subtotalUsd: number;
+  taxRate: number;
+  taxUsd: number;
+  totalUsd: number;
+  status: RecurringScheduleStatus;
+  nextRunDate: string;
+  lastGeneratedAt?: string;
+  endDate?: string;
+  generatedCount: number;
+  notes?: string;
+  createdByName: string;
+  createdAt: string;
+}
+
+export interface Invoice {
+  id: string;
+  number: string;
+  partyId: string;
+  orderId?: string;
+  projectId?: string;
+  quoteId?: string;
+  status: InvoiceStatus;
+  subtotalUsd: number;
+  taxRate: number;
+  taxUsd: number;
+  totalUsd: number;
+  paidUsd: number;
+  creditedUsd: number;
+  countryPack: CountryPackId;
+  issuedAt: string;
+  dueDate?: string;
+  paidAt?: string;
+  payments: InvoicePayment[];
+}
+
+export interface JournalLine {
+  accountCode: string;
+  accountName: BilingualText;
+  debitUsd: number;
+  creditUsd: number;
+}
+
+export interface JournalEntry {
+  id: string;
+  reference: string;
+  description: BilingualText;
+  createdAt: string;
+  lines: JournalLine[];
+}
+
+export interface ActivityRecord {
+  id: string;
+  entityType:
+    | 'party'
+    | 'deal'
+    | 'order'
+    | 'invoice'
+    | 'quote'
+    | 'credit_note'
+    | 'recurring_invoice'
+    | 'expense'
+    | 'project'
+    | 'inventory'
+    | 'warehouse'
+    | 'purchase_order'
+    | 'vendor_bill'
+    | 'contract'
+    | 'file'
+    | 'workspace';
+  entityId: string;
+  actorType: 'USER' | 'EVENT_BUS' | 'AUTOMATION';
+  actorName: BilingualText;
+  eventName: string;
+  summary: BilingualText;
+  createdAt: string;
+}
+
+export type AutomationActionType =
+  | 'builtin'
+  | 'create_notification'
+  | 'create_task'
+  | 'webhook';
+
+export interface AutomationRule {
+  id: string;
+  name: BilingualText;
+  triggerEvent: string;
+  conditionLabel: BilingualText;
+  actionLabel: BilingualText;
+  targetModule: ModuleId;
+  enabled: boolean;
+  runsCount: number;
+  isCustom?: boolean;
+  actionType?: AutomationActionType;
+  actionConfig?: Record<string, unknown>;
+}
+
+export interface WorkflowRun {
+  id: string;
+  ruleId?: string;
+  ruleName: BilingualText;
+  triggerEvent: string;
+  actionType: AutomationActionType;
+  status: 'success' | 'failed' | 'skipped';
+  summary: BilingualText;
+  errorMessage?: string;
+  durationMs: number;
+  createdAt: string;
+}
+
+export interface Employee {
+  id: string;
+  name: BilingualText;
+  role: BilingualText;
+  department: BilingualText;
+  email: string;
+  status: 'active' | 'on_leave' | 'inactive';
+  joinedAt: string;
+}
+
+export type LeaveType = 'annual' | 'sick' | 'unpaid' | 'remote';
+export type LeaveStatus = 'pending' | 'approved' | 'rejected';
+
+export interface HrLeaveRequest {
+  id: string;
+  employeeId: string;
+  leaveType: LeaveType;
+  startDate: string;
+  endDate: string;
+  reason: string;
+  status: LeaveStatus;
+  reviewedByName?: string;
+  reviewedAt?: string;
+  createdAt: string;
+}
+
+export interface Campaign {
+  id: string;
+  name: BilingualText;
+  channel: BilingualText;
+  audience: BilingualText;
+  sentCount: number;
+  conversionRate: number;
+  status: 'active' | 'scheduled' | 'completed';
+  launchedAt: string;
+}
+
+export interface MarketingLeadForm {
+  id: string;
+  slug: string;
+  title: BilingualText;
+  description?: string;
+  defaultSource: PartySource;
+  campaignId?: string;
+  active: boolean;
+  submissionsCount: number;
+  createdAt: string;
+}
+
+export interface DuplicatePartyGroup {
+  reason: 'email' | 'phone' | 'name';
+  matchValue: string;
+  parties: Party[];
+}
+
+export interface CsvImportResult {
+  resource: 'parties' | 'catalog';
+  importedCount: number;
+  skippedCount: number;
+  errors: Array<{ row: number; message: string }>;
+}
+
+export interface CascadeNotice {
+  id: string;
+  title: BilingualText;
+  reactions: BilingualText[];
+}
+
+export type LinkedEntityType = 'party' | 'project' | 'order' | 'invoice';
+export type StorageDriverKind = 'local' | 's3';
+
+export interface FileFolder {
+  id: string;
+  parentId?: string;
+  name: string;
+  createdByName: string;
+  fileCount?: number;
+  createdAt: string;
+}
+
+export interface FileVersion {
+  id: string;
+  fileId: string;
+  versionNumber: number;
+  sizeBytes: number;
+  mimeType: string;
+  changeNote?: string;
+  uploadedByName: string;
+  createdAt: string;
+}
+
+export interface WorkspaceFile {
+  id: string;
+  folderId?: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  currentVersion: number;
+  storageDriver: StorageDriverKind;
+  linkedEntityType?: LinkedEntityType;
+  linkedEntityId?: string;
+  linkedEntityLabel?: BilingualText;
+  uploadedByName: string;
+  createdAt: string;
+  updatedAt: string;
+  versions: FileVersion[];
+}
+
+export type NotificationCategory =
+  | 'crm'
+  | 'sales'
+  | 'projects'
+  | 'finance'
+  | 'files'
+  | 'system';
+
+export interface WorkspaceNotification {
+  id: string;
+  category: NotificationCategory;
+  title: BilingualText;
+  body: BilingualText;
+  linkSection?: NavSection;
+  linkEntityId?: string;
+  actorName: string;
+  isRead: boolean;
+  readAt?: string;
+  createdAt: string;
+}
+
+export interface NotificationPreferences {
+  inAppCrm: boolean;
+  inAppSales: boolean;
+  inAppProjects: boolean;
+  inAppFinance: boolean;
+  inAppFiles: boolean;
+  inAppSystem: boolean;
+  emailDigestEnabled: boolean;
+  updatedAt?: string;
+}
+
+export type ContractStatus =
+  | 'draft'
+  | 'sent'
+  | 'active'
+  | 'expiring'
+  | 'expired'
+  | 'terminated';
+
+export type ContractBillingCycle = 'one_time' | 'monthly' | 'quarterly' | 'annual';
+export type ContractMilestoneStatus = 'pending' | 'invoiced' | 'paid';
+
+export interface ContractMilestone {
+  id: string;
+  contractId: string;
+  title: string;
+  amountUsd: number;
+  dueDate: string;
+  status: ContractMilestoneStatus;
+  invoiceId?: string;
+  createdAt: string;
+}
+
+export interface Contract {
+  id: string;
+  number: string;
+  title: string;
+  partyId: string;
+  partyName?: BilingualText;
+  projectId?: string;
+  projectCode?: string;
+  dealId?: string;
+  fileId?: string;
+  fileName?: string;
+  status: ContractStatus;
+  billingCycle: ContractBillingCycle;
+  totalUsd: number;
+  startDate: string;
+  endDate?: string;
+  notes?: string;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+  milestones: ContractMilestone[];
+}
+
+export type AuditActorType = 'USER' | 'MCP_AGENT';
+
+export interface ApiKeySummary {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  scopes: PermissionKey[];
+  rateLimitPerMin: number;
+  allowSensitiveActions: boolean;
+  status: 'active' | 'revoked';
+  createdByName: string;
+  expiresAt?: string;
+  lastUsedAt?: string;
+  lastUsedIp?: string;
+  revokedAt?: string;
+  createdAt: string;
+}
+
+export interface CreateApiKeyResult {
+  apiKey: ApiKeySummary;
+  rawSecret: string;
+}

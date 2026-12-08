@@ -1,0 +1,203 @@
+# Brandyar — Production Engineering Roadmap
+
+**Derived from:** `docs/brandyar-product-scope-v1.0.md` & `docs/BRANDYAR_CORE_RFC.md`  
+**Design System:** `docs/DESIGN.md`  
+**Engineering Rules:** `docs/AGENTS.md`  
+**Status Legend:** `[x]` Implemented & live · `[~]` Foundation in place (needs expansion) · `[ ]` Planned
+
+---
+
+## Executive Snapshot (Where We Are Today)
+
+Brandyar has transitioned from an in-browser prototype to a **self-hostable Full-Stack Production Foundation** running on **Express + React + Drizzle ORM + PostgreSQL 17 (PGVector)** with Docker/Coolify packaging.
+
+| Layer | Current Status | Notes |
+| --- | --- | --- |
+| Identity & Sessions | `[~]` Hardened v1 | Native email/password (`scrypt` + HMAC Bearer sessions in PostgreSQL), active sessions/devices revocation, password change, zero-SMTP password recovery (`?reset=` + admin-issued links), and auth rate limiting live. SMTP/TOTP MFA deferred. |
+| Organizations & Workspaces | `[x]` Multi-tenant live | Organizations, multi-workspace switcher, zero-SMTP invite links, 5-role server RBAC, and Platform Super Admin console live. |
+| Multi-Tenancy & Isolation | `[x]` Enforced | `workspace_id` scoped on all 28 core tables and API routes. |
+| Hybrid Golden Flow (CRM -> Sales -> Inventory/Projects -> Finance) | `[x]` Transactional v1 | Atomic PostgreSQL transactions + Double-Entry Ledger + `bigint` integer cents. |
+| Dual-Market & Unlimited Localization | `[x]` Active | Dynamic `platform_languages` registry (unlimited RTL/LTR languages + Super Admin Translation Studio), Jalali/Gregorian calendars, `IRT`/`USD`/`EUR`, Country Packs. |
+| Self-Hosted / Coolify Packaging | `[x]` Active | `Dockerfile`, `docker-compose.yml`, `/api/health`, auto-DDL bootstrap. |
+
+---
+
+## Mandatory Phase-by-Phase Gate (Definition of Done for Every Milestone)
+
+Before any sprint or milestone in Phases 2–6 is marked complete, the implementation **must** satisfy these non-negotiable platform contracts:
+
+1. **100% Localization & Translation Studio Coverage (Zero Hardcoded UI Strings):**
+   - Every new sidebar item, module title/description, breadcrumb, modal, form label, placeholder, empty state, confirmation notice, and server/client error message **must** be registered in `src/lib/i18n.ts` (with both `fa` and `en` defaults and an explicit `UiCategory`) so it is immediately editable and translatable to any RTL/LTR language inside **Super Admin → Languages & Translation Studio**.
+   - Never write inline `locale === 'fa' ? ... : ...` UI labels or render raw untranslated server error strings directly in components; route all UI copy through `t(locale, key)` and all errors through `translateError(locale, err)`.
+   - Only user-authored business records stored in PostgreSQL (e.g., customer names, deal titles, note bodies) remain record data outside the static UI dictionary.
+2. **Unified Capsule Form Controls (`docs/DESIGN.md`):**
+   - All single-line `<input>` and `<select>` fields use the cohesive header-search pill style (`rounded-full`, `#f5f5f7` soft surface shifting to `#ffffff` on focus, `#d2d2d7` hairline border, `#0071e3` focus accent).
+   - Multi-line `<textarea>` controls use `rounded-[18px]` so multi-line text never clips against circular end-caps while harmonizing with pill inputs and cards.
+3. **RBAC, Multi-Tenancy & Audit Parity:**
+   - Every new table includes `workspace_id NOT NULL`, every endpoint enforces `requirePermission` + active `workspace_modules` checks, and state-changing actions append to `audit_logs`.
+4. **Standardized Server-Side Pagination & Searchable Relational Pickers:**
+   - Every list/table view (CRM Directory, Sales Orders, Inventory Catalog, Project Time Entries, Invoices, Quotes, Expenses, Chart of Accounts, Double-Entry Ledger, and all future lists) **must** use server-side pagination (`GET /api/workspace/records/:resource` with SQL `COUNT(*)`, `LIMIT`, `OFFSET`, parameterized `ILIKE` search, and page-scoped child batch queries) via `usePaginatedQuery` + `PaginationBar`.
+   - Every form field referencing a record from another module (e.g., Party/Customer, Catalog Product/Service, Project, Ledger Account) **must** use the async searchable `<SearchableSelect />` combobox rather than an unsearchable `<select>` dropdown.
+
+---
+
+## Phase 1 — Platform Foundation (Immediate Priority)
+
+Goal: Solidify the Platform Core contracts (`Organization -> Workspace -> Membership -> RBAC -> Audit -> Module Registry -> Localization`) before expanding deeper business modules.
+
+### Milestone 1.1 — Organizations, Multi-Workspace & Zero-SMTP Team Invitations
+- [x] Add `organizations` table (`name`, `slug`, `country`, `status`, `owner_user_id`) and link `workspaces.organization_id`.
+- [x] Support multiple workspaces per organization and a Workspace Switcher in the OS shell (with server-persisted `sessions.active_workspace_id`).
+- [x] Team management UI & APIs: zero-SMTP signed invite links (`invitations` table with 7-day expiry & one-time token hash), suspend/reactivate/remove members.
+- [x] Platform Super Admin space (`platform_settings`, `/api/platform/*`): control public registration (Open vs Invite-Only), self-hosted vs cloud mode, provision client organizations with Owner Invite Links, manage platform users.
+- [ ] Teams & groups (`teams`, `team_members`) with team managers and ownership transfer.
+
+### Milestone 1.2 — Granular RBAC & Permission Engine
+- [x] Server-enforced RBAC policy engine (`owner`, `admin`, `manager`, `member`, `viewer`) with granular `module:action` middleware (`requirePermission`) on all workspace routes.
+- [x] Live 5-role RBAC matrix & member role management in Settings, with audit logging of permission changes.
+- [ ] Custom user-defined workspace roles & attribute-based record rules.
+
+### Milestone 1.3 — Account Security & Session Lifecycle
+- [x] Active Sessions & Devices screen (view sessions with device/IP/last-seen metadata, revoke individual devices, revoke all other sessions).
+- [x] Secure Password Change (`scrypt` re-hash + optional revocation of other devices + audit logging) and zero-SMTP Password Recovery (`password_reset_tokens`: self-service request + admin/owner one-time `?reset=` reset links).
+- [ ] SMTP email verification adapter + TOTP Multi-Factor Authentication (MFA).
+- [x] Server-side sliding-window auth rate limiting on login, registration, invite inspection/acceptance, password recovery, and password change endpoints.
+
+### Milestone 1.4 — Immutable Audit Logs & Module Registry v1
+- [x] Dedicated `audit_logs` table (append-only, `actor_user_id`, `actor_email`, `action`, `entity_type`, `entity_id`, `before_json`, `after_json`, `ip_address`, `created_at`) visible in Workspace Audit & Platform Admin Console.
+- [~] Module Registry contract (`workspace_modules`, dependency guards, safe toggle); formalize third-party module manifest & OpenAPI spec next.
+
+### Milestone 1.5 — Unlimited Multi-Language Engine & Super Admin Translation Studio (RTL & LTR)
+- [x] Database-backed `platform_languages` registry (`code`, `name_native`, `name_en`, `direction: 'rtl' | 'ltr'`, `default_calendar`, `enabled`, `is_system`, `translations` JSONB) with built-in `fa` (RTL) and `en` (LTR) defaults.
+- [x] Runtime i18n engine supporting arbitrary locales with automatic `<html dir="rtl|ltr" lang="...">`, `Intl` locale-aware number/currency/calendar formatting, and graceful fallback to English for untranslated keys.
+- [x] Super Admin **Languages & Translation Studio** tab: add new RTL or LTR languages (e.g., Arabic, Turkish, German, French), edit/search every UI string side-by-side against Persian & English references, toggle availability, and publish live without redeploying.
+- [ ] Per-record multi-language JSONB translations for user-authored catalog/CRM content and JSON import/export of translation packs.
+
+---
+
+## Phase 2 — Core Business Operations (Production Depth)
+
+Goal: Upgrade the core daily-use modules (CRM, Projects, Finance, Files, Search, Notifications) from v1 slices to full operational tools.
+
+### Milestone 2.1 — CRM & Sales Pipelines
+- [x] Unified `parties` (Contacts / Companies / Leads / Customers) with acquisition source, lead scoring (`0–100`), and follow-up date tracking live.
+- [x] **Deals & Opportunities** (`crm_deals`) with drag-and-drop Kanban pipeline view, deal value, probability, weighted forecast KPIs, expected close date, and one-click Deal → Sales Order conversion.
+- [x] Rich 360° Contact/Customer profile drawer with interaction notes composer (`party_notes`: calls, meetings, emails, notes, follow-ups), unified activity timeline, and linked deals/orders/invoices/projects.
+- [x] Direct Won Deal → Project / Quote / Contract / Sales Order conversion actions (configurable per workspace).
+- [x] Duplicate party detection (matching email, phone, or normalized name) and atomic record merge preserving deals, orders, invoices, notes, and LTV.
+- [ ] Custom multi-pipeline stage templates.
+
+### Milestone 2.2 — Projects, Tasks & Time Tracking
+- [x] Standalone Project creation + automatic project & task scaffolding from confirmed service orders, with per-project hourly billing rates (`hourly_rate_cents`).
+- [x] **Kanban Board** (drag-and-drop across `todo` / `in_progress` / `done` + mobile stage select) and **List & Checklists** view with task priorities (`low | medium | high | urgent`), estimates, and due dates.
+- [x] **Subtask Checklists** (`project_subtasks`) with inline add/toggle/delete inside both Kanban cards and List rows.
+- [x] **Time Tracking (`time_entries`)**: live start/stop timer with PostgreSQL persistence & live `HH:MM:SS` readout, manual duration entry, billable vs. non-billable tracking, and **one-click Billable Time → Finance Invoice generation** with atomic Double-Entry General Ledger posting (`1100 AR` / `4020 Time Revenue` / `2150 Tax Payable`).
+- [x] **Calendar & Timeline/Gantt View** (`Monthly Calendar` due-date grid + `Project/Task Gantt` timeline) and **Task Comments** (`project_task_comments`) across Kanban, List, and Timeline views.
+- [ ] Workload views, task dependencies, `@mentions`, and reusable Project Templates.
+
+### Milestone 2.3 — Core Financial Management & Invoicing
+- [x] **Chart of Accounts** (`ledger_accounts`): seeded system accounts (`1010..5400`) + custom account creation with live balances computed directly from the Double-Entry General Ledger.
+- [x] **Quotes & Estimates** (`finance_quotes`): multi-line quote builder with Catalog quick-fill, status lifecycle (`draft | sent | accepted | declined | converted`), and atomic **one-click Quote → Invoice** conversion with balanced Double-Entry posting.
+- [x] **Partial Payments & Payment History** (`invoice_payments`): multi-installment invoice settlement (`unpaid | partial | paid`), payment methods (`bank_transfer | card | cash | check`), automatic Cash/AR journal entries, and CRM LTV updates.
+- [x] **Expense Management** (`finance_expenses`): vendor/category expense recording, optional project attribution, approval workflow (`pending | approved | rejected`), and automatic balanced Double-Entry Ledger posting upon approval.
+- [x] **Branded Multi-Language Printable / PDF Invoices & Quotes** (RTL & LTR layouts, Jalali/Gregorian dates, Country Pack tax rules).
+- [x] **Live Financial Statements**: Profit & Loss (P&L) with net margin, balanced Balance Sheet (`Assets = Liabilities + Equity`), direct **Cash Flow Statement** from Operating Cash (`1010`), and credit-adjusted Accounts Receivable (AR) Aging buckets (`0–30d`, `31–60d`, `61–90d`, `90+d`).
+- [x] **Credit Notes & Refunds (`credit_notes`)**: full or partial invoice reversal & customer cash refund with balanced reversing Double-Entry Ledger posting (`Dr 4000 Revenue / 2150 Tax` vs `Cr 1100 AR / 1010 Cash`), server-side pagination, and credit-adjusted printouts & KPIs.
+- [x] **Recurring Invoices (`recurring_invoices`)**: `weekly | monthly | quarterly | annual` recurring billing templates with Catalog quick-fill, pause/resume/delete controls, single-schedule trigger, batch "Run All Due" execution, and automatic Double-Entry Ledger posting (AP Aging remains paired with Phase 3.1 Procurement).
+
+### Milestone 2.4 — Files, Notifications & Global Search
+- [x] **Document & File Management** (`file_folders`, `workspace_files`, `file_versions`): pluggable storage driver (confined Local Disk for Self-Hosted / S3-compatible interface for Coolify & Cloud), hierarchical folders, safe inline previews (images, PDF, text/CSV/JSON via Bearer-authenticated blobs), version history (`v1`, `v2`, ...), server-side pagination, and searchable relational linking to CRM Parties, Projects, Sales Orders, and Finance Invoices.
+- [x] **Central Notification Center** (`notifications`, `notification_preferences`): TopBar bell inbox with unread counter, `All | Unread` filters, mark-read/mark-all-read, click-to-navigate, automatic operational alerts across CRM/Sales/Projects/Finance/Files, and persisted per-category in-app & email digest preferences.
+- [x] **Permission-Aware Global Search** (`Cmd+K` / `Ctrl+K`): server-side PostgreSQL search scoped by `workspace_id`, enabled `workspace_modules`, and RBAC permissions across CRM Contacts/Companies, Deals, Sales Orders, Catalog Items, Projects, Tasks, Finance Invoices, and Workspace Files.
+
+### Milestone 2.5 — v1.0 Launch Readiness: Contracts, Flexible Conversions & Workspace Customization
+> **Goal:** Close the final real-world operational gaps so service, commerce, and hybrid businesses can adopt Brandyar v1.0 comfortably without feeling locked into one rigid workflow.
+- [x] **Flexible Deal Conversion Actions (CRM)**: won/proposal/negotiation deals convert directly into a **Project**, **Contract**, **Quote**, or **Sales Order** (dynamically filtered by `workspace_ui_config.dealConversionTargets`, enabled modules, and RBAC permissions).
+- [x] **Contracts & Payment Milestones (`contracts`, `contract_milestones`)**: dedicated section with full contract lifecycle (`draft | sent | active | expiring | expired | terminated`), start/end dates, fixed or recurring billing cycles, searchable links to CRM Party, Project, and signed PDF in Files, server-side pagination, `Cmd+K` search indexing, and atomic one-click Milestone → Finance Invoice generation with balanced Double-Entry Ledger posting.
+- [x] **Workspace UI & Action Customization (`workspace_ui_config`)**:
+  - Replaced the hardcoded TopBar primary button with a configurable **Quick Create (+)** menu or direct primary CTA (`deal | project | contract | quote | order | file`) per workspace.
+  - Added 1-click **Business Mode Presets** (`Service / Agency`, `Commerce / Distribution`, `Hybrid`) in Settings → Workspace Customization Studio to configure modules, TopBar CTA, and deal conversion targets.
+  - Added workspace-level **Sidebar visibility & ordering** plus live **Entity Label Overrides** (e.g., rename `Customers`, `Projects`, `Contracts`, `Deals`, `Orders`) layered cleanly over the i18n engine.
+- [x] **v1.0 Launch Quality & Production Checklist**: clean empty-state vs. demo-data toggle on sign-up/workspace creation/admin provisioning, clean workspace reset & catalog creation, per-workspace JSON backup export, live PostgreSQL `/api/health`, Super Admin Coolify readiness dashboard, Dockerfile/volume fixes, and `/docs/DEPLOYMENT_COOLIFY.md` backup verification guide.
+
+---
+
+## Phase 3 — Advanced Operations & Automation
+
+Goal: Deepen operational modules for growing hybrid businesses and replace hardcoded automations with a visual workflow engine.
+
+### Milestone 3.1 — Products, Multi-Warehouse Inventory & Procurement ✅
+- [x] Catalog categories (`product_categories`), product variants/attributes (`product_variants`), barcode/GTIN & cost pricing (`cost_price_cents`), and multi-warehouse stock balances (`warehouses`, `warehouse_stocks`).
+- [x] Full warehouse operations (`stock_movements`): stock receipts, issues, inter-warehouse transfers, stock adjustments, and PO goods receipts with server-side pagination and warehouse filters.
+- [x] **Procurement & Accounts Payable**: Suppliers (`parties`), Purchase Orders (`purchase_orders`) with partial/full Goods Receipts, Vendor Bills (`vendor_bills` & `vendor_bill_payments`), balanced Double-Entry Ledger postings (`Dr 1200 Inventory + Dr 2150 Input Tax / Cr 2010 AP` and `Dr 2010 AP / Cr 1010 Cash`), Cash Flow outflows, and **AP Aging (`0–30d / 31–60d / 61–90d / 90+d`)**.
+
+### Milestone 3.2 — Sales & Multi-Channel Orders
+- [x] Hybrid Sales Orders + Tax/Discount calculation, dispatch warehouse selection, order cancellations, and **order returns** with atomic inventory stock restoration and reversing Double-Entry Ledger / Credit Note entries.
+- [ ] Shipping charges, partial fulfillment, and order change history.
+- [ ] Sales channel tagging (Direct, Web Store, API/POS) and sales performance reports.
+
+### Milestone 3.3 — HR, Marketing & Customer Support (Helpdesk)
+- [x] **HR Core**: Employee directory CRUD (`hr_employees`), status management (`active | on_leave | inactive`), and **Leave Request & Approval workflow** (`hr_leave_requests`: annual, sick, remote, unpaid).
+- [x] **Marketing & Public Lead Capture**: Marketing campaigns CRUD (`marketing_campaigns`), public standalone **Lead Capture Forms** (`lead_forms`, `?leadForm=<slug>`) connected directly to CRM leads + automation triggers (`lead.captured`).
+- [ ] **HR Advanced & Helpdesk**: Org chart, attendance & shift logs, localized payroll packs, email templates, and Customer Support ticket inbox / SLAs / KB.
+
+### Milestone 3.4 — Real Workflow Automation Engine
+- [x] **Custom Automation Rules & Execution History**: workspace-scoped event rules (`order.confirmed`, `deal.won`, `invoice.paid`, `stock.low`, `lead.captured`) triggering workspace notifications, project tasks, or SSRF-protected outbound webhooks, manual **Test Run**, and persisted **`workflow_runs`** execution logs.
+- [ ] Visual drag-and-drop branching builder with multi-step delays and scheduled cron triggers.
+
+### Milestone 3.5 — Import/Export & Reporting
+- [x] **CSV Export & Bulk CSV Import**: RFC-4180 CSV export across 7 core resources (`parties`, `catalog`, `orders`, `invoices`, `vendor_bills`, `expenses`, `ledger`) and validated bulk CSV import for CRM Parties & Catalog items with row-level error reporting and skipped-row summaries.
+- [ ] Excel/PDF bulk templates, custom column mapping UI, and scheduled email report delivery.
+
+---
+
+## Phase 4 — Intelligence, MCP Connectivity & Customization
+
+Goal: Leverage PostgreSQL **PGVector** (already provisioned!), **Model Context Protocol (MCP)**, and AI models for permission-aware business intelligence and no-code customization.
+
+### Milestone 4.1 — Customization & Business Builder
+- [ ] **Custom Fields** (`custom_field_definitions`, `custom_field_values`) across CRM, Projects, Products, and Orders.
+- [ ] **Custom Views** (saved filters, columns, sort/group, personal vs. shared) and **Custom Public/Internal Forms**.
+- [ ] **Custom Dashboards** with drag-and-drop KPI/chart widgets.
+
+### Milestone 4.2 — AI Business Assistant & Semantic Search (PGVector)
+- [ ] Embed workspace records into `pgvector` columns with strict `workspace_id` + RBAC filtering.
+- [ ] Organization-aware AI Business Assistant: natural-language Q&A over sales, cash flow, projects, and inventory.
+- [ ] Permission-aware AI Actions with mandatory human confirmation for financial, destructive, or external actions.
+- [ ] AI-assisted report generation, anomaly detection, revenue forecasting, and workflow drafting.
+
+### Milestone 4.3 — MCP (Model Context Protocol) Server & Scoped API Keys ✅
+- [x] **Scoped Workspace API Keys (`api_keys`)**: HMAC-SHA256 hashed tokens (`byk_...`), workspace-bound, explicit `PermissionKey[]` scopes (capped to issuer permissions & non-IAM delegatable scopes), optional expiry, one-time reveal + copyable client JSON snippet, revocation UI in Settings, and per-key sliding-window rate limits.
+- [x] **Brandyar MCP Server (`/api/mcp`, Streamable HTTP / JSON-RPC 2.0)**: exposes RBAC- and module-filtered **Tools** (`crm_list_deals`, `crm_create_party`, `sales_create_order`, `projects_list_tasks`, `finance_summary`, `workspace_search`) and **Resources** (`brandyar://workspace/overview`, `brandyar://crm/pipeline`, `brandyar://finance/ledger`) so external AI clients (Claude Desktop, Cursor, IDEs, custom agents) can securely operate Brandyar.
+- [x] **Agent Governance & Auditability**: tags every MCP tool/resource invocation with `actor_type = 'MCP_AGENT'` and `api_key_id` in `audit_logs` (surfaced in Settings & Platform Admin audit views), with human-approval guardrails blocking immediate order confirmation (`sales:confirm` / `allowSensitiveActions`) unless explicitly authorized.
+
+---
+
+## Phase 5 — Developer Platform & Ecosystem
+
+Goal: Open Brandyar so internal engineers and third-party developers can build modules and integrations safely.
+
+- [ ] **Public REST/Webhook API**: shared `api_keys` auth layer with MCP, OAuth2 apps, per-tenant rate limiting, request logs, incoming/outgoing signed webhooks.
+- [ ] **Integration Hub**: payment gateways (Stripe + Iranian gateways like Zarinpal/IDPay via Country Packs), email/SMTP, calendars, e-commerce sync, cloud storage.
+- [ ] **Module SDK & Developer Portal**: documented module contracts, sandbox environment, CLI scaffold.
+- [ ] **Module Marketplace**: discovery, categories, version compatibility checks, one-click install, free/paid licensing.
+
+---
+
+## Phase 6 — Enterprise, SaaS Billing & Global Expansion
+
+Goal: Scale Brandyar across all three deployment models (**Brandyar Cloud**, **Dedicated Cloud**, **Self-Hosted Enterprise**).
+
+- [ ] **Billing & Subscriptions** (Cloud): Free / Pro / Business / Enterprise plans, usage quotas (users, workspaces, storage, AI, workflows), coupons, international & local gateways.
+- [ ] **Platform Administration Console**: super-admin view of tenants, subscriptions, languages, system health, queues, and announcements.
+- [ ] **Enterprise Self-Hosted & Compliance**: license/instance activation, one-click backup & restore tooling, SSO/SAML, GDPR data export/deletion workflows, regional data residency, white-label branding.
+
+---
+
+## Recommended Next Action (Post-v1.0 Priorities)
+
+With **Phase 1 Core Foundation + Zero-SMTP Password Recovery + Unlimited Multi-Language Engine**, **Phase 2 Core Modules (including CRM Duplicate Merge, Project Calendar/Gantt & Comments, Contracts, Customization)**, **Phase 3 Operational Modules (3.1 Inventory/Procurement, Sales Cancellations/Returns, HR Employees & Leaves, Marketing & Public Lead Forms, Custom Automation Rules & Logs, CSV Import/Export)**, and **Phase 4.3 (MCP Server & Scoped API Keys)** complete and production-ready:
+1. **Phase 4.2 — AI Business Assistant & Semantic Search (PGVector)**: embed workspace records into `pgvector` columns with strict `workspace_id` + RBAC filtering and permission-aware AI insights.
+2. **Phase 4.1 — Custom Fields & Dashboards**: workspace-defined custom fields (`custom_field_definitions`, `custom_field_values`) and saved custom views.
+3. **Phase 3.3 (Helpdesk) & Phase 3.2 (Channel Tagging / Partial Fulfillment)**: add customer support ticketing with SLAs and multi-channel order attribution.
+

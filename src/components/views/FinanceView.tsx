@@ -1,0 +1,4209 @@
+import {
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  CreditCard,
+  Download,
+  FileText,
+  Pause,
+  Play,
+  Plus,
+  Printer,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { Fragment, type FormEvent, useEffect, useMemo, useState } from 'react';
+import { usePaginatedQuery } from '../../hooks/usePaginatedQuery';
+import {
+  currencyInputToUsd,
+  formatDate,
+  formatMoney,
+  formatNumber,
+  getTaxRateForPack,
+  pickText,
+} from '../../lib/format';
+import {
+  t,
+  tAccountType,
+  tExpenseStatus,
+  tPaymentMethod,
+  tQuoteStatus,
+  tRecurringFrequency,
+  tRecurringScheduleStatus,
+  tVendorBillStatus,
+  translateError,
+} from '../../lib/i18n';
+import { useWorkspace } from '../../store/useWorkspaceStore';
+import type {
+  AccountType,
+  CatalogItem,
+  CreditNote,
+  ExpenseStatus,
+  FinanceExpense,
+  FinanceQuote,
+  Invoice,
+  InvoiceStatus,
+  JournalEntry,
+  LedgerAccount,
+  Party,
+  PaymentMethod,
+  QuoteStatus,
+  RecurringFrequency,
+  RecurringInvoiceSchedule,
+  RecurringScheduleStatus,
+  VendorBill,
+  VendorBillStatus,
+} from '../../types/os';
+import { PaginationBar } from '../ui/PaginationBar';
+import { SearchableSelect } from '../ui/SearchableSelect';
+import type { FinanceTab } from '../../lib/navigation';
+import { InvoicePrintModal } from './InvoicePrintModal';
+
+interface FinanceViewProps {
+  activeTab?: FinanceTab;
+  onTabChange?: (tab: FinanceTab) => void;
+  newQuoteModalOpen?: boolean;
+  onCloseNewQuoteModal?: () => void;
+}
+
+const ACCOUNT_TYPES: AccountType[] = [
+  'asset',
+  'liability',
+  'equity',
+  'revenue',
+  'expense',
+];
+const PAYMENT_METHODS: PaymentMethod[] = [
+  'bank_transfer',
+  'card',
+  'cash',
+  'check',
+];
+const EDITABLE_QUOTE_STATUSES: Array<Exclude<QuoteStatus, 'converted'>> = [
+  'draft',
+  'sent',
+  'accepted',
+  'declined',
+];
+
+const PILL_INPUT =
+  'w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors';
+const PILL_SELECT =
+  'w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors';
+const ROUNDED_TEXTAREA =
+  'w-full px-4 py-2.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors resize-none';
+
+function usdToCurrencyDisplayNumber(usd: number, currency: string): string {
+  const rate = currency === 'IRT' ? 68000 : currency === 'EUR' ? 0.92 : 1;
+  const converted = usd * rate;
+  if (currency === 'IRT') return String(Math.round(converted));
+  return String(Number(converted.toFixed(2)));
+}
+
+export function FinanceView({
+  activeTab,
+  onTabChange,
+  newQuoteModalOpen = false,
+  onCloseNewQuoteModal,
+}: FinanceViewProps) {
+  const {
+    state,
+    hasPermission,
+    actionError,
+    clearActionError,
+    recordPartialPayment,
+    createLedgerAccount,
+    createQuote,
+    updateQuoteStatus,
+    convertQuoteToInvoice,
+    createExpense,
+    decideExpense,
+    deleteExpense,
+    issueCreditNote,
+    createRecurringInvoice,
+    updateRecurringStatus,
+    deleteRecurringInvoice,
+    runRecurringInvoiceNow,
+    runDueRecurringInvoices,
+    createVendorBill,
+    recordVendorBillPayment,
+    exportCsvResource,
+  } = useWorkspace();
+
+  const { locale, calendar, currency, countryPack } = state.config;
+  const canPay = hasPermission('finance:pay');
+  const canWriteQuotes = hasPermission('sales:write');
+  const canConvertQuotes = hasPermission('sales:confirm');
+  const canSubmitExpenses = canPay || canConvertQuotes;
+  const canCreateVendorBill = canPay || hasPermission('inventory:write');
+
+  const [localTab, setLocalTab] = useState<FinanceTab>('invoices');
+  const tab = activeTab ?? localTab;
+  const setTab = (next: FinanceTab) => {
+    setLocalTab(next);
+    onTabChange?.(next);
+  };
+  const [expandedInvoiceId, setExpandedInvoiceId] = useState<string | null>(
+    null,
+  );
+  const [expandedBillId, setExpandedBillId] = useState<string | null>(null);
+  const [printTarget, setPrintTarget] = useState<{
+    invoice?: Invoice | null;
+    quote?: FinanceQuote | null;
+  } | null>(null);
+
+  // Server-side pagination & search states for all list tabs
+  const [invPage, setInvPage] = useState(1);
+  const [invPageSize, setInvPageSize] = useState(10);
+  const [invQuery, setInvQuery] = useState('');
+  const [invStatus, setInvStatus] = useState<'all' | InvoiceStatus>('all');
+
+  const [qtPage, setQtPage] = useState(1);
+  const [qtPageSize, setQtPageSize] = useState(10);
+  const [qtQuery, setQtQuery] = useState('');
+  const [qtStatus, setQtStatus] = useState<'all' | QuoteStatus>('all');
+
+  const [cnPage, setCnPage] = useState(1);
+  const [cnPageSize, setCnPageSize] = useState(10);
+  const [cnQuery, setCnQuery] = useState('');
+
+  const [recPage, setRecPage] = useState(1);
+  const [recPageSize, setRecPageSize] = useState(10);
+  const [recQuery, setRecQuery] = useState('');
+  const [recStatus, setRecStatus] = useState<'all' | RecurringScheduleStatus>('all');
+
+  const [expPage, setExpPage] = useState(1);
+  const [expPageSize, setExpPageSize] = useState(10);
+  const [expQuery, setExpQuery] = useState('');
+  const [expStatus, setExpStatus] = useState<'all' | ExpenseStatus>('all');
+
+  const [billPage, setBillPage] = useState(1);
+  const [billPageSize, setBillPageSize] = useState(10);
+  const [billQuery, setBillQuery] = useState('');
+  const [billStatus, setBillStatus] = useState<'all' | VendorBillStatus>('all');
+
+  const [accPage, setAccPage] = useState(1);
+  const [accPageSize, setAccPageSize] = useState(25);
+  const [accQuery, setAccQuery] = useState('');
+  const [accTypeFilter, setAccTypeFilter] = useState<'all' | AccountType>('all');
+
+  const [ledPage, setLedPage] = useState(1);
+  const [ledPageSize, setLedPageSize] = useState(10);
+  const [ledQuery, setLedQuery] = useState('');
+
+  const invoicesQuery = usePaginatedQuery<Invoice>({
+    resource: 'invoices',
+    page: invPage,
+    pageSize: invPageSize,
+    q: invQuery,
+    filters: { status: invStatus },
+    enabled: tab === 'invoices',
+    initialItems: state.invoices,
+  });
+
+  const quotesQuery = usePaginatedQuery<FinanceQuote>({
+    resource: 'quotes',
+    page: qtPage,
+    pageSize: qtPageSize,
+    q: qtQuery,
+    filters: { status: qtStatus },
+    enabled: tab === 'quotes',
+    initialItems: state.quotes,
+  });
+
+  const creditNotesQuery = usePaginatedQuery<CreditNote>({
+    resource: 'credit_notes',
+    page: cnPage,
+    pageSize: cnPageSize,
+    q: cnQuery,
+    enabled: tab === 'creditNotes',
+    initialItems: state.creditNotes,
+  });
+
+  const recurringQuery = usePaginatedQuery<RecurringInvoiceSchedule>({
+    resource: 'recurring_invoices',
+    page: recPage,
+    pageSize: recPageSize,
+    q: recQuery,
+    filters: { status: recStatus },
+    enabled: tab === 'recurring',
+    initialItems: state.recurringInvoices,
+  });
+
+  const expensesQuery = usePaginatedQuery<FinanceExpense>({
+    resource: 'expenses',
+    page: expPage,
+    pageSize: expPageSize,
+    q: expQuery,
+    filters: { status: expStatus },
+    enabled: tab === 'expenses',
+    initialItems: state.expenses,
+  });
+
+  const vendorBillsQuery = usePaginatedQuery<VendorBill>({
+    resource: 'vendor_bills',
+    page: billPage,
+    pageSize: billPageSize,
+    q: billQuery,
+    filters: { status: billStatus },
+    enabled: tab === 'vendorBills',
+    initialItems: state.vendorBills,
+  });
+
+  const accountsQuery = usePaginatedQuery<LedgerAccount>({
+    resource: 'accounts',
+    page: accPage,
+    pageSize: accPageSize,
+    q: accQuery,
+    filters: { type: accTypeFilter },
+    enabled: tab === 'accounts',
+    initialItems: state.accounts,
+  });
+
+  const ledgerQuery = usePaginatedQuery<JournalEntry>({
+    resource: 'ledger',
+    page: ledPage,
+    pageSize: ledPageSize,
+    q: ledQuery,
+    enabled: tab === 'ledger',
+    initialItems: state.ledger,
+  });
+
+  // Payment Modal State
+  const [paymentInvoice, setPaymentInvoice] = useState<Invoice | null>(null);
+  const [payAmountInput, setPayAmountInput] = useState('');
+  const [payMethod, setPayMethod] = useState<PaymentMethod>('bank_transfer');
+  const [payRef, setPayRef] = useState('');
+  const [payNote, setPayNote] = useState('');
+  const [payBusy, setPayBusy] = useState(false);
+
+  // Credit Note Modal State
+  const [creditTargetInvoice, setCreditTargetInvoice] = useState<Invoice | null>(
+    null,
+  );
+  const [cnFullCredit, setCnFullCredit] = useState(true);
+  const [cnAmountInput, setCnAmountInput] = useState('');
+  const [cnReason, setCnReason] = useState('');
+  const [cnBusy, setCnBusy] = useState(false);
+
+  // Recurring Modal & Actions State
+  const [recModalOpen, setRecModalOpen] = useState(false);
+  const [recTitle, setRecTitle] = useState('');
+  const [recPartyId, setRecPartyId] = useState(state.parties[0]?.id ?? '');
+  const [recFrequency, setRecFrequency] = useState<RecurringFrequency>('monthly');
+  const [recNextRunDate, setRecNextRunDate] = useState('');
+  const [recEndDate, setRecEndDate] = useState('');
+  const [recNotes, setRecNotes] = useState('');
+  const [recLines, setRecLines] = useState<
+    Array<{
+      description: string;
+      quantity: string;
+      unitPriceInput: string;
+      itemId?: string;
+    }>
+  >([{ description: '', quantity: '1', unitPriceInput: '' }]);
+  const [recBusy, setRecBusy] = useState(false);
+  const [runningRecId, setRunningRecId] = useState<string | null>(null);
+  const [runningDueAll, setRunningDueAll] = useState(false);
+  const [confirmDeleteRecId, setConfirmDeleteRecId] = useState<string | null>(
+    null,
+  );
+
+  // Quote Modal State
+  const [localQuoteOpen, setLocalQuoteOpen] = useState(false);
+  const quoteDialogOpen = newQuoteModalOpen || localQuoteOpen;
+  const closeQuoteDialog = () => {
+    setLocalQuoteOpen(false);
+    onCloseNewQuoteModal?.();
+  };
+  const [qtPartyId, setQtPartyId] = useState(state.parties[0]?.id ?? '');
+  const [qtValidUntil, setQtValidUntil] = useState('');
+  const [qtNotes, setQtNotes] = useState('');
+  const [qtLines, setQtLines] = useState<
+    Array<{
+      description: string;
+      quantity: string;
+      unitPriceInput: string;
+      itemId?: string;
+    }>
+  >([{ description: '', quantity: '1', unitPriceInput: '' }]);
+  const [qtBusy, setQtBusy] = useState(false);
+  const [convertingQuoteId, setConvertingQuoteId] = useState<string | null>(
+    null,
+  );
+
+  // Expense Modal State
+  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
+  const [expVendor, setExpVendor] = useState('');
+  const [expDesc, setExpDesc] = useState('');
+  const [expAccountCode, setExpAccountCode] = useState('5100');
+  const [expProjectId, setExpProjectId] = useState('');
+  const [expAmountInput, setExpAmountInput] = useState('');
+  const [expDate, setExpDate] = useState('');
+  const [expReceipt, setExpReceipt] = useState('');
+  const [expApproveNow, setExpApproveNow] = useState(false);
+  const [expBusy, setExpBusy] = useState(false);
+
+  // New Account Modal State
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [accCode, setAccCode] = useState('');
+  const [accNameFa, setAccNameFa] = useState('');
+  const [accNameEn, setAccNameEn] = useState('');
+  const [accType, setAccType] = useState<AccountType>('expense');
+  const [accBusy, setAccBusy] = useState(false);
+
+  // New Vendor Bill & AP Payment Modal State
+  const [billModalOpen, setBillModalOpen] = useState(false);
+  const [billPoId, setBillPoId] = useState('');
+  const [billVendorId, setBillVendorId] = useState('');
+  const [billVendorLabel, setBillVendorLabel] = useState('');
+  const [billSubtotalInput, setBillSubtotalInput] = useState('');
+  const [billDueDate, setBillDueDate] = useState('');
+  const [billNotes, setBillNotes] = useState('');
+  const [billBusy, setBillBusy] = useState(false);
+
+  const [payBillTarget, setPayBillTarget] = useState<VendorBill | null>(null);
+  const [payBillAmountInput, setPayBillAmountInput] = useState('');
+  const [payBillMethod, setPayBillMethod] = useState<PaymentMethod>('bank_transfer');
+  const [payBillRef, setPayBillRef] = useState('');
+  const [payBillNote, setPayBillNote] = useState('');
+  const [payBillBusy, setPayBillBusy] = useState(false);
+  const [exportingCsv, setExportingCsv] = useState(false);
+
+  const handleExportCsv = async (
+    resource: 'invoices' | 'vendor_bills' | 'expenses' | 'ledger',
+  ) => {
+    setExportingCsv(true);
+    try {
+      const { blob, filename } = await exportCsvResource(resource);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } finally {
+      setExportingCsv(false);
+    }
+  };
+
+  useEffect(() => {
+    if (quoteDialogOpen && !qtPartyId && state.parties[0]) {
+      setQtPartyId(state.parties[0].id);
+    }
+  }, [quoteDialogOpen, qtPartyId, state.parties]);
+
+  useEffect(() => {
+    if (recModalOpen && !recPartyId && state.parties[0]) {
+      setRecPartyId(state.parties[0].id);
+    }
+  }, [recModalOpen, recPartyId, state.parties]);
+
+  const expenseAccounts = useMemo(
+    () => state.accounts.filter((a) => a.type === 'expense'),
+    [state.accounts],
+  );
+
+  useEffect(() => {
+    if (
+      expenseAccounts.length > 0 &&
+      !expenseAccounts.some((a) => a.code === expAccountCode)
+    ) {
+      setExpAccountCode(expenseAccounts[0].code);
+    }
+  }, [expenseAccounts, expAccountCode]);
+
+  // Compute live account balances directly from the immutable Double-Entry Ledger
+  const ledgerSummary = useMemo(() => {
+    const rawTotals = new Map<string, { debit: number; credit: number }>();
+    for (const entry of state.ledger) {
+      for (const line of entry.lines) {
+        const cur = rawTotals.get(line.accountCode) ?? { debit: 0, credit: 0 };
+        cur.debit += line.debitUsd;
+        cur.credit += line.creditUsd;
+        rawTotals.set(line.accountCode, cur);
+      }
+    }
+
+    const accountBalances = new Map<string, number>();
+    for (const acc of state.accounts) {
+      const totals = rawTotals.get(acc.code) ?? { debit: 0, credit: 0 };
+      const isDebitNormal = acc.type === 'asset' || acc.type === 'expense';
+      const balance = isDebitNormal
+        ? totals.debit - totals.credit
+        : totals.credit - totals.debit;
+      accountBalances.set(acc.code, Number(balance.toFixed(2)));
+    }
+
+    const revenueAccounts = state.accounts
+      .filter((a) => a.type === 'revenue')
+      .map((a) => ({ account: a, balance: accountBalances.get(a.code) ?? 0 }));
+    const expenseAccountsList = state.accounts
+      .filter((a) => a.type === 'expense')
+      .map((a) => ({ account: a, balance: accountBalances.get(a.code) ?? 0 }));
+    const assetAccounts = state.accounts
+      .filter((a) => a.type === 'asset')
+      .map((a) => ({ account: a, balance: accountBalances.get(a.code) ?? 0 }));
+    const liabilityAccounts = state.accounts
+      .filter((a) => a.type === 'liability')
+      .map((a) => ({ account: a, balance: accountBalances.get(a.code) ?? 0 }));
+    const equityAccounts = state.accounts
+      .filter((a) => a.type === 'equity')
+      .map((a) => ({ account: a, balance: accountBalances.get(a.code) ?? 0 }));
+
+    const totalRevenue = Number(
+      revenueAccounts.reduce((s, r) => s + r.balance, 0).toFixed(2),
+    );
+    const totalExpenses = Number(
+      expenseAccountsList.reduce((s, r) => s + r.balance, 0).toFixed(2),
+    );
+    const netIncome = Number((totalRevenue - totalExpenses).toFixed(2));
+    const profitMargin =
+      totalRevenue > 0 ? Number(((netIncome / totalRevenue) * 100).toFixed(1)) : 0;
+
+    const totalAssets = Number(
+      assetAccounts.reduce((s, r) => s + r.balance, 0).toFixed(2),
+    );
+    const totalLiabilities = Number(
+      liabilityAccounts.reduce((s, r) => s + r.balance, 0).toFixed(2),
+    );
+    const totalEquityBase = Number(
+      equityAccounts.reduce((s, r) => s + r.balance, 0).toFixed(2),
+    );
+    const totalEquityWithEarnings = Number(
+      (totalEquityBase + netIncome).toFixed(2),
+    );
+    const totalLiabAndEquity = Number(
+      (totalLiabilities + totalEquityWithEarnings).toFixed(2),
+    );
+
+    const cashBalance = accountBalances.get('1010') ?? 0;
+    const receivablesBalance = accountBalances.get('1100') ?? 0;
+    const payablesBalance = accountBalances.get('2010') ?? 0;
+
+    // Direct Cash Flow Statement computed from 1010 Operating Cash & Bank ledger entries
+    let collectionsInflowUsd = 0;
+    let expensesOutflowUsd = 0;
+    let refundsOutflowUsd = 0;
+    let vendorPaymentsOutflowUsd = 0;
+    for (const entry of state.ledger) {
+      const isRefundRef = entry.reference.startsWith('CN-');
+      const isVendorPayRef = entry.reference.startsWith('VPAY-');
+      for (const line of entry.lines) {
+        if (line.accountCode !== '1010') continue;
+        collectionsInflowUsd += line.debitUsd;
+        if (line.creditUsd > 0) {
+          if (isRefundRef) refundsOutflowUsd += line.creditUsd;
+          else if (isVendorPayRef) vendorPaymentsOutflowUsd += line.creditUsd;
+          else expensesOutflowUsd += line.creditUsd;
+        }
+      }
+    }
+    collectionsInflowUsd = Number(collectionsInflowUsd.toFixed(2));
+    expensesOutflowUsd = Number(expensesOutflowUsd.toFixed(2));
+    refundsOutflowUsd = Number(refundsOutflowUsd.toFixed(2));
+    vendorPaymentsOutflowUsd = Number(vendorPaymentsOutflowUsd.toFixed(2));
+    const totalCashOutflowUsd = Number(
+      (expensesOutflowUsd + refundsOutflowUsd + vendorPaymentsOutflowUsd).toFixed(2),
+    );
+    const netCashFlowUsd = Number(
+      (collectionsInflowUsd - totalCashOutflowUsd).toFixed(2),
+    );
+
+    return {
+      accountBalances,
+      revenueAccounts,
+      expenseAccountsList,
+      assetAccounts,
+      liabilityAccounts,
+      equityAccounts,
+      totalRevenue,
+      totalExpenses,
+      netIncome,
+      profitMargin,
+      totalAssets,
+      totalLiabilities,
+      totalEquityWithEarnings,
+      totalLiabAndEquity,
+      isBalanced: Math.abs(totalAssets - totalLiabAndEquity) < 0.02,
+      cashBalance,
+      receivablesBalance,
+      payablesBalance,
+      cashFlow: {
+        collectionsInflowUsd,
+        expensesOutflowUsd,
+        refundsOutflowUsd,
+        vendorPaymentsOutflowUsd,
+        totalCashOutflowUsd,
+        netCashFlowUsd,
+      },
+    };
+  }, [state.ledger, state.accounts]);
+
+  // AR Aging Buckets computed from open uncredited receivables
+  const arAging = useMemo(() => {
+    const now = Date.now();
+    const buckets = { d0_30: 0, d31_60: 0, d61_90: 0, d90_plus: 0 };
+    for (const inv of state.invoices) {
+      const remaining = Math.max(
+        0,
+        inv.totalUsd - (inv.creditedUsd ?? 0) - inv.paidUsd,
+      );
+      if (remaining <= 0.005) continue;
+      const ageDays = Math.max(
+        0,
+        Math.floor((now - new Date(inv.issuedAt).getTime()) / 86400_000),
+      );
+      if (ageDays <= 30) buckets.d0_30 += remaining;
+      else if (ageDays <= 60) buckets.d31_60 += remaining;
+      else if (ageDays <= 90) buckets.d61_90 += remaining;
+      else buckets.d90_plus += remaining;
+    }
+    return buckets;
+  }, [state.invoices]);
+
+  // AP Aging Buckets computed from open vendor bills
+  const apAging = useMemo(() => {
+    const now = Date.now();
+    const buckets = { d0_30: 0, d31_60: 0, d61_90: 0, d90_plus: 0 };
+    for (const bill of state.vendorBills) {
+      const remaining = Math.max(0, bill.totalUsd - bill.paidUsd);
+      if (remaining <= 0.005) continue;
+      const ageDays = Math.max(
+        0,
+        Math.floor((now - new Date(bill.issuedAt).getTime()) / 86400_000),
+      );
+      if (ageDays <= 30) buckets.d0_30 += remaining;
+      else if (ageDays <= 60) buckets.d31_60 += remaining;
+      else if (ageDays <= 90) buckets.d61_90 += remaining;
+      else buckets.d90_plus += remaining;
+    }
+    return buckets;
+  }, [state.vendorBills]);
+
+  const unbilledPurchaseOrders = useMemo(
+    () =>
+      state.purchaseOrders.filter(
+        (po) => !po.linkedBillId && po.status !== 'cancelled',
+      ),
+    [state.purchaseOrders],
+  );
+
+  const dueRecurringCount = useMemo(() => {
+    const now = Date.now();
+    return state.recurringInvoices.filter(
+      (r) => r.status === 'active' && new Date(r.nextRunDate).getTime() <= now,
+    ).length;
+  }, [state.recurringInvoices]);
+
+  const openPaymentModal = (inv: Invoice) => {
+    const remainingUsd = Math.max(
+      0,
+      Number((inv.totalUsd - (inv.creditedUsd ?? 0) - inv.paidUsd).toFixed(2)),
+    );
+    setPaymentInvoice(inv);
+    setPayAmountInput(usdToCurrencyDisplayNumber(remainingUsd, currency));
+    setPayMethod('bank_transfer');
+    setPayRef('');
+    setPayNote('');
+  };
+
+  const handleRecordPaymentSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!paymentInvoice) return;
+    const rawNum = Number(payAmountInput);
+    if (!Number.isFinite(rawNum) || rawNum <= 0) return;
+    const remainingUsd = Math.max(
+      0,
+      Number(
+        (
+          paymentInvoice.totalUsd -
+          (paymentInvoice.creditedUsd ?? 0) -
+          paymentInvoice.paidUsd
+        ).toFixed(2),
+      ),
+    );
+    const convertedUsd = currencyInputToUsd(rawNum, currency);
+    // Snap tiny rounding delta if user clicked "Pay Remaining"
+    const safeAmountUsd =
+      Math.abs(convertedUsd - remainingUsd) <= 0.05
+        ? remainingUsd
+        : convertedUsd;
+
+    setPayBusy(true);
+    const ok = await recordPartialPayment(paymentInvoice.id, {
+      amountUsd: safeAmountUsd,
+      method: payMethod,
+      reference: payRef.trim() || undefined,
+      note: payNote.trim() || undefined,
+    });
+    setPayBusy(false);
+    if (ok) {
+      setPaymentInvoice(null);
+    }
+  };
+
+  const openCreditNoteModal = (inv: Invoice) => {
+    const maxCreditUsd = Math.max(
+      0,
+      Number((inv.totalUsd - (inv.creditedUsd ?? 0)).toFixed(2)),
+    );
+    setCreditTargetInvoice(inv);
+    setCnFullCredit(true);
+    setCnAmountInput(usdToCurrencyDisplayNumber(maxCreditUsd, currency));
+    setCnReason('');
+  };
+
+  const creditNoteImpactPreview = useMemo(() => {
+    if (!creditTargetInvoice) return null;
+    const maxCreditUsd = Math.max(
+      0,
+      creditTargetInvoice.totalUsd - (creditTargetInvoice.creditedUsd ?? 0),
+    );
+    const requestedUsd = cnFullCredit
+      ? maxCreditUsd
+      : Math.min(
+          maxCreditUsd,
+          Math.max(0, currencyInputToUsd(Number(cnAmountInput) || 0, currency)),
+        );
+    const unpaidBefore = Math.max(0, maxCreditUsd - creditTargetInvoice.paidUsd);
+    const arReducedUsd = Math.min(requestedUsd, unpaidBefore);
+    const refundUsd = Math.max(0, requestedUsd - arReducedUsd);
+    return {
+      maxCreditUsd: Number(maxCreditUsd.toFixed(2)),
+      requestedUsd: Number(requestedUsd.toFixed(2)),
+      arReducedUsd: Number(arReducedUsd.toFixed(2)),
+      refundUsd: Number(refundUsd.toFixed(2)),
+    };
+  }, [creditTargetInvoice, cnFullCredit, cnAmountInput, currency]);
+
+  const handleIssueCreditNoteSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!creditTargetInvoice || !cnReason.trim()) return;
+    const rawNum = Number(cnAmountInput);
+    if (!cnFullCredit && (!Number.isFinite(rawNum) || rawNum <= 0)) return;
+
+    setCnBusy(true);
+    const ok = await issueCreditNote(creditTargetInvoice.id, {
+      fullCredit: cnFullCredit,
+      amountUsd: cnFullCredit ? undefined : currencyInputToUsd(rawNum, currency),
+      reason: cnReason.trim(),
+    });
+    setCnBusy(false);
+    if (ok) {
+      setCreditTargetInvoice(null);
+      setTab('creditNotes');
+    }
+  };
+
+  const recPreview = useMemo(() => {
+    const taxRate = getTaxRateForPack(countryPack);
+    const subUsd = recLines.reduce((sum, l) => {
+      const qty = Math.max(0, Number(l.quantity) || 0);
+      const priceInCurr = Math.max(0, Number(l.unitPriceInput) || 0);
+      return sum + qty * currencyInputToUsd(priceInCurr, currency);
+    }, 0);
+    const taxUsd = subUsd * taxRate;
+    return {
+      subtotalUsd: Number(subUsd.toFixed(2)),
+      taxRate,
+      taxUsd: Number(taxUsd.toFixed(2)),
+      totalUsd: Number((subUsd + taxUsd).toFixed(2)),
+    };
+  }, [recLines, countryPack, currency]);
+
+  const handleCreateRecurringSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!recTitle.trim() || !recPartyId) return;
+    const validLines = recLines
+      .map((l) => ({
+        description: l.description.trim(),
+        quantity: Math.max(1, Math.round(Number(l.quantity) || 1)),
+        unitPriceUsd: currencyInputToUsd(
+          Math.max(0, Number(l.unitPriceInput) || 0),
+          currency,
+        ),
+        itemId: l.itemId,
+      }))
+      .filter((l) => l.description.length > 0 && l.unitPriceUsd > 0);
+    if (validLines.length === 0) return;
+
+    setRecBusy(true);
+    const ok = await createRecurringInvoice({
+      title: recTitle.trim(),
+      partyId: recPartyId,
+      frequency: recFrequency,
+      lines: validLines,
+      nextRunDate: recNextRunDate || undefined,
+      endDate: recEndDate || undefined,
+      notes: recNotes.trim() || undefined,
+    });
+    setRecBusy(false);
+    if (ok) {
+      setRecModalOpen(false);
+      setRecTitle('');
+      setRecNextRunDate('');
+      setRecEndDate('');
+      setRecNotes('');
+      setRecLines([{ description: '', quantity: '1', unitPriceInput: '' }]);
+      setTab('recurring');
+    }
+  };
+
+  const quotePreview = useMemo(() => {
+    const taxRate = getTaxRateForPack(countryPack);
+    const subUsd = qtLines.reduce((sum, l) => {
+      const qty = Math.max(0, Number(l.quantity) || 0);
+      const priceInCurr = Math.max(0, Number(l.unitPriceInput) || 0);
+      return sum + qty * currencyInputToUsd(priceInCurr, currency);
+    }, 0);
+    const taxUsd = subUsd * taxRate;
+    return {
+      subtotalUsd: Number(subUsd.toFixed(2)),
+      taxRate,
+      taxUsd: Number(taxUsd.toFixed(2)),
+      totalUsd: Number((subUsd + taxUsd).toFixed(2)),
+    };
+  }, [qtLines, countryPack, currency]);
+
+  const handleCreateQuoteSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!qtPartyId) return;
+    const validLines = qtLines
+      .map((l) => ({
+        description: l.description.trim(),
+        quantity: Math.max(1, Math.round(Number(l.quantity) || 1)),
+        unitPriceUsd: currencyInputToUsd(
+          Math.max(0, Number(l.unitPriceInput) || 0),
+          currency,
+        ),
+        itemId: l.itemId,
+      }))
+      .filter((l) => l.description.length > 0 && l.unitPriceUsd > 0);
+    if (validLines.length === 0) return;
+
+    setQtBusy(true);
+    const ok = await createQuote({
+      partyId: qtPartyId,
+      lines: validLines,
+      validUntil: qtValidUntil || undefined,
+      notes: qtNotes.trim() || undefined,
+    });
+    setQtBusy(false);
+    if (ok) {
+      setQtLines([{ description: '', quantity: '1', unitPriceInput: '' }]);
+      setQtNotes('');
+      setQtValidUntil('');
+      closeQuoteDialog();
+      setTab('quotes');
+    }
+  };
+
+  const handleConvertQuote = async (quoteId: string) => {
+    setConvertingQuoteId(quoteId);
+    const ok = await convertQuoteToInvoice(quoteId);
+    setConvertingQuoteId(null);
+    if (ok) setTab('invoices');
+  };
+
+  const handleCreateExpenseSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const rawNum = Number(expAmountInput);
+    if (
+      !expVendor.trim() ||
+      !expDesc.trim() ||
+      !Number.isFinite(rawNum) ||
+      rawNum <= 0
+    ) {
+      return;
+    }
+    setExpBusy(true);
+    const ok = await createExpense({
+      vendorName: expVendor.trim(),
+      description: expDesc.trim(),
+      accountCode: expAccountCode,
+      projectId: expProjectId || null,
+      amountUsd: currencyInputToUsd(rawNum, currency),
+      expenseDate: expDate || undefined,
+      receiptRef: expReceipt.trim() || undefined,
+      approveImmediately: canPay ? expApproveNow : false,
+    });
+    setExpBusy(false);
+    if (ok) {
+      setExpenseModalOpen(false);
+      setExpVendor('');
+      setExpDesc('');
+      setExpAmountInput('');
+      setExpReceipt('');
+      setExpProjectId('');
+      setExpDate('');
+      setExpApproveNow(false);
+    }
+  };
+
+  const handleCreateAccountSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!accCode.trim() || !accNameFa.trim() || !accNameEn.trim()) return;
+    setAccBusy(true);
+    const ok = await createLedgerAccount({
+      code: accCode.trim(),
+      nameFa: accNameFa.trim(),
+      nameEn: accNameEn.trim(),
+      type: accType,
+    });
+    setAccBusy(false);
+    if (ok) {
+      setAccountModalOpen(false);
+      setAccCode('');
+      setAccNameFa('');
+      setAccNameEn('');
+      setAccType('expense');
+    }
+  };
+
+  const handleCreateVendorBillSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!billPoId && (!billVendorId || Number(billSubtotalInput) <= 0)) return;
+    setBillBusy(true);
+    const ok = await createVendorBill(
+      billPoId
+        ? {
+            purchaseOrderId: billPoId,
+            dueDate: billDueDate || undefined,
+            notes: billNotes.trim() || undefined,
+          }
+        : {
+            vendorId: billVendorId,
+            subtotalUsd: currencyInputToUsd(
+              Math.max(0, Number(billSubtotalInput) || 0),
+              currency,
+            ),
+            dueDate: billDueDate || undefined,
+            notes: billNotes.trim() || undefined,
+          },
+    );
+    setBillBusy(false);
+    if (ok) {
+      setBillModalOpen(false);
+      setBillPoId('');
+      setBillVendorId('');
+      setBillVendorLabel('');
+      setBillSubtotalInput('');
+      setBillDueDate('');
+      setBillNotes('');
+      setTab('vendorBills');
+    }
+  };
+
+  const openPayBillModal = (bill: VendorBill) => {
+    clearActionError();
+    const rem = Math.max(0, Number((bill.totalUsd - bill.paidUsd).toFixed(2)));
+    setPayBillTarget(bill);
+    setPayBillAmountInput(usdToCurrencyDisplayNumber(rem, currency));
+    setPayBillMethod('bank_transfer');
+    setPayBillRef('');
+    setPayBillNote('');
+  };
+
+  const handlePayBillSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!payBillTarget) return;
+    const rawNum = Number(payBillAmountInput);
+    if (!Number.isFinite(rawNum) || rawNum <= 0) return;
+    const rem = Math.max(
+      0,
+      Number((payBillTarget.totalUsd - payBillTarget.paidUsd).toFixed(2)),
+    );
+    const convertedUsd = currencyInputToUsd(rawNum, currency);
+    const safeAmountUsd =
+      Math.abs(convertedUsd - rem) <= 0.05 ? rem : convertedUsd;
+
+    setPayBillBusy(true);
+    const ok = await recordVendorBillPayment(payBillTarget.id, {
+      amountUsd: safeAmountUsd,
+      method: payBillMethod,
+      reference: payBillRef.trim() || undefined,
+      note: payBillNote.trim() || undefined,
+    });
+    setPayBillBusy(false);
+    if (ok) setPayBillTarget(null);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Executive Financial KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5">
+          <div className="text-[12px] font-medium text-[#6e6e73]">
+            {t(locale, 'finKpiRevenue')}
+          </div>
+          <div className="mt-2 text-[24px] font-semibold tracking-tight text-[#1d1d1f] tabular-nums">
+            {formatMoney(ledgerSummary.totalRevenue, currency, locale)}
+          </div>
+        </div>
+
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5">
+          <div className="text-[12px] font-medium text-[#6e6e73]">
+            {t(locale, 'finKpiExpenses')}
+          </div>
+          <div className="mt-2 text-[24px] font-semibold tracking-tight text-[#1d1d1f] tabular-nums">
+            {formatMoney(ledgerSummary.totalExpenses, currency, locale)}
+          </div>
+        </div>
+
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5">
+          <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73]">
+            <span>{t(locale, 'finKpiNetProfit')}</span>
+            <span className="tabular-nums text-[#0066cc]">
+              {ledgerSummary.profitMargin}%
+            </span>
+          </div>
+          <div
+            className={`mt-2 text-[24px] font-semibold tracking-tight tabular-nums ${
+              ledgerSummary.netIncome >= 0 ? 'text-emerald-700' : 'text-rose-600'
+            }`}
+          >
+            {formatMoney(ledgerSummary.netIncome, currency, locale)}
+          </div>
+        </div>
+
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5">
+          <div className="text-[12px] font-medium text-[#6e6e73]">
+            {t(locale, 'finKpiCashBalance')}
+          </div>
+          <div className="mt-2 text-[24px] font-semibold tracking-tight text-[#0066cc] tabular-nums">
+            {formatMoney(ledgerSummary.cashBalance, currency, locale)}
+          </div>
+          <div className="mt-1 text-[11.5px] text-[#6e6e73] tabular-nums">
+            {t(locale, 'finKpiReceivables')}:{' '}
+            {formatMoney(ledgerSummary.receivablesBalance, currency, locale)} ·{' '}
+            {t(locale, 'finKpiPayables')}:{' '}
+            {formatMoney(ledgerSummary.payablesBalance, currency, locale)}
+          </div>
+        </div>
+      </div>
+
+      {actionError && (
+        <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px]">
+          {translateError(locale, actionError)}
+        </div>
+      )}
+
+      {/* Active Sub-section Heading & Contextual Action Buttons */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f] tracking-tight">
+          {t(
+            locale,
+            (
+              {
+                invoices: 'invoicesTab',
+                quotes: 'quotesTab',
+                creditNotes: 'creditNotesTab',
+                recurring: 'recurringTab',
+                expenses: 'expensesTab',
+                vendorBills: 'vendorBillsTab',
+                accounts: 'accountsTab',
+                statements: 'statementsTab',
+                ledger: 'ledgerTab',
+              } as const
+            )[tab],
+          )}
+        </h2>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {(tab === 'invoices' ||
+            tab === 'vendorBills' ||
+            tab === 'expenses' ||
+            tab === 'ledger') && (
+            <button
+              type="button"
+              disabled={exportingCsv}
+              onClick={() =>
+                void handleExportCsv(
+                  tab === 'vendorBills' ? 'vendor_bills' : tab,
+                )
+              }
+              className="px-4 py-2 text-[13px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e5e5ea] border border-[#d2d2d7]/70 disabled:opacity-60 rounded-full inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {t(locale, 'csvExportBtn')}
+            </button>
+          )}
+          {tab === 'quotes' && canWriteQuotes && (
+            <button
+              type="button"
+              onClick={() => setLocalQuoteOpen(true)}
+              className="px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {t(locale, 'finNewQuoteBtn')}
+            </button>
+          )}
+          {tab === 'recurring' && canConvertQuotes && dueRecurringCount > 0 && (
+            <button
+              type="button"
+              disabled={runningDueAll}
+              onClick={async () => {
+                setRunningDueAll(true);
+                await runDueRecurringInvoices();
+                setRunningDueAll(false);
+              }}
+              className="px-4 py-2 text-[13px] font-medium text-[#1d1d1f] bg-amber-100 hover:bg-amber-200 disabled:opacity-60 rounded-full inline-flex items-center gap-1.5 transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              {t(locale, 'finRunDueNowBtn')} ({formatNumber(dueRecurringCount, locale)})
+            </button>
+          )}
+          {tab === 'recurring' && canWriteQuotes && (
+            <button
+              type="button"
+              onClick={() => setRecModalOpen(true)}
+              className="px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {t(locale, 'finNewRecurringBtn')}
+            </button>
+          )}
+          {tab === 'expenses' && canSubmitExpenses && (
+            <button
+              type="button"
+              onClick={() => setExpenseModalOpen(true)}
+              className="px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {t(locale, 'finNewExpenseBtn')}
+            </button>
+          )}
+          {tab === 'vendorBills' && canCreateVendorBill && (
+            <button
+              type="button"
+              onClick={() => {
+                clearActionError();
+                setBillModalOpen(true);
+              }}
+              className="px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {t(locale, 'finNewVendorBillBtn')}
+            </button>
+          )}
+          {tab === 'accounts' && canPay && (
+            <button
+              type="button"
+              onClick={() => setAccountModalOpen(true)}
+              className="px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {t(locale, 'finNewAccountBtn')}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* ==================== TAB 1: INVOICES & PARTIAL PAYMENTS ==================== */}
+      {tab === 'invoices' && (
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[220px] max-w-sm">
+              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={invQuery}
+                onChange={(e) => {
+                  setInvQuery(e.target.value);
+                  setInvPage(1);
+                }}
+                placeholder={t(locale, 'pagSearchRecordsPh')}
+                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+              />
+            </div>
+            <select
+              value={invStatus}
+              onChange={(e) => {
+                setInvStatus(e.target.value as 'all' | InvoiceStatus);
+                setInvPage(1);
+              }}
+              className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+            >
+              <option value="all">{t(locale, 'all')}</option>
+              <option value="unpaid">{t(locale, 'unpaid')}</option>
+              <option value="partial">{t(locale, 'finPartialStatus')}</option>
+              <option value="paid">{t(locale, 'markPaid')}</option>
+              <option value="credited">{t(locale, 'finStatusCredited')}</option>
+            </select>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13.5px]">
+              <thead>
+                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                  <th className="text-start font-medium px-6 py-3.5">
+                    {t(locale, 'invoiceNumber')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'party')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'issuedAt')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'status')}
+                  </th>
+                  <th className="text-end font-medium px-4 py-3.5">
+                    {t(locale, 'total')}
+                  </th>
+                  <th className="text-end font-medium px-6 py-3.5">
+                    {t(locale, 'actions')}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#f5f5f7]">
+                {invoicesQuery.items.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={6}
+                      className="px-6 py-10 text-center text-[13px] text-[#86868b]"
+                    >
+                      {t(locale, 'noResults')}
+                    </td>
+                  </tr>
+                ) : (
+                  invoicesQuery.items.map((inv) => {
+                    const party = state.parties.find((p) => p.id === inv.partyId);
+                    const linkedProject = inv.projectId
+                      ? state.projects.find((pr) => pr.id === inv.projectId)
+                      : undefined;
+                    const linkedQuote = inv.quoteId
+                      ? state.quotes.find((qt) => qt.id === inv.quoteId)
+                      : undefined;
+                    const creditedUsd = inv.creditedUsd ?? 0;
+                    const maxCreditUsd = Math.max(
+                      0,
+                      Number((inv.totalUsd - creditedUsd).toFixed(2)),
+                    );
+                    const remainingUsd = Math.max(
+                      0,
+                      Number((inv.totalUsd - creditedUsd - inv.paidUsd).toFixed(2)),
+                    );
+                    const isExpanded = expandedInvoiceId === inv.id;
+
+                    return (
+                      <Fragment key={inv.id}>
+                        <tr className="hover:bg-[#f5f5f7]/60 transition-colors">
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <div className="font-mono text-[13px] font-semibold text-[#1d1d1f]">
+                              {inv.number}
+                            </div>
+                            {linkedProject && (
+                              <div className="text-[11.5px] text-[#6e6e73] mt-0.5">
+                                {t(locale, 'projectsSourceProject')} ·{' '}
+                                {linkedProject.code}
+                              </div>
+                            )}
+                            {linkedQuote && (
+                              <div className="text-[11.5px] text-[#6e6e73] mt-0.5">
+                                {t(locale, 'finSourceQuote')} · {linkedQuote.number}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-4 text-[#1d1d1f] font-medium">
+                            {party ? pickText(party.name, locale) : '—'}
+                          </td>
+                          <td className="px-4 py-4 text-[12.5px] text-[#6e6e73] tabular-nums whitespace-nowrap">
+                            <div>{formatDate(inv.issuedAt, calendar, locale)}</div>
+                            {inv.dueDate && (
+                              <div className="text-[11px] text-[#86868b]">
+                                {t(locale, 'finPrintDueDate')}:{' '}
+                                {formatDate(inv.dueDate, calendar, locale)}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-4 whitespace-nowrap text-[12.5px] font-medium">
+                            {inv.status === 'credited' ? (
+                              <span className="text-rose-700">
+                                {t(locale, 'finStatusCredited')}
+                              </span>
+                            ) : inv.status === 'paid' ? (
+                              <span className="text-emerald-700">
+                                {t(locale, 'markPaid')}
+                              </span>
+                            ) : inv.status === 'partial' ? (
+                              <span className="text-[#0066cc]">
+                                {t(locale, 'finPartialStatus')}
+                              </span>
+                            ) : (
+                              <span className="text-amber-700">
+                                {t(locale, 'unpaid')}
+                              </span>
+                            )}
+                            {inv.payments.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedInvoiceId(isExpanded ? null : inv.id)
+                                }
+                                className="ms-2 inline-flex items-center gap-0.5 text-[11.5px] text-[#6e6e73] hover:text-[#1d1d1f]"
+                              >
+                                ({inv.payments.length})
+                                {isExpanded ? (
+                                  <ChevronUp className="w-3 h-3" />
+                                ) : (
+                                  <ChevronDown className="w-3 h-3" />
+                                )}
+                              </button>
+                            )}
+                          </td>
+                          <td className="px-4 py-4 text-end tabular-nums whitespace-nowrap">
+                            <div className="font-semibold text-[#1d1d1f]">
+                              {formatMoney(inv.totalUsd, currency, locale)}
+                            </div>
+                            {creditedUsd > 0.005 && (
+                              <div className="text-[11.5px] text-rose-700">
+                                {t(locale, 'finCreditedAmount')}:{' '}
+                                {formatMoney(creditedUsd, currency, locale)}
+                              </div>
+                            )}
+                            {remainingUsd > 0.005 ? (
+                              <div className="text-[11.5px] text-amber-700">
+                                {t(locale, 'finRemainingBalance')}:{' '}
+                                {formatMoney(remainingUsd, currency, locale)}
+                              </div>
+                            ) : (
+                              <div className="text-[11.5px] text-[#6e6e73]">
+                                {t(locale, 'tax')} {(inv.taxRate * 100).toFixed(1)}%
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-6 py-4 text-end whitespace-nowrap">
+                            <div className="inline-flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setPrintTarget({ invoice: inv })}
+                                className="px-3 py-1.5 text-[12px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                              >
+                                <Printer className="w-3.5 h-3.5" />
+                                {t(locale, 'finPrintPreviewBtn')}
+                              </button>
+
+                              {canPay && maxCreditUsd > 0.005 && (
+                                <button
+                                  type="button"
+                                  onClick={() => openCreditNoteModal(inv)}
+                                  className="px-3 py-1.5 text-[12px] font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-full inline-flex items-center gap-1 transition-colors"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                  {t(locale, 'finIssueCreditNoteBtn')}
+                                </button>
+                              )}
+
+                              {canPay &&
+                                inv.status !== 'paid' &&
+                                inv.status !== 'credited' &&
+                                remainingUsd > 0.005 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openPaymentModal(inv)}
+                                    className="px-3.5 py-1.5 text-[12px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                                  >
+                                    <CreditCard className="w-3.5 h-3.5" />
+                                    {t(locale, 'finRecordPaymentBtn')}
+                                  </button>
+                                )}
+                            </div>
+                          </td>
+                        </tr>
+
+                        {isExpanded && inv.payments.length > 0 && (
+                          <tr key={`${inv.id}-history`} className="bg-[#f5f5f7]/40">
+                            <td colSpan={6} className="px-6 py-3.5">
+                              <div className="text-[12px] font-semibold text-[#6e6e73] mb-2">
+                                {t(locale, 'finPaymentHistoryTitle')}
+                              </div>
+                              <div className="space-y-1.5">
+                                {inv.payments.map((pay) => (
+                                  <div
+                                    key={pay.id}
+                                    className="flex flex-wrap items-center justify-between gap-3 text-[12.5px] bg-white border border-[#d2d2d7]/50 rounded-[12px] px-4 py-2"
+                                  >
+                                    <div className="flex flex-wrap items-center gap-2 text-[#424245]">
+                                      <span className="font-mono font-medium text-[#1d1d1f]">
+                                        {pay.reference}
+                                      </span>
+                                      <span>·</span>
+                                      <span>{tPaymentMethod(locale, pay.method)}</span>
+                                      <span>·</span>
+                                      <span className="tabular-nums text-[#6e6e73]">
+                                        {formatDate(pay.paidAt, calendar, locale, true)}
+                                      </span>
+                                      {pay.note && (
+                                        <>
+                                          <span>·</span>
+                                          <span className="text-[#6e6e73]">
+                                            {pay.note}
+                                          </span>
+                                        </>
+                                      )}
+                                    </div>
+                                    <span className="font-mono tabular-nums font-semibold text-emerald-700">
+                                      {formatMoney(pay.amountUsd, currency, locale)}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+          <PaginationBar
+            page={invoicesQuery.page}
+            pageSize={invoicesQuery.pageSize}
+            total={invoicesQuery.total}
+            totalPages={invoicesQuery.totalPages}
+            loading={invoicesQuery.loading}
+            onPageChange={setInvPage}
+            onPageSizeChange={setInvPageSize}
+          />
+        </div>
+      )}
+
+      {/* ==================== TAB 2: QUOTES & ESTIMATES ==================== */}
+      {tab === 'quotes' && (
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[220px] max-w-sm">
+              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={qtQuery}
+                onChange={(e) => {
+                  setQtQuery(e.target.value);
+                  setQtPage(1);
+                }}
+                placeholder={t(locale, 'pagSearchRecordsPh')}
+                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+              />
+            </div>
+            <select
+              value={qtStatus}
+              onChange={(e) => {
+                setQtStatus(e.target.value as 'all' | QuoteStatus);
+                setQtPage(1);
+              }}
+              className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+            >
+              <option value="all">{t(locale, 'all')}</option>
+              {(['draft', 'sent', 'accepted', 'declined', 'converted'] as const).map(
+                (st) => (
+                  <option key={st} value={st}>
+                    {tQuoteStatus(locale, st)}
+                  </option>
+                ),
+              )}
+            </select>
+          </div>
+          {quotesQuery.items.length === 0 ? (
+            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b]">
+              {qtQuery || qtStatus !== 'all'
+                ? t(locale, 'noResults')
+                : t(locale, 'finNoQuotesYet')}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13.5px]">
+                <thead>
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                    <th className="text-start font-medium px-6 py-3.5">
+                      {t(locale, 'finQuoteNumber')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'party')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'finValidUntil')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'status')}
+                    </th>
+                    <th className="text-end font-medium px-4 py-3.5">
+                      {t(locale, 'total')}
+                    </th>
+                    <th className="text-end font-medium px-6 py-3.5">
+                      {t(locale, 'actions')}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f5f5f7]">
+                  {quotesQuery.items.map((qt) => {
+                    const party = state.parties.find((p) => p.id === qt.partyId);
+                    const linkedInv = qt.linkedInvoiceId
+                      ? state.invoices.find((i) => i.id === qt.linkedInvoiceId)
+                      : undefined;
+                    return (
+                      <tr
+                        key={qt.id}
+                        className="hover:bg-[#f5f5f7]/60 transition-colors"
+                      >
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <div className="font-mono text-[13px] font-semibold text-[#1d1d1f]">
+                            {qt.number}
+                          </div>
+                          {linkedInv && (
+                            <div className="text-[11.5px] text-emerald-700 font-mono mt-0.5">
+                              → {linkedInv.number}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-4 text-[#1d1d1f] font-medium">
+                          {party ? pickText(party.name, locale) : '—'}
+                        </td>
+                        <td className="px-4 py-4 text-[12.5px] text-[#6e6e73] tabular-nums whitespace-nowrap">
+                          {formatDate(qt.validUntil, calendar, locale)}
+                        </td>
+                        <td className="px-4 py-4 whitespace-nowrap">
+                          {qt.status === 'converted' || !canWriteQuotes ? (
+                            <span
+                              className={`text-[12.5px] font-medium ${
+                                qt.status === 'converted'
+                                  ? 'text-emerald-700'
+                                  : qt.status === 'declined'
+                                    ? 'text-rose-600'
+                                    : 'text-[#0066cc]'
+                              }`}
+                            >
+                              {tQuoteStatus(locale, qt.status)}
+                            </span>
+                          ) : (
+                            <select
+                              value={qt.status}
+                              onChange={(e) =>
+                                updateQuoteStatus(
+                                  qt.id,
+                                  e.target.value as Exclude<
+                                    QuoteStatus,
+                                    'converted'
+                                  >,
+                                )
+                              }
+                              className="px-3 py-1 text-[12px] bg-[#f5f5f7]/80 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:bg-white focus:border-[#0071e3] transition-colors"
+                            >
+                              {EDITABLE_QUOTE_STATUSES.map((st) => (
+                                <option key={st} value={st}>
+                                  {tQuoteStatus(locale, st)}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </td>
+                        <td className="px-4 py-4 text-end tabular-nums whitespace-nowrap">
+                          <div className="font-semibold text-[#1d1d1f]">
+                            {formatMoney(qt.totalUsd, currency, locale)}
+                          </div>
+                          <div className="text-[11.5px] text-[#6e6e73]">
+                            {t(locale, 'tax')} {(qt.taxRate * 100).toFixed(1)}%
+                          </div>
+                        </td>
+                        <td className="px-6 py-4 text-end whitespace-nowrap">
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setPrintTarget({ quote: qt })}
+                              className="px-3 py-1.5 text-[12px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                              {t(locale, 'finPrintPreviewBtn')}
+                            </button>
+                            {canConvertQuotes && qt.status !== 'converted' && (
+                              <button
+                                type="button"
+                                disabled={convertingQuoteId === qt.id}
+                                onClick={() => handleConvertQuote(qt.id)}
+                                className="px-3.5 py-1.5 text-[12px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full inline-flex items-center gap-1 transition-colors"
+                              >
+                                <FileText className="w-3.5 h-3.5" />
+                                {t(locale, 'finConvertToInvoiceBtn')}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <PaginationBar
+            page={quotesQuery.page}
+            pageSize={quotesQuery.pageSize}
+            total={quotesQuery.total}
+            totalPages={quotesQuery.totalPages}
+            loading={quotesQuery.loading}
+            onPageChange={setQtPage}
+            onPageSizeChange={setQtPageSize}
+          />
+        </div>
+      )}
+
+      {/* ==================== TAB 2B: CREDIT NOTES & REFUNDS ==================== */}
+      {tab === 'creditNotes' && (
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[220px] max-w-sm">
+              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={cnQuery}
+                onChange={(e) => {
+                  setCnQuery(e.target.value);
+                  setCnPage(1);
+                }}
+                placeholder={t(locale, 'pagSearchRecordsPh')}
+                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {creditNotesQuery.items.length === 0 ? (
+            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b]">
+              {cnQuery ? t(locale, 'noResults') : t(locale, 'finNoCreditNotesYet')}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13.5px]">
+                <thead>
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                    <th className="text-start font-medium px-6 py-3.5">
+                      {t(locale, 'finCreditNoteNumber')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'finSourceInvoice')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'party')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'finCreditReasonLabel')}
+                    </th>
+                    <th className="text-end font-medium px-6 py-3.5">
+                      {t(locale, 'total')}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f5f5f7]">
+                  {creditNotesQuery.items.map((cn) => {
+                    const party = state.parties.find((p) => p.id === cn.partyId);
+                    const inv = state.invoices.find((i) => i.id === cn.invoiceId);
+                    return (
+                      <tr
+                        key={cn.id}
+                        className="hover:bg-[#f5f5f7]/60 transition-colors"
+                      >
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <div className="font-mono text-[13px] font-semibold text-rose-700">
+                            {cn.number}
+                          </div>
+                          <div className="text-[11.5px] text-[#86868b] tabular-nums">
+                            {formatDate(cn.issuedAt, calendar, locale)}
+                          </div>
+                        </td>
+                        <td className="px-4 py-4 font-mono text-[13px] text-[#1d1d1f] whitespace-nowrap">
+                          {inv?.number ?? cn.invoiceId}
+                        </td>
+                        <td className="px-4 py-4 font-medium text-[#1d1d1f]">
+                          {party ? pickText(party.name, locale) : '—'}
+                        </td>
+                        <td className="px-4 py-4 text-[#424245]">
+                          <div>{cn.reason}</div>
+                          <div className="text-[11.5px] text-[#86868b] mt-0.5 tabular-nums">
+                            {cn.arReducedUsd > 0 && (
+                              <span className="me-3">
+                                {t(locale, 'finCreditArHint')}:{' '}
+                                {formatMoney(cn.arReducedUsd, currency, locale)}
+                              </span>
+                            )}
+                            {cn.refundUsd > 0 && (
+                              <span>
+                                {t(locale, 'finCreditRefundHint')}:{' '}
+                                {formatMoney(cn.refundUsd, currency, locale)}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-6 py-4 text-end tabular-nums whitespace-nowrap">
+                          <div className="font-semibold text-rose-700">
+                            -{formatMoney(cn.totalUsd, currency, locale)}
+                          </div>
+                          <div className="text-[11px] text-[#86868b]">
+                            {cn.createdByName}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <PaginationBar
+            page={creditNotesQuery.page}
+            pageSize={creditNotesQuery.pageSize}
+            total={creditNotesQuery.total}
+            totalPages={creditNotesQuery.totalPages}
+            loading={creditNotesQuery.loading}
+            onPageChange={setCnPage}
+            onPageSizeChange={setCnPageSize}
+          />
+        </div>
+      )}
+
+      {/* ==================== TAB 2C: RECURRING INVOICES ==================== */}
+      {tab === 'recurring' && (
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[220px] max-w-sm">
+              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={recQuery}
+                onChange={(e) => {
+                  setRecQuery(e.target.value);
+                  setRecPage(1);
+                }}
+                placeholder={t(locale, 'pagSearchRecordsPh')}
+                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+              />
+            </div>
+            <select
+              value={recStatus}
+              onChange={(e) => {
+                setRecStatus(
+                  e.target.value as 'all' | RecurringScheduleStatus,
+                );
+                setRecPage(1);
+              }}
+              className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+            >
+              <option value="all">{t(locale, 'all')}</option>
+              {(['active', 'paused', 'completed'] as const).map((st) => (
+                <option key={st} value={st}>
+                  {tRecurringScheduleStatus(locale, st)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {recurringQuery.items.length === 0 ? (
+            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b]">
+              {recQuery || recStatus !== 'all'
+                ? t(locale, 'noResults')
+                : t(locale, 'finNoRecurringYet')}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13.5px]">
+                <thead>
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                    <th className="text-start font-medium px-6 py-3.5">
+                      {t(locale, 'finRecurringTitleLabel')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'party')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'finNextRunDate')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'finGeneratedCountLabel')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'status')}
+                    </th>
+                    <th className="text-end font-medium px-4 py-3.5">
+                      {t(locale, 'total')}
+                    </th>
+                    <th className="text-end font-medium px-6 py-3.5">
+                      {t(locale, 'actions')}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f5f5f7]">
+                  {recurringQuery.items.map((rec) => {
+                    const party = state.parties.find((p) => p.id === rec.partyId);
+                    const isDue =
+                      rec.status === 'active' &&
+                      new Date(rec.nextRunDate).getTime() <= Date.now();
+                    return (
+                      <tr
+                        key={rec.id}
+                        className="hover:bg-[#f5f5f7]/60 transition-colors"
+                      >
+                        <td className="px-6 py-4">
+                          <div className="font-semibold text-[#1d1d1f]">
+                            {rec.title}
+                          </div>
+                          <div className="text-[11.5px] text-[#6e6e73] mt-0.5">
+                            {tRecurringFrequency(locale, rec.frequency)} ·{' '}
+                            {formatNumber(rec.lines.length, locale)}{' '}
+                            {t(locale, 'itemsSummary')}
+                          </div>
+                        </td>
+                        <td className="px-4 py-4 font-medium text-[#1d1d1f]">
+                          {party ? pickText(party.name, locale) : '—'}
+                        </td>
+                        <td className="px-4 py-4 text-[12.5px] tabular-nums whitespace-nowrap">
+                          <div
+                            className={
+                              isDue ? 'font-semibold text-amber-700' : 'text-[#424245]'
+                            }
+                          >
+                            {formatDate(rec.nextRunDate, calendar, locale)}
+                            {isDue && (
+                              <span className="ms-2 text-[11px] font-semibold text-amber-700">
+                                · {t(locale, 'finDueBadge')}
+                              </span>
+                            )}
+                          </div>
+                          {rec.endDate && (
+                            <div className="text-[11px] text-[#86868b]">
+                              {t(locale, 'finEndDateOptional')}:{' '}
+                              {formatDate(rec.endDate, calendar, locale)}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-4 font-mono tabular-nums text-[#424245]">
+                          {formatNumber(rec.generatedCount, locale)}
+                        </td>
+                        <td className="px-4 py-4 whitespace-nowrap text-[12.5px] font-medium">
+                          {rec.status === 'active' ? (
+                            <span className="text-emerald-700">
+                              {tRecurringScheduleStatus(locale, rec.status)}
+                            </span>
+                          ) : rec.status === 'paused' ? (
+                            <span className="text-amber-700">
+                              {tRecurringScheduleStatus(locale, rec.status)}
+                            </span>
+                          ) : (
+                            <span className="text-[#6e6e73]">
+                              {tRecurringScheduleStatus(locale, rec.status)}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-4 text-end font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap">
+                          {formatMoney(rec.totalUsd, currency, locale)}
+                        </td>
+                        <td className="px-6 py-4 text-end whitespace-nowrap">
+                          <div className="inline-flex items-center gap-2">
+                            {canConvertQuotes && rec.status !== 'completed' && (
+                              <button
+                                type="button"
+                                disabled={runningRecId === rec.id}
+                                onClick={async () => {
+                                  setRunningRecId(rec.id);
+                                  await runRecurringInvoiceNow(rec.id);
+                                  setRunningRecId(null);
+                                }}
+                                className="px-3 py-1.5 text-[12px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full inline-flex items-center gap-1 transition-colors"
+                              >
+                                <RefreshCw className="w-3.5 h-3.5" />
+                                {t(locale, 'finGenerateNowBtn')}
+                              </button>
+                            )}
+                            {canWriteQuotes && rec.status !== 'completed' && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateRecurringStatus(
+                                    rec.id,
+                                    rec.status === 'active' ? 'paused' : 'active',
+                                  )
+                                }
+                                className="px-3 py-1.5 text-[12px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                              >
+                                {rec.status === 'active' ? (
+                                  <>
+                                    <Pause className="w-3.5 h-3.5" />
+                                    {t(locale, 'finPauseScheduleBtn')}
+                                  </>
+                                ) : (
+                                  <>
+                                    <Play className="w-3.5 h-3.5" />
+                                    {t(locale, 'finResumeScheduleBtn')}
+                                  </>
+                                )}
+                              </button>
+                            )}
+                            {canWriteQuotes &&
+                              (confirmDeleteRecId === rec.id ? (
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      await deleteRecurringInvoice(rec.id);
+                                      setConfirmDeleteRecId(null);
+                                    }}
+                                    className="px-2.5 py-1 text-[11.5px] font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-full"
+                                  >
+                                    {t(locale, 'finConfirmDeleteSchedule')}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteRecId(null)}
+                                    className="px-2 py-1 text-[11.5px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                                  >
+                                    {t(locale, 'cancel')}
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteRecId(rec.id)}
+                                  className="text-[#86868b] hover:text-rose-600 p-1 transition-colors"
+                                  aria-label={t(locale, 'remove')}
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              ))}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <PaginationBar
+            page={recurringQuery.page}
+            pageSize={recurringQuery.pageSize}
+            total={recurringQuery.total}
+            totalPages={recurringQuery.totalPages}
+            loading={recurringQuery.loading}
+            onPageChange={setRecPage}
+            onPageSizeChange={setRecPageSize}
+          />
+        </div>
+      )}
+
+      {/* ==================== TAB 3: EXPENSES ==================== */}
+      {tab === 'expenses' && (
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[220px] max-w-sm">
+              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={expQuery}
+                onChange={(e) => {
+                  setExpQuery(e.target.value);
+                  setExpPage(1);
+                }}
+                placeholder={t(locale, 'pagSearchRecordsPh')}
+                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+              />
+            </div>
+            <select
+              value={expStatus}
+              onChange={(e) => {
+                setExpStatus(e.target.value as 'all' | ExpenseStatus);
+                setExpPage(1);
+              }}
+              className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+            >
+              <option value="all">{t(locale, 'all')}</option>
+              <option value="pending">{tExpenseStatus(locale, 'pending')}</option>
+              <option value="approved">{tExpenseStatus(locale, 'approved')}</option>
+              <option value="rejected">{tExpenseStatus(locale, 'rejected')}</option>
+            </select>
+          </div>
+          {expensesQuery.items.length === 0 ? (
+            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b]">
+              {expQuery || expStatus !== 'all'
+                ? t(locale, 'noResults')
+                : t(locale, 'finNoExpensesYet')}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13.5px]">
+                <thead>
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                    <th className="text-start font-medium px-6 py-3.5">
+                      {t(locale, 'finExpenseNumber')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'finVendorLabel')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'finExpenseAccountLabel')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'status')}
+                    </th>
+                    <th className="text-end font-medium px-4 py-3.5">
+                      {t(locale, 'total')}
+                    </th>
+                    <th className="text-end font-medium px-6 py-3.5">
+                      {t(locale, 'actions')}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f5f5f7]">
+                  {expensesQuery.items.map((exp) => {
+                    const acc = state.accounts.find(
+                      (a) => a.code === exp.accountCode,
+                    );
+                    const prj = exp.projectId
+                      ? state.projects.find((p) => p.id === exp.projectId)
+                      : undefined;
+                    return (
+                      <tr
+                        key={exp.id}
+                        className="hover:bg-[#f5f5f7]/60 transition-colors"
+                      >
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <div className="font-mono text-[13px] font-semibold text-[#1d1d1f]">
+                            {exp.number}
+                          </div>
+                          <div className="text-[11.5px] text-[#86868b] tabular-nums">
+                            {formatDate(exp.expenseDate, calendar, locale)}
+                          </div>
+                        </td>
+                        <td className="px-4 py-4">
+                          <div className="font-medium text-[#1d1d1f]">
+                            {exp.vendorName}
+                          </div>
+                          <div className="text-[12px] text-[#6e6e73]">
+                            {exp.description}
+                          </div>
+                          <div className="text-[11.5px] text-[#86868b] mt-0.5 flex flex-wrap items-center gap-1.5">
+                            <span>{exp.createdByName}</span>
+                            {prj && (
+                              <>
+                                <span>·</span>
+                                <span className="font-mono text-[#0066cc]">
+                                  {prj.code}
+                                </span>
+                              </>
+                            )}
+                            {exp.receiptRef && (
+                              <>
+                                <span>·</span>
+                                <span className="font-mono">
+                                  {exp.receiptRef}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-4 text-[12.5px] text-[#424245] whitespace-nowrap">
+                          <span className="font-mono text-[#86868b] me-1.5">
+                            {exp.accountCode}
+                          </span>
+                          {acc ? pickText(acc.name, locale) : ''}
+                        </td>
+                        <td className="px-4 py-4 whitespace-nowrap text-[12.5px] font-medium">
+                          <span
+                            className={
+                              exp.status === 'approved'
+                                ? 'text-emerald-700'
+                                : exp.status === 'rejected'
+                                  ? 'text-rose-600'
+                                  : 'text-amber-700'
+                            }
+                          >
+                            {tExpenseStatus(locale, exp.status)}
+                          </span>
+                        </td>
+                        <td className="px-4 py-4 text-end font-mono tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap">
+                          {formatMoney(exp.amountUsd, currency, locale)}
+                        </td>
+                        <td className="px-6 py-4 text-end whitespace-nowrap">
+                          {canPay && exp.status === 'pending' ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => decideExpense(exp.id, 'approved')}
+                                className="px-3.5 py-1.5 text-[12px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                                {t(locale, 'finApproveBtn')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => decideExpense(exp.id, 'rejected')}
+                                className="px-3 py-1.5 text-[12px] font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-full transition-colors"
+                              >
+                                {t(locale, 'finRejectBtn')}
+                              </button>
+                            </div>
+                          ) : canPay && exp.status !== 'approved' ? (
+                            <button
+                              type="button"
+                              onClick={() => deleteExpense(exp.id)}
+                              className="text-[#86868b] hover:text-rose-600 p-1 transition-colors"
+                              aria-label={t(locale, 'remove')}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          ) : (
+                            <span className="text-[#d2d2d7]">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <PaginationBar
+            page={expensesQuery.page}
+            pageSize={expensesQuery.pageSize}
+            total={expensesQuery.total}
+            totalPages={expensesQuery.totalPages}
+            loading={expensesQuery.loading}
+            onPageChange={setExpPage}
+            onPageSizeChange={setExpPageSize}
+          />
+        </div>
+      )}
+
+      {/* ==================== TAB 3B: VENDOR BILLS & ACCOUNTS PAYABLE ==================== */}
+      {tab === 'vendorBills' && (
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[220px] max-w-sm">
+              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={billQuery}
+                onChange={(e) => {
+                  setBillQuery(e.target.value);
+                  setBillPage(1);
+                }}
+                placeholder={t(locale, 'pagSearchRecordsPh')}
+                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+              />
+            </div>
+            <select
+              value={billStatus}
+              onChange={(e) => {
+                setBillStatus(e.target.value as 'all' | VendorBillStatus);
+                setBillPage(1);
+              }}
+              className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+            >
+              <option value="all">{t(locale, 'all')}</option>
+              <option value="unpaid">{tVendorBillStatus(locale, 'unpaid')}</option>
+              <option value="partial">{tVendorBillStatus(locale, 'partial')}</option>
+              <option value="paid">{tVendorBillStatus(locale, 'paid')}</option>
+            </select>
+          </div>
+
+          {vendorBillsQuery.items.length === 0 ? (
+            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b]">
+              {billQuery || billStatus !== 'all'
+                ? t(locale, 'noResults')
+                : t(locale, 'finNoVendorBillsYet')}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13.5px]">
+                <thead>
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                    <th className="text-start font-medium px-6 py-3.5">
+                      {t(locale, 'finBillNumberCol')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'finVendorLabel')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'issuedAt')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'status')}
+                    </th>
+                    <th className="text-end font-medium px-4 py-3.5">
+                      {t(locale, 'total')}
+                    </th>
+                    <th className="text-end font-medium px-6 py-3.5">
+                      {t(locale, 'actions')}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f5f5f7]">
+                  {vendorBillsQuery.items.map((bill) => {
+                    const vendor = state.parties.find((p) => p.id === bill.vendorId);
+                    const linkedPo = bill.purchaseOrderId
+                      ? state.purchaseOrders.find((p) => p.id === bill.purchaseOrderId)
+                      : undefined;
+                    const remainingUsd = Math.max(
+                      0,
+                      Number((bill.totalUsd - bill.paidUsd).toFixed(2)),
+                    );
+                    const isExpanded = expandedBillId === bill.id;
+
+                    return (
+                      <Fragment key={bill.id}>
+                        <tr className="hover:bg-[#f5f5f7]/60 transition-colors">
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <div className="font-mono text-[13px] font-semibold text-[#1d1d1f]">
+                              {bill.number}
+                            </div>
+                            {linkedPo && (
+                              <div className="text-[11.5px] text-[#6e6e73] font-mono mt-0.5">
+                                {t(locale, 'finLinkedPoPrefix')} · {linkedPo.number}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-4">
+                            <div className="font-medium text-[#1d1d1f]">
+                              {vendor ? pickText(vendor.name, locale) : '—'}
+                            </div>
+                            {bill.notes && (
+                              <div className="text-[11.5px] text-[#6e6e73] truncate max-w-[260px]">
+                                {bill.notes}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-4 text-[12.5px] text-[#6e6e73] tabular-nums whitespace-nowrap">
+                            <div>{formatDate(bill.issuedAt, calendar, locale)}</div>
+                            {bill.dueDate && (
+                              <div className="text-[11px] text-[#86868b]">
+                                {t(locale, 'finPrintDueDate')}:{' '}
+                                {formatDate(bill.dueDate, calendar, locale)}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-4 whitespace-nowrap text-[12.5px] font-medium">
+                            <span
+                              className={
+                                bill.status === 'paid'
+                                  ? 'text-emerald-700'
+                                  : bill.status === 'partial'
+                                    ? 'text-[#0066cc]'
+                                    : 'text-amber-700'
+                              }
+                            >
+                              {tVendorBillStatus(locale, bill.status)}
+                            </span>
+                            {bill.payments.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedBillId(isExpanded ? null : bill.id)
+                                }
+                                className="ms-2 inline-flex items-center gap-0.5 text-[11.5px] text-[#6e6e73] hover:text-[#1d1d1f]"
+                              >
+                                ({bill.payments.length})
+                                {isExpanded ? (
+                                  <ChevronUp className="w-3 h-3" />
+                                ) : (
+                                  <ChevronDown className="w-3 h-3" />
+                                )}
+                              </button>
+                            )}
+                          </td>
+                          <td className="px-4 py-4 text-end tabular-nums whitespace-nowrap">
+                            <div className="font-semibold text-[#1d1d1f]">
+                              {formatMoney(bill.totalUsd, currency, locale)}
+                            </div>
+                            {remainingUsd > 0.005 ? (
+                              <div className="text-[11.5px] text-amber-700">
+                                {t(locale, 'finRemainingBalance')}:{' '}
+                                {formatMoney(remainingUsd, currency, locale)}
+                              </div>
+                            ) : (
+                              <div className="text-[11.5px] text-[#6e6e73]">
+                                {t(locale, 'tax')} {(bill.taxRate * 100).toFixed(1)}%
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-6 py-4 text-end whitespace-nowrap">
+                            {canPay && bill.status !== 'paid' && remainingUsd > 0.005 ? (
+                              <button
+                                type="button"
+                                onClick={() => openPayBillModal(bill)}
+                                className="px-3.5 py-1.5 text-[12px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                              >
+                                <CreditCard className="w-3.5 h-3.5" />
+                                {t(locale, 'finRecordPaymentBtn')}
+                              </button>
+                            ) : (
+                              <span className="text-[#d2d2d7]">—</span>
+                            )}
+                          </td>
+                        </tr>
+
+                        {isExpanded && bill.payments.length > 0 && (
+                          <tr key={`${bill.id}-pay-history`} className="bg-[#f5f5f7]/40">
+                            <td colSpan={6} className="px-6 py-3.5">
+                              <div className="text-[12px] font-semibold text-[#6e6e73] mb-2">
+                                {t(locale, 'finPaymentHistoryTitle')}
+                              </div>
+                              <div className="space-y-1.5">
+                                {bill.payments.map((pay) => (
+                                  <div
+                                    key={pay.id}
+                                    className="flex flex-wrap items-center justify-between gap-3 text-[12.5px] bg-white border border-[#d2d2d7]/50 rounded-[12px] px-4 py-2"
+                                  >
+                                    <div className="flex flex-wrap items-center gap-2 text-[#424245]">
+                                      <span className="font-mono font-medium text-[#1d1d1f]">
+                                        {pay.reference}
+                                      </span>
+                                      <span>·</span>
+                                      <span>{tPaymentMethod(locale, pay.method)}</span>
+                                      <span>·</span>
+                                      <span className="tabular-nums text-[#6e6e73]">
+                                        {formatDate(pay.paidAt, calendar, locale, true)}
+                                      </span>
+                                      {pay.note && (
+                                        <>
+                                          <span>·</span>
+                                          <span className="text-[#6e6e73]">{pay.note}</span>
+                                        </>
+                                      )}
+                                    </div>
+                                    <span className="font-mono tabular-nums font-semibold text-rose-700">
+                                      -{formatMoney(pay.amountUsd, currency, locale)}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <PaginationBar
+            page={vendorBillsQuery.page}
+            pageSize={vendorBillsQuery.pageSize}
+            total={vendorBillsQuery.total}
+            totalPages={vendorBillsQuery.totalPages}
+            loading={vendorBillsQuery.loading}
+            onPageChange={setBillPage}
+            onPageSizeChange={setBillPageSize}
+          />
+        </div>
+      )}
+
+      {/* ==================== TAB 4: CHART OF ACCOUNTS ==================== */}
+      {tab === 'accounts' && (
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[220px] max-w-sm">
+              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={accQuery}
+                onChange={(e) => {
+                  setAccQuery(e.target.value);
+                  setAccPage(1);
+                }}
+                placeholder={t(locale, 'pagSearchRecordsPh')}
+                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+              />
+            </div>
+            <select
+              value={accTypeFilter}
+              onChange={(e) => {
+                setAccTypeFilter(e.target.value as 'all' | AccountType);
+                setAccPage(1);
+              }}
+              className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+            >
+              <option value="all">{t(locale, 'all')}</option>
+              {ACCOUNT_TYPES.map((tp) => (
+                <option key={tp} value={tp}>
+                  {tAccountType(locale, tp)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13.5px]">
+              <thead>
+                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                  <th className="text-start font-medium px-6 py-3.5">
+                    {t(locale, 'finAccountCodeLabel')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'account')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'finAccountTypeLabel')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'type')}
+                  </th>
+                  <th className="text-end font-medium px-6 py-3.5">
+                    {t(locale, 'finAccountBalanceCol')}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#f5f5f7]">
+                {accountsQuery.items.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={5}
+                      className="px-6 py-10 text-center text-[13px] text-[#86868b]"
+                    >
+                      {t(locale, 'noResults')}
+                    </td>
+                  </tr>
+                ) : (
+                  accountsQuery.items.map((acc) => {
+                    const balance = ledgerSummary.accountBalances.get(acc.code) ?? 0;
+                    return (
+                      <tr
+                        key={acc.id}
+                        className="hover:bg-[#f5f5f7]/60 transition-colors"
+                      >
+                        <td className="px-6 py-3.5 font-mono text-[13px] font-semibold text-[#0066cc] whitespace-nowrap">
+                          {acc.code}
+                        </td>
+                        <td className="px-4 py-3.5 text-[#1d1d1f] font-medium">
+                          {pickText(acc.name, locale)}
+                        </td>
+                        <td className="px-4 py-3.5 text-[12.5px] text-[#424245] whitespace-nowrap">
+                          {tAccountType(locale, acc.type)}
+                        </td>
+                        <td className="px-4 py-3.5 text-[12px] text-[#86868b] whitespace-nowrap">
+                          {acc.isSystem
+                            ? t(locale, 'finSystemAccountLabel')
+                            : t(locale, 'finCustomAccountLabel')}
+                        </td>
+                        <td className="px-6 py-3.5 text-end font-mono tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap">
+                          {formatMoney(balance, currency, locale)}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+          <PaginationBar
+            page={accountsQuery.page}
+            pageSize={accountsQuery.pageSize}
+            total={accountsQuery.total}
+            totalPages={accountsQuery.totalPages}
+            loading={accountsQuery.loading}
+            onPageChange={setAccPage}
+            onPageSizeChange={setAccPageSize}
+          />
+        </div>
+      )}
+
+      {/* ==================== TAB 5: FINANCIAL STATEMENTS (P&L, BALANCE SHEET, AR AGING) ==================== */}
+      {tab === 'statements' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+            {/* Profit & Loss Statement */}
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+              <div className="px-6 py-5 border-b border-[#f5f5f7]">
+                <h3 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  {t(locale, 'finPnlTitle')}
+                </h3>
+                <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                  {t(locale, 'finPnlSubtitle')}
+                </p>
+              </div>
+              <div className="p-6 space-y-5 text-[13.5px]">
+                <div className="space-y-2">
+                  <div className="text-[12px] font-semibold text-[#6e6e73]">
+                    {t(locale, 'finPnlRevenueSection')}
+                  </div>
+                  {ledgerSummary.revenueAccounts.map(({ account, balance }) => (
+                    <div
+                      key={account.id}
+                      className="flex items-center justify-between gap-2 text-[#424245]"
+                    >
+                      <span>
+                        <span className="font-mono text-[12px] text-[#86868b] me-2">
+                          {account.code}
+                        </span>
+                        {pickText(account.name, locale)}
+                      </span>
+                      <span className="font-mono tabular-nums font-medium text-[#1d1d1f]">
+                        {formatMoney(balance, currency, locale)}
+                      </span>
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between pt-2 border-t border-[#f5f5f7] font-semibold text-[#1d1d1f]">
+                    <span>{t(locale, 'finPnlTotalRevenue')}</span>
+                    <span className="font-mono tabular-nums">
+                      {formatMoney(ledgerSummary.totalRevenue, currency, locale)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="text-[12px] font-semibold text-[#6e6e73]">
+                    {t(locale, 'finPnlExpensesSection')}
+                  </div>
+                  {ledgerSummary.expenseAccountsList.map(({ account, balance }) => (
+                    <div
+                      key={account.id}
+                      className="flex items-center justify-between gap-2 text-[#424245]"
+                    >
+                      <span>
+                        <span className="font-mono text-[12px] text-[#86868b] me-2">
+                          {account.code}
+                        </span>
+                        {pickText(account.name, locale)}
+                      </span>
+                      <span className="font-mono tabular-nums font-medium text-[#1d1d1f]">
+                        {formatMoney(balance, currency, locale)}
+                      </span>
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between pt-2 border-t border-[#f5f5f7] font-semibold text-[#1d1d1f]">
+                    <span>{t(locale, 'finPnlTotalExpenses')}</span>
+                    <span className="font-mono tabular-nums">
+                      {formatMoney(ledgerSummary.totalExpenses, currency, locale)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="pt-4 border-t border-[#d2d2d7]/70 flex items-center justify-between">
+                  <div>
+                    <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                      {t(locale, 'finPnlNetIncome')}
+                    </div>
+                    <div className="text-[12px] text-[#6e6e73] tabular-nums">
+                      {t(locale, 'finPnlMargin')}: {ledgerSummary.profitMargin}%
+                    </div>
+                  </div>
+                  <div
+                    className={`font-mono text-[18px] font-semibold tabular-nums ${
+                      ledgerSummary.netIncome >= 0
+                        ? 'text-emerald-700'
+                        : 'text-rose-600'
+                    }`}
+                  >
+                    {formatMoney(ledgerSummary.netIncome, currency, locale)}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Balance Sheet */}
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+              <div className="px-6 py-5 border-b border-[#f5f5f7] flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-[16px] font-semibold text-[#1d1d1f]">
+                    {t(locale, 'finBalanceSheetTitle')}
+                  </h3>
+                  <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                    {t(locale, 'finBalanceSheetSubtitle')}
+                  </p>
+                </div>
+                {ledgerSummary.isBalanced && (
+                  <span className="inline-flex items-center gap-1 text-[12px] font-medium text-emerald-700 shrink-0">
+                    <CheckCircle2 className="w-4 h-4" />
+                    {t(locale, 'finBalancedCheck')}
+                  </span>
+                )}
+              </div>
+              <div className="p-6 space-y-5 text-[13.5px]">
+                {/* Assets */}
+                <div className="space-y-2">
+                  <div className="text-[12px] font-semibold text-[#6e6e73]">
+                    {t(locale, 'finAssetsSection')}
+                  </div>
+                  {ledgerSummary.assetAccounts.map(({ account, balance }) => (
+                    <div
+                      key={account.id}
+                      className="flex items-center justify-between gap-2 text-[#424245]"
+                    >
+                      <span>
+                        <span className="font-mono text-[12px] text-[#86868b] me-2">
+                          {account.code}
+                        </span>
+                        {pickText(account.name, locale)}
+                      </span>
+                      <span className="font-mono tabular-nums font-medium text-[#1d1d1f]">
+                        {formatMoney(balance, currency, locale)}
+                      </span>
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between pt-2 border-t border-[#f5f5f7] font-semibold text-[#1d1d1f]">
+                    <span>{t(locale, 'finTotalAssets')}</span>
+                    <span className="font-mono tabular-nums">
+                      {formatMoney(ledgerSummary.totalAssets, currency, locale)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Liabilities */}
+                <div className="space-y-2">
+                  <div className="text-[12px] font-semibold text-[#6e6e73]">
+                    {t(locale, 'finLiabilitiesSection')}
+                  </div>
+                  {ledgerSummary.liabilityAccounts.map(({ account, balance }) => (
+                    <div
+                      key={account.id}
+                      className="flex items-center justify-between gap-2 text-[#424245]"
+                    >
+                      <span>
+                        <span className="font-mono text-[12px] text-[#86868b] me-2">
+                          {account.code}
+                        </span>
+                        {pickText(account.name, locale)}
+                      </span>
+                      <span className="font-mono tabular-nums font-medium text-[#1d1d1f]">
+                        {formatMoney(balance, currency, locale)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Equity */}
+                <div className="space-y-2">
+                  <div className="text-[12px] font-semibold text-[#6e6e73]">
+                    {t(locale, 'finEquitySection')}
+                  </div>
+                  {ledgerSummary.equityAccounts.map(({ account, balance }) => (
+                    <div
+                      key={account.id}
+                      className="flex items-center justify-between gap-2 text-[#424245]"
+                    >
+                      <span>
+                        <span className="font-mono text-[12px] text-[#86868b] me-2">
+                          {account.code}
+                        </span>
+                        {pickText(account.name, locale)}
+                      </span>
+                      <span className="font-mono tabular-nums font-medium text-[#1d1d1f]">
+                        {formatMoney(balance, currency, locale)}
+                      </span>
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between gap-2 text-[#424245]">
+                    <span>{t(locale, 'finCurrentPeriodEarnings')}</span>
+                    <span className="font-mono tabular-nums font-medium text-[#1d1d1f]">
+                      {formatMoney(ledgerSummary.netIncome, currency, locale)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="pt-4 border-t border-[#d2d2d7]/70 flex items-center justify-between font-semibold text-[#1d1d1f]">
+                  <span className="text-[15px]">
+                    {t(locale, 'finTotalLiabEquity')}
+                  </span>
+                  <span className="font-mono text-[18px] tabular-nums">
+                    {formatMoney(
+                      ledgerSummary.totalLiabAndEquity,
+                      currency,
+                      locale,
+                    )}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+            {/* Cash Flow Statement (Direct Method from 1010 Cash Ledger) */}
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+              <div className="px-6 py-5 border-b border-[#f5f5f7]">
+                <h3 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  {t(locale, 'finCashFlowTitle')}
+                </h3>
+                <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                  {t(locale, 'finCashFlowSubtitle')}
+                </p>
+              </div>
+              <div className="p-6 space-y-5 text-[13.5px]">
+                <div className="space-y-2">
+                  <div className="text-[12px] font-semibold text-[#6e6e73]">
+                    {t(locale, 'finCashInflowsLabel')}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[#424245]">
+                    <span>{t(locale, 'finCashCollectionsItem')}</span>
+                    <span className="font-mono tabular-nums font-medium text-emerald-700">
+                      +{formatMoney(ledgerSummary.cashFlow.collectionsInflowUsd, currency, locale)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="text-[12px] font-semibold text-[#6e6e73]">
+                    {t(locale, 'finCashOutflowsLabel')}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[#424245]">
+                    <span>{t(locale, 'finCashExpensesItem')}</span>
+                    <span className="font-mono tabular-nums font-medium text-rose-700">
+                      -{formatMoney(ledgerSummary.cashFlow.expensesOutflowUsd, currency, locale)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[#424245]">
+                    <span>{t(locale, 'finCashVendorPaymentsItem')}</span>
+                    <span className="font-mono tabular-nums font-medium text-rose-700">
+                      -{formatMoney(ledgerSummary.cashFlow.vendorPaymentsOutflowUsd, currency, locale)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[#424245]">
+                    <span>{t(locale, 'finCashRefundsItem')}</span>
+                    <span className="font-mono tabular-nums font-medium text-rose-700">
+                      -{formatMoney(ledgerSummary.cashFlow.refundsOutflowUsd, currency, locale)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="pt-4 border-t border-[#d2d2d7]/70 flex items-center justify-between">
+                  <div>
+                    <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                      {t(locale, 'finNetCashFlowLabel')}
+                    </div>
+                    <div className="text-[12px] text-[#6e6e73] tabular-nums">
+                      {t(locale, 'finEndingCashCheck')}:{' '}
+                      {formatMoney(ledgerSummary.cashBalance, currency, locale)}
+                    </div>
+                  </div>
+                  <div
+                    className={`font-mono text-[18px] font-semibold tabular-nums ${
+                      ledgerSummary.cashFlow.netCashFlowUsd >= 0
+                        ? 'text-emerald-700'
+                        : 'text-rose-600'
+                    }`}
+                  >
+                    {formatMoney(ledgerSummary.cashFlow.netCashFlowUsd, currency, locale)}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-6">
+              {/* AR Aging Strip */}
+              <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6">
+                <div className="flex items-center justify-between gap-2 mb-4">
+                  <h3 className="text-[16px] font-semibold text-[#1d1d1f]">
+                    {t(locale, 'finArAgingTitle')}
+                  </h3>
+                  <span className="font-mono text-[13px] font-semibold text-[#0066cc] tabular-nums">
+                    {formatMoney(ledgerSummary.receivablesBalance, currency, locale)}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {(
+                    [
+                      ['finAging0_30', arAging.d0_30],
+                      ['finAging31_60', arAging.d31_60],
+                      ['finAging61_90', arAging.d61_90],
+                      ['finAging90Plus', arAging.d90_plus],
+                    ] as const
+                  ).map(([labelKey, amount]) => (
+                    <div
+                      key={labelKey}
+                      className="bg-[#f5f5f7]/70 rounded-[14px] p-4"
+                    >
+                      <div className="text-[12px] text-[#6e6e73]">
+                        {t(locale, labelKey)}
+                      </div>
+                      <div className="mt-1.5 font-mono text-[17px] font-semibold text-[#1d1d1f] tabular-nums">
+                        {formatMoney(amount, currency, locale)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* AP Aging Strip */}
+              <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6">
+                <div className="flex items-center justify-between gap-2 mb-4">
+                  <h3 className="text-[16px] font-semibold text-[#1d1d1f]">
+                    {t(locale, 'finApAgingTitle')}
+                  </h3>
+                  <span className="font-mono text-[13px] font-semibold text-amber-700 tabular-nums">
+                    {formatMoney(ledgerSummary.payablesBalance, currency, locale)}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {(
+                    [
+                      ['finAging0_30', apAging.d0_30],
+                      ['finAging31_60', apAging.d31_60],
+                      ['finAging61_90', apAging.d61_90],
+                      ['finAging90Plus', apAging.d90_plus],
+                    ] as const
+                  ).map(([labelKey, amount]) => (
+                    <div
+                      key={labelKey}
+                      className="bg-[#f5f5f7]/70 rounded-[14px] p-4"
+                    >
+                      <div className="text-[12px] text-[#6e6e73]">
+                        {t(locale, labelKey)}
+                      </div>
+                      <div className="mt-1.5 font-mono text-[17px] font-semibold text-[#1d1d1f] tabular-nums">
+                        {formatMoney(amount, currency, locale)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== TAB 6: DOUBLE-ENTRY LEDGER ==================== */}
+      {tab === 'ledger' && (
+        <div className="space-y-4">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] px-4 py-3 flex items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[220px] max-w-sm">
+              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={ledQuery}
+                onChange={(e) => {
+                  setLedQuery(e.target.value);
+                  setLedPage(1);
+                }}
+                placeholder={t(locale, 'pagSearchRecordsPh')}
+                className="w-full h-9 rounded-full bg-[#f5f5f7]/70 border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {ledgerQuery.items.length === 0 ? (
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] px-6 py-12 text-center text-[13.5px] text-[#86868b]">
+              {t(locale, 'noResults')}
+            </div>
+          ) : (
+            ledgerQuery.items.map((entry) => (
+              <div
+                key={entry.id}
+                className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden"
+              >
+                <div className="px-6 py-4 border-b border-[#f5f5f7] flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[14.5px] font-semibold text-[#1d1d1f]">
+                    <span className="font-mono text-[12.5px] text-[#0066cc] me-2.5 font-medium">
+                      {entry.reference}
+                    </span>
+                    {pickText(entry.description, locale)}
+                  </div>
+                  <div className="text-[12.5px] text-[#6e6e73] tabular-nums">
+                    {formatDate(entry.createdAt, calendar, locale, true)}
+                  </div>
+                </div>
+                <table className="w-full text-[13px]">
+                  <thead>
+                    <tr className="text-[#6e6e73] border-b border-[#f5f5f7]">
+                      <th className="text-start font-medium px-6 py-2.5">
+                        {t(locale, 'account')}
+                      </th>
+                      <th className="text-end font-medium px-4 py-2.5">
+                        {t(locale, 'debit')}
+                      </th>
+                      <th className="text-end font-medium px-6 py-2.5">
+                        {t(locale, 'credit')}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#f5f5f7]">
+                    {entry.lines.map((line, i) => (
+                      <tr key={i}>
+                        <td className="px-6 py-3 text-[#424245]">
+                          <span className="font-mono text-[#86868b] me-2.5">
+                            {line.accountCode}
+                          </span>
+                          {pickText(line.accountName, locale)}
+                        </td>
+                        <td className="px-4 py-3 text-end font-mono tabular-nums text-[#1d1d1f] font-medium">
+                          {line.debitUsd > 0
+                            ? formatMoney(line.debitUsd, currency, locale)
+                            : '—'}
+                        </td>
+                        <td className="px-6 py-3 text-end font-mono tabular-nums text-[#1d1d1f] font-medium">
+                          {line.creditUsd > 0
+                            ? formatMoney(line.creditUsd, currency, locale)
+                            : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ))
+          )}
+
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+            <PaginationBar
+              page={ledgerQuery.page}
+              pageSize={ledgerQuery.pageSize}
+              total={ledgerQuery.total}
+              totalPages={ledgerQuery.totalPages}
+              loading={ledgerQuery.loading}
+              onPageChange={setLedPage}
+              onPageSizeChange={setLedPageSize}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL: RECORD PARTIAL / FULL PAYMENT ==================== */}
+      {paymentInvoice && (
+        <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-[24px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/60 overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+              <div>
+                <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  {t(locale, 'finRecordPaymentBtn')}
+                </h2>
+                <div className="text-[12px] text-[#6e6e73] font-mono">
+                  {paymentInvoice.number} · {t(locale, 'finRemainingBalance')}:{' '}
+                  {formatMoney(
+                    Math.max(
+                      0,
+                      paymentInvoice.totalUsd -
+                        (paymentInvoice.creditedUsd ?? 0) -
+                        paymentInvoice.paidUsd,
+                    ),
+                    currency,
+                    locale,
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPaymentInvoice(null)}
+                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
+                aria-label={t(locale, 'close')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleRecordPaymentSubmit} className="p-6 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-[12px] font-medium text-[#6e6e73]">
+                      {t(locale, 'finPaymentAmountLabel')} ({currency})
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const rem = Math.max(
+                          0,
+                          paymentInvoice.totalUsd -
+                            (paymentInvoice.creditedUsd ?? 0) -
+                            paymentInvoice.paidUsd,
+                        );
+                        setPayAmountInput(
+                          usdToCurrencyDisplayNumber(rem, currency),
+                        );
+                      }}
+                      className="text-[11.5px] font-medium text-[#0066cc] hover:underline"
+                    >
+                      {t(locale, 'finPayFullRemainingBtn')}
+                    </button>
+                  </div>
+                  <input
+                    type="number"
+                    required
+                    min={0.01}
+                    step="any"
+                    value={payAmountInput}
+                    onChange={(e) => setPayAmountInput(e.target.value)}
+                    className={`${PILL_INPUT} tabular-nums`}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {t(locale, 'finPaymentMethodLabel')}
+                  </label>
+                  <select
+                    value={payMethod}
+                    onChange={(e) =>
+                      setPayMethod(e.target.value as PaymentMethod)
+                    }
+                    className={PILL_SELECT}
+                  >
+                    {PAYMENT_METHODS.map((m) => (
+                      <option key={m} value={m}>
+                        {tPaymentMethod(locale, m)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'finPaymentRefLabel')}
+                </label>
+                <input
+                  type="text"
+                  value={payRef}
+                  onChange={(e) => setPayRef(e.target.value)}
+                  placeholder={t(locale, 'finPaymentRefPh')}
+                  className={PILL_INPUT}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'finPaymentNoteLabel')}
+                </label>
+                <input
+                  type="text"
+                  value={payNote}
+                  onChange={(e) => setPayNote(e.target.value)}
+                  placeholder={t(locale, 'finPaymentNotePh')}
+                  className={PILL_INPUT}
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setPaymentInvoice(null)}
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors"
+                >
+                  {t(locale, 'cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={payBusy || !payAmountInput}
+                  className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full transition-colors"
+                >
+                  {payBusy
+                    ? t(locale, 'savingEllipsis')
+                    : t(locale, 'finRecordPaymentBtn')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL: NEW QUOTE ==================== */}
+      {quoteDialogOpen && (
+        <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-[24px] w-full max-w-2xl shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+              <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'finNewQuoteBtn')}
+              </h2>
+              <button
+                type="button"
+                onClick={closeQuoteDialog}
+                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
+                aria-label={t(locale, 'close')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateQuoteSubmit} className="p-6 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {t(locale, 'selectParty')}
+                  </label>
+                  <SearchableSelect<Party>
+                    resource="parties"
+                    value={qtPartyId}
+                    onChange={(id) => setQtPartyId(id)}
+                    selectedLabel={(() => {
+                      const p = state.parties.find((x) => x.id === qtPartyId);
+                      return p ? pickText(p.name, locale) : undefined;
+                    })()}
+                    selectedSublabel={
+                      state.parties.find((x) => x.id === qtPartyId)?.code
+                    }
+                    placeholder={t(locale, 'selectParty')}
+                    getOptionId={(p) => p.id}
+                    getOptionLabel={(p) => pickText(p.name, locale)}
+                    getOptionSublabel={(p) => `${p.code} · ${p.email}`}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {t(locale, 'finValidUntil')}
+                  </label>
+                  <input
+                    type="date"
+                    value={qtValidUntil}
+                    onChange={(e) => setQtValidUntil(e.target.value)}
+                    className={`${PILL_INPUT} tabular-nums`}
+                  />
+                </div>
+              </div>
+
+              {/* Dynamic Line Items */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-[12px] font-medium text-[#6e6e73]">
+                    {t(locale, 'finQuoteLinesLabel')} ({currency})
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setQtLines((prev) => [
+                        ...prev,
+                        { description: '', quantity: '1', unitPriceInput: '' },
+                      ])
+                    }
+                    className="text-[12px] font-medium text-[#0066cc] hover:underline inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    {t(locale, 'addLine')}
+                  </button>
+                </div>
+
+                {qtLines.map((line, idx) => {
+                  const matchedCat = line.itemId
+                    ? state.catalog.find((c) => c.id === line.itemId)
+                    : undefined;
+                  return (
+                  <div
+                    key={idx}
+                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
+                  >
+                    <div className="sm:col-span-3">
+                      <SearchableSelect<CatalogItem>
+                        resource="catalog"
+                        size="sm"
+                        clearable
+                        value={line.itemId ?? ''}
+                        selectedLabel={
+                          matchedCat ? pickText(matchedCat.name, locale) : undefined
+                        }
+                        placeholder={t(locale, 'finQuoteFromCatalogPh')}
+                        getOptionId={(c) => c.id}
+                        getOptionLabel={(c) => pickText(c.name, locale)}
+                        getOptionSublabel={(c) =>
+                          `${c.sku} · ${formatMoney(c.unitPriceUsd, currency, locale)}`
+                        }
+                        onChange={(id, cat) => {
+                          if (!id || !cat) {
+                            setQtLines((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, itemId: undefined } : item,
+                              ),
+                            );
+                            return;
+                          }
+                          setQtLines((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? {
+                                    ...item,
+                                    itemId: cat.id,
+                                    description: pickText(cat.name, locale),
+                                    unitPriceInput: usdToCurrencyDisplayNumber(
+                                      cat.unitPriceUsd,
+                                      currency,
+                                    ),
+                                  }
+                                : item,
+                            ),
+                          );
+                        }}
+                      />
+                    </div>
+                    <div className="sm:col-span-4">
+                      <input
+                        type="text"
+                        required
+                        value={line.description}
+                        onChange={(e) =>
+                          setQtLines((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? { ...item, description: e.target.value }
+                                : item,
+                            ),
+                          )
+                        }
+                        placeholder={t(locale, 'finQuoteLineDescPh')}
+                        className={PILL_INPUT}
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <input
+                        type="number"
+                        required
+                        min={1}
+                        value={line.quantity}
+                        onChange={(e) =>
+                          setQtLines((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? { ...item, quantity: e.target.value }
+                                : item,
+                            ),
+                          )
+                        }
+                        placeholder={t(locale, 'quantity')}
+                        className={`${PILL_INPUT} tabular-nums text-center`}
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <input
+                        type="number"
+                        required
+                        min={0.01}
+                        step="any"
+                        value={line.unitPriceInput}
+                        onChange={(e) =>
+                          setQtLines((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? { ...item, unitPriceInput: e.target.value }
+                                : item,
+                            ),
+                          )
+                        }
+                        placeholder={t(locale, 'unitPrice')}
+                        className={`${PILL_INPUT} tabular-nums`}
+                      />
+                    </div>
+                    <div className="sm:col-span-1 flex justify-end">
+                      {qtLines.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setQtLines((prev) =>
+                              prev.filter((_, i) => i !== idx),
+                            )
+                          }
+                          className="text-[#86868b] hover:text-rose-600 p-1"
+                          aria-label={t(locale, 'remove')}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  );
+                })}
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'notesLabel')}
+                </label>
+                <textarea
+                  rows={2}
+                  value={qtNotes}
+                  onChange={(e) => setQtNotes(e.target.value)}
+                  placeholder={t(locale, 'finQuoteNotesPh')}
+                  className={ROUNDED_TEXTAREA}
+                />
+              </div>
+
+              {/* Totals Preview */}
+              <div className="bg-[#f5f5f7]/70 rounded-[14px] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                <div className="text-[#6e6e73] tabular-nums">
+                  {t(locale, 'subtotal')}:{' '}
+                  {formatMoney(quotePreview.subtotalUsd, currency, locale)} ·{' '}
+                  {t(locale, 'tax')} ({(quotePreview.taxRate * 100).toFixed(1)}%):{' '}
+                  {formatMoney(quotePreview.taxUsd, currency, locale)}
+                </div>
+                <div className="font-semibold text-[15px] text-[#1d1d1f] tabular-nums">
+                  {t(locale, 'total')}:{' '}
+                  {formatMoney(quotePreview.totalUsd, currency, locale)}
+                </div>
+              </div>
+
+              <div className="pt-1 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={closeQuoteDialog}
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors"
+                >
+                  {t(locale, 'cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={qtBusy || quotePreview.subtotalUsd <= 0}
+                  className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full transition-colors"
+                >
+                  {qtBusy ? t(locale, 'savingEllipsis') : t(locale, 'create')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL: RECORD EXPENSE ==================== */}
+      {expenseModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-[24px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+              <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'finNewExpenseBtn')}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setExpenseModalOpen(false)}
+                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
+                aria-label={t(locale, 'close')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateExpenseSubmit} className="p-6 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {t(locale, 'finVendorLabel')}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={expVendor}
+                    onChange={(e) => setExpVendor(e.target.value)}
+                    placeholder={t(locale, 'finVendorPh')}
+                    className={PILL_INPUT}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {t(locale, 'total')} ({currency})
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={0.01}
+                    step="any"
+                    value={expAmountInput}
+                    onChange={(e) => setExpAmountInput(e.target.value)}
+                    className={`${PILL_INPUT} tabular-nums`}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'finExpenseDescLabel')}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={expDesc}
+                  onChange={(e) => setExpDesc(e.target.value)}
+                  placeholder={t(locale, 'finExpenseDescPh')}
+                  className={PILL_INPUT}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {t(locale, 'finExpenseAccountLabel')}
+                  </label>
+                  <SearchableSelect<LedgerAccount>
+                    resource="accounts"
+                    filters={{ type: 'expense' }}
+                    value={expAccountCode}
+                    onChange={(code) => code && setExpAccountCode(code)}
+                    selectedLabel={(() => {
+                      const acc = expenseAccounts.find(
+                        (a) => a.code === expAccountCode,
+                      );
+                      return acc
+                        ? `${acc.code} — ${pickText(acc.name, locale)}`
+                        : expAccountCode;
+                    })()}
+                    getOptionId={(acc) => acc.code}
+                    getOptionLabel={(acc) => pickText(acc.name, locale)}
+                    getOptionSublabel={(acc) => acc.code}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {t(locale, 'finExpenseProjectLabel')}
+                  </label>
+                  <SearchableSelect<{
+                    id: string;
+                    code: string;
+                    title: { fa: string; en: string };
+                  }>
+                    resource="projects"
+                    clearable
+                    clearLabel={t(locale, 'finNoProjectOption')}
+                    value={expProjectId}
+                    onChange={(id) => setExpProjectId(id)}
+                    selectedLabel={(() => {
+                      const prj = state.projects.find(
+                        (p) => p.id === expProjectId,
+                      );
+                      return prj ? pickText(prj.title, locale) : undefined;
+                    })()}
+                    selectedSublabel={
+                      state.projects.find((p) => p.id === expProjectId)?.code
+                    }
+                    placeholder={t(locale, 'finNoProjectOption')}
+                    getOptionId={(p) => p.id}
+                    getOptionLabel={(p) => pickText(p.title, locale)}
+                    getOptionSublabel={(p) => p.code}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {t(locale, 'finExpenseDateLabel')}
+                  </label>
+                  <input
+                    type="date"
+                    value={expDate}
+                    onChange={(e) => setExpDate(e.target.value)}
+                    className={`${PILL_INPUT} tabular-nums`}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {t(locale, 'finReceiptRefLabel')}
+                  </label>
+                  <input
+                    type="text"
+                    value={expReceipt}
+                    onChange={(e) => setExpReceipt(e.target.value)}
+                    placeholder={t(locale, 'finReceiptRefPh')}
+                    className={PILL_INPUT}
+                  />
+                </div>
+              </div>
+
+              {canPay && (
+                <label className="inline-flex items-center gap-2 text-[13px] text-[#1d1d1f] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={expApproveNow}
+                    onChange={(e) => setExpApproveNow(e.target.checked)}
+                    className="w-4 h-4 rounded accent-[#0071e3]"
+                  />
+                  {t(locale, 'finApproveNowCheck')}
+                </label>
+              )}
+
+              <div className="pt-2 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setExpenseModalOpen(false)}
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors"
+                >
+                  {t(locale, 'cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={expBusy || !expVendor.trim() || !expAmountInput}
+                  className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full transition-colors"
+                >
+                  {expBusy ? t(locale, 'savingEllipsis') : t(locale, 'save')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL: ADD LEDGER ACCOUNT ==================== */}
+      {accountModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-[24px] w-full max-w-md shadow-2xl border border-[#d2d2d7]/60 overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+              <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'finNewAccountBtn')}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setAccountModalOpen(false)}
+                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
+                aria-label={t(locale, 'close')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateAccountSubmit} className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {t(locale, 'finAccountCodeLabel')}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={accCode}
+                    onChange={(e) => setAccCode(e.target.value)}
+                    placeholder={t(locale, 'finAccountCodePh')}
+                    className={`${PILL_INPUT} font-mono`}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {t(locale, 'finAccountTypeLabel')}
+                  </label>
+                  <select
+                    value={accType}
+                    onChange={(e) => setAccType(e.target.value as AccountType)}
+                    className={PILL_SELECT}
+                  >
+                    {ACCOUNT_TYPES.map((tp) => (
+                      <option key={tp} value={tp}>
+                        {tAccountType(locale, tp)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'finAccountNameFaLabel')}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={accNameFa}
+                  onChange={(e) => setAccNameFa(e.target.value)}
+                  placeholder={t(locale, 'finAccountNameFaPh')}
+                  className={PILL_INPUT}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'finAccountNameEnLabel')}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={accNameEn}
+                  onChange={(e) => setAccNameEn(e.target.value)}
+                  placeholder={t(locale, 'finAccountNameEnPh')}
+                  className={PILL_INPUT}
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setAccountModalOpen(false)}
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors"
+                >
+                  {t(locale, 'cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={accBusy}
+                  className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full transition-colors"
+                >
+                  {accBusy ? t(locale, 'savingEllipsis') : t(locale, 'create')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL: ISSUE CREDIT NOTE & REFUND ==================== */}
+      {creditTargetInvoice && creditNoteImpactPreview && (
+        <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-[24px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/60 overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+              <div>
+                <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  {t(locale, 'finCreditNoteTitle')}
+                </h2>
+                <div className="text-[12px] text-[#6e6e73] font-mono">
+                  {creditTargetInvoice.number} · {t(locale, 'total')}:{' '}
+                  {formatMoney(creditNoteImpactPreview.maxCreditUsd, currency, locale)}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCreditTargetInvoice(null)}
+                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
+                aria-label={t(locale, 'close')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleIssueCreditNoteSubmit} className="p-6 space-y-4">
+              <label className="inline-flex items-center gap-2 text-[13px] text-[#1d1d1f] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={cnFullCredit}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setCnFullCredit(checked);
+                    if (checked) {
+                      setCnAmountInput(
+                        usdToCurrencyDisplayNumber(
+                          creditNoteImpactPreview.maxCreditUsd,
+                          currency,
+                        ),
+                      );
+                    }
+                  }}
+                  className="w-4 h-4 rounded accent-[#0071e3]"
+                />
+                {t(locale, 'finCreditFullCheck')}
+              </label>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'finCreditAmountLabel')} ({currency})
+                </label>
+                <input
+                  type="number"
+                  required={!cnFullCredit}
+                  disabled={cnFullCredit}
+                  min={0.01}
+                  step="any"
+                  value={cnAmountInput}
+                  onChange={(e) => setCnAmountInput(e.target.value)}
+                  className={`${PILL_INPUT} tabular-nums disabled:opacity-60`}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'finCreditReasonLabel')}
+                </label>
+                <textarea
+                  rows={2}
+                  required
+                  value={cnReason}
+                  onChange={(e) => setCnReason(e.target.value)}
+                  placeholder={t(locale, 'finCreditReasonPh')}
+                  className={ROUNDED_TEXTAREA}
+                />
+              </div>
+
+              <div className="bg-[#f5f5f7]/70 rounded-[14px] px-4 py-3 space-y-1.5 text-[12.5px]">
+                <div className="flex items-center justify-between text-[#424245]">
+                  <span>{t(locale, 'finCreditArHint')}</span>
+                  <span className="font-mono tabular-nums font-medium">
+                    {formatMoney(creditNoteImpactPreview.arReducedUsd, currency, locale)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-rose-700 font-medium">
+                  <span>{t(locale, 'finCreditRefundHint')}</span>
+                  <span className="font-mono tabular-nums">
+                    {formatMoney(creditNoteImpactPreview.refundUsd, currency, locale)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="pt-1 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setCreditTargetInvoice(null)}
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors"
+                >
+                  {t(locale, 'cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={cnBusy || !cnReason.trim()}
+                  className="px-5 py-2 text-[13px] font-medium text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-60 rounded-full transition-colors"
+                >
+                  {cnBusy ? t(locale, 'savingEllipsis') : t(locale, 'finIssueCreditNoteBtn')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL: NEW RECURRING INVOICE SCHEDULE ==================== */}
+      {recModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-[24px] w-full max-w-2xl shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+              <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'finNewRecurringBtn')}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setRecModalOpen(false)}
+                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
+                aria-label={t(locale, 'close')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateRecurringSubmit} className="p-6 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {t(locale, 'finRecurringTitleLabel')}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={recTitle}
+                    onChange={(e) => setRecTitle(e.target.value)}
+                    placeholder={t(locale, 'finRecurringTitlePh')}
+                    className={PILL_INPUT}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {t(locale, 'selectParty')}
+                  </label>
+                  <SearchableSelect<Party>
+                    resource="parties"
+                    value={recPartyId}
+                    onChange={(id) => setRecPartyId(id)}
+                    selectedLabel={(() => {
+                      const p = state.parties.find((x) => x.id === recPartyId);
+                      return p ? pickText(p.name, locale) : undefined;
+                    })()}
+                    selectedSublabel={
+                      state.parties.find((x) => x.id === recPartyId)?.code
+                    }
+                    placeholder={t(locale, 'selectParty')}
+                    getOptionId={(p) => p.id}
+                    getOptionLabel={(p) => pickText(p.name, locale)}
+                    getOptionSublabel={(p) => `${p.code} · ${p.email}`}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {t(locale, 'finRecurringFreqLabel')}
+                  </label>
+                  <select
+                    value={recFrequency}
+                    onChange={(e) =>
+                      setRecFrequency(e.target.value as RecurringFrequency)
+                    }
+                    className={PILL_SELECT}
+                  >
+                    {(['weekly', 'monthly', 'quarterly', 'annual'] as const).map(
+                      (freq) => (
+                        <option key={freq} value={freq}>
+                          {tRecurringFrequency(locale, freq)}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {t(locale, 'finNextRunDate')}
+                  </label>
+                  <input
+                    type="date"
+                    value={recNextRunDate}
+                    onChange={(e) => setRecNextRunDate(e.target.value)}
+                    className={`${PILL_INPUT} tabular-nums`}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {t(locale, 'finEndDateOptional')}
+                  </label>
+                  <input
+                    type="date"
+                    value={recEndDate}
+                    onChange={(e) => setRecEndDate(e.target.value)}
+                    className={`${PILL_INPUT} tabular-nums`}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-[12px] font-medium text-[#6e6e73]">
+                    {t(locale, 'finQuoteLinesLabel')} ({currency})
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRecLines((prev) => [
+                        ...prev,
+                        { description: '', quantity: '1', unitPriceInput: '' },
+                      ])
+                    }
+                    className="text-[12px] font-medium text-[#0066cc] hover:underline inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    {t(locale, 'addLine')}
+                  </button>
+                </div>
+
+                {recLines.map((line, idx) => {
+                  const matchedCat = line.itemId
+                    ? state.catalog.find((c) => c.id === line.itemId)
+                    : undefined;
+                  return (
+                    <div
+                      key={idx}
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
+                    >
+                      <div className="sm:col-span-3">
+                        <SearchableSelect<CatalogItem>
+                          resource="catalog"
+                          size="sm"
+                          clearable
+                          value={line.itemId ?? ''}
+                          selectedLabel={
+                            matchedCat ? pickText(matchedCat.name, locale) : undefined
+                          }
+                          placeholder={t(locale, 'finQuoteFromCatalogPh')}
+                          getOptionId={(c) => c.id}
+                          getOptionLabel={(c) => pickText(c.name, locale)}
+                          getOptionSublabel={(c) =>
+                            `${c.sku} · ${formatMoney(c.unitPriceUsd, currency, locale)}`
+                          }
+                          onChange={(id, cat) => {
+                            if (!id || !cat) {
+                              setRecLines((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, itemId: undefined } : item,
+                                ),
+                              );
+                              return;
+                            }
+                            setRecLines((prev) =>
+                              prev.map((item, i) =>
+                                i === idx
+                                  ? {
+                                      ...item,
+                                      itemId: cat.id,
+                                      description: pickText(cat.name, locale),
+                                      unitPriceInput: usdToCurrencyDisplayNumber(
+                                        cat.unitPriceUsd,
+                                        currency,
+                                      ),
+                                    }
+                                  : item,
+                              ),
+                            );
+                          }}
+                        />
+                      </div>
+                      <div className="sm:col-span-4">
+                        <input
+                          type="text"
+                          required
+                          value={line.description}
+                          onChange={(e) =>
+                            setRecLines((prev) =>
+                              prev.map((item, i) =>
+                                i === idx
+                                  ? { ...item, description: e.target.value }
+                                  : item,
+                              ),
+                            )
+                          }
+                          placeholder={t(locale, 'finQuoteLineDescPh')}
+                          className={PILL_INPUT}
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <input
+                          type="number"
+                          required
+                          min={1}
+                          value={line.quantity}
+                          onChange={(e) =>
+                            setRecLines((prev) =>
+                              prev.map((item, i) =>
+                                i === idx
+                                  ? { ...item, quantity: e.target.value }
+                                  : item,
+                              ),
+                            )
+                          }
+                          placeholder={t(locale, 'quantity')}
+                          className={`${PILL_INPUT} tabular-nums text-center`}
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <input
+                          type="number"
+                          required
+                          min={0.01}
+                          step="any"
+                          value={line.unitPriceInput}
+                          onChange={(e) =>
+                            setRecLines((prev) =>
+                              prev.map((item, i) =>
+                                i === idx
+                                  ? { ...item, unitPriceInput: e.target.value }
+                                  : item,
+                              ),
+                            )
+                          }
+                          placeholder={t(locale, 'unitPrice')}
+                          className={`${PILL_INPUT} tabular-nums`}
+                        />
+                      </div>
+                      <div className="sm:col-span-1 flex justify-end">
+                        {recLines.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRecLines((prev) =>
+                                prev.filter((_, i) => i !== idx),
+                              )
+                            }
+                            className="text-[#86868b] hover:text-rose-600 p-1"
+                            aria-label={t(locale, 'remove')}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'notesLabel')}
+                </label>
+                <textarea
+                  rows={2}
+                  value={recNotes}
+                  onChange={(e) => setRecNotes(e.target.value)}
+                  placeholder={t(locale, 'finQuoteNotesPh')}
+                  className={ROUNDED_TEXTAREA}
+                />
+              </div>
+
+              <div className="bg-[#f5f5f7]/70 rounded-[14px] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                <div className="text-[#6e6e73] tabular-nums">
+                  {t(locale, 'subtotal')}:{' '}
+                  {formatMoney(recPreview.subtotalUsd, currency, locale)} ·{' '}
+                  {t(locale, 'tax')} ({(recPreview.taxRate * 100).toFixed(1)}%):{' '}
+                  {formatMoney(recPreview.taxUsd, currency, locale)}
+                </div>
+                <div className="font-semibold text-[15px] text-[#1d1d1f] tabular-nums">
+                  {t(locale, 'total')}:{' '}
+                  {formatMoney(recPreview.totalUsd, currency, locale)}
+                </div>
+              </div>
+
+              <div className="pt-1 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setRecModalOpen(false)}
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors"
+                >
+                  {t(locale, 'cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={recBusy || !recTitle.trim() || recPreview.subtotalUsd <= 0}
+                  className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full transition-colors"
+                >
+                  {recBusy ? t(locale, 'savingEllipsis') : t(locale, 'create')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL: NEW VENDOR BILL ==================== */}
+      {billModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-[24px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+              <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'finNewVendorBillBtn')}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setBillModalOpen(false)}
+                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
+                aria-label={t(locale, 'close')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateVendorBillSubmit} className="p-6 space-y-4">
+              {unbilledPurchaseOrders.length > 0 && (
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {t(locale, 'finBillFromPoOptionalLabel')}
+                  </label>
+                  <select
+                    value={billPoId}
+                    onChange={(e) => setBillPoId(e.target.value)}
+                    className={PILL_SELECT}
+                  >
+                    <option value="">{t(locale, 'finManualBillOption')}</option>
+                    {unbilledPurchaseOrders.map((po) => {
+                      const v = state.parties.find((p) => p.id === po.vendorId);
+                      return (
+                        <option key={po.id} value={po.id}>
+                          {po.number} · {v ? pickText(v.name, locale) : po.vendorId} ·{' '}
+                          {formatMoney(po.totalUsd, currency, locale)}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              )}
+
+              {!billPoId && (
+                <>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                      {t(locale, 'finVendorLabel')}
+                    </label>
+                    <SearchableSelect<Party>
+                      resource="parties"
+                      value={billVendorId}
+                      selectedLabel={billVendorLabel || undefined}
+                      getOptionId={(p) => p.id}
+                      getOptionLabel={(p) => pickText(p.name, locale)}
+                      getOptionSublabel={(p) => p.code}
+                      onChange={(id, p) => {
+                        setBillVendorId(id);
+                        setBillVendorLabel(p ? pickText(p.name, locale) : '');
+                      }}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                      {t(locale, 'subtotal')} ({currency})
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      min={0.01}
+                      step="any"
+                      value={billSubtotalInput}
+                      onChange={(e) => setBillSubtotalInput(e.target.value)}
+                      dir="ltr"
+                      className={`${PILL_INPUT} tabular-nums`}
+                    />
+                  </div>
+                </>
+              )}
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'finPrintDueDate')}
+                </label>
+                <input
+                  type="date"
+                  value={billDueDate}
+                  onChange={(e) => setBillDueDate(e.target.value)}
+                  className={PILL_INPUT}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'notesLabel')}
+                </label>
+                <textarea
+                  rows={2}
+                  value={billNotes}
+                  onChange={(e) => setBillNotes(e.target.value)}
+                  className={ROUNDED_TEXTAREA}
+                />
+              </div>
+
+              <div className="pt-1 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setBillModalOpen(false)}
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors"
+                >
+                  {t(locale, 'cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    billBusy ||
+                    (!billPoId && (!billVendorId || Number(billSubtotalInput) <= 0))
+                  }
+                  className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full transition-colors"
+                >
+                  {billBusy ? t(locale, 'savingEllipsis') : t(locale, 'create')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL: RECORD VENDOR BILL PAYMENT ==================== */}
+      {payBillTarget && (
+        <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-[24px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/60 overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+              <div>
+                <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  {t(locale, 'finRecordVendorPaymentTitle')}
+                </h2>
+                <div className="text-[12px] text-[#6e6e73] font-mono">
+                  {payBillTarget.number} · {t(locale, 'finRemainingBalance')}:{' '}
+                  {formatMoney(
+                    Math.max(0, payBillTarget.totalUsd - payBillTarget.paidUsd),
+                    currency,
+                    locale,
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPayBillTarget(null)}
+                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
+                aria-label={t(locale, 'close')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handlePayBillSubmit} className="p-6 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-[12px] font-medium text-[#6e6e73]">
+                      {t(locale, 'finPaymentAmountLabel')} ({currency})
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const rem = Math.max(
+                          0,
+                          payBillTarget.totalUsd - payBillTarget.paidUsd,
+                        );
+                        setPayBillAmountInput(
+                          usdToCurrencyDisplayNumber(rem, currency),
+                        );
+                      }}
+                      className="text-[11.5px] font-medium text-[#0066cc] hover:underline"
+                    >
+                      {t(locale, 'finPayFullRemainingBtn')}
+                    </button>
+                  </div>
+                  <input
+                    type="number"
+                    required
+                    min={0.01}
+                    step="any"
+                    value={payBillAmountInput}
+                    onChange={(e) => setPayBillAmountInput(e.target.value)}
+                    dir="ltr"
+                    className={`${PILL_INPUT} tabular-nums`}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {t(locale, 'finPaymentMethodLabel')}
+                  </label>
+                  <select
+                    value={payBillMethod}
+                    onChange={(e) =>
+                      setPayBillMethod(e.target.value as PaymentMethod)
+                    }
+                    className={PILL_SELECT}
+                  >
+                    {PAYMENT_METHODS.map((m) => (
+                      <option key={m} value={m}>
+                        {tPaymentMethod(locale, m)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'finPaymentRefLabel')}
+                </label>
+                <input
+                  type="text"
+                  value={payBillRef}
+                  onChange={(e) => setPayBillRef(e.target.value)}
+                  placeholder={t(locale, 'finPaymentRefPh')}
+                  className={PILL_INPUT}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'finPaymentNoteLabel')}
+                </label>
+                <input
+                  type="text"
+                  value={payBillNote}
+                  onChange={(e) => setPayBillNote(e.target.value)}
+                  placeholder={t(locale, 'finPaymentNotePh')}
+                  className={PILL_INPUT}
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setPayBillTarget(null)}
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors"
+                >
+                  {t(locale, 'cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={payBillBusy || !payBillAmountInput}
+                  className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full transition-colors"
+                >
+                  {payBillBusy
+                    ? t(locale, 'savingEllipsis')
+                    : t(locale, 'finRecordPaymentBtn')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== PRINT / PDF PREVIEW MODAL ==================== */}
+      {printTarget && (
+        <InvoicePrintModal
+          invoice={printTarget.invoice}
+          quote={printTarget.quote}
+          onClose={() => setPrintTarget(null)}
+        />
+      )}
+    </div>
+  );
+}

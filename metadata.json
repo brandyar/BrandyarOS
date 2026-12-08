@@ -1,0 +1,6 @@
+{
+  "name": "Brandyar",
+  "description": "Modular Business Operating System — unified workspace for CRM, Sales, Inventory, Projects, Finance, and Automation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

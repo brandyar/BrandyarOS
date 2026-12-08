@@ -1,0 +1,960 @@
+import React, { useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  FileSignature,
+  FileText,
+  FolderKanban,
+  Plus,
+  Receipt,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { usePaginatedQuery } from '../../hooks/usePaginatedQuery';
+import {
+  currencyInputToUsd,
+  formatDate,
+  formatMoney,
+  pickText,
+} from '../../lib/format';
+import {
+  t,
+  tContractBillingCycle,
+  tContractMilestoneStatus,
+  tContractStatus,
+} from '../../lib/i18n';
+import { useWorkspace } from '../../store/useWorkspaceStore';
+import type {
+  Contract,
+  ContractBillingCycle,
+  ContractStatus,
+  Party,
+  Project,
+  WorkspaceFile,
+} from '../../types/os';
+import { PaginationBar } from '../ui/PaginationBar';
+import { SearchableSelect } from '../ui/SearchableSelect';
+
+interface ContractsViewProps {
+  newContractModalOpen?: boolean;
+  onCloseNewContractModal?: () => void;
+}
+
+const CONTRACT_STATUSES: ContractStatus[] = [
+  'draft',
+  'sent',
+  'active',
+  'expiring',
+  'expired',
+  'terminated',
+];
+
+const BILLING_CYCLES: ContractBillingCycle[] = [
+  'one_time',
+  'monthly',
+  'quarterly',
+  'annual',
+];
+
+const STATUS_DOT_COLOR: Record<ContractStatus, string> = {
+  draft: 'bg-[#86868b]',
+  sent: 'bg-[#0071e3]',
+  active: 'bg-emerald-600',
+  expiring: 'bg-amber-500',
+  expired: 'bg-rose-500',
+  terminated: 'bg-rose-700',
+};
+
+interface DraftMilestone {
+  key: string;
+  title: string;
+  amount: string;
+  dueDate: string;
+}
+
+export function ContractsView({
+  newContractModalOpen = false,
+  onCloseNewContractModal,
+}: ContractsViewProps) {
+  const {
+    state,
+    hasPermission,
+    isModuleEnabled,
+    createContract,
+    updateContract,
+    deleteContract,
+    addContractMilestone,
+    invoiceContractMilestone,
+  } = useWorkspace();
+  const { locale, calendar, currency } = state.config;
+  const canWrite = hasPermission('contracts:write');
+  const canInvoiceMilestone =
+    canWrite && hasPermission('sales:confirm') && isModuleEnabled('finance');
+
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | ContractStatus>('all');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  const contractsQuery = usePaginatedQuery<Contract>({
+    resource: 'contracts',
+    page,
+    pageSize,
+    q: query,
+    filters: { status: statusFilter },
+  });
+
+  const [localCreateOpen, setLocalCreateOpen] = useState(false);
+  const isCreateOpen = newContractModalOpen || localCreateOpen;
+  const closeCreate = () => {
+    setLocalCreateOpen(false);
+    onCloseNewContractModal?.();
+  };
+
+  // Create Contract Form State
+  const [title, setTitle] = useState('');
+  const [partyId, setPartyId] = useState('');
+  const [projectId, setProjectId] = useState('');
+  const [fileId, setFileId] = useState('');
+  const [status, setStatus] = useState<ContractStatus>('draft');
+  const [billingCycle, setBillingCycle] = useState<ContractBillingCycle>('one_time');
+  const [totalAmount, setTotalAmount] = useState('');
+  const [startDate, setStartDate] = useState(() =>
+    new Date().toISOString().slice(0, 10),
+  );
+  const [endDate, setEndDate] = useState(() =>
+    new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10),
+  );
+  const [notes, setNotes] = useState('');
+  const [draftMilestones, setDraftMilestones] = useState<DraftMilestone[]>([
+    {
+      key: 'm1',
+      title: '',
+      amount: '',
+      dueDate: new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
+    },
+  ]);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Detail / Milestones Modal State
+  const [selectedContractId, setSelectedContractId] = useState<string | null>(null);
+  const [newMsTitle, setNewMsTitle] = useState('');
+  const [newMsAmount, setNewMsAmount] = useState('');
+  const [newMsDueDate, setNewMsDueDate] = useState(() =>
+    new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
+  );
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const selectedContract = useMemo(
+    () => contractsQuery.items.find((c) => c.id === selectedContractId) ?? null,
+    [contractsQuery.items, selectedContractId],
+  );
+
+  const kpis = useMemo(() => {
+    const activeCount = contractsQuery.items.filter(
+      (c) => c.status === 'active' || c.status === 'expiring',
+    ).length;
+    const totalUsd = contractsQuery.items.reduce((sum, c) => sum + c.totalUsd, 0);
+    const pendingMilestones = contractsQuery.items.reduce(
+      (sum, c) => sum + c.milestones.filter((m) => m.status === 'pending').length,
+      0,
+    );
+    return { activeCount, totalUsd, pendingMilestones };
+  }, [contractsQuery.items]);
+
+  const handleAddDraftMilestone = () => {
+    setDraftMilestones((prev) => [
+      ...prev,
+      {
+        key: `m_${Date.now()}_${prev.length}`,
+        title: '',
+        amount: '',
+        dueDate: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+      },
+    ]);
+  };
+
+  const handleCreateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !partyId) return;
+    setSubmitting(true);
+
+    const parsedMilestones = draftMilestones
+      .filter((m) => m.title.trim().length > 0 && Number(m.amount) > 0)
+      .map((m) => ({
+        title: m.title.trim(),
+        amountUsd: currencyInputToUsd(Number(m.amount), currency),
+        dueDate: m.dueDate,
+      }));
+
+    const parsedTotalUsd =
+      parsedMilestones.length > 0
+        ? parsedMilestones.reduce((s, m) => s + m.amountUsd, 0)
+        : currencyInputToUsd(Number(totalAmount || 0), currency);
+
+    const ok = await createContract({
+      title: title.trim(),
+      partyId,
+      projectId: projectId || undefined,
+      fileId: fileId || undefined,
+      status,
+      billingCycle,
+      totalUsd: parsedTotalUsd,
+      startDate,
+      endDate: endDate || undefined,
+      notes: notes.trim() || undefined,
+      milestones: parsedMilestones.length > 0 ? parsedMilestones : undefined,
+    });
+
+    setSubmitting(false);
+    if (ok) {
+      setTitle('');
+      setPartyId('');
+      setProjectId('');
+      setFileId('');
+      setTotalAmount('');
+      setNotes('');
+      setDraftMilestones([
+        {
+          key: 'm1',
+          title: '',
+          amount: '',
+          dueDate: new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
+        },
+      ]);
+      closeCreate();
+      contractsQuery.refetch();
+    }
+  };
+
+  const handleAddMilestone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedContract || !newMsTitle.trim() || Number(newMsAmount) <= 0) return;
+    setBusyId('add_ms');
+    const ok = await addContractMilestone(selectedContract.id, {
+      title: newMsTitle.trim(),
+      amountUsd: currencyInputToUsd(Number(newMsAmount), currency),
+      dueDate: newMsDueDate,
+    });
+    setBusyId(null);
+    if (ok) {
+      setNewMsTitle('');
+      setNewMsAmount('');
+      contractsQuery.refetch();
+    }
+  };
+
+  const handleInvoiceMilestone = async (contractId: string, milestoneId: string) => {
+    setBusyId(milestoneId);
+    const ok = await invoiceContractMilestone(contractId, milestoneId);
+    setBusyId(null);
+    if (ok) {
+      contractsQuery.refetch();
+    }
+  };
+
+  const handleDeleteContract = async (contractId: string) => {
+    setBusyId(`del_${contractId}`);
+    const ok = await deleteContract(contractId);
+    setBusyId(null);
+    if (ok) {
+      setSelectedContractId(null);
+      contractsQuery.refetch();
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-[24px] font-semibold tracking-tight text-[#1d1d1f]">
+            {t(locale, 'contractsTitle')}
+          </h1>
+          <p className="text-[13.5px] text-[#6e6e73] mt-1">
+            {t(locale, 'contractsSubtitle')}
+          </p>
+        </div>
+
+        {canWrite && (
+          <button
+            type="button"
+            onClick={() => setLocalCreateOpen(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all self-start sm:self-auto whitespace-nowrap"
+          >
+            <Plus className="h-4 w-4" />
+            <span>{t(locale, 'newContract')}</span>
+          </button>
+        )}
+      </div>
+
+      {/* KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5">
+          <div className="text-[12px] text-[#6e6e73]">
+            {t(locale, 'contractActiveCount')}
+          </div>
+          <div className="font-display text-[26px] font-semibold text-[#1d1d1f] tabular-nums mt-1">
+            {kpis.activeCount}
+          </div>
+        </div>
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5">
+          <div className="text-[12px] text-[#6e6e73]">
+            {t(locale, 'contractTotalValue')}
+          </div>
+          <div className="font-display text-[26px] font-semibold text-[#1d1d1f] tabular-nums mt-1">
+            {formatMoney(kpis.totalUsd, currency, locale)}
+          </div>
+        </div>
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5">
+          <div className="text-[12px] text-[#6e6e73]">
+            {t(locale, 'contractPendingMilestones')}
+          </div>
+          <div className="font-display text-[26px] font-semibold text-[#0071e3] tabular-nums mt-1">
+            {kpis.pendingMilestones}
+          </div>
+        </div>
+      </div>
+
+      {/* Filter Bar */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        <div className="relative flex-1">
+          <Search className="h-4 w-4 text-[#86868b] absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none" />
+          <input
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1);
+            }}
+            placeholder={t(locale, 'pagSearchRecordsPh')}
+            className="w-full ps-10 pe-4 py-2 text-[13.5px] bg-white border border-[#d2d2d7]/80 rounded-full text-[#1d1d1f] placeholder:text-[#86868b] focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15"
+          />
+        </div>
+        <select
+          aria-label={t(locale, 'contractStatus')}
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value as 'all' | ContractStatus);
+            setPage(1);
+          }}
+          className="px-4 py-2 text-[13px] bg-white border border-[#d2d2d7]/80 rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3]"
+        >
+          <option value="all">{t(locale, 'contractAllStatuses')}</option>
+          {CONTRACT_STATUSES.map((st) => (
+            <option key={st} value={st}>
+              {tContractStatus(locale, st)}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Contracts Table */}
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+        {contractsQuery.items.length === 0 && !contractsQuery.loading ? (
+          <div className="py-16 px-6 text-center space-y-2">
+            <FileSignature className="h-8 w-8 text-[#86868b] mx-auto" />
+            <div className="text-[15px] font-semibold text-[#1d1d1f]">
+              {t(locale, 'contractNoContracts')}
+            </div>
+            <p className="text-[13px] text-[#6e6e73] max-w-md mx-auto">
+              {t(locale, 'contractNoContractsDesc')}
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13.5px]">
+              <thead>
+                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                  <th className="text-start font-medium px-6 py-3.5">
+                    {t(locale, 'contractTitle')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'party')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'contractStatus')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'contractBillingCycle')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'contractMilestones')}
+                  </th>
+                  <th className="text-end font-medium px-4 py-3.5">
+                    {t(locale, 'contractValue')}
+                  </th>
+                  <th className="text-end font-medium px-6 py-3.5">
+                    {t(locale, 'actions')}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#f5f5f7]">
+                {contractsQuery.items.map((ctr) => {
+                  const invoicedCount = ctr.milestones.filter(
+                    (m) => m.status === 'invoiced' || m.status === 'paid',
+                  ).length;
+                  return (
+                    <tr
+                      key={ctr.id}
+                      onClick={() => setSelectedContractId(ctr.id)}
+                      className="hover:bg-[#f5f5f7]/70 cursor-pointer transition-colors"
+                    >
+                      <td className="px-6 py-4">
+                        <div className="font-semibold text-[#1d1d1f]">
+                          {ctr.title}
+                        </div>
+                        <div className="text-[12px] text-[#6e6e73] font-mono mt-0.5 flex flex-wrap items-center gap-2">
+                          <span>{ctr.number}</span>
+                          {ctr.projectCode && (
+                            <span className="inline-flex items-center gap-1 text-[#0066cc]">
+                              <FolderKanban className="h-3 w-3" />
+                              {ctr.projectCode}
+                            </span>
+                          )}
+                          {ctr.fileName && (
+                            <span className="inline-flex items-center gap-1 text-[#424245]">
+                              <FileText className="h-3 w-3" />
+                              {ctr.fileName}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-4 py-4 text-[#1d1d1f]">
+                        {ctr.partyName ? pickText(ctr.partyName, locale) : '—'}
+                      </td>
+                      <td className="px-4 py-4">
+                        <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#1d1d1f]">
+                          <span
+                            className={`h-2 w-2 rounded-full ${STATUS_DOT_COLOR[ctr.status]}`}
+                          />
+                          {tContractStatus(locale, ctr.status)}
+                        </span>
+                      </td>
+                      <td className="px-4 py-4 text-[#6e6e73] text-[12.5px]">
+                        {tContractBillingCycle(locale, ctr.billingCycle)}
+                      </td>
+                      <td className="px-4 py-4 text-[12.5px] text-[#424245] tabular-nums">
+                        {invoicedCount} / {ctr.milestones.length}{' '}
+                        {t(locale, 'contractMilestoneCount')}
+                      </td>
+                      <td className="px-4 py-4 text-end font-semibold text-[#1d1d1f] tabular-nums">
+                        {formatMoney(ctr.totalUsd, currency, locale)}
+                      </td>
+                      <td className="px-6 py-4 text-end">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedContractId(ctr.id);
+                          }}
+                          className="px-3.5 py-1.5 text-[12px] font-medium text-[#0066cc] bg-[#0071e3]/8 hover:bg-[#0071e3]/15 rounded-full transition-colors whitespace-nowrap"
+                        >
+                          {t(locale, 'contractViewDetails')}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <PaginationBar
+          page={contractsQuery.page}
+          totalPages={contractsQuery.totalPages}
+          total={contractsQuery.total}
+          pageSize={pageSize}
+          loading={contractsQuery.loading}
+          onPageChange={setPage}
+          onPageSizeChange={(next) => {
+            setPageSize(next);
+            setPage(1);
+          }}
+        />
+      </div>
+
+      {/* Create Contract Modal */}
+      {isCreateOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]"
+          onClick={closeCreate}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white border border-[#d2d2d7] rounded-[22px] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.2)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'newContract')}
+              </h2>
+              <button
+                type="button"
+                onClick={closeCreate}
+                aria-label={t(locale, 'close')}
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateSubmit} className="space-y-4">
+              <div>
+                <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                  {t(locale, 'contractTitle')}
+                </label>
+                <input
+                  required
+                  minLength={2}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder={t(locale, 'contractTitlePh')}
+                  className="w-full px-4 py-2.5 text-[14px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                    {t(locale, 'party')}
+                  </label>
+                  <SearchableSelect<Party>
+                    resource="parties"
+                    value={partyId}
+                    onChange={(id) => setPartyId(id)}
+                    getOptionId={(p) => p.id}
+                    getOptionLabel={(p) => pickText(p.name, locale)}
+                    getOptionSublabel={(p) => p.code}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                    {t(locale, 'contractBillingCycle')}
+                  </label>
+                  <select
+                    value={billingCycle}
+                    onChange={(e) =>
+                      setBillingCycle(e.target.value as ContractBillingCycle)
+                    }
+                    className="w-full px-4 py-2.5 text-[14px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  >
+                    {BILLING_CYCLES.map((cy) => (
+                      <option key={cy} value={cy}>
+                        {tContractBillingCycle(locale, cy)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {isModuleEnabled('projects') && (
+                  <div>
+                    <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                      {t(locale, 'contractLinkedProject')}
+                    </label>
+                    <SearchableSelect<Project>
+                      resource="projects"
+                      value={projectId}
+                      onChange={(id) => setProjectId(id)}
+                      getOptionId={(pr) => pr.id}
+                      getOptionLabel={(pr) =>
+                        `${pr.code} · ${pickText(pr.title, locale)}`
+                      }
+                      clearable
+                    />
+                  </div>
+                )}
+
+                {hasPermission('files:read') && (
+                  <div>
+                    <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                      {t(locale, 'contractSignedFile')}
+                    </label>
+                    <SearchableSelect<WorkspaceFile>
+                      resource="files"
+                      value={fileId}
+                      onChange={(id) => setFileId(id)}
+                      getOptionId={(f) => f.id}
+                      getOptionLabel={(f) => f.name}
+                      getOptionSublabel={(f) => `v${f.currentVersion}`}
+                      clearable
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                    {t(locale, 'contractStatus')}
+                  </label>
+                  <select
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value as ContractStatus)}
+                    className="w-full px-4 py-2.5 text-[14px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  >
+                    {(['draft', 'sent', 'active'] as ContractStatus[]).map((st) => (
+                      <option key={st} value={st}>
+                        {tContractStatus(locale, st)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                    {t(locale, 'contractStartDate')}
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    className="w-full px-4 py-2.5 text-[14px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] tabular-nums focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                    {t(locale, 'contractEndDate')}
+                  </label>
+                  <input
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    className="w-full px-4 py-2.5 text-[14px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] tabular-nums focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                  {t(locale, 'contractValue')} ({currency})
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={totalAmount}
+                  onChange={(e) => setTotalAmount(e.target.value)}
+                  placeholder="0"
+                  className="w-full px-4 py-2.5 text-[14px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] tabular-nums focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                />
+              </div>
+
+              {/* Payment Milestones Builder */}
+              <div className="pt-2 border-t border-[#f5f5f7] space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[13px] font-semibold text-[#1d1d1f]">
+                    {t(locale, 'contractMilestones')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleAddDraftMilestone}
+                    className="inline-flex items-center gap-1 text-[12px] font-medium text-[#0066cc] hover:underline"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>{t(locale, 'contractAddMilestone')}</span>
+                  </button>
+                </div>
+
+                <div className="space-y-2.5">
+                  {draftMilestones.map((ms, idx) => (
+                    <div
+                      key={ms.key}
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
+                    >
+                      <input
+                        value={ms.title}
+                        onChange={(e) =>
+                          setDraftMilestones((prev) =>
+                            prev.map((row, i) =>
+                              i === idx ? { ...row, title: e.target.value } : row,
+                            ),
+                          )
+                        }
+                        placeholder={t(locale, 'contractMilestoneTitlePh')}
+                        className="sm:col-span-5 px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        step="any"
+                        value={ms.amount}
+                        onChange={(e) =>
+                          setDraftMilestones((prev) =>
+                            prev.map((row, i) =>
+                              i === idx ? { ...row, amount: e.target.value } : row,
+                            ),
+                          )
+                        }
+                        placeholder={`${t(locale, 'contractMilestoneAmount')} (${currency})`}
+                        className="sm:col-span-3 px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] tabular-nums focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                      />
+                      <input
+                        type="date"
+                        value={ms.dueDate}
+                        onChange={(e) =>
+                          setDraftMilestones((prev) =>
+                            prev.map((row, i) =>
+                              i === idx ? { ...row, dueDate: e.target.value } : row,
+                            ),
+                          )
+                        }
+                        className="sm:col-span-3 px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] tabular-nums focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                      />
+                      <button
+                        type="button"
+                        aria-label={t(locale, 'close')}
+                        onClick={() =>
+                          setDraftMilestones((prev) =>
+                            prev.filter((_, i) => i !== idx),
+                          )
+                        }
+                        className="sm:col-span-1 h-8 w-8 flex items-center justify-center rounded-full text-[#86868b] hover:text-rose-600 hover:bg-rose-50 mx-auto"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <textarea
+                  rows={3}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder={t(locale, 'contractNotesPh')}
+                  className="w-full px-4 py-3 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={closeCreate}
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full"
+                >
+                  {t(locale, 'cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting || !partyId || !title.trim()}
+                  className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-50"
+                >
+                  {submitting
+                    ? t(locale, 'contractSaving')
+                    : t(locale, 'contractCreateBtn')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Contract Detail & Payment Milestones Modal */}
+      {selectedContract && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]"
+          onClick={() => setSelectedContractId(null)}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white border border-[#d2d2d7] rounded-[22px] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.2)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <div className="text-[12px] font-mono text-[#6e6e73]">
+                  {selectedContract.number} ·{' '}
+                  {tContractBillingCycle(locale, selectedContract.billingCycle)}
+                </div>
+                <h2 className="font-display text-[19px] font-semibold text-[#1d1d1f] mt-0.5">
+                  {selectedContract.title}
+                </h2>
+                <div className="text-[13px] text-[#6e6e73] mt-1 flex flex-wrap items-center gap-3">
+                  <span>
+                    {selectedContract.partyName
+                      ? pickText(selectedContract.partyName, locale)
+                      : '—'}
+                  </span>
+                  <span className="tabular-nums">
+                    {formatDate(selectedContract.startDate, calendar, locale)}
+                    {selectedContract.endDate
+                      ? ` → ${formatDate(selectedContract.endDate, calendar, locale)}`
+                      : ''}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedContractId(null)}
+                aria-label={t(locale, 'close')}
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f] shrink-0"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Status & Total Summary */}
+            <div className="flex flex-wrap items-center justify-between gap-4 p-4 bg-[#f5f5f7]/80 rounded-[16px]">
+              <div>
+                <div className="text-[11.5px] text-[#6e6e73]">
+                  {t(locale, 'contractValue')}
+                </div>
+                <div className="font-display text-[20px] font-semibold text-[#1d1d1f] tabular-nums">
+                  {formatMoney(selectedContract.totalUsd, currency, locale)}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <select
+                  aria-label={t(locale, 'contractStatus')}
+                  disabled={!canWrite}
+                  value={selectedContract.status}
+                  onChange={async (e) => {
+                    const ok = await updateContract(selectedContract.id, {
+                      status: e.target.value as ContractStatus,
+                    });
+                    if (ok) contractsQuery.refetch();
+                  }}
+                  className="px-4 py-1.5 text-[13px] bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+                >
+                  {CONTRACT_STATUSES.map((st) => (
+                    <option key={st} value={st}>
+                      {tContractStatus(locale, st)}
+                    </option>
+                  ))}
+                </select>
+
+                {canWrite && (
+                  <button
+                    type="button"
+                    disabled={busyId === `del_${selectedContract.id}`}
+                    onClick={() => handleDeleteContract(selectedContract.id)}
+                    className="h-9 w-9 flex items-center justify-center rounded-full bg-white border border-[#d2d2d7] text-[#6e6e73] hover:text-rose-600 hover:border-rose-300 transition-colors"
+                    title={t(locale, 'contractDeleteBtn')}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {selectedContract.notes && (
+              <p className="text-[13px] text-[#424245] bg-[#f5f5f7]/50 rounded-[14px] px-4 py-3">
+                {selectedContract.notes}
+              </p>
+            )}
+
+            {/* Payment Milestones List */}
+            <div className="space-y-3">
+              <h3 className="text-[14px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'contractMilestones')}
+              </h3>
+
+              {selectedContract.milestones.length === 0 ? (
+                <div className="text-[13px] text-[#6e6e73] py-4 text-center bg-[#f5f5f7]/50 rounded-[14px]">
+                  {t(locale, 'contractNoMilestones')}
+                </div>
+              ) : (
+                <div className="divide-y divide-[#f5f5f7] border border-[#d2d2d7]/60 rounded-[16px] overflow-hidden">
+                  {selectedContract.milestones.map((ms) => (
+                    <div
+                      key={ms.id}
+                      className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[13.5px] font-medium text-[#1d1d1f]">
+                          {ms.title}
+                        </div>
+                        <div className="text-[12px] text-[#6e6e73] tabular-nums mt-0.5">
+                          {formatDate(ms.dueDate, calendar, locale)} ·{' '}
+                          <span
+                            className={
+                              ms.status === 'paid'
+                                ? 'text-emerald-700 font-medium'
+                                : ms.status === 'invoiced'
+                                  ? 'text-[#0066cc] font-medium'
+                                  : 'text-[#6e6e73]'
+                            }
+                          >
+                            {tContractMilestoneStatus(locale, ms.status)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 shrink-0">
+                        <span className="font-semibold text-[13.5px] text-[#1d1d1f] tabular-nums">
+                          {formatMoney(ms.amountUsd, currency, locale)}
+                        </span>
+
+                        {ms.status === 'pending' && canInvoiceMilestone && (
+                          <button
+                            type="button"
+                            disabled={busyId === ms.id}
+                            onClick={() =>
+                              handleInvoiceMilestone(selectedContract.id, ms.id)
+                            }
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full transition-colors disabled:opacity-50 whitespace-nowrap"
+                          >
+                            <Receipt className="h-3.5 w-3.5" />
+                            <span>{t(locale, 'contractMilestoneInvoiceBtn')}</span>
+                          </button>
+                        )}
+
+                        {ms.status !== 'pending' && (
+                          <CheckCircle2 className="h-4.5 w-4.5 text-emerald-600 shrink-0" />
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Add New Milestone Form */}
+              {canWrite && (
+                <form
+                  onSubmit={handleAddMilestone}
+                  className="pt-3 border-t border-[#f5f5f7] grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
+                >
+                  <input
+                    required
+                    value={newMsTitle}
+                    onChange={(e) => setNewMsTitle(e.target.value)}
+                    placeholder={t(locale, 'contractMilestoneTitlePh')}
+                    className="sm:col-span-5 px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                  <input
+                    required
+                    type="number"
+                    min={1}
+                    step="any"
+                    value={newMsAmount}
+                    onChange={(e) => setNewMsAmount(e.target.value)}
+                    placeholder={`${t(locale, 'contractMilestoneAmount')} (${currency})`}
+                    className="sm:col-span-3 px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] tabular-nums focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                  <input
+                    required
+                    type="date"
+                    value={newMsDueDate}
+                    onChange={(e) => setNewMsDueDate(e.target.value)}
+                    className="sm:col-span-2 px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] tabular-nums focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={busyId === 'add_ms'}
+                    className="sm:col-span-2 px-3.5 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] hover:bg-[#424245] rounded-full transition-colors disabled:opacity-50 whitespace-nowrap"
+                  >
+                    + {t(locale, 'create')}
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

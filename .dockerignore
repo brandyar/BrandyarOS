@@ -1,0 +1,12 @@
+node_modules
+dist
+storage
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+.aistudio
+*.log
+*.dump
+bun.lock
