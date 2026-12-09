@@ -4,6 +4,7 @@ import { CascadeBanner } from './components/CascadeBanner';
 import { CommandPalette } from './components/CommandPalette';
 import { Sidebar } from './components/Sidebar';
 import { TopBar, type QuickCreateTarget } from './components/TopBar';
+import { apiResolvePublicHost } from './lib/api';
 import { t, translateError } from './lib/i18n';
 import {
   DEFAULT_SUB_TABS,
@@ -115,6 +116,11 @@ const PublicStorefrontScreen = lazyWithRetry(() =>
     default: m.PublicStorefrontScreen,
   })),
 );
+const PublicSandboxPaymentScreen = lazyWithRetry(() =>
+  import('./components/PublicSandboxPaymentScreen').then((m) => ({
+    default: m.PublicSandboxPaymentScreen,
+  })),
+);
 
 function ScreenLoadingFallback({ fullPage = false }: { fullPage?: boolean }) {
   return (
@@ -187,35 +193,95 @@ function BrandyarShell() {
       return null;
     }
   });
+  const [publicPaymentSimId, setPublicPaymentSimId] = useState<string | null>(() => {
+    try {
+      const val = new URLSearchParams(window.location.search).get('paymentSim');
+      return val && val.trim().length > 0 ? val.trim() : null;
+    } catch {
+      return null;
+    }
+  });
+  const [hostResolvedStore, setHostResolvedStore] = useState<boolean>(false);
 
-  const navigateToStoreSlug = (slug: string) => {
+  // Automatic Host-Header Tenant Subdomain & Custom Domain resolution
+  useEffect(() => {
+    if (publicStoreSlug || publicPortalToken || publicLeadSlug || publicPaymentSimId) {
+      return;
+    }
+    let active = true;
+    apiResolvePublicHost()
+      .then((res) => {
+        if (!active) return;
+        if (res.matched && res.storeSlug) {
+          setPublicStoreSlug(res.storeSlug);
+          setHostResolvedStore(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const navigateToStoreSlug = (slug: string, paymentStatus?: 'paid' | 'failed') => {
     try {
       const url = new URL(window.location.href);
       url.searchParams.delete('portal');
       url.searchParams.delete('leadForm');
-      url.searchParams.set('store', slug);
+      url.searchParams.delete('paymentSim');
+      if (!hostResolvedStore) {
+        url.searchParams.set('store', slug);
+      }
+      if (paymentStatus) {
+        url.searchParams.set('paymentStatus', paymentStatus);
+      } else {
+        url.searchParams.delete('paymentStatus');
+      }
       window.history.replaceState(null, '', url.pathname + url.search);
     } catch {
       // ignore
     }
     setPublicPortalToken(null);
     setPublicLeadSlug(null);
+    setPublicPaymentSimId(null);
     setPublicStoreSlug(slug);
   };
 
-  const navigateToPortalToken = (tokenVal: string) => {
+  const navigateToPortalToken = (tokenVal: string, paymentStatus?: 'paid' | 'failed') => {
     try {
       const url = new URL(window.location.href);
       url.searchParams.delete('store');
       url.searchParams.delete('leadForm');
+      url.searchParams.delete('paymentSim');
       url.searchParams.set('portal', tokenVal);
+      if (paymentStatus) {
+        url.searchParams.set('paymentStatus', paymentStatus);
+      }
       window.history.replaceState(null, '', url.pathname + url.search);
     } catch {
       // ignore
     }
     setPublicStoreSlug(null);
     setPublicLeadSlug(null);
+    setPublicPaymentSimId(null);
     setPublicPortalToken(tokenVal);
+  };
+
+  const navigateToPaymentSim = (txId: string) => {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('store');
+      url.searchParams.delete('portal');
+      url.searchParams.delete('leadForm');
+      url.searchParams.set('paymentSim', txId);
+      window.history.replaceState(null, '', url.pathname + url.search);
+    } catch {
+      // ignore
+    }
+    setPublicStoreSlug(null);
+    setPublicPortalToken(null);
+    setPublicLeadSlug(null);
+    setPublicPaymentSimId(txId);
   };
 
   const exitPublicViews = () => {
@@ -224,13 +290,18 @@ function BrandyarShell() {
       url.searchParams.delete('store');
       url.searchParams.delete('portal');
       url.searchParams.delete('leadForm');
+      url.searchParams.delete('paymentSim');
+      url.searchParams.delete('page');
+      url.searchParams.delete('paymentStatus');
       window.history.replaceState(null, '', url.pathname + url.search);
     } catch {
       // ignore
     }
+    setHostResolvedStore(false);
     setPublicStoreSlug(null);
     setPublicPortalToken(null);
     setPublicLeadSlug(null);
+    setPublicPaymentSimId(null);
   };
 
   const toggleSidebarCollapse = () => {
@@ -299,13 +370,32 @@ function BrandyarShell() {
     }
   }, [activeSection, state.modules, isModuleEnabled]);
 
+  if (publicPaymentSimId) {
+    return (
+      <Suspense fallback={<ScreenLoadingFallback fullPage />}>
+        <PublicSandboxPaymentScreen
+          transactionId={publicPaymentSimId}
+          onPaymentComplete={({ status, portalToken, storeSlug }) => {
+            if (portalToken) {
+              navigateToPortalToken(portalToken, status === 'paid' ? 'paid' : 'failed');
+            } else {
+              navigateToStoreSlug(storeSlug, status === 'paid' ? 'paid' : 'failed');
+            }
+          }}
+          onExit={exitPublicViews}
+        />
+      </Suspense>
+    );
+  }
+
   if (publicStoreSlug) {
     return (
       <Suspense fallback={<ScreenLoadingFallback fullPage />}>
         <PublicStorefrontScreen
           slug={publicStoreSlug}
-          showBackToWorkspace={authenticated}
+          showBackToWorkspace={authenticated && !hostResolvedStore}
           onOpenPortalToken={navigateToPortalToken}
+          onOpenPaymentSim={navigateToPaymentSim}
           onExitStorefront={exitPublicViews}
         />
       </Suspense>

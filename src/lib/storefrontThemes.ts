@@ -255,6 +255,22 @@ export const SECTION_BLOCK_REGISTRY: Record<StoreSectionType, SectionBlockDefini
       bodyEn: 'We combine disciplined inventory management, curated quality, and transparent after-sales service for both direct and commercial buyers.',
     }),
   },
+  lead_form: {
+    type: 'lead_form',
+    labelFa: 'فرم جذب سرنخ CRM',
+    labelEn: 'CRM Lead Capture Form',
+    descFa: 'درج مستقیم فرم ثبت درخواست مشاوره، استعلام قیمت یا کمپین متصل به CRM.',
+    descEn: 'Embed a live CRM lead capture or inquiry form directly on any store or campaign page.',
+    createDefaultSettings: (brandFa, brandEn) => ({
+      formSlug: '',
+      titleFa: `درخواست مشاوره و استعلام از ${brandFa}`,
+      titleEn: `Request a Consultation from ${brandEn}`,
+      subtitleFa: 'اطلاعات خود را ثبت کنید تا تیم فروش در کوتاه‌ترین زمان با شما تماس بگیرد.',
+      subtitleEn: 'Share your contact details and our sales team will reach out promptly.',
+      submitLabelFa: 'ثبت درخواست',
+      submitLabelEn: 'Submit Inquiry',
+    }),
+  },
 };
 
 export const SECTION_BLOCK_LIST: SectionBlockDefinition[] = [
@@ -266,6 +282,7 @@ export const SECTION_BLOCK_LIST: SectionBlockDefinition[] = [
   SECTION_BLOCK_REGISTRY.testimonials,
   SECTION_BLOCK_REGISTRY.faq,
   SECTION_BLOCK_REGISTRY.rich_text,
+  SECTION_BLOCK_REGISTRY.lead_form,
 ];
 
 export function createDefaultHomeSections(
@@ -296,6 +313,88 @@ export function createDefaultHomeSections(
       type: 'faq',
       visible: true,
       settings: SECTION_BLOCK_REGISTRY.faq.createDefaultSettings(brandFa, brandEn),
+    },
+  ];
+}
+
+export function createStarterPageSections(
+  preset: 'about' | 'contact' | 'landing' | 'terms',
+  brandFa: string,
+  brandEn: string,
+): StoreSectionBlock[] {
+  if (preset === 'contact') {
+    return [
+      {
+        id: 'sec_lead_contact',
+        type: 'lead_form',
+        visible: true,
+        settings: SECTION_BLOCK_REGISTRY.lead_form.createDefaultSettings(brandFa, brandEn),
+      },
+      {
+        id: 'sec_faq_contact',
+        type: 'faq',
+        visible: true,
+        settings: SECTION_BLOCK_REGISTRY.faq.createDefaultSettings(brandFa, brandEn),
+      },
+    ];
+  }
+  if (preset === 'landing') {
+    return [
+      {
+        id: 'sec_hero_landing',
+        type: 'hero',
+        visible: true,
+        settings: SECTION_BLOCK_REGISTRY.hero.createDefaultSettings(brandFa, brandEn),
+      },
+      {
+        id: 'sec_trust_landing',
+        type: 'trust_badges',
+        visible: true,
+        settings: SECTION_BLOCK_REGISTRY.trust_badges.createDefaultSettings(brandFa, brandEn),
+      },
+      {
+        id: 'sec_lead_landing',
+        type: 'lead_form',
+        visible: true,
+        settings: SECTION_BLOCK_REGISTRY.lead_form.createDefaultSettings(brandFa, brandEn),
+      },
+    ];
+  }
+  if (preset === 'terms') {
+    return [
+      {
+        id: 'sec_terms_text',
+        type: 'rich_text',
+        visible: true,
+        settings: {
+          titleFa: 'قوانین ارسال، مرجوعی و صدور فاکتور',
+          titleEn: 'Shipping, Returns & Invoicing Terms',
+          bodyFa:
+            'تمامی سفارش‌های ثبت‌شده پس از تأیید موجودی انبار و تسویه فاکتور آماده ارسال می‌شوند. امکان پیگیری لحظه‌ای وضعیت سفارش و دریافت فاکتور رسمی در پرتال اختصاصی مشتری فراهم است.',
+          bodyEn:
+            'All confirmed orders are fulfilled directly from warehouse inventory. Live order tracking and official invoices remain accessible anytime inside your dedicated Customer Portal.',
+        },
+      },
+    ];
+  }
+  return [
+    {
+      id: 'sec_about_story',
+      type: 'rich_text',
+      visible: true,
+      settings: SECTION_BLOCK_REGISTRY.rich_text.createDefaultSettings(brandFa, brandEn),
+    },
+    {
+      id: 'sec_about_trust',
+      type: 'trust_badges',
+      visible: true,
+      settings: SECTION_BLOCK_REGISTRY.trust_badges.createDefaultSettings(brandFa, brandEn),
+    },
+    {
+      id: 'sec_about_testimonials',
+      type: 'testimonials',
+      visible: true,
+      settings: SECTION_BLOCK_REGISTRY.testimonials.createDefaultSettings(brandFa, brandEn),
     },
   ];
 }

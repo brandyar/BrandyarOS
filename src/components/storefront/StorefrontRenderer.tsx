@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  CreditCard,
   ExternalLink,
   Globe,
   Mail,
@@ -15,6 +16,7 @@ import {
   Phone,
   Plus,
   Search,
+  Send,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
@@ -35,10 +37,15 @@ import {
 import type {
   CurrencyCode,
   Locale,
+  PaymentGatewayProvider,
+  PublicPaymentMethod,
   PublicStoreCheckoutResult,
   PublicStorefrontProduct,
+  PublicStoreLeadForm,
   StoreConfig,
+  StorePage,
   StoreSectionBlock,
+  StoreShippingMethod,
 } from '../../types/os';
 
 const HERO_IMAGE_BY_KEY: Record<'minimal' | 'retail' | 'b2b', string> = {
@@ -69,12 +76,29 @@ export interface StorefrontCheckoutPayload {
   companyName?: string;
   shippingAddress?: string;
   note?: string;
+  shippingMethodId?: string;
+  paymentMethod?: 'cod' | PaymentGatewayProvider;
   items: Array<{ itemId: string; variantId?: string | null; qty: number }>;
+}
+
+export interface StorefrontInquiryPayload {
+  formSlug?: string;
+  name: string;
+  company?: string;
+  email?: string;
+  phone: string;
+  notes?: string;
 }
 
 interface StorefrontRendererProps {
   store: StoreConfig;
   sections: StoreSectionBlock[];
+  pages?: StorePage[];
+  activePageSlug?: string;
+  onSelectPage?: (slug: string) => void;
+  leadForms?: PublicStoreLeadForm[];
+  shippingMethods?: StoreShippingMethod[];
+  paymentMethods?: PublicPaymentMethod[];
   categories: Array<{
     id: string;
     name: { fa: string; en: string };
@@ -87,7 +111,9 @@ interface StorefrontRendererProps {
   previewMode?: boolean;
   onLocaleChange?: (next: Locale) => void;
   onCheckout?: (payload: StorefrontCheckoutPayload) => Promise<PublicStoreCheckoutResult>;
+  onSubmitLeadInquiry?: (payload: StorefrontInquiryPayload) => Promise<void>;
   onOpenPortalToken?: (token: string) => void;
+  onOpenPaymentUrl?: (url: string) => void;
 }
 
 function getStr(settings: Record<string, unknown>, key: string, fallback = ''): string {
@@ -110,6 +136,12 @@ function pickSettingText(
 export function StorefrontRenderer({
   store,
   sections,
+  pages = [],
+  activePageSlug = 'home',
+  onSelectPage,
+  leadForms = [],
+  shippingMethods = [],
+  paymentMethods = [],
   categories,
   products,
   locale,
@@ -117,7 +149,9 @@ export function StorefrontRenderer({
   previewMode = false,
   onLocaleChange,
   onCheckout,
+  onSubmitLeadInquiry,
   onOpenPortalToken,
+  onOpenPaymentUrl,
 }: StorefrontRendererProps) {
   const theme = STORE_THEMES[store.themeId] ?? STORE_THEMES.minimal_apple;
   const accent = store.accentColor || theme.defaultAccent;
@@ -134,6 +168,23 @@ export function StorefrontRenderer({
   const [selectedVariantId, setSelectedVariantId] = useState<string>('');
   const [openFaqIndex, setOpenFaqIndex] = useState<Record<string, number | null>>({});
 
+  // Embedded LeadFormBlock state per section ID
+  const [leadDrafts, setLeadDrafts] = useState<
+    Record<
+      string,
+      {
+        name: string;
+        phone: string;
+        email: string;
+        company: string;
+        notes: string;
+        submitting?: boolean;
+        submitted?: boolean;
+        error?: string | null;
+      }
+    >
+  >({});
+
   // Checkout state
   const [checkoutStep, setCheckoutStep] = useState<'cart' | 'form' | 'done'>('cart');
   const [customerName, setCustomerName] = useState('');
@@ -142,12 +193,56 @@ export function StorefrontRenderer({
   const [companyName, setCompanyName] = useState('');
   const [shippingAddress, setShippingAddress] = useState('');
   const [orderNote, setOrderNote] = useState('');
+  const [selectedShippingId, setSelectedShippingId] = useState<string>('');
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<
+    'cod' | PaymentGatewayProvider
+  >('cod');
   const [submitting, setSubmitting] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [checkoutResult, setCheckoutResult] = useState<PublicStoreCheckoutResult | null>(
     null,
   );
   const [justAddedKey, setJustAddedKey] = useState<string | null>(null);
+
+  const navPages = useMemo(
+    () => pages.filter((p) => p.published && p.showInNav).slice(0, 5),
+    [pages],
+  );
+
+  const effectiveShippingMethods = useMemo(
+    () => shippingMethods.filter((m) => m.enabled),
+    [shippingMethods],
+  );
+
+  const effectivePaymentMethods = useMemo<PublicPaymentMethod[]>(() => {
+    if (paymentMethods.length > 0) return paymentMethods;
+    return [
+      {
+        id: 'cod',
+        provider: 'cod',
+        labelFa: 'پرداخت در محل / حواله بانکی',
+        labelEn: 'Pay on Delivery / Bank Transfer',
+      },
+    ];
+  }, [paymentMethods]);
+
+  useEffect(() => {
+    if (
+      effectiveShippingMethods.length > 0 &&
+      !effectiveShippingMethods.some((m) => m.id === selectedShippingId)
+    ) {
+      setSelectedShippingId(effectiveShippingMethods[0].id);
+    }
+  }, [effectiveShippingMethods, selectedShippingId]);
+
+  useEffect(() => {
+    if (
+      effectivePaymentMethods.length > 0 &&
+      !effectivePaymentMethods.some((m) => m.provider === selectedPaymentMethod)
+    ) {
+      setSelectedPaymentMethod(effectivePaymentMethods[0].provider);
+    }
+  }, [effectivePaymentMethods, selectedPaymentMethod]);
 
   const visibleSections = useMemo(
     () => sections.filter((s) => s.visible),
@@ -254,6 +349,26 @@ export function StorefrontRenderer({
     setCart((prev) => prev.filter((i) => i.key !== key));
   };
 
+  const activeShippingMethod = useMemo(
+    () =>
+      effectiveShippingMethods.find((m) => m.id === selectedShippingId) ??
+      effectiveShippingMethods[0] ??
+      null,
+    [effectiveShippingMethods, selectedShippingId],
+  );
+
+  const estimatedShippingUsd = useMemo(() => {
+    if (!activeShippingMethod) return 0;
+    if (
+      activeShippingMethod.freeOverUsd &&
+      activeShippingMethod.freeOverUsd > 0 &&
+      cartSubtotalUsd >= activeShippingMethod.freeOverUsd
+    ) {
+      return 0;
+    }
+    return activeShippingMethod.feeUsd;
+  }, [activeShippingMethod, cartSubtotalUsd]);
+
   const handleSubmitCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
     setCheckoutError(null);
@@ -263,10 +378,16 @@ export function StorefrontRenderer({
       setCheckoutResult({
         orderNumber: 'SO-WEB-PREVIEW',
         orderId: 'preview',
-        totalUsd: cartSubtotalUsd,
+        subtotalUsd: cartSubtotalUsd,
+        shippingUsd: estimatedShippingUsd,
+        taxUsd: 0,
+        totalUsd: cartSubtotalUsd + estimatedShippingUsd,
         portalToken: 'preview',
         portalUrl: '',
-        customerName: customerName.trim() || (locale === 'fa' ? 'مشتری آزمایشی' : 'Demo Customer'),
+        customerName:
+          customerName.trim() || (locale === 'fa' ? 'مشتری آزمایشی' : 'Demo Customer'),
+        paymentRequired: selectedPaymentMethod !== 'cod',
+        paymentProvider: selectedPaymentMethod,
       });
       setCheckoutStep('done');
       setCart([]);
@@ -282,6 +403,8 @@ export function StorefrontRenderer({
         companyName: companyName.trim() || undefined,
         shippingAddress: shippingAddress.trim() || undefined,
         note: orderNote.trim() || undefined,
+        shippingMethodId: activeShippingMethod?.id,
+        paymentMethod: selectedPaymentMethod,
         items: cart.map((entry) => ({
           itemId: entry.itemId,
           variantId: entry.variantId ?? null,
@@ -370,34 +493,58 @@ export function StorefrontRenderer({
             </div>
           </div>
 
-          {/* Zone 2: Focused Search Input */}
-          <div className="hidden @3xl:flex items-center flex-1 max-w-[420px]">
-            <div className="relative w-full">
-              <Search
-                className={`w-4 h-4 absolute top-1/2 -translate-y-1/2 ${
-                  isRtl ? 'right-3.5' : 'left-3.5'
-                }`}
-                style={{ color: theme.textMuted }}
-              />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onFocus={() => {
-                  if (searchQuery) scrollToCatalog();
-                }}
-                placeholder={t(locale, 'storeSearchPlaceholder')}
-                className={`w-full h-10 text-[13px] border outline-none transition-colors ${btnRadius} ${
-                  isRtl ? 'pr-10 pl-4' : 'pl-10 pr-4'
-                }`}
-                style={{
-                  backgroundColor: theme.subtleSurfaceBg,
-                  borderColor: theme.borderColor,
-                  color: theme.textPrimary,
-                }}
-              />
+          {/* Zone 2: Multi-Page Nav Links OR Focused Search Input */}
+          {navPages.length > 1 && onSelectPage ? (
+            <nav className="hidden @2xl:flex items-center gap-6 overflow-x-auto">
+              {navPages.map((pg) => {
+                const isCurrent = pg.slug === activePageSlug || (pg.isHome && activePageSlug === 'home');
+                return (
+                  <button
+                    key={pg.id}
+                    type="button"
+                    onClick={() => onSelectPage(pg.slug)}
+                    className={`text-[13px] font-medium whitespace-nowrap shrink-0 pb-0.5 transition-colors border-b-2 ${
+                      isCurrent ? 'opacity-100' : 'opacity-70 hover:opacity-100 border-transparent'
+                    }`}
+                    style={{
+                      color: isCurrent ? theme.textPrimary : theme.textMuted,
+                      borderColor: isCurrent ? accent : 'transparent',
+                    }}
+                  >
+                    {pickText(pg.title, locale)}
+                  </button>
+                );
+              })}
+            </nav>
+          ) : (
+            <div className="hidden @3xl:flex items-center flex-1 max-w-[420px]">
+              <div className="relative w-full">
+                <Search
+                  className={`w-4 h-4 absolute top-1/2 -translate-y-1/2 ${
+                    isRtl ? 'right-3.5' : 'left-3.5'
+                  }`}
+                  style={{ color: theme.textMuted }}
+                />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onFocus={() => {
+                    if (searchQuery) scrollToCatalog();
+                  }}
+                  placeholder={t(locale, 'storeSearchPlaceholder')}
+                  className={`w-full h-10 text-[13px] border outline-none transition-colors ${btnRadius} ${
+                    isRtl ? 'pr-10 pl-4' : 'pl-10 pr-4'
+                  }`}
+                  style={{
+                    backgroundColor: theme.subtleSurfaceBg,
+                    borderColor: theme.borderColor,
+                    color: theme.textPrimary,
+                  }}
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Zone 3: Primary Utilities (Language + Cart) */}
           <div className="flex items-center gap-1.5 @xl:gap-2 shrink-0">
@@ -438,6 +585,35 @@ export function StorefrontRenderer({
           </div>
         </div>
       </header>
+
+      {/* Mobile Multi-Page Navigation Strip */}
+      {navPages.length > 1 && onSelectPage && (
+        <nav
+          className="@2xl:hidden border-b px-3.5 py-2 flex items-center gap-4 overflow-x-auto"
+          style={{
+            backgroundColor: theme.canvasBg,
+            borderColor: theme.borderColor,
+          }}
+        >
+          {navPages.map((pg) => {
+            const isCurrent = pg.slug === activePageSlug || (pg.isHome && activePageSlug === 'home');
+            return (
+              <button
+                key={pg.id}
+                type="button"
+                onClick={() => onSelectPage(pg.slug)}
+                className="text-[12px] font-medium whitespace-nowrap shrink-0 pb-0.5 border-b-2 transition-colors"
+                style={{
+                  color: isCurrent ? theme.textPrimary : theme.textMuted,
+                  borderColor: isCurrent ? accent : 'transparent',
+                }}
+              >
+                {pickText(pg.title, locale)}
+              </button>
+            );
+          })}
+        </nav>
+      )}
 
       {/* Modular Section Blocks */}
       <main className="flex-1">
@@ -1329,6 +1505,245 @@ export function StorefrontRenderer({
             );
           }
 
+          // 9. EMBEDDED CRM LEAD CAPTURE FORM
+          if (section.type === 'lead_form') {
+            const formSlug = getStr(s, 'formSlug', '').trim();
+            const linkedForm = formSlug
+              ? leadForms.find((lf) => lf.slug === formSlug)
+              : undefined;
+            const title =
+              pickSettingText(s, 'title', locale) ||
+              (linkedForm ? pickText(linkedForm.title, locale) : '');
+            const subtitle =
+              pickSettingText(s, 'subtitle', locale) || linkedForm?.description || '';
+            const submitLabel = pickSettingText(
+              s,
+              'submitLabel',
+              locale,
+              t(locale, 'pubLeadFormSubmitBtn'),
+            );
+            const draft = leadDrafts[section.id] ?? {
+              name: '',
+              phone: '',
+              email: '',
+              company: '',
+              notes: '',
+            };
+
+            const setLeadField = (
+              field: 'name' | 'phone' | 'email' | 'company' | 'notes',
+              val: string,
+            ) => {
+              setLeadDrafts((prev) => ({
+                ...prev,
+                [section.id]: {
+                  ...(prev[section.id] ?? {
+                    name: '',
+                    phone: '',
+                    email: '',
+                    company: '',
+                    notes: '',
+                  }),
+                  [field]: val,
+                  error: null,
+                },
+              }));
+            };
+
+            const handleLeadSubmit = async (e: React.FormEvent) => {
+              e.preventDefault();
+              if (!draft.name.trim() || !draft.phone.trim()) return;
+              if (previewMode || !onSubmitLeadInquiry) {
+                setLeadDrafts((prev) => ({
+                  ...prev,
+                  [section.id]: {
+                    ...draft,
+                    submitted: true,
+                    submitting: false,
+                    error: null,
+                  },
+                }));
+                return;
+              }
+              setLeadDrafts((prev) => ({
+                ...prev,
+                [section.id]: { ...draft, submitting: true, error: null },
+              }));
+              try {
+                await onSubmitLeadInquiry({
+                  formSlug: formSlug || undefined,
+                  name: draft.name.trim(),
+                  phone: draft.phone.trim(),
+                  email: draft.email.trim() || undefined,
+                  company: draft.company.trim() || undefined,
+                  notes: draft.notes.trim() || undefined,
+                });
+                setLeadDrafts((prev) => ({
+                  ...prev,
+                  [section.id]: {
+                    name: '',
+                    phone: '',
+                    email: '',
+                    company: '',
+                    notes: '',
+                    submitting: false,
+                    submitted: true,
+                    error: null,
+                  },
+                }));
+              } catch (err) {
+                setLeadDrafts((prev) => ({
+                  ...prev,
+                  [section.id]: {
+                    ...draft,
+                    submitting: false,
+                    error:
+                      err instanceof Error
+                        ? err.message
+                        : t(locale, 'storeLeadSubmitError'),
+                  },
+                }));
+              }
+            };
+
+            return (
+              <section key={section.id} className="py-10 @2xl:py-14">
+                <div className="max-w-[780px] mx-auto px-4 @xl:px-6">
+                  <div
+                    className={`p-6 @2xl:p-8 border ${theme.cardRadiusClass}`}
+                    style={{
+                      backgroundColor: theme.surfaceBg,
+                      borderColor: theme.borderColor,
+                    }}
+                  >
+                    {title && (
+                      <h2 className="text-[20px] @xl:text-[24px] font-semibold tracking-tight">
+                        {title}
+                      </h2>
+                    )}
+                    {subtitle && (
+                      <p
+                        className="text-[13px] @xl:text-[14px] mt-1.5 leading-relaxed"
+                        style={{ color: theme.textMuted }}
+                      >
+                        {subtitle}
+                      </p>
+                    )}
+
+                    {draft.submitted ? (
+                      <div className="mt-6 p-5 rounded-[16px] bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-start gap-3">
+                        <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                        <div className="text-[13px] leading-relaxed">
+                          {t(locale, 'storeLeadSubmitSuccess')}
+                        </div>
+                      </div>
+                    ) : (
+                      <form onSubmit={handleLeadSubmit} className="mt-6 space-y-3.5">
+                        {draft.error && (
+                          <div className="p-3 rounded-[12px] bg-rose-50 border border-rose-200 text-rose-700 text-[12px]">
+                            {draft.error}
+                          </div>
+                        )}
+                        <div className="grid grid-cols-1 @xl:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-[12px] font-medium mb-1">
+                              {t(locale, 'storeCustomerName')} *
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={draft.name}
+                              onChange={(e) => setLeadField('name', e.target.value)}
+                              className={`w-full h-10 px-3.5 text-[13px] border outline-none ${btnRadius}`}
+                              style={{
+                                backgroundColor: theme.canvasBg,
+                                borderColor: theme.borderColor,
+                              }}
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[12px] font-medium mb-1">
+                              {t(locale, 'storeCustomerPhone')} *
+                            </label>
+                            <input
+                              type="tel"
+                              required
+                              dir="ltr"
+                              value={draft.phone}
+                              onChange={(e) => setLeadField('phone', e.target.value)}
+                              className={`w-full h-10 px-3.5 text-[13px] border outline-none ${btnRadius}`}
+                              style={{
+                                backgroundColor: theme.canvasBg,
+                                borderColor: theme.borderColor,
+                              }}
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[12px] font-medium mb-1">
+                              {t(locale, 'storeCustomerEmail')}
+                            </label>
+                            <input
+                              type="email"
+                              dir="ltr"
+                              value={draft.email}
+                              onChange={(e) => setLeadField('email', e.target.value)}
+                              className={`w-full h-10 px-3.5 text-[13px] border outline-none ${btnRadius}`}
+                              style={{
+                                backgroundColor: theme.canvasBg,
+                                borderColor: theme.borderColor,
+                              }}
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[12px] font-medium mb-1">
+                              {t(locale, 'storeCompanyName')}
+                            </label>
+                            <input
+                              type="text"
+                              value={draft.company}
+                              onChange={(e) => setLeadField('company', e.target.value)}
+                              className={`w-full h-10 px-3.5 text-[13px] border outline-none ${btnRadius}`}
+                              style={{
+                                backgroundColor: theme.canvasBg,
+                                borderColor: theme.borderColor,
+                              }}
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-[12px] font-medium mb-1">
+                            {t(locale, 'storeOrderNote')}
+                          </label>
+                          <textarea
+                            rows={3}
+                            value={draft.notes}
+                            onChange={(e) => setLeadField('notes', e.target.value)}
+                            className="w-full p-3 text-[13px] rounded-[16px] border outline-none resize-none"
+                            style={{
+                              backgroundColor: theme.canvasBg,
+                              borderColor: theme.borderColor,
+                            }}
+                          />
+                        </div>
+                        <button
+                          type="submit"
+                          disabled={draft.submitting}
+                          className={`h-11 px-6 text-[13px] font-medium text-white inline-flex items-center gap-2 transition-opacity hover:opacity-90 disabled:opacity-50 ${btnRadius}`}
+                          style={{ backgroundColor: accent }}
+                        >
+                          <Send className="w-4 h-4" />
+                          <span>
+                            {draft.submitting ? t(locale, 'saving') : submitLabel}
+                          </span>
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                </div>
+              </section>
+            );
+          }
+
           return null;
         })}
       </main>
@@ -1558,6 +1973,16 @@ export function StorefrontRenderer({
                         {checkoutResult.orderNumber}
                       </span>
                     </div>
+                    {checkoutResult.shippingUsd > 0 && (
+                      <div className="flex justify-between">
+                        <span style={{ color: theme.textMuted }}>
+                          {t(locale, 'storeShippingFeeRow')}
+                        </span>
+                        <span className="tabular-nums">
+                          {formatMoney(checkoutResult.shippingUsd, currency, locale)}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex justify-between">
                       <span style={{ color: theme.textMuted }}>
                         {t(locale, 'total')}
@@ -1567,6 +1992,26 @@ export function StorefrontRenderer({
                       </span>
                     </div>
                   </div>
+                  {!previewMode &&
+                    checkoutResult.paymentRequired &&
+                    checkoutResult.paymentUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCartOpen(false);
+                          if (onOpenPaymentUrl && checkoutResult.paymentUrl) {
+                            onOpenPaymentUrl(checkoutResult.paymentUrl);
+                          } else if (checkoutResult.paymentUrl) {
+                            window.location.href = checkoutResult.paymentUrl;
+                          }
+                        }}
+                        className={`w-full h-11 px-5 text-[14px] font-medium text-white inline-flex items-center justify-center gap-2 ${btnRadius}`}
+                        style={{ backgroundColor: '#059669' }}
+                      >
+                        <CreditCard className="w-4 h-4" />
+                        <span>{t(locale, 'storeProceedToPayBtn')}</span>
+                      </button>
+                    )}
                   {!previewMode && checkoutResult.portalToken && (
                     <button
                       type="button"
@@ -1690,6 +2135,105 @@ export function StorefrontRenderer({
                       }}
                     />
                   </div>
+
+                  {/* Shipping Method Selector */}
+                  {effectiveShippingMethods.length > 0 && (
+                    <div className="space-y-2">
+                      <label className="block text-[12px] font-medium">
+                        {t(locale, 'storeShippingMethodLabel')}
+                      </label>
+                      <div className="space-y-2">
+                        {effectiveShippingMethods.map((method) => {
+                          const isSelected = activeShippingMethod?.id === method.id;
+                          const qualifiesFree =
+                            Boolean(method.freeOverUsd && method.freeOverUsd > 0) &&
+                            cartSubtotalUsd >= (method.freeOverUsd ?? 0);
+                          const fee = qualifiesFree ? 0 : method.feeUsd;
+                          return (
+                            <button
+                              key={method.id}
+                              type="button"
+                              onClick={() => setSelectedShippingId(method.id)}
+                              className={`w-full p-3 text-start border flex items-center justify-between gap-3 transition-colors ${theme.cardRadiusClass}`}
+                              style={{
+                                borderColor: isSelected ? accent : theme.borderColor,
+                                backgroundColor: isSelected
+                                  ? `${accent}0f`
+                                  : theme.surfaceBg,
+                              }}
+                            >
+                              <div className="min-w-0">
+                                <div className="text-[13px] font-medium">
+                                  {locale === 'fa' ? method.nameFa : method.nameEn}
+                                </div>
+                                <div
+                                  className="text-[11px] mt-0.5"
+                                  style={{ color: theme.textMuted }}
+                                >
+                                  {method.estimatedDays}{' '}
+                                  {t(locale, 'daysUnit')}
+                                  {method.freeOverUsd && method.freeOverUsd > 0 && !qualifiesFree
+                                    ? ` · ${t(locale, 'webFreeShippingOverHint')} ${formatMoney(
+                                        method.freeOverUsd,
+                                        currency,
+                                        locale,
+                                      )}`
+                                    : ''}
+                                </div>
+                              </div>
+                              <span className="text-[12px] font-semibold tabular-nums shrink-0">
+                                {fee === 0
+                                  ? t(locale, 'webFreeShippingLabel')
+                                  : formatMoney(fee, currency, locale)}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Payment Method Selector */}
+                  <div className="space-y-2">
+                    <label className="block text-[12px] font-medium">
+                      {t(locale, 'storePaymentMethodLabel')}
+                    </label>
+                    <div className="space-y-2">
+                      {effectivePaymentMethods.map((pm) => {
+                        const isSelected = selectedPaymentMethod === pm.provider;
+                        return (
+                          <button
+                            key={pm.id}
+                            type="button"
+                            onClick={() => setSelectedPaymentMethod(pm.provider)}
+                            className={`w-full p-3 text-start border flex items-center justify-between gap-3 transition-colors ${theme.cardRadiusClass}`}
+                            style={{
+                              borderColor: isSelected ? accent : theme.borderColor,
+                              backgroundColor: isSelected
+                                ? `${accent}0f`
+                                : theme.surfaceBg,
+                            }}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <CreditCard className="w-4 h-4 shrink-0" style={{ color: accent }} />
+                              <span className="text-[13px] font-medium truncate">
+                                {locale === 'fa' ? pm.labelFa : pm.labelEn}
+                              </span>
+                            </div>
+                            {pm.sandbox && (
+                              <span
+                                className="text-[11px] font-mono shrink-0"
+                                style={{ color: theme.textMuted }}
+                              >
+                                Sandbox
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <div>
                     <label className="block text-[12px] font-medium mb-1">
                       {t(locale, 'storeOrderNote')}
@@ -1705,18 +2249,18 @@ export function StorefrontRenderer({
                       }}
                     />
                   </div>
-                  {store.enableCod && (
-                    <div
-                      className="p-3 rounded-[12px] border text-[12px]"
-                      style={{
-                        backgroundColor: theme.subtleSurfaceBg,
-                        borderColor: theme.borderColor,
-                        color: theme.textMuted,
-                      }}
-                    >
-                      {t(locale, 'storeCodNotice')}
-                    </div>
-                  )}
+                  <div
+                    className="p-3 rounded-[12px] border text-[12px]"
+                    style={{
+                      backgroundColor: theme.subtleSurfaceBg,
+                      borderColor: theme.borderColor,
+                      color: theme.textMuted,
+                    }}
+                  >
+                    {selectedPaymentMethod === 'cod'
+                      ? t(locale, 'storeCodNotice')
+                      : t(locale, 'storeOnlinePayRedirectNotice')}
+                  </div>
                 </form>
               ) : cart.length === 0 ? (
                 <div className="py-16 text-center">
@@ -1807,13 +2351,37 @@ export function StorefrontRenderer({
                 className="p-6 border-t space-y-3"
                 style={{ borderColor: theme.borderColor }}
               >
-                <div className="flex items-center justify-between text-[15px]">
-                  <span style={{ color: theme.textMuted }}>
-                    {t(locale, 'storeSubtotal')}
-                  </span>
-                  <span className="font-semibold tabular-nums">
-                    {formatMoney(cartSubtotalUsd, currency, locale)}
-                  </span>
+                <div className="space-y-1.5 text-[13px]">
+                  <div className="flex items-center justify-between">
+                    <span style={{ color: theme.textMuted }}>
+                      {t(locale, 'storeSubtotal')}
+                    </span>
+                    <span className="font-medium tabular-nums">
+                      {formatMoney(cartSubtotalUsd, currency, locale)}
+                    </span>
+                  </div>
+                  {checkoutStep === 'form' && activeShippingMethod && (
+                    <div className="flex items-center justify-between">
+                      <span style={{ color: theme.textMuted }}>
+                        {t(locale, 'storeShippingFeeRow')}
+                      </span>
+                      <span className="font-medium tabular-nums">
+                        {estimatedShippingUsd === 0
+                          ? t(locale, 'webFreeShippingLabel')
+                          : formatMoney(estimatedShippingUsd, currency, locale)}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between text-[15px] pt-1">
+                    <span className="font-medium">{t(locale, 'storeGrandTotalRow')}</span>
+                    <span className="font-semibold tabular-nums">
+                      {formatMoney(
+                        cartSubtotalUsd + (checkoutStep === 'form' ? estimatedShippingUsd : 0),
+                        currency,
+                        locale,
+                      )}
+                    </span>
+                  </div>
                 </div>
 
                 {checkoutStep === 'cart' ? (

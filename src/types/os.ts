@@ -974,7 +974,8 @@ export type StoreSectionType =
   | 'trust_badges'
   | 'testimonials'
   | 'faq'
-  | 'rich_text';
+  | 'rich_text'
+  | 'lead_form';
 
 export interface StoreSectionBlock {
   id: string;
@@ -983,10 +984,74 @@ export interface StoreSectionBlock {
   settings: Record<string, unknown>;
 }
 
+export interface StoreShippingMethod {
+  id: string;
+  nameFa: string;
+  nameEn: string;
+  descriptionFa: string;
+  descriptionEn: string;
+  feeUsd: number;
+  freeOverUsd?: number | null;
+  estimatedDays: string;
+  enabled: boolean;
+}
+
+export type PaymentGatewayProvider = 'zarinpal' | 'zibal' | 'stripe';
+
+export interface StorePaymentGatewayConfig {
+  id: string;
+  provider: PaymentGatewayProvider;
+  enabled: boolean;
+  sandbox: boolean;
+  labelFa: string;
+  labelEn: string;
+  hasMerchantId: boolean;
+  merchantIdPreview?: string;
+  hasSecretKey: boolean;
+  updatedAt: string;
+}
+
+export interface PublicPaymentMethod {
+  id: string;
+  provider: 'cod' | PaymentGatewayProvider;
+  labelFa: string;
+  labelEn: string;
+  sandbox?: boolean;
+}
+
+export interface StorePaymentTransactionSummary {
+  id: string;
+  orderId: string;
+  provider: PaymentGatewayProvider;
+  amountUsd: number;
+  currency: CurrencyCode;
+  status: 'pending' | 'paid' | 'failed' | 'cancelled';
+  refId?: string;
+  sandbox: boolean;
+  createdAt: string;
+  verifiedAt?: string;
+}
+
+export interface HostResolutionResult {
+  matched: boolean;
+  mode: 'custom_domain' | 'subdomain' | 'app';
+  storeSlug?: string;
+  host?: string;
+  baseDomain?: string;
+}
+
+export interface PublicStoreLeadForm {
+  slug: string;
+  title: BilingualText;
+  description?: string;
+}
+
 export interface StoreConfig {
   id: string;
   slug: string;
   customDomain?: string;
+  customDomainVerified: boolean;
+  domainVerificationToken?: string;
   enabled: boolean;
   themeId: StoreThemeId;
   brandName: BilingualText;
@@ -1000,6 +1065,7 @@ export interface StoreConfig {
   contactAddress: BilingualText;
   seoTitle: BilingualText;
   seoDescription: BilingualText;
+  shippingMethods: StoreShippingMethod[];
   enableCod: boolean;
   enableOnlineQuoteAccept: boolean;
   updatedAt: string;
@@ -1011,6 +1077,8 @@ export interface StorePage {
   title: BilingualText;
   isHome: boolean;
   published: boolean;
+  showInNav: boolean;
+  sortOrder: number;
   sections: StoreSectionBlock[];
   updatedAt: string;
 }
@@ -1035,6 +1103,15 @@ export interface WebsiteStudioOverview {
   storeConfig: StoreConfig;
   pages: StorePage[];
   portalTokens: CustomerPortalTokenSummary[];
+  paymentGateways: StorePaymentGatewayConfig[];
+  recentTransactions: StorePaymentTransactionSummary[];
+  leadForms: PublicStoreLeadForm[];
+  domainInfo: {
+    baseDomain: string | null;
+    appSubdomain: string;
+    subdomainUrl: string | null;
+    customDomainTargetHost: string | null;
+  };
   stats: {
     publishedProducts: number;
     featuredProducts: number;
@@ -1070,6 +1147,10 @@ export interface PublicStorefrontProduct {
 export interface PublicStorefrontPayload {
   store: StoreConfig;
   homePage: StorePage;
+  pages: StorePage[];
+  leadForms: PublicStoreLeadForm[];
+  shippingMethods: StoreShippingMethod[];
+  paymentMethods: PublicPaymentMethod[];
   workspace: {
     locale: Locale;
     calendar: CalendarSystem;
@@ -1088,10 +1169,18 @@ export interface PublicStorefrontPayload {
 export interface PublicStoreCheckoutResult {
   orderNumber: string;
   orderId: string;
+  invoiceId?: string;
+  subtotalUsd: number;
+  shippingUsd: number;
+  taxUsd: number;
   totalUsd: number;
   portalToken: string;
   portalUrl: string;
   customerName: string;
+  paymentRequired?: boolean;
+  paymentUrl?: string;
+  transactionId?: string;
+  paymentProvider?: 'cod' | PaymentGatewayProvider;
 }
 
 export interface PublicCustomerPortalPayload {

@@ -380,19 +380,90 @@ export function apiApplyStoreTheme(
   );
 }
 
+export function apiVerifyStoreDomain(token: string) {
+  return apiRequest<{
+    verified: boolean;
+    overview: import('../types/os').WebsiteStudioOverview;
+  }>('/api/workspace/website/domain/verify', { method: 'POST', token });
+}
+
+export function apiSaveStoreShippingMethods(
+  token: string,
+  methods: Array<{
+    id?: string;
+    nameFa: string;
+    nameEn: string;
+    descriptionFa?: string;
+    descriptionEn?: string;
+    feeUsd: number;
+    freeOverUsd?: number | null;
+    estimatedDays?: string;
+    enabled: boolean;
+  }>,
+) {
+  return apiRequest<import('../types/os').WebsiteStudioOverview>(
+    '/api/workspace/website/shipping',
+    { method: 'PUT', token, body: { methods } },
+  );
+}
+
+export function apiSaveStorePaymentGateway(
+  token: string,
+  provider: import('../types/os').PaymentGatewayProvider,
+  payload: {
+    enabled?: boolean;
+    sandbox?: boolean;
+    labelFa?: string;
+    labelEn?: string;
+    merchantId?: string | null;
+    secretKey?: string | null;
+  },
+) {
+  return apiRequest<import('../types/os').WebsiteStudioOverview>(
+    `/api/workspace/website/payment-gateways/${encodeURIComponent(provider)}`,
+    { method: 'PUT', token, body: payload },
+  );
+}
+
+export function apiCreateStorePage(
+  token: string,
+  payload: {
+    titleFa: string;
+    titleEn: string;
+    slug: string;
+    preset?: 'about' | 'contact' | 'landing' | 'terms';
+    showInNav?: boolean;
+    published?: boolean;
+  },
+) {
+  return apiRequest<{
+    overview: import('../types/os').WebsiteStudioOverview;
+    pageId: string;
+  }>('/api/workspace/website/pages', { method: 'POST', token, body: payload });
+}
+
 export function apiSaveStorePage(
   token: string,
   pageId: string,
   payload: {
     titleFa?: string;
     titleEn?: string;
+    slug?: string;
     published?: boolean;
+    showInNav?: boolean;
     sections: import('../types/os').StoreSectionBlock[];
   },
 ) {
   return apiRequest<import('../types/os').WebsiteStudioOverview>(
     `/api/workspace/website/pages/${encodeURIComponent(pageId)}`,
     { method: 'PUT', token, body: payload },
+  );
+}
+
+export function apiDeleteStorePage(token: string, pageId: string) {
+  return apiRequest<import('../types/os').WebsiteStudioOverview>(
+    `/api/workspace/website/pages/${encodeURIComponent(pageId)}`,
+    { method: 'DELETE', token },
   );
 }
 
@@ -440,10 +511,34 @@ export function apiRevokeCustomerPortalToken(token: string, tokenId: string) {
   );
 }
 
+export function apiResolvePublicHost() {
+  return apiRequest<import('../types/os').HostResolutionResult>(
+    '/api/public/resolve-host',
+    { method: 'GET' },
+  );
+}
+
 export function apiGetPublicStorefront(slug: string) {
   return apiRequest<import('../types/os').PublicStorefrontPayload>(
     `/api/public/store/${encodeURIComponent(slug)}`,
     { method: 'GET' },
+  );
+}
+
+export function apiSubmitPublicStoreInquiry(
+  slug: string,
+  payload: {
+    formSlug?: string;
+    name: string;
+    company?: string;
+    email?: string;
+    phone: string;
+    notes?: string;
+  },
+) {
+  return apiRequest<{ ok: boolean }>(
+    `/api/public/store/${encodeURIComponent(slug)}/inquiry`,
+    { method: 'POST', body: payload },
   );
 }
 
@@ -456,6 +551,8 @@ export function apiCheckoutPublicStorefront(
     companyName?: string;
     shippingAddress?: string;
     note?: string;
+    shippingMethodId?: string;
+    paymentMethod?: 'cod' | import('../types/os').PaymentGatewayProvider;
     items: Array<{ itemId: string; variantId?: string | null; qty: number }>;
   },
 ) {
@@ -463,6 +560,36 @@ export function apiCheckoutPublicStorefront(
     `/api/public/store/${encodeURIComponent(slug)}/checkout`,
     { method: 'POST', body: payload },
   );
+}
+
+export function apiGetPublicSandboxPayment(txId: string) {
+  return apiRequest<{
+    id: string;
+    provider: import('../types/os').PaymentGatewayProvider;
+    status: string;
+    amountUsd: number;
+    currency: import('../types/os').CurrencyCode;
+    orderNumber: string;
+    storeSlug: string;
+    brandName: { fa: string; en: string };
+    accentColor: string;
+    portalToken?: string;
+  }>(`/api/public/payments/sandbox/${encodeURIComponent(txId)}`, { method: 'GET' });
+}
+
+export function apiCompletePublicSandboxPayment(
+  txId: string,
+  action: 'approve' | 'cancel',
+) {
+  return apiRequest<{
+    status: 'paid' | 'cancelled';
+    refId?: string;
+    portalToken?: string;
+    storeSlug: string;
+  }>(`/api/public/payments/sandbox/${encodeURIComponent(txId)}/complete`, {
+    method: 'POST',
+    body: { action },
+  });
 }
 
 export function apiGetPublicCustomerPortal(portalToken: string) {

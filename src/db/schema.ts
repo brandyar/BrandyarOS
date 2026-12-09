@@ -1558,6 +1558,18 @@ export interface StoredSectionBlock {
   settings: Record<string, unknown>;
 }
 
+export interface StoredShippingMethod {
+  id: string;
+  nameFa: string;
+  nameEn: string;
+  descriptionFa: string;
+  descriptionEn: string;
+  feeCents: number;
+  freeOverCents?: number | null;
+  estimatedDays: string;
+  enabled: boolean;
+}
+
 export const storeConfigs = pgTable(
   'store_configs',
   {
@@ -1568,6 +1580,8 @@ export const storeConfigs = pgTable(
       .references(() => workspaces.id, { onDelete: 'cascade' }),
     slug: text('slug').notNull().unique(),
     customDomain: text('custom_domain'),
+    customDomainVerified: boolean('custom_domain_verified').notNull().default(false),
+    domainVerificationToken: text('domain_verification_token'),
     enabled: boolean('enabled').notNull().default(true),
     themeId: text('theme_id').notNull().default('minimal_apple'),
     brandNameFa: text('brand_name_fa').notNull(),
@@ -1587,6 +1601,10 @@ export const storeConfigs = pgTable(
     seoTitleEn: text('seo_title_en').notNull().default(''),
     seoDescriptionFa: text('seo_description_fa').notNull().default(''),
     seoDescriptionEn: text('seo_description_en').notNull().default(''),
+    shippingMethods: jsonb('shipping_methods')
+      .$type<StoredShippingMethod[]>()
+      .notNull()
+      .default([]),
     enableCod: boolean('enable_cod').notNull().default(true),
     enableOnlineQuoteAccept: boolean('enable_online_quote_accept').notNull().default(true),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
@@ -1595,6 +1613,7 @@ export const storeConfigs = pgTable(
   (table) => [
     uniqueIndex('uq_store_configs_ws').on(table.workspaceId),
     uniqueIndex('uq_store_configs_slug').on(table.slug),
+    index('idx_store_configs_custom_domain').on(table.customDomain),
   ],
 );
 
@@ -1610,6 +1629,8 @@ export const storePages = pgTable(
     titleEn: text('title_en').notNull(),
     isHome: boolean('is_home').notNull().default(false),
     published: boolean('published').notNull().default(true),
+    showInNav: boolean('show_in_nav').notNull().default(true),
+    sortOrder: integer('sort_order').notNull().default(0),
     sections: jsonb('sections').$type<StoredSectionBlock[]>().notNull().default([]),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -1617,6 +1638,65 @@ export const storePages = pgTable(
   (table) => [
     index('idx_store_pages_ws').on(table.workspaceId),
     uniqueIndex('uq_store_pages_ws_slug').on(table.workspaceId, table.slug),
+  ],
+);
+
+export const storePaymentGateways = pgTable(
+  'store_payment_gateways',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    provider: text('provider').notNull(), // 'zarinpal' | 'zibal' | 'stripe'
+    enabled: boolean('enabled').notNull().default(false),
+    sandbox: boolean('sandbox').notNull().default(true),
+    labelFa: text('label_fa').notNull(),
+    labelEn: text('label_en').notNull(),
+    merchantIdEnc: text('merchant_id_enc'),
+    merchantIdPreview: text('merchant_id_preview'),
+    secretKeyEnc: text('secret_key_enc'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_store_pg_ws').on(table.workspaceId),
+    uniqueIndex('uq_store_pg_ws_provider').on(table.workspaceId, table.provider),
+  ],
+);
+
+export const storePaymentTransactions = pgTable(
+  'store_payment_transactions',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    orderId: text('order_id')
+      .notNull()
+      .references(() => salesOrders.id, { onDelete: 'cascade' }),
+    invoiceId: text('invoice_id').references(() => invoices.id, {
+      onDelete: 'set null',
+    }),
+    partyId: text('party_id').references(() => parties.id, {
+      onDelete: 'set null',
+    }),
+    provider: text('provider').notNull(), // 'zarinpal' | 'zibal' | 'stripe'
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    currency: text('currency').notNull().default('IRT'),
+    status: text('status').notNull().default('pending'), // 'pending' | 'paid' | 'failed' | 'cancelled'
+    authority: text('authority').notNull(),
+    refId: text('ref_id'),
+    sandbox: boolean('sandbox').notNull().default(true),
+    storeSlug: text('store_slug').notNull(),
+    portalRawToken: text('portal_raw_token'),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_store_ptx_ws').on(table.workspaceId),
+    index('idx_store_ptx_order').on(table.orderId),
+    uniqueIndex('uq_store_ptx_authority').on(table.authority),
   ],
 );
 

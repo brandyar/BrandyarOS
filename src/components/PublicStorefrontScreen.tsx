@@ -1,20 +1,23 @@
-import { useEffect, useState } from 'react';
-import { AlertCircle, ArrowLeft, Loader2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { AlertCircle, ArrowLeft, CheckCircle2, Loader2, X } from 'lucide-react';
 import {
   apiCheckoutPublicStorefront,
   apiGetPublicStorefront,
+  apiSubmitPublicStoreInquiry,
 } from '../lib/api';
 import { t } from '../lib/i18n';
 import type { Locale, PublicStorefrontPayload } from '../types/os';
 import {
   StorefrontRenderer,
   type StorefrontCheckoutPayload,
+  type StorefrontInquiryPayload,
 } from './storefront/StorefrontRenderer';
 
 interface PublicStorefrontScreenProps {
   slug: string;
   showBackToWorkspace?: boolean;
   onOpenPortalToken: (token: string) => void;
+  onOpenPaymentSim?: (txId: string) => void;
   onExitStorefront: () => void;
 }
 
@@ -22,12 +25,28 @@ export function PublicStorefrontScreen({
   slug,
   showBackToWorkspace = false,
   onOpenPortalToken,
+  onOpenPaymentSim,
   onExitStorefront,
 }: PublicStorefrontScreenProps) {
   const [data, setData] = useState<PublicStorefrontPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [locale, setLocale] = useState<Locale>('fa');
+  const [activePageSlug, setActivePageSlug] = useState<string>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('page')?.trim() || 'home';
+    } catch {
+      return 'home';
+    }
+  });
+  const [paymentBanner, setPaymentBanner] = useState<'paid' | 'failed' | null>(() => {
+    try {
+      const s = new URLSearchParams(window.location.search).get('paymentStatus');
+      return s === 'paid' || s === 'failed' ? s : null;
+    } catch {
+      return null;
+    }
+  });
 
   useEffect(() => {
     let active = true;
@@ -61,13 +80,52 @@ export function PublicStorefrontScreen({
     document.documentElement.lang = locale;
   }, [locale]);
 
+  const activePage = useMemo(() => {
+    if (!data) return null;
+    const matched = data.pages.find((p) => p.slug === activePageSlug);
+    return matched ?? data.homePage;
+  }, [data, activePageSlug]);
+
+  const handleSelectPage = (nextSlug: string) => {
+    setActivePageSlug(nextSlug);
+    try {
+      const url = new URL(window.location.href);
+      if (nextSlug === 'home') {
+        url.searchParams.delete('page');
+      } else {
+        url.searchParams.set('page', nextSlug);
+      }
+      window.history.replaceState(null, '', url.pathname + url.search);
+    } catch {
+      // ignore
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleCheckout = async (payload: StorefrontCheckoutPayload) => {
     const result = await apiCheckoutPublicStorefront(slug, payload);
-    // Refresh stock counts in background
     apiGetPublicStorefront(slug)
       .then((fresh) => setData(fresh))
       .catch(() => {});
     return result;
+  };
+
+  const handleLeadInquiry = async (payload: StorefrontInquiryPayload) => {
+    await apiSubmitPublicStoreInquiry(slug, payload);
+  };
+
+  const handleOpenPaymentUrl = (url: string) => {
+    try {
+      const parsed = new URL(url, window.location.origin);
+      const simId = parsed.searchParams.get('paymentSim');
+      if (simId && onOpenPaymentSim) {
+        onOpenPaymentSim(simId);
+        return;
+      }
+    } catch {
+      // fall through
+    }
+    window.location.href = url;
   };
 
   if (loading) {
@@ -81,7 +139,7 @@ export function PublicStorefrontScreen({
     );
   }
 
-  if (error || !data) {
+  if (error || !data || !activePage) {
     return (
       <div
         dir={locale === 'fa' ? 'rtl' : 'ltr'}
@@ -112,6 +170,33 @@ export function PublicStorefrontScreen({
 
   return (
     <div className="min-h-screen relative">
+      {paymentBanner && (
+        <div
+          dir={locale === 'fa' ? 'rtl' : 'ltr'}
+          className={`px-4 py-3 text-[13px] flex items-center justify-between gap-3 ${
+            paymentBanner === 'paid'
+              ? 'bg-emerald-600 text-white'
+              : 'bg-rose-600 text-white'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {paymentBanner === 'paid' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0" />
+            )}
+            <span>
+              {paymentBanner === 'paid'
+                ? t(locale, 'storePaymentSuccessBanner')
+                : t(locale, 'storePaymentFailedBanner')}
+            </span>
+          </div>
+          <button type="button" onClick={() => setPaymentBanner(null)}>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {showBackToWorkspace && (
         <button
           type="button"
@@ -124,14 +209,22 @@ export function PublicStorefrontScreen({
       )}
       <StorefrontRenderer
         store={data.store}
-        sections={data.homePage.sections}
+        sections={activePage.sections}
+        pages={data.pages}
+        activePageSlug={activePage.slug}
+        onSelectPage={handleSelectPage}
+        leadForms={data.leadForms}
+        shippingMethods={data.shippingMethods}
+        paymentMethods={data.paymentMethods}
         categories={data.categories}
         products={data.products}
         locale={locale}
         currency={data.workspace.currency}
         onLocaleChange={setLocale}
         onCheckout={handleCheckout}
+        onSubmitLeadInquiry={handleLeadInquiry}
         onOpenPortalToken={onOpenPortalToken}
+        onOpenPaymentUrl={handleOpenPaymentUrl}
       />
     </div>
   );

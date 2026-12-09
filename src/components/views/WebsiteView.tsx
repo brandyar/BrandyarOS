@@ -4,10 +4,12 @@ import {
   ArrowUp,
   Check,
   Copy,
+  CreditCard,
   Edit3,
   ExternalLink,
   Eye,
   EyeOff,
+  FileText,
   Globe,
   KeyRound,
   LayoutTemplate,
@@ -17,13 +19,15 @@ import {
   Package,
   Palette,
   Plus,
+  RefreshCw,
   Save,
   Search,
+  ShieldCheck,
   ShieldOff,
   Smartphone,
   Star,
-  Store,
   Trash2,
+  Truck,
   X,
 } from 'lucide-react';
 import heroB2bImg from '../../assets/images/store_hero_b2b_1796811814377.jpg';
@@ -31,12 +35,17 @@ import heroMinimalImg from '../../assets/images/store_hero_minimal_1796811813965
 import heroRetailImg from '../../assets/images/store_hero_retail_1796811814252.jpg';
 import {
   apiApplyStoreTheme,
+  apiCreateStorePage,
+  apiDeleteStorePage,
   apiGetWebsiteOverview,
   apiIssueCustomerPortalToken,
   apiRevokeCustomerPortalToken,
   apiSaveStorePage,
+  apiSaveStorePaymentGateway,
+  apiSaveStoreShippingMethods,
   apiUpdateStoreCatalogItem,
   apiUpdateStoreConfig,
+  apiVerifyStoreDomain,
 } from '../../lib/api';
 import { formatDate, formatMoney, pickText } from '../../lib/format';
 import { t } from '../../lib/i18n';
@@ -50,11 +59,15 @@ import { useWorkspace } from '../../store/useWorkspaceStore';
 import type {
   CatalogItem,
   Party,
+  PaymentGatewayProvider,
+  PublicPaymentMethod,
   PublicStorefrontProduct,
   StoreButtonStyle,
   StoreConfig,
+  StorePage,
   StoreSectionBlock,
   StoreSectionType,
+  StoreShippingMethod,
   StoreThemeId,
   WebsiteStudioOverview,
 } from '../../types/os';
@@ -97,6 +110,7 @@ export function WebsiteView({
     hasPermission('sales:write') ||
     hasPermission('inventory:write') ||
     hasPermission('crm:write');
+  const canManageGateways = hasPermission('settings:manage');
 
   const [overview, setOverview] = useState<WebsiteStudioOverview | null>(null);
   const [loading, setLoading] = useState(true);
@@ -107,6 +121,8 @@ export function WebsiteView({
 
   // Theme & Settings draft state
   const [slug, setSlug] = useState('');
+  const [customDomain, setCustomDomain] = useState('');
+  const [verifyingDomain, setVerifyingDomain] = useState(false);
   const [enabled, setEnabled] = useState(true);
   const [brandNameFa, setBrandNameFa] = useState('');
   const [brandNameEn, setBrandNameEn] = useState('');
@@ -124,11 +140,67 @@ export function WebsiteView({
   const [enableCod, setEnableCod] = useState(true);
   const [enableOnlineQuoteAccept, setEnableOnlineQuoteAccept] = useState(true);
 
-  // Page Builder draft state
+  // Multi-Page Builder draft state
+  const [activePageId, setActivePageId] = useState<string>('');
+  const [pageTitleFa, setPageTitleFa] = useState('');
+  const [pageTitleEn, setPageTitleEn] = useState('');
+  const [pageSlug, setPageSlug] = useState('home');
+  const [pageShowInNav, setPageShowInNav] = useState(true);
+  const [pagePublished, setPagePublished] = useState(true);
   const [draftSections, setDraftSections] = useState<StoreSectionBlock[]>([]);
   const [selectedSectionId, setSelectedSectionId] = useState<string | null>(null);
   const [previewViewport, setPreviewViewport] = useState<'desktop' | 'mobile'>('desktop');
   const [addBlockOpen, setAddBlockOpen] = useState(false);
+
+  // Create Page modal state
+  const [createPageOpen, setCreatePageOpen] = useState(false);
+  const [newPageTitleFa, setNewPageTitleFa] = useState('');
+  const [newPageTitleEn, setNewPageTitleEn] = useState('');
+  const [newPageSlug, setNewPageSlug] = useState('');
+  const [newPagePreset, setNewPagePreset] = useState<'about' | 'contact' | 'landing' | 'terms'>('about');
+  const [newPageShowInNav, setNewPageShowInNav] = useState(true);
+
+  // Shipping & Payment Gateways draft state
+  const [draftShipping, setDraftShipping] = useState<StoreShippingMethod[]>([]);
+  const [gatewayDrafts, setGatewayDrafts] = useState<
+    Record<
+      PaymentGatewayProvider,
+      {
+        enabled: boolean;
+        sandbox: boolean;
+        labelFa: string;
+        labelEn: string;
+        merchantId: string;
+        secretKey: string;
+      }
+    >
+  >({
+    zarinpal: {
+      enabled: false,
+      sandbox: true,
+      labelFa: 'پرداخت آنلاین زرین‌پال',
+      labelEn: 'Zarinpal Online Payment',
+      merchantId: '',
+      secretKey: '',
+    },
+    zibal: {
+      enabled: false,
+      sandbox: true,
+      labelFa: 'پرداخت آنلاین زیبال',
+      labelEn: 'Zibal Online Payment',
+      merchantId: '',
+      secretKey: '',
+    },
+    stripe: {
+      enabled: false,
+      sandbox: true,
+      labelFa: 'پرداخت بین‌المللی Stripe',
+      labelEn: 'Stripe Card Checkout',
+      merchantId: '',
+      secretKey: '',
+    },
+  });
+  const [savingGateway, setSavingGateway] = useState<PaymentGatewayProvider | null>(null);
 
   // Catalog tab state
   const [catalogSearch, setCatalogSearch] = useState('');
@@ -149,10 +221,22 @@ export function WebsiteView({
     fullUrl: string;
   } | null>(null);
 
-  const hydrateFromOverview = (data: WebsiteStudioOverview) => {
+  const loadPageDraft = (page: StorePage) => {
+    setActivePageId(page.id);
+    setPageTitleFa(page.title.fa);
+    setPageTitleEn(page.title.en);
+    setPageSlug(page.slug);
+    setPageShowInNav(page.showInNav !== false);
+    setPagePublished(page.published !== false);
+    setDraftSections(page.sections);
+    setSelectedSectionId(page.sections[0]?.id ?? null);
+  };
+
+  const hydrateFromOverview = (data: WebsiteStudioOverview, preferPageId?: string) => {
     setOverview(data);
     const c = data.storeConfig;
     setSlug(c.slug);
+    setCustomDomain(c.customDomain ?? '');
     setEnabled(c.enabled);
     setBrandNameFa(c.brandName.fa);
     setBrandNameEn(c.brandName.en);
@@ -169,14 +253,40 @@ export function WebsiteView({
     setContactAddressEn(c.contactAddress.en);
     setEnableCod(c.enableCod);
     setEnableOnlineQuoteAccept(c.enableOnlineQuoteAccept);
+    setDraftShipping(c.shippingMethods ?? []);
 
-    const home = data.pages.find((p) => p.isHome) ?? data.pages[0];
-    if (home) {
-      setDraftSections(home.sections);
+    setGatewayDrafts((prev) => {
+      const next = { ...prev };
+      for (const gw of data.paymentGateways ?? []) {
+        next[gw.provider] = {
+          enabled: gw.enabled,
+          sandbox: gw.sandbox,
+          labelFa: gw.labelFa,
+          labelEn: gw.labelEn,
+          merchantId: '',
+          secretKey: '',
+        };
+      }
+      return next;
+    });
+
+    const targetPage =
+      (preferPageId ? data.pages.find((p) => p.id === preferPageId) : undefined) ??
+      (activePageId ? data.pages.find((p) => p.id === activePageId) : undefined) ??
+      data.pages.find((p) => p.isHome) ??
+      data.pages[0];
+    if (targetPage) {
+      setActivePageId(targetPage.id);
+      setPageTitleFa(targetPage.title.fa);
+      setPageTitleEn(targetPage.title.en);
+      setPageSlug(targetPage.slug);
+      setPageShowInNav(targetPage.showInNav !== false);
+      setPagePublished(targetPage.published !== false);
+      setDraftSections(targetPage.sections);
       setSelectedSectionId((prev) =>
-        prev && home.sections.some((s) => s.id === prev)
+        prev && targetPage.sections.some((s) => s.id === prev)
           ? prev
-          : home.sections[0]?.id ?? null,
+          : targetPage.sections[0]?.id ?? null,
       );
     }
   };
@@ -381,20 +491,198 @@ export function WebsiteView({
 
   const handleSavePageSections = async () => {
     if (!authToken || !canEdit || !overview) return;
-    const homePage = overview.pages.find((p) => p.isHome) ?? overview.pages[0];
-    if (!homePage) return;
+    const currentPage =
+      overview.pages.find((p) => p.id === activePageId) ??
+      overview.pages.find((p) => p.isHome) ??
+      overview.pages[0];
+    if (!currentPage) return;
     setSaving(true);
     setErrorMsg(null);
     try {
-      const fresh = await apiSaveStorePage(authToken, homePage.id, {
+      const fresh = await apiSaveStorePage(authToken, currentPage.id, {
+        titleFa: pageTitleFa.trim() || currentPage.title.fa,
+        titleEn: pageTitleEn.trim() || currentPage.title.en,
+        slug: currentPage.isHome ? undefined : pageSlug.trim() || currentPage.slug,
+        showInNav: pageShowInNav,
+        published: currentPage.isHome ? true : pagePublished,
         sections: draftSections,
       });
-      hydrateFromOverview(fresh);
+      hydrateFromOverview(fresh, currentPage.id);
       showToast(t(locale, 'webPageSaved'));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to save page layout.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleCreatePage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken || !canEdit) return;
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const res = await apiCreateStorePage(authToken, {
+        titleFa: newPageTitleFa.trim() || newPageTitleEn.trim(),
+        titleEn: newPageTitleEn.trim() || newPageTitleFa.trim(),
+        slug: newPageSlug.trim(),
+        preset: newPagePreset,
+        showInNav: newPageShowInNav,
+        published: true,
+      });
+      hydrateFromOverview(res.overview, res.pageId);
+      setCreatePageOpen(false);
+      setNewPageTitleFa('');
+      setNewPageTitleEn('');
+      setNewPageSlug('');
+      setNewPagePreset('about');
+      setNewPageShowInNav(true);
+      showToast(t(locale, 'webPageCreated'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to create page.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteActivePage = async () => {
+    if (!authToken || !canEdit || !overview) return;
+    const currentPage = overview.pages.find((p) => p.id === activePageId);
+    if (!currentPage || currentPage.isHome) return;
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const fresh = await apiDeleteStorePage(authToken, currentPage.id);
+      const fallback = fresh.pages.find((p) => p.isHome) ?? fresh.pages[0];
+      hydrateFromOverview(fresh, fallback?.id);
+      showToast(t(locale, 'webPageDeleted'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to delete page.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveCustomDomain = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken || !canEdit) return;
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const fresh = await apiUpdateStoreConfig(authToken, {
+        customDomain: customDomain.trim() || null,
+      });
+      hydrateFromOverview(fresh);
+      showToast(t(locale, 'webConfigSaved'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to save custom domain.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleVerifyCustomDomain = async () => {
+    if (!authToken || !canEdit) return;
+    setVerifyingDomain(true);
+    setErrorMsg(null);
+    try {
+      const res = await apiVerifyStoreDomain(authToken);
+      hydrateFromOverview(res.overview);
+      if (res.verified) {
+        showToast(t(locale, 'webDomainVerifiedMsg'));
+      } else {
+        setErrorMsg(t(locale, 'webDomainNotVerifiedMsg'));
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to verify custom domain.');
+    } finally {
+      setVerifyingDomain(false);
+    }
+  };
+
+  const handleAddShippingMethod = () => {
+    setDraftShipping((prev) => [
+      ...prev,
+      {
+        id: `ship_${Date.now().toString(36)}`,
+        nameFa: '',
+        nameEn: '',
+        descriptionFa: '',
+        descriptionEn: '',
+        feeUsd: 0,
+        freeOverUsd: null,
+        estimatedDays: '2-3',
+        enabled: true,
+      },
+    ]);
+  };
+
+  const handleUpdateShippingField = (
+    idx: number,
+    patch: Partial<StoreShippingMethod>,
+  ) => {
+    setDraftShipping((prev) =>
+      prev.map((m, i) => (i === idx ? { ...m, ...patch } : m)),
+    );
+  };
+
+  const handleRemoveShippingMethod = (idx: number) => {
+    setDraftShipping((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleSaveShippingMethods = async () => {
+    if (!authToken || !canEdit) return;
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const sanitized = draftShipping
+        .filter((m) => m.nameFa.trim() || m.nameEn.trim())
+        .map((m) => ({
+          id: m.id,
+          nameFa: m.nameFa.trim() || m.nameEn.trim(),
+          nameEn: m.nameEn.trim() || m.nameFa.trim(),
+          descriptionFa: m.descriptionFa?.trim() || '',
+          descriptionEn: m.descriptionEn?.trim() || '',
+          feeUsd: Number.isFinite(Number(m.feeUsd)) ? Math.max(0, Number(m.feeUsd)) : 0,
+          freeOverUsd:
+            m.freeOverUsd !== undefined &&
+            m.freeOverUsd !== null &&
+            Number(m.freeOverUsd) > 0
+              ? Number(m.freeOverUsd)
+              : null,
+          estimatedDays: m.estimatedDays?.trim() || '',
+          enabled: m.enabled,
+        }));
+      const fresh = await apiSaveStoreShippingMethods(authToken, sanitized);
+      hydrateFromOverview(fresh);
+      showToast(t(locale, 'webShippingSaved'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to save shipping methods.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveGateway = async (provider: PaymentGatewayProvider) => {
+    if (!authToken || !canManageGateways) return;
+    const draft = gatewayDrafts[provider];
+    setSavingGateway(provider);
+    setErrorMsg(null);
+    try {
+      const fresh = await apiSaveStorePaymentGateway(authToken, provider, {
+        enabled: draft.enabled,
+        sandbox: draft.sandbox,
+        labelFa: draft.labelFa.trim(),
+        labelEn: draft.labelEn.trim(),
+        merchantId: draft.merchantId.trim() ? draft.merchantId.trim() : undefined,
+        secretKey: draft.secretKey.trim() ? draft.secretKey.trim() : undefined,
+      });
+      hydrateFromOverview(fresh);
+      showToast(t(locale, 'webGatewaySaved'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to save payment gateway.');
+    } finally {
+      setSavingGateway(null);
     }
   };
 
@@ -572,6 +860,50 @@ export function WebsiteView({
     );
   }
 
+  const activePage =
+    overview.pages.find((p) => p.id === activePageId) ??
+    overview.pages.find((p) => p.isHome) ??
+    overview.pages[0] ??
+    null;
+
+  const previewPages: StorePage[] = overview.pages.map((p) =>
+    activePage && p.id === activePage.id
+      ? {
+          ...p,
+          title: {
+            fa: pageTitleFa || p.title.fa,
+            en: pageTitleEn || p.title.en,
+          },
+          slug: p.isHome ? p.slug : pageSlug || p.slug,
+          showInNav: pageShowInNav,
+          published: p.isHome ? true : pagePublished,
+          sections: draftSections,
+        }
+      : p,
+  );
+
+  const previewPaymentMethods: PublicPaymentMethod[] = [
+    ...(enableCod
+      ? [
+          {
+            id: 'cod',
+            provider: 'cod' as const,
+            labelFa: t('fa', 'storePayOnDelivery'),
+            labelEn: t('en', 'storePayOnDelivery'),
+          },
+        ]
+      : []),
+    ...(overview.paymentGateways ?? [])
+      .filter((g) => g.enabled)
+      .map((g) => ({
+        id: g.id,
+        provider: g.provider,
+        labelFa: g.labelFa,
+        labelEn: g.labelEn,
+        sandbox: g.sandbox,
+      })),
+  ];
+
   const selectedSection =
     draftSections.find((s) => s.id === selectedSectionId) ?? draftSections[0] ?? null;
 
@@ -579,6 +911,7 @@ export function WebsiteView({
     { id: 'theme', label: t(locale, 'webTabTheme'), icon: Palette },
     { id: 'builder', label: t(locale, 'webTabBuilder'), icon: LayoutTemplate },
     { id: 'catalog', label: t(locale, 'webTabCatalog'), icon: Package },
+    { id: 'commerce', label: t(locale, 'webTabCommerce'), icon: CreditCard },
     { id: 'portal', label: t(locale, 'webTabPortal'), icon: KeyRound },
   ];
 
@@ -1083,8 +1416,143 @@ export function WebsiteView({
       {/* ===================================================================== */}
       {activeTab === 'builder' && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-          {/* Left Panel: Section Tree + Inspector */}
+          {/* Left Panel: Multi-Page Switcher + Section Tree + Inspector */}
           <div className="xl:col-span-4 space-y-4">
+            {/* Multi-Page Manager Card */}
+            <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[14px] font-semibold inline-flex items-center gap-1.5">
+                  <FileText className="w-4 h-4 text-[#6e6e73]" />
+                  <span>{t(locale, 'webPagesTitle')}</span>
+                </h2>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => setCreatePageOpen(true)}
+                    className="h-8 px-3 rounded-full bg-[#1d1d1f] text-white text-[12px] font-medium inline-flex items-center gap-1 hover:bg-black transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{t(locale, 'webNewPageBtn')}</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {overview.pages.map((pg) => {
+                  const isSelected = activePage?.id === pg.id;
+                  return (
+                    <button
+                      key={pg.id}
+                      type="button"
+                      onClick={() => loadPageDraft(pg)}
+                      className={`h-8 px-3 rounded-full text-[12px] font-medium inline-flex items-center gap-1.5 border transition-colors ${
+                        isSelected
+                          ? 'bg-[#0071e3] text-white border-[#0071e3]'
+                          : 'bg-[#f5f5f7] text-[#1d1d1f] border-[#e5e5ea] hover:bg-[#ebebf0]'
+                      }`}
+                    >
+                      <span className="truncate max-w-[130px]">
+                        {pickText(pg.title, locale)}
+                      </span>
+                      {pg.isHome && (
+                        <span
+                          className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+                            isSelected ? 'bg-white/20 text-white' : 'bg-white text-[#6e6e73]'
+                          }`}
+                        >
+                          {t(locale, 'webHomePageBadge')}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {activePage && (
+                <div className="pt-2.5 border-t border-[#f0f0f3] space-y-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webPageTitleFa')}
+                      </label>
+                      <input
+                        type="text"
+                        value={pageTitleFa}
+                        onChange={(e) => setPageTitleFa(e.target.value)}
+                        disabled={!canEdit}
+                        className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webPageTitleEn')}
+                      </label>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={pageTitleEn}
+                        onChange={(e) => setPageTitleEn(e.target.value)}
+                        disabled={!canEdit}
+                        className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px]"
+                      />
+                    </div>
+                  </div>
+                  {!activePage.isHome && (
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webPageSlugLabel')}
+                      </label>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={pageSlug}
+                        onChange={(e) => setPageSlug(e.target.value)}
+                        disabled={!canEdit}
+                        className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px] font-mono"
+                      />
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className="inline-flex items-center gap-1.5 text-[11px] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={pageShowInNav}
+                          onChange={(e) => setPageShowInNav(e.target.checked)}
+                          disabled={!canEdit}
+                          className="accent-[#0071e3]"
+                        />
+                        <span>{t(locale, 'webPageShowInNav')}</span>
+                      </label>
+                      {!activePage.isHome && (
+                        <label className="inline-flex items-center gap-1.5 text-[11px] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={pagePublished}
+                            onChange={(e) => setPagePublished(e.target.checked)}
+                            disabled={!canEdit}
+                            className="accent-[#0071e3]"
+                          />
+                          <span>{t(locale, 'webPagePublished')}</span>
+                        </label>
+                      )}
+                    </div>
+                    {!activePage.isHome && canEdit && (
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={handleDeleteActivePage}
+                        className="text-[11px] font-medium text-rose-600 hover:text-rose-700 inline-flex items-center gap-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{t(locale, 'webDeletePageConfirm')}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-[14px] font-semibold">
@@ -1405,6 +1873,90 @@ export function WebsiteView({
                         <span>{t(locale, 'webShowFeaturedFirst')}</span>
                       </label>
                     )}
+
+                    {selectedSection.type === 'lead_form' && (
+                      <div className="space-y-3 pt-1">
+                        <div>
+                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            {t(locale, 'webLeadFormSelectLabel')}
+                          </label>
+                          <select
+                            value={String(selectedSection.settings.formSlug ?? '')}
+                            onChange={(e) =>
+                              updateSectionSetting(
+                                selectedSection.id,
+                                'formSlug',
+                                e.target.value,
+                              )
+                            }
+                            className="w-full h-9 px-3 rounded-full border border-[#d2d2d7] bg-white text-[12px]"
+                          >
+                            <option value="">
+                              {t(locale, 'webLeadFormDefaultOption')}
+                            </option>
+                            {(overview.leadForms ?? []).map((lf) => (
+                              <option key={lf.slug} value={lf.slug}>
+                                {pickText(lf.title, locale)} ({lf.slug})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            {t(locale, 'webFieldSubtitleFa')}
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={String(selectedSection.settings.subtitleFa ?? '')}
+                            onChange={(e) =>
+                              updateSectionSetting(
+                                selectedSection.id,
+                                'subtitleFa',
+                                e.target.value,
+                              )
+                            }
+                            className="w-full p-2.5 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
+                          />
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[11px] text-[#6e6e73] mb-1">
+                              {t(locale, 'webLeadFormSubmitLabelFa')}
+                            </label>
+                            <input
+                              type="text"
+                              value={String(selectedSection.settings.submitLabelFa ?? '')}
+                              onChange={(e) =>
+                                updateSectionSetting(
+                                  selectedSection.id,
+                                  'submitLabelFa',
+                                  e.target.value,
+                                )
+                              }
+                              className="w-full h-9 px-3 rounded-full border border-[#d2d2d7] text-[12px]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] text-[#6e6e73] mb-1">
+                              {t(locale, 'webLeadFormSubmitLabelEn')}
+                            </label>
+                            <input
+                              type="text"
+                              dir="ltr"
+                              value={String(selectedSection.settings.submitLabelEn ?? '')}
+                              onChange={(e) =>
+                                updateSectionSetting(
+                                  selectedSection.id,
+                                  'submitLabelEn',
+                                  e.target.value,
+                                )
+                              }
+                              className="w-full h-9 px-3 rounded-full border border-[#d2d2d7] text-[12px]"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -1416,8 +1968,9 @@ export function WebsiteView({
             <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-[12px] text-[#6e6e73]">
                 <Globe className="w-4 h-4" />
-                <span className="font-mono truncate max-w-[260px]" dir="ltr">
+                <span className="font-mono truncate max-w-[300px]" dir="ltr">
                   /?store={previewStoreConfig.slug}
+                  {activePage && !activePage.isHome ? `&page=${pageSlug || activePage.slug}` : ''}
                 </span>
               </div>
               <div className="flex items-center gap-1 bg-[#f0f0f3] p-1 rounded-full">
@@ -1459,6 +2012,15 @@ export function WebsiteView({
                 <StorefrontRenderer
                   store={previewStoreConfig}
                   sections={draftSections}
+                  pages={previewPages}
+                  activePageSlug={activePage?.slug}
+                  onSelectPage={(nextSlug) => {
+                    const matched = overview.pages.find((pg) => pg.slug === nextSlug);
+                    if (matched) loadPageDraft(matched);
+                  }}
+                  leadForms={overview.leadForms}
+                  shippingMethods={draftShipping.filter((m) => m.enabled)}
+                  paymentMethods={previewPaymentMethods}
                   categories={previewCategories}
                   products={previewProducts}
                   locale={locale}
@@ -1623,7 +2185,644 @@ export function WebsiteView({
       )}
 
       {/* ===================================================================== */}
-      {/* TAB 4: DEDICATED CUSTOMER PORTAL LINKS                                */}
+      {/* TAB 4: DOMAINS, SHIPPING RULES & PAYMENT GATEWAYS                     */}
+      {/* ===================================================================== */}
+      {activeTab === 'commerce' && (
+        <div className="space-y-6">
+          {/* Card 1: Subdomains & White-Label Custom Domain */}
+          <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-[16px] font-semibold flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-[#0071e3]" />
+                  <span>{t(locale, 'webDomainSectionTitle')}</span>
+                </h2>
+                <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                  {t(locale, 'webDomainSectionDesc')}
+                </p>
+              </div>
+              {overview.storeConfig.customDomain && (
+                <span
+                  className={`text-[12px] font-medium inline-flex items-center gap-1.5 px-3 py-1 rounded-full border ${
+                    overview.storeConfig.customDomainVerified
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-amber-50 text-amber-800 border-amber-200'
+                  }`}
+                >
+                  {overview.storeConfig.customDomainVerified && (
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {overview.storeConfig.customDomainVerified
+                      ? t(locale, 'webDomainVerified')
+                      : t(locale, 'webDomainPending')}
+                  </span>
+                </span>
+              )}
+            </div>
+
+            {/* Automatic Subdomain Block */}
+            <div className="p-4 rounded-[16px] bg-[#f5f5f7] border border-[#e5e5ea] space-y-2">
+              <div className="text-[12px] font-medium text-[#1d1d1f]">
+                {t(locale, 'webSubdomainAddressLabel')}
+              </div>
+              {overview.domainInfo.subdomainUrl ? (
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    dir="ltr"
+                    value={overview.domainInfo.subdomainUrl}
+                    className="flex-1 h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px] font-mono text-[#1d1d1f]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyToClipboard(overview.domainInfo.subdomainUrl!, 'subdomain-url')
+                    }
+                    className="h-9 px-4 rounded-full bg-white border border-[#d2d2d7] text-[12px] font-medium inline-flex items-center justify-center gap-1.5 hover:bg-[#fafafa]"
+                  >
+                    {copiedKey === 'subdomain-url' ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5 text-[#6e6e73]" />
+                    )}
+                    <span>
+                      {copiedKey === 'subdomain-url'
+                        ? t(locale, 'copied')
+                        : t(locale, 'copyLink')}
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <p className="text-[12px] text-[#6e6e73] leading-relaxed">
+                  {t(locale, 'webSubdomainNotConfiguredHint')}
+                </p>
+              )}
+            </div>
+
+            {/* White-Label Custom Domain Form */}
+            <form
+              onSubmit={handleSaveCustomDomain}
+              className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
+            >
+              <div className="md:col-span-7">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'webCustomDomainLabel')}
+                </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={customDomain}
+                  onChange={(e) => setCustomDomain(e.target.value)}
+                  disabled={!canEdit}
+                  placeholder={t(locale, 'webCustomDomainPlaceholder')}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] font-mono outline-none focus:border-[#0071e3]"
+                />
+              </div>
+              <div className="md:col-span-5 flex flex-wrap items-center gap-2">
+                {canEdit && (
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="h-10 px-5 rounded-full bg-[#1d1d1f] text-white text-[13px] font-medium inline-flex items-center gap-2 hover:bg-black disabled:opacity-50"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>{saving ? t(locale, 'saving') : t(locale, 'saveChanges')}</span>
+                  </button>
+                )}
+                {overview.storeConfig.customDomain && canEdit && (
+                  <button
+                    type="button"
+                    disabled={verifyingDomain}
+                    onClick={handleVerifyCustomDomain}
+                    className="h-10 px-4 rounded-full border border-[#d2d2d7] bg-white text-[13px] font-medium inline-flex items-center gap-1.5 hover:bg-[#f5f5f7] disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`w-4 h-4 ${verifyingDomain ? 'animate-spin' : ''}`}
+                    />
+                    <span>{t(locale, 'webVerifyDomainBtn')}</span>
+                  </button>
+                )}
+              </div>
+            </form>
+
+            {/* DNS Verification Instructions */}
+            {overview.storeConfig.customDomain && (
+              <div className="p-4 rounded-[16px] bg-[#fbfbfd] border border-[#e5e5ea] space-y-3">
+                <div className="text-[13px] font-semibold text-[#1d1d1f]">
+                  {t(locale, 'webDnsInstructionsTitle')}
+                </div>
+                <div className="space-y-2 text-[12px] text-[#6e6e73]">
+                  <p>{t(locale, 'webDnsCnameInstruction')}</p>
+                  <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-[12px] bg-white border border-[#e5e5ea] font-mono text-[12px] text-[#1d1d1f]" dir="ltr">
+                    <span className="truncate">
+                      CNAME {overview.storeConfig.customDomain} →{' '}
+                      {overview.domainInfo.customDomainTargetHost || window.location.hostname}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        copyToClipboard(
+                          overview.domainInfo.customDomainTargetHost ||
+                            window.location.hostname,
+                          'dns-cname',
+                        )
+                      }
+                      className="text-[#0071e3] shrink-0"
+                    >
+                      {copiedKey === 'dns-cname' ? (
+                        <Check className="w-4 h-4 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+
+                  {overview.storeConfig.domainVerificationToken && (
+                    <>
+                      <p className="pt-1">{t(locale, 'webDnsTxtInstruction')}</p>
+                      <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-[12px] bg-white border border-[#e5e5ea] font-mono text-[12px] text-[#1d1d1f]" dir="ltr">
+                        <span className="truncate">
+                          TXT _brandyar-verify.{overview.storeConfig.customDomain} ={' '}
+                          {overview.storeConfig.domainVerificationToken}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            copyToClipboard(
+                              overview.storeConfig.domainVerificationToken!,
+                              'dns-txt',
+                            )
+                          }
+                          className="text-[#0071e3] shrink-0"
+                        >
+                          {copiedKey === 'dns-txt' ? (
+                            <Check className="w-4 h-4 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Card 2: Shipping Methods & Delivery Rules */}
+          <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-[16px] font-semibold flex items-center gap-2">
+                  <Truck className="w-4 h-4 text-[#0071e3]" />
+                  <span>{t(locale, 'webShippingSectionTitle')}</span>
+                </h2>
+                <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                  {t(locale, 'webShippingSectionDesc')}
+                </p>
+              </div>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={handleAddShippingMethod}
+                  className="h-9 px-4 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[12px] font-medium inline-flex items-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{t(locale, 'webAddShippingBtn')}</span>
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-3">
+              {draftShipping.map((method, idx) => (
+                <div
+                  key={method.id || idx}
+                  className="p-4 rounded-[16px] border border-[#e5e5ea] bg-[#fbfbfd] space-y-3"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webShippingNameFa')}
+                      </label>
+                      <input
+                        type="text"
+                        value={method.nameFa}
+                        disabled={!canEdit}
+                        onChange={(e) =>
+                          handleUpdateShippingField(idx, { nameFa: e.target.value })
+                        }
+                        className="w-full h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webShippingNameEn')}
+                      </label>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={method.nameEn}
+                        disabled={!canEdit}
+                        onChange={(e) =>
+                          handleUpdateShippingField(idx, { nameEn: e.target.value })
+                        }
+                        className="w-full h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webShippingFeeLabel')}
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        dir="ltr"
+                        value={method.feeUsd}
+                        disabled={!canEdit}
+                        onChange={(e) =>
+                          handleUpdateShippingField(idx, {
+                            feeUsd: Number(e.target.value) || 0,
+                          })
+                        }
+                        className="w-full h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px] tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webShippingFreeOverLabel')}
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        dir="ltr"
+                        placeholder="—"
+                        value={method.freeOverUsd ?? ''}
+                        disabled={!canEdit}
+                        onChange={(e) =>
+                          handleUpdateShippingField(idx, {
+                            freeOverUsd: e.target.value ? Number(e.target.value) : null,
+                          })
+                        }
+                        className="w-full h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px] tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webShippingEtaLabel')}
+                      </label>
+                      <input
+                        type="text"
+                        value={method.estimatedDays}
+                        disabled={!canEdit}
+                        onChange={(e) =>
+                          handleUpdateShippingField(idx, {
+                            estimatedDays: e.target.value,
+                          })
+                        }
+                        className="w-full h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px]"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between pt-1">
+                    <label className="inline-flex items-center gap-2 text-[12px] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={method.enabled}
+                        disabled={!canEdit}
+                        onChange={(e) =>
+                          handleUpdateShippingField(idx, { enabled: e.target.checked })
+                        }
+                        className="accent-[#0071e3]"
+                      />
+                      <span>{t(locale, 'active')}</span>
+                    </label>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveShippingMethod(idx)}
+                        className="text-[12px] text-rose-600 hover:text-rose-700 inline-flex items-center gap-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{t(locale, 'delete')}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {canEdit && (
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleSaveShippingMethods}
+                  className="h-10 px-6 rounded-full bg-[#0071e3] text-white text-[13px] font-medium inline-flex items-center gap-2 hover:bg-[#0077ed] disabled:opacity-50"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{saving ? t(locale, 'saving') : t(locale, 'saveChanges')}</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Card 3: Pluggable Online Payment Gateways */}
+          <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-5">
+            <div>
+              <h2 className="text-[16px] font-semibold flex items-center gap-2">
+                <CreditCard className="w-4 h-4 text-[#0071e3]" />
+                <span>{t(locale, 'webGatewaysSectionTitle')}</span>
+              </h2>
+              <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                {t(locale, 'webGatewaysSectionDesc')}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              {(['zarinpal', 'zibal', 'stripe'] as PaymentGatewayProvider[]).map(
+                (provider) => {
+                  const gwServer = overview.paymentGateways.find(
+                    (g) => g.provider === provider,
+                  );
+                  const draft = gatewayDrafts[provider];
+                  const isBusy = savingGateway === provider;
+                  return (
+                    <div
+                      key={provider}
+                      className={`p-4 rounded-[18px] border flex flex-col justify-between gap-4 ${
+                        draft.enabled
+                          ? 'border-[#0071e3]/50 bg-[#fbfdff]'
+                          : 'border-[#e5e5ea] bg-white'
+                      }`}
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[14px] font-semibold uppercase tracking-wide text-[#1d1d1f]">
+                            {provider}
+                          </span>
+                          <label className="inline-flex items-center gap-1.5 text-[12px] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={draft.enabled}
+                              disabled={!canManageGateways}
+                              onChange={(e) =>
+                                setGatewayDrafts((prev) => ({
+                                  ...prev,
+                                  [provider]: {
+                                    ...prev[provider],
+                                    enabled: e.target.checked,
+                                  },
+                                }))
+                              }
+                              className="accent-[#0071e3]"
+                            />
+                            <span>{t(locale, 'webGatewayEnabledToggle')}</span>
+                          </label>
+                        </div>
+
+                        <label className="inline-flex items-center gap-2 text-[12px] text-[#6e6e73] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={draft.sandbox}
+                            disabled={!canManageGateways}
+                            onChange={(e) =>
+                              setGatewayDrafts((prev) => ({
+                                ...prev,
+                                [provider]: {
+                                  ...prev[provider],
+                                  sandbox: e.target.checked,
+                                },
+                              }))
+                            }
+                            className="accent-[#0071e3]"
+                          />
+                          <span>{t(locale, 'webGatewaySandboxToggle')}</span>
+                        </label>
+
+                        <div>
+                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            {t(locale, 'webShippingNameFa')}
+                          </label>
+                          <input
+                            type="text"
+                            value={draft.labelFa}
+                            disabled={!canManageGateways}
+                            onChange={(e) =>
+                              setGatewayDrafts((prev) => ({
+                                ...prev,
+                                [provider]: {
+                                  ...prev[provider],
+                                  labelFa: e.target.value,
+                                },
+                              }))
+                            }
+                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] bg-white text-[12px]"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            {t(locale, 'webShippingNameEn')}
+                          </label>
+                          <input
+                            type="text"
+                            dir="ltr"
+                            value={draft.labelEn}
+                            disabled={!canManageGateways}
+                            onChange={(e) =>
+                              setGatewayDrafts((prev) => ({
+                                ...prev,
+                                [provider]: {
+                                  ...prev[provider],
+                                  labelEn: e.target.value,
+                                },
+                              }))
+                            }
+                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] bg-white text-[12px]"
+                          />
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between text-[11px] text-[#6e6e73] mb-1">
+                            <span>{t(locale, 'webGatewayMerchantId')}</span>
+                            {gwServer?.hasMerchantId && (
+                              <span className="text-emerald-700 font-mono">
+                                {gwServer.merchantIdPreview ||
+                                  t(locale, 'webGatewayConfiguredMask')}
+                              </span>
+                            )}
+                          </div>
+                          <input
+                            type="text"
+                            dir="ltr"
+                            value={draft.merchantId}
+                            disabled={!canManageGateways}
+                            placeholder={
+                              gwServer?.hasMerchantId
+                                ? t(locale, 'webGatewayConfiguredMask')
+                                : provider === 'stripe'
+                                  ? 'pk_live_...'
+                                  : 'xxxxxxxx-xxxx-...'
+                            }
+                            onChange={(e) =>
+                              setGatewayDrafts((prev) => ({
+                                ...prev,
+                                [provider]: {
+                                  ...prev[provider],
+                                  merchantId: e.target.value,
+                                },
+                              }))
+                            }
+                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] bg-white text-[12px] font-mono"
+                          />
+                        </div>
+
+                        {provider === 'stripe' && (
+                          <div>
+                            <div className="flex items-center justify-between text-[11px] text-[#6e6e73] mb-1">
+                              <span>{t(locale, 'webGatewaySecretKey')}</span>
+                              {gwServer?.hasSecretKey && (
+                                <span className="text-emerald-700">
+                                  {t(locale, 'webGatewayConfiguredMask')}
+                                </span>
+                              )}
+                            </div>
+                            <input
+                              type="password"
+                              dir="ltr"
+                              value={draft.secretKey}
+                              disabled={!canManageGateways}
+                              placeholder={
+                                gwServer?.hasSecretKey
+                                  ? '••••••••••••••••'
+                                  : 'sk_live_...'
+                              }
+                              onChange={(e) =>
+                                setGatewayDrafts((prev) => ({
+                                  ...prev,
+                                  [provider]: {
+                                    ...prev[provider],
+                                    secretKey: e.target.value,
+                                  },
+                                }))
+                              }
+                              className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] bg-white text-[12px] font-mono"
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      {canManageGateways && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleSaveGateway(provider)}
+                          className="w-full h-9 rounded-full bg-[#1d1d1f] text-white text-[12px] font-medium inline-flex items-center justify-center gap-1.5 hover:bg-black disabled:opacity-50"
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          <span>
+                            {isBusy ? t(locale, 'saving') : t(locale, 'saveChanges')}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  );
+                },
+              )}
+            </div>
+          </div>
+
+          {/* Card 4: Recent Online Payment Transactions */}
+          <div className="bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#f0f0f3]">
+              <h3 className="text-[15px] font-semibold">
+                {t(locale, 'webGatewayTransactionsTitle')}
+              </h3>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13px]">
+                <thead>
+                  <tr className="border-b border-[#f0f0f3] text-[#6e6e73] text-[12px]">
+                    <th className="py-3 px-4 text-start font-medium">
+                      {t(locale, 'storePaymentMethodLabel')}
+                    </th>
+                    <th className="py-3 px-4 text-start font-medium">
+                      {t(locale, 'projectsColAmount')}
+                    </th>
+                    <th className="py-3 px-4 text-start font-medium">
+                      {t(locale, 'status')}
+                    </th>
+                    <th className="py-3 px-4 text-start font-medium">Ref ID</th>
+                    <th className="py-3 px-4 text-end font-medium">
+                      {t(locale, 'created')}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f0f0f3]">
+                  {(overview.recentTransactions ?? []).length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={5}
+                        className="py-10 text-center text-[#6e6e73] text-[13px]"
+                      >
+                        {t(locale, 'webGatewayNoTransactions')}
+                      </td>
+                    </tr>
+                  ) : (
+                    overview.recentTransactions.map((tx) => (
+                      <tr key={tx.id}>
+                        <td className="py-3 px-4 font-medium uppercase text-[12px]">
+                          <span>{tx.provider}</span>
+                          {tx.sandbox && (
+                            <span className="ms-2 text-[10px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                              SANDBOX
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 tabular-nums font-medium">
+                          {formatMoney(tx.amountUsd, tx.currency, locale)}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`text-[12px] font-medium ${
+                              tx.status === 'paid'
+                                ? 'text-emerald-700'
+                                : tx.status === 'pending'
+                                  ? 'text-amber-700'
+                                  : 'text-rose-700'
+                            }`}
+                          >
+                            {tx.status === 'paid'
+                              ? t(locale, 'webTxStatusPaid')
+                              : tx.status === 'pending'
+                                ? t(locale, 'webTxStatusPending')
+                                : tx.status === 'cancelled'
+                                  ? t(locale, 'webTxStatusCancelled')
+                                  : t(locale, 'webTxStatusFailed')}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 font-mono text-[12px] text-[#6e6e73]" dir="ltr">
+                          {tx.refId || '—'}
+                        </td>
+                        <td className="py-3 px-4 text-end text-[12px] text-[#6e6e73]">
+                          {formatDate(tx.verifiedAt || tx.createdAt, calendar, locale)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* TAB 5: DEDICATED CUSTOMER PORTAL LINKS                                */}
       {/* ===================================================================== */}
       {activeTab === 'portal' && (
         <div className="space-y-6">
@@ -1931,6 +3130,115 @@ export function WebsiteView({
                 className="h-10 px-5 rounded-full bg-[#0071e3] text-white text-[13px] font-medium"
               >
                 {saving ? t(locale, 'saving') : t(locale, 'saveChanges')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Create New Storefront Page Modal */}
+      {createPageOpen && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreatePage}
+            className="w-full max-w-md bg-white rounded-[24px] border border-[#e5e5ea] p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[16px] font-semibold">
+                {t(locale, 'webCreatePageTitle')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCreatePageOpen(false)}
+                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[#f5f5f7]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                  {t(locale, 'webPageTitleFa')} *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newPageTitleFa}
+                  onChange={(e) => setNewPageTitleFa(e.target.value)}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                  {t(locale, 'webPageTitleEn')}
+                </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={newPageTitleEn}
+                  onChange={(e) => setNewPageTitleEn(e.target.value)}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                  {t(locale, 'webPageSlugLabel')} *
+                </label>
+                <input
+                  type="text"
+                  required
+                  dir="ltr"
+                  placeholder="about-us"
+                  value={newPageSlug}
+                  onChange={(e) => setNewPageSlug(e.target.value)}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                  {t(locale, 'webPagePresetLabel')}
+                </label>
+                <select
+                  value={newPagePreset}
+                  onChange={(e) =>
+                    setNewPagePreset(
+                      e.target.value as 'about' | 'contact' | 'landing' | 'terms',
+                    )
+                  }
+                  className="w-full h-10 px-3.5 rounded-full border border-[#d2d2d7] bg-white text-[13px]"
+                >
+                  <option value="about">{t(locale, 'webPagePresetAbout')}</option>
+                  <option value="contact">{t(locale, 'webPagePresetContact')}</option>
+                  <option value="landing">{t(locale, 'webPagePresetLanding')}</option>
+                  <option value="terms">{t(locale, 'webPagePresetTerms')}</option>
+                </select>
+              </div>
+              <label className="inline-flex items-center gap-2 text-[13px] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={newPageShowInNav}
+                  onChange={(e) => setNewPageShowInNav(e.target.checked)}
+                  className="accent-[#0071e3]"
+                />
+                <span>{t(locale, 'webPageShowInNav')}</span>
+              </label>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setCreatePageOpen(false)}
+                className="h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+              >
+                {t(locale, 'cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="h-10 px-5 rounded-full bg-[#0071e3] text-white text-[13px] font-medium"
+              >
+                {saving ? t(locale, 'saving') : t(locale, 'webNewPageBtn')}
               </button>
             </div>
           </form>

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import dns from 'node:dns/promises';
 import { and, asc, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
@@ -8,27 +9,36 @@ import {
   contracts,
   customerPortalTokens,
   financeQuotes,
+  invoicePayments,
   invoices,
+  journalEntries,
+  journalLines,
+  marketingLeadForms,
   parties,
   productCategories,
   productVariants,
   salesOrders,
   storeConfigs,
   storePages,
+  storePaymentGateways,
+  storePaymentTransactions,
   warehouses,
   workspaceFiles,
   workspaceModules,
   workspaces,
   type StoredOrderLine,
   type StoredSectionBlock,
+  type StoredShippingMethod,
 } from '../db/schema.ts';
 import {
   createDefaultHomeSections,
+  createStarterPageSections,
   sanitizeSafeUrl,
   SECTION_BLOCK_REGISTRY,
   STORE_THEMES,
 } from '../lib/storefrontThemes.ts';
 import type {
+  CalendarSystem,
   CatalogItemType,
   ContractBillingCycle,
   ContractMilestoneStatus,
@@ -36,25 +46,39 @@ import type {
   CountryPackId,
   CurrencyCode,
   CustomerPortalTokenSummary,
+  HostResolutionResult,
   InvoiceStatus,
   Locale,
   OrderStatus,
+  PaymentGatewayProvider,
   PublicCustomerPortalPayload,
+  PublicPaymentMethod,
   PublicStoreCheckoutResult,
   PublicStorefrontPayload,
   PublicStorefrontProduct,
+  PublicStoreLeadForm,
   QuoteStatus,
   StoreButtonStyle,
   StoreConfig,
   StorePage,
+  StorePaymentGatewayConfig,
+  StorePaymentTransactionSummary,
   StoreSectionBlock,
   StoreSectionType,
+  StoreShippingMethod,
   StoreThemeId,
   WebsiteStudioOverview,
-  CalendarSystem,
 } from '../types/os.ts';
 import type { AuthContext } from './auth.ts';
+import { submitPublicLeadForm } from './growthAndOpsService.ts';
 import { notifyWorkspaceMembers } from './notificationsService.ts';
+import {
+  decryptGatewaySecret,
+  encryptGatewaySecret,
+  initiateGatewayPayment,
+  maskCredentialPreview,
+  verifyGatewayPayment,
+} from './paymentGateways.ts';
 import { recordAuditLog } from './platformService.ts';
 
 function uid(prefix: string): string {
@@ -86,8 +110,94 @@ function normalizeSlug(raw: string): string {
     .slice(0, 60);
 }
 
+const HOSTNAME_REGEX =
+  /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
+function normalizeHostname(raw?: string | null): string | null {
+  if (!raw) return null;
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/\/.*$/, '')
+    .replace(/:\d+$/, '')
+    .replace(/\.$/, '');
+  if (!cleaned || !HOSTNAME_REGEX.test(cleaned)) return null;
+  return cleaned;
+}
+
 function isValidHexColor(color: string): boolean {
   return /^#[0-9a-fA-F]{6}$/.test(color);
+}
+
+function getPlatformDomainConfig(): {
+  baseDomain: string | null;
+  appSubdomain: string;
+  targetHost: string | null;
+} {
+  const baseDomain = normalizeHostname(process.env.STOREFRONT_BASE_DOMAIN);
+  const appSubdomain =
+    normalizeSlug(process.env.APP_SUBDOMAIN || 'app') || 'app';
+  const appUrlHost = normalizeHostname(process.env.APP_URL);
+  const targetHost =
+    appUrlHost || (baseDomain ? `${appSubdomain}.${baseDomain}` : null);
+  return { baseDomain, appSubdomain, targetHost };
+}
+
+function createDefaultShippingMethods(): StoredShippingMethod[] {
+  return [
+    {
+      id: 'ship_standard',
+      nameFa: 'پست / پیک استاندارد',
+      nameEn: 'Standard Courier',
+      descriptionFa: 'ارسال مطمئن به سراسر کشور با کد رهگیری',
+      descriptionEn: 'Tracked nationwide courier delivery',
+      feeCents: 300, // $3.00 (180,000 IRT in IRT formatting)
+      freeOverCents: 5000, // Free over $50
+      estimatedDays: '2-4',
+      enabled: true,
+    },
+    {
+      id: 'ship_express',
+      nameFa: 'ارسال فوری (اکسپرس)',
+      nameEn: 'Express Priority Delivery',
+      descriptionFa: 'ارسال سریع همان‌روز یا روز کاری بعد',
+      descriptionEn: 'Same-day or next-business-day priority dispatch',
+      feeCents: 800,
+      freeOverCents: null,
+      estimatedDays: '1',
+      enabled: true,
+    },
+    {
+      id: 'ship_pickup',
+      nameFa: 'تحویل حضوری از انبار / دفتر',
+      nameEn: 'In-Person Warehouse Pickup',
+      descriptionFa: 'تحویل بدون هزینه ارسال پس از آماده شدن سفارش',
+      descriptionEn: 'Zero-fee pickup once your order is packed',
+      feeCents: 0,
+      freeOverCents: null,
+      estimatedDays: '0-1',
+      enabled: true,
+    },
+  ];
+}
+
+function mapShippingMethods(raw: StoredShippingMethod[] | null | undefined): StoreShippingMethod[] {
+  const list = Array.isArray(raw) && raw.length > 0 ? raw : createDefaultShippingMethods();
+  return list.map((m) => ({
+    id: String(m.id || uid('ship')),
+    nameFa: String(m.nameFa || m.nameEn || 'Standard'),
+    nameEn: String(m.nameEn || m.nameFa || 'Standard'),
+    descriptionFa: String(m.descriptionFa || ''),
+    descriptionEn: String(m.descriptionEn || ''),
+    feeUsd: fromCents(Math.max(0, Number(m.feeCents || 0))),
+    freeOverUsd:
+      m.freeOverCents !== null && m.freeOverCents !== undefined && Number(m.freeOverCents) > 0
+        ? fromCents(Number(m.freeOverCents))
+        : null,
+    estimatedDays: String(m.estimatedDays || '1-3'),
+    enabled: Boolean(m.enabled),
+  }));
 }
 
 async function isWebsiteModuleEnabled(workspaceId: string): Promise<boolean> {
@@ -110,6 +220,8 @@ function mapStoreConfig(row: typeof storeConfigs.$inferSelect): StoreConfig {
     id: row.id,
     slug: row.slug,
     customDomain: row.customDomain ?? undefined,
+    customDomainVerified: Boolean(row.customDomainVerified),
+    domainVerificationToken: row.domainVerificationToken ?? undefined,
     enabled: row.enabled,
     themeId: (['minimal_apple', 'modern_retail', 'b2b_catalog'].includes(row.themeId)
       ? row.themeId
@@ -127,6 +239,7 @@ function mapStoreConfig(row: typeof storeConfigs.$inferSelect): StoreConfig {
     contactAddress: { fa: row.contactAddressFa, en: row.contactAddressEn },
     seoTitle: { fa: row.seoTitleFa, en: row.seoTitleEn },
     seoDescription: { fa: row.seoDescriptionFa, en: row.seoDescriptionEn },
+    shippingMethods: mapShippingMethods(row.shippingMethods),
     enableCod: row.enableCod,
     enableOnlineQuoteAccept: row.enableOnlineQuoteAccept,
     updatedAt: row.updatedAt.toISOString(),
@@ -150,7 +263,26 @@ function mapStorePage(row: typeof storePages.$inferSelect): StorePage {
     title: { fa: row.titleFa, en: row.titleEn },
     isHome: row.isHome,
     published: row.published,
+    showInNav: Boolean(row.showInNav),
+    sortOrder: Number(row.sortOrder ?? 0),
     sections,
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function mapPaymentGateway(
+  row: typeof storePaymentGateways.$inferSelect,
+): StorePaymentGatewayConfig {
+  return {
+    id: row.id,
+    provider: row.provider as PaymentGatewayProvider,
+    enabled: row.enabled,
+    sandbox: row.sandbox,
+    labelFa: row.labelFa,
+    labelEn: row.labelEn,
+    hasMerchantId: Boolean(row.merchantIdEnc),
+    merchantIdPreview: row.merchantIdPreview ?? undefined,
+    hasSecretKey: Boolean(row.secretKeyEnc),
     updatedAt: row.updatedAt.toISOString(),
   };
 }
@@ -171,6 +303,64 @@ function sanitizeSectionBlocks(rawSections: StoreSectionBlock[]): StoredSectionB
         settings: nextSettings,
       };
     });
+}
+
+async function ensureDefaultPaymentGateways(
+  workspaceId: string,
+): Promise<Array<typeof storePaymentGateways.$inferSelect>> {
+  const existing = await db
+    .select()
+    .from(storePaymentGateways)
+    .where(eq(storePaymentGateways.workspaceId, workspaceId));
+
+  const existingProviders = new Set(existing.map((r) => r.provider));
+  const defaults: Array<{
+    provider: PaymentGatewayProvider;
+    labelFa: string;
+    labelEn: string;
+  }> = [
+    {
+      provider: 'zarinpal',
+      labelFa: 'درگاه پرداخت زرین‌پال',
+      labelEn: 'Zarinpal Payment Gateway',
+    },
+    {
+      provider: 'zibal',
+      labelFa: 'درگاه پرداخت زیبال',
+      labelEn: 'Zibal Payment Gateway',
+    },
+    {
+      provider: 'stripe',
+      labelFa: 'پرداخت بین‌المللی Stripe',
+      labelEn: 'Stripe Online Checkout',
+    },
+  ];
+
+  const toInsert = defaults
+    .filter((d) => !existingProviders.has(d.provider))
+    .map((d) => ({
+      id: uid('pgw'),
+      workspaceId,
+      provider: d.provider,
+      enabled: false,
+      sandbox: true,
+      labelFa: d.labelFa,
+      labelEn: d.labelEn,
+    }));
+
+  if (toInsert.length > 0) {
+    await db
+      .insert(storePaymentGateways)
+      .values(toInsert)
+      .onConflictDoNothing();
+    return db
+      .select()
+      .from(storePaymentGateways)
+      .where(eq(storePaymentGateways.workspaceId, workspaceId))
+      .orderBy(asc(storePaymentGateways.provider));
+  }
+
+  return existing.sort((a, b) => a.provider.localeCompare(b.provider));
 }
 
 export async function ensureStoreBootstrapped(workspaceId: string): Promise<{
@@ -210,6 +400,7 @@ export async function ensureStoreBootstrapped(workspaceId: string): Promise<{
         id: uid('stc'),
         workspaceId,
         slug: finalSlug,
+        domainVerificationToken: `brandyar-verify=${crypto.randomBytes(12).toString('hex')}`,
         enabled: true,
         themeId: 'minimal_apple',
         brandNameFa: ws.nameFa,
@@ -226,11 +417,33 @@ export async function ensureStoreBootstrapped(workspaceId: string): Promise<{
         seoTitleEn: ws.nameEn,
         seoDescriptionFa: `فروشگاه رسمی ${ws.nameFa}`,
         seoDescriptionEn: `Official store of ${ws.nameEn}`,
+        shippingMethods: createDefaultShippingMethods(),
         enableCod: true,
         enableOnlineQuoteAccept: true,
       })
       .returning();
     configRow = inserted;
+  } else if (
+    !configRow.domainVerificationToken ||
+    !Array.isArray(configRow.shippingMethods) ||
+    configRow.shippingMethods.length === 0
+  ) {
+    const nextToken =
+      configRow.domainVerificationToken ||
+      `brandyar-verify=${crypto.randomBytes(12).toString('hex')}`;
+    const nextShipping =
+      Array.isArray(configRow.shippingMethods) && configRow.shippingMethods.length > 0
+        ? configRow.shippingMethods
+        : createDefaultShippingMethods();
+    const [updated] = await db
+      .update(storeConfigs)
+      .set({
+        domainVerificationToken: nextToken,
+        shippingMethods: nextShipping,
+      })
+      .where(eq(storeConfigs.id, configRow.id))
+      .returning();
+    if (updated) configRow = updated;
   }
 
   let [homePageRow] = await db
@@ -250,11 +463,15 @@ export async function ensureStoreBootstrapped(workspaceId: string): Promise<{
         titleEn: 'Home',
         isHome: true,
         published: true,
+        showInNav: true,
+        sortOrder: 0,
         sections: createDefaultHomeSections(configRow.brandNameFa, configRow.brandNameEn),
       })
       .returning();
     homePageRow = insertedPage;
   }
+
+  await ensureDefaultPaymentGateways(workspaceId);
 
   return { configRow, homePageRow };
 }
@@ -264,46 +481,81 @@ export async function getWebsiteStudioOverview(
 ): Promise<WebsiteStudioOverview> {
   const { configRow } = await ensureStoreBootstrapped(auth.workspaceId);
 
-  const [pageRows, tokenRows, partyRows, catStatsRows, webOrderCountRows] =
-    await Promise.all([
-      db
-        .select()
-        .from(storePages)
-        .where(eq(storePages.workspaceId, auth.workspaceId))
-        .orderBy(desc(storePages.isHome), asc(storePages.createdAt)),
-      db
-        .select()
-        .from(customerPortalTokens)
-        .where(eq(customerPortalTokens.workspaceId, auth.workspaceId))
-        .orderBy(desc(customerPortalTokens.createdAt))
-        .limit(100),
-      db
-        .select({
-          id: parties.id,
-          code: parties.code,
-          nameFa: parties.nameFa,
-          nameEn: parties.nameEn,
-          email: parties.email,
-        })
-        .from(parties)
-        .where(eq(parties.workspaceId, auth.workspaceId)),
-      db
-        .select({
-          publishedCount: sql<number>`count(*) filter (where ${catalogItems.isPublished} = true)::int`,
-          featuredCount: sql<number>`count(*) filter (where ${catalogItems.isPublished} = true and ${catalogItems.isFeatured} = true)::int`,
-        })
-        .from(catalogItems)
-        .where(eq(catalogItems.workspaceId, auth.workspaceId)),
-      db
-        .select({ cnt: count() })
-        .from(salesOrders)
-        .where(
-          and(
-            eq(salesOrders.workspaceId, auth.workspaceId),
-            sql`${salesOrders.number} LIKE 'SO-WEB-%'`,
-          ),
+  const [
+    pageRows,
+    tokenRows,
+    partyRows,
+    catStatsRows,
+    webOrderCountRows,
+    gatewayRows,
+    txRows,
+    leadFormRows,
+  ] = await Promise.all([
+    db
+      .select()
+      .from(storePages)
+      .where(eq(storePages.workspaceId, auth.workspaceId))
+      .orderBy(desc(storePages.isHome), asc(storePages.sortOrder), asc(storePages.createdAt)),
+    db
+      .select()
+      .from(customerPortalTokens)
+      .where(eq(customerPortalTokens.workspaceId, auth.workspaceId))
+      .orderBy(desc(customerPortalTokens.createdAt))
+      .limit(100),
+    db
+      .select({
+        id: parties.id,
+        code: parties.code,
+        nameFa: parties.nameFa,
+        nameEn: parties.nameEn,
+        email: parties.email,
+      })
+      .from(parties)
+      .where(eq(parties.workspaceId, auth.workspaceId)),
+    db
+      .select({
+        publishedCount: sql<number>`count(*) filter (where ${catalogItems.isPublished} = true)::int`,
+        featuredCount: sql<number>`count(*) filter (where ${catalogItems.isPublished} = true and ${catalogItems.isFeatured} = true)::int`,
+      })
+      .from(catalogItems)
+      .where(eq(catalogItems.workspaceId, auth.workspaceId)),
+    db
+      .select({ cnt: count() })
+      .from(salesOrders)
+      .where(
+        and(
+          eq(salesOrders.workspaceId, auth.workspaceId),
+          sql`${salesOrders.number} LIKE 'SO-WEB-%'`,
         ),
-    ]);
+      ),
+    db
+      .select()
+      .from(storePaymentGateways)
+      .where(eq(storePaymentGateways.workspaceId, auth.workspaceId))
+      .orderBy(asc(storePaymentGateways.provider)),
+    db
+      .select()
+      .from(storePaymentTransactions)
+      .where(eq(storePaymentTransactions.workspaceId, auth.workspaceId))
+      .orderBy(desc(storePaymentTransactions.createdAt))
+      .limit(20),
+    db
+      .select({
+        slug: marketingLeadForms.slug,
+        titleFa: marketingLeadForms.titleFa,
+        titleEn: marketingLeadForms.titleEn,
+        description: marketingLeadForms.description,
+      })
+      .from(marketingLeadForms)
+      .where(
+        and(
+          eq(marketingLeadForms.workspaceId, auth.workspaceId),
+          eq(marketingLeadForms.active, true),
+        ),
+      )
+      .orderBy(desc(marketingLeadForms.createdAt))
+      .limit(50),
+  ]);
 
   const partyMap = new Map(partyRows.map((p) => [p.id, p]));
   const now = Date.now();
@@ -335,11 +587,42 @@ export async function getWebsiteStudioOverview(
   });
 
   const activePortalLinks = portalTokens.filter((t) => t.status === 'active').length;
+  const domainCfg = getPlatformDomainConfig();
+
+  const recentTransactions: StorePaymentTransactionSummary[] = txRows.map((tx) => ({
+    id: tx.id,
+    orderId: tx.orderId,
+    provider: tx.provider as PaymentGatewayProvider,
+    amountUsd: fromCents(tx.amountCents),
+    currency: (tx.currency || 'IRT') as CurrencyCode,
+    status: tx.status as StorePaymentTransactionSummary['status'],
+    refId: tx.refId ?? undefined,
+    sandbox: tx.sandbox,
+    createdAt: tx.createdAt.toISOString(),
+    verifiedAt: tx.verifiedAt?.toISOString(),
+  }));
+
+  const leadForms: PublicStoreLeadForm[] = leadFormRows.map((lf) => ({
+    slug: lf.slug,
+    title: { fa: lf.titleFa, en: lf.titleEn },
+    description: lf.description ?? undefined,
+  }));
 
   return {
     storeConfig: mapStoreConfig(configRow),
     pages: pageRows.map(mapStorePage),
     portalTokens,
+    paymentGateways: gatewayRows.map(mapPaymentGateway),
+    recentTransactions,
+    leadForms,
+    domainInfo: {
+      baseDomain: domainCfg.baseDomain,
+      appSubdomain: domainCfg.appSubdomain,
+      subdomainUrl: domainCfg.baseDomain
+        ? `https://${configRow.slug}.${domainCfg.baseDomain}`
+        : null,
+      customDomainTargetHost: domainCfg.targetHost,
+    },
     stats: {
       publishedProducts: Number(catStatsRows[0]?.publishedCount ?? 0),
       featuredProducts: Number(catStatsRows[0]?.featuredCount ?? 0),
@@ -386,6 +669,10 @@ export async function updateStoreConfigRecord(
     if (cleaned.length < 2) {
       throw new Error('Store URL slug must be at least 2 alphanumeric characters.');
     }
+    const reservedSlugs = new Set(['app', 'www', 'api', 'admin', 'mail', 'portal', 'cdn']);
+    if (reservedSlugs.has(cleaned)) {
+      throw new Error('This store slug is reserved by the platform.');
+    }
     if (cleaned !== configRow.slug) {
       const collision = await db
         .select({ id: storeConfigs.id })
@@ -396,6 +683,33 @@ export async function updateStoreConfigRecord(
         throw new Error('This store URL slug is already in use.');
       }
       nextSlug = cleaned;
+    }
+  }
+
+  let nextCustomDomain = configRow.customDomain;
+  let nextCustomDomainVerified = configRow.customDomainVerified;
+  if (input.customDomain !== undefined) {
+    const rawTrim = input.customDomain?.trim() || '';
+    if (!rawTrim) {
+      nextCustomDomain = null;
+      nextCustomDomainVerified = false;
+    } else {
+      const normalized = normalizeHostname(rawTrim);
+      if (!normalized) {
+        throw new Error('Please enter a valid domain name (e.g. shop.yourbrand.com).');
+      }
+      if (normalized !== configRow.customDomain) {
+        const collision = await db
+          .select({ id: storeConfigs.id })
+          .from(storeConfigs)
+          .where(eq(storeConfigs.customDomain, normalized))
+          .limit(1);
+        if (collision.length > 0) {
+          throw new Error('This custom domain is already connected to another workspace.');
+        }
+        nextCustomDomain = normalized;
+        nextCustomDomainVerified = false;
+      }
     }
   }
 
@@ -413,10 +727,8 @@ export async function updateStoreConfigRecord(
     .update(storeConfigs)
     .set({
       slug: nextSlug,
-      customDomain:
-        input.customDomain === undefined
-          ? configRow.customDomain
-          : input.customDomain?.trim().toLowerCase() || null,
+      customDomain: nextCustomDomain,
+      customDomainVerified: nextCustomDomainVerified,
       enabled: input.enabled ?? configRow.enabled,
       themeId: input.themeId ?? configRow.themeId,
       brandNameFa: input.brandNameFa?.trim() || configRow.brandNameFa,
@@ -478,7 +790,215 @@ export async function updateStoreConfigRecord(
     action: 'website.config.updated',
     entityType: 'store_config',
     entityId: configRow.id,
-    afterJson: { slug: nextSlug, themeId: input.themeId ?? configRow.themeId, enabled: input.enabled ?? configRow.enabled },
+    afterJson: {
+      slug: nextSlug,
+      customDomain: nextCustomDomain,
+      themeId: input.themeId ?? configRow.themeId,
+      enabled: input.enabled ?? configRow.enabled,
+    },
+    ipAddress,
+  });
+
+  return getWebsiteStudioOverview(auth);
+}
+
+export async function verifyStoreCustomDomain(
+  auth: AuthContext,
+  ipAddress?: string,
+): Promise<{ verified: boolean; overview: WebsiteStudioOverview }> {
+  const { configRow } = await ensureStoreBootstrapped(auth.workspaceId);
+  const domain = normalizeHostname(configRow.customDomain);
+  if (!domain) {
+    throw new Error('Save a custom domain first before verifying DNS.');
+  }
+  const token = configRow.domainVerificationToken || '';
+  const { targetHost, baseDomain } = getPlatformDomainConfig();
+
+  let verified = false;
+  try {
+    const txtRecords = await dns.resolveTxt(domain);
+    const flattened = txtRecords.map((parts) => parts.join(''));
+    if (token && flattened.some((entry) => entry.includes(token))) {
+      verified = true;
+    }
+  } catch {
+    // NXDOMAIN or no TXT record yet
+  }
+
+  if (!verified) {
+    try {
+      const cnames = await dns.resolveCname(domain);
+      const normalizedTargets = [targetHost, baseDomain].filter((v): v is string => Boolean(v));
+      if (
+        normalizedTargets.length > 0 &&
+        cnames.some((c) => {
+          const clean = c.toLowerCase().replace(/\.$/, '');
+          return normalizedTargets.some((tHost) => clean === tHost || clean.endsWith(`.${tHost}`));
+        })
+      ) {
+        verified = true;
+      }
+    } catch {
+      // No CNAME found
+    }
+  }
+
+  if (verified !== configRow.customDomainVerified) {
+    await db
+      .update(storeConfigs)
+      .set({ customDomainVerified: verified, updatedAt: new Date() })
+      .where(eq(storeConfigs.id, configRow.id));
+
+    await recordAuditLog({
+      organizationId: auth.organizationId,
+      workspaceId: auth.workspaceId,
+      actorUserId: auth.userId,
+      actorEmail: auth.email,
+      actorName: auth.fullName,
+      action: 'website.domain.verified',
+      entityType: 'store_config',
+      entityId: configRow.id,
+      afterJson: { customDomain: domain, verified },
+      ipAddress,
+    });
+  }
+
+  const overview = await getWebsiteStudioOverview(auth);
+  return { verified, overview };
+}
+
+export async function updateStoreShippingMethodsRecord(
+  auth: AuthContext,
+  methods: Array<{
+    id?: string;
+    nameFa: string;
+    nameEn: string;
+    descriptionFa?: string;
+    descriptionEn?: string;
+    feeUsd: number;
+    freeOverUsd?: number | null;
+    estimatedDays?: string;
+    enabled: boolean;
+  }>,
+  ipAddress?: string,
+): Promise<WebsiteStudioOverview> {
+  const { configRow } = await ensureStoreBootstrapped(auth.workspaceId);
+
+  const sanitized: StoredShippingMethod[] = methods.slice(0, 12).map((m) => ({
+    id: (m.id?.trim() || uid('ship')).slice(0, 48),
+    nameFa: m.nameFa.trim() || m.nameEn.trim() || 'ارسال',
+    nameEn: m.nameEn.trim() || m.nameFa.trim() || 'Shipping',
+    descriptionFa: (m.descriptionFa ?? '').trim().slice(0, 240),
+    descriptionEn: (m.descriptionEn ?? '').trim().slice(0, 240),
+    feeCents: Math.max(0, toCents(Number(m.feeUsd) || 0)),
+    freeOverCents:
+      m.freeOverUsd !== null && m.freeOverUsd !== undefined && Number(m.freeOverUsd) > 0
+        ? toCents(Number(m.freeOverUsd))
+        : null,
+    estimatedDays: (m.estimatedDays ?? '1-3').trim().slice(0, 32),
+    enabled: Boolean(m.enabled),
+  }));
+
+  await db
+    .update(storeConfigs)
+    .set({ shippingMethods: sanitized, updatedAt: new Date() })
+    .where(eq(storeConfigs.id, configRow.id));
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'website.shipping.updated',
+    entityType: 'store_config',
+    entityId: configRow.id,
+    afterJson: { methodCount: sanitized.length },
+    ipAddress,
+  });
+
+  return getWebsiteStudioOverview(auth);
+}
+
+export async function upsertStorePaymentGatewayRecord(
+  auth: AuthContext,
+  provider: PaymentGatewayProvider,
+  input: {
+    enabled?: boolean;
+    sandbox?: boolean;
+    labelFa?: string;
+    labelEn?: string;
+    merchantId?: string | null;
+    secretKey?: string | null;
+  },
+  ipAddress?: string,
+): Promise<WebsiteStudioOverview> {
+  await ensureStoreBootstrapped(auth.workspaceId);
+
+  const [existing] = await db
+    .select()
+    .from(storePaymentGateways)
+    .where(
+      and(
+        eq(storePaymentGateways.workspaceId, auth.workspaceId),
+        eq(storePaymentGateways.provider, provider),
+      ),
+    )
+    .limit(1);
+
+  if (!existing) {
+    throw new Error('Payment gateway record not found.');
+  }
+
+  let nextMerchantEnc = existing.merchantIdEnc;
+  let nextMerchantPreview = existing.merchantIdPreview;
+  if (input.merchantId !== undefined) {
+    const trimmed = input.merchantId?.trim() || '';
+    if (!trimmed) {
+      nextMerchantEnc = null;
+      nextMerchantPreview = null;
+    } else {
+      nextMerchantEnc = encryptGatewaySecret(trimmed);
+      nextMerchantPreview = maskCredentialPreview(trimmed);
+    }
+  }
+
+  let nextSecretEnc = existing.secretKeyEnc;
+  if (input.secretKey !== undefined) {
+    const trimmed = input.secretKey?.trim() || '';
+    nextSecretEnc = trimmed ? encryptGatewaySecret(trimmed) : null;
+  }
+
+  await db
+    .update(storePaymentGateways)
+    .set({
+      enabled: input.enabled ?? existing.enabled,
+      sandbox: input.sandbox ?? existing.sandbox,
+      labelFa: input.labelFa?.trim() || existing.labelFa,
+      labelEn: input.labelEn?.trim() || existing.labelEn,
+      merchantIdEnc: nextMerchantEnc,
+      merchantIdPreview: nextMerchantPreview,
+      secretKeyEnc: nextSecretEnc,
+      updatedAt: new Date(),
+    })
+    .where(eq(storePaymentGateways.id, existing.id));
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'website.payment_gateway.updated',
+    entityType: 'store_payment_gateway',
+    entityId: existing.id,
+    afterJson: {
+      provider,
+      enabled: input.enabled ?? existing.enabled,
+      sandbox: input.sandbox ?? existing.sandbox,
+      hasMerchantId: Boolean(nextMerchantEnc),
+      hasSecretKey: Boolean(nextSecretEnc),
+    },
     ipAddress,
   });
 
@@ -505,13 +1025,87 @@ export async function applyStoreThemeRecord(
   );
 }
 
+export async function createStorePageRecord(
+  auth: AuthContext,
+  input: {
+    titleFa: string;
+    titleEn: string;
+    slug: string;
+    preset?: 'about' | 'contact' | 'landing' | 'terms';
+    showInNav?: boolean;
+    published?: boolean;
+  },
+  ipAddress?: string,
+): Promise<{ overview: WebsiteStudioOverview; pageId: string }> {
+  const { configRow } = await ensureStoreBootstrapped(auth.workspaceId);
+
+  const cleanedSlug = normalizeSlug(input.slug);
+  if (cleanedSlug.length < 2 || cleanedSlug === 'home') {
+    throw new Error('Page URL slug must be at least 2 alphanumeric characters and cannot be "home".');
+  }
+
+  const collision = await db
+    .select({ id: storePages.id })
+    .from(storePages)
+    .where(
+      and(eq(storePages.workspaceId, auth.workspaceId), eq(storePages.slug, cleanedSlug)),
+    )
+    .limit(1);
+  if (collision.length > 0) {
+    throw new Error('A page with this slug already exists.');
+  }
+
+  const existingCount = await db
+    .select({ cnt: count() })
+    .from(storePages)
+    .where(eq(storePages.workspaceId, auth.workspaceId));
+
+  const pageId = uid('spg');
+  const starterSections = createStarterPageSections(
+    input.preset ?? 'about',
+    configRow.brandNameFa,
+    configRow.brandNameEn,
+  );
+
+  await db.insert(storePages).values({
+    id: pageId,
+    workspaceId: auth.workspaceId,
+    slug: cleanedSlug,
+    titleFa: input.titleFa.trim(),
+    titleEn: input.titleEn.trim(),
+    isHome: false,
+    published: input.published ?? true,
+    showInNav: input.showInNav ?? true,
+    sortOrder: Number(existingCount[0]?.cnt ?? 1),
+    sections: starterSections,
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'website.page.created',
+    entityType: 'store_page',
+    entityId: pageId,
+    afterJson: { slug: cleanedSlug, titleEn: input.titleEn.trim() },
+    ipAddress,
+  });
+
+  const overview = await getWebsiteStudioOverview(auth);
+  return { overview, pageId };
+}
+
 export async function saveStorePageSections(
   auth: AuthContext,
   pageId: string,
   input: {
     titleFa?: string;
     titleEn?: string;
+    slug?: string;
     published?: boolean;
+    showInNav?: boolean;
     sections: StoreSectionBlock[];
   },
   ipAddress?: string,
@@ -528,14 +1122,37 @@ export async function saveStorePageSections(
     throw new Error('Store page not found.');
   }
 
+  let nextSlug = existing.slug;
+  if (!existing.isHome && input.slug !== undefined) {
+    const cleaned = normalizeSlug(input.slug);
+    if (cleaned.length < 2 || cleaned === 'home') {
+      throw new Error('Invalid page URL slug.');
+    }
+    if (cleaned !== existing.slug) {
+      const collision = await db
+        .select({ id: storePages.id })
+        .from(storePages)
+        .where(
+          and(eq(storePages.workspaceId, auth.workspaceId), eq(storePages.slug, cleaned)),
+        )
+        .limit(1);
+      if (collision.length > 0) {
+        throw new Error('A page with this slug already exists.');
+      }
+      nextSlug = cleaned;
+    }
+  }
+
   const sanitized = sanitizeSectionBlocks(input.sections);
 
   await db
     .update(storePages)
     .set({
+      slug: nextSlug,
       titleFa: input.titleFa?.trim() || existing.titleFa,
       titleEn: input.titleEn?.trim() || existing.titleEn,
-      published: input.published ?? existing.published,
+      published: existing.isHome ? true : (input.published ?? existing.published),
+      showInNav: existing.isHome ? true : (input.showInNav ?? existing.showInNav),
       sections: sanitized,
       updatedAt: new Date(),
     })
@@ -550,7 +1167,43 @@ export async function saveStorePageSections(
     action: 'website.page.saved',
     entityType: 'store_page',
     entityId: existing.id,
-    afterJson: { slug: existing.slug, sectionCount: sanitized.length },
+    afterJson: { slug: nextSlug, sectionCount: sanitized.length },
+    ipAddress,
+  });
+
+  return getWebsiteStudioOverview(auth);
+}
+
+export async function deleteStorePageRecord(
+  auth: AuthContext,
+  pageId: string,
+  ipAddress?: string,
+): Promise<WebsiteStudioOverview> {
+  const [existing] = await db
+    .select()
+    .from(storePages)
+    .where(and(eq(storePages.workspaceId, auth.workspaceId), eq(storePages.id, pageId)))
+    .limit(1);
+
+  if (!existing) {
+    throw new Error('Store page not found.');
+  }
+  if (existing.isHome) {
+    throw new Error('The storefront home page cannot be deleted.');
+  }
+
+  await db.delete(storePages).where(eq(storePages.id, existing.id));
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'website.page.deleted',
+    entityType: 'store_page',
+    entityId: existing.id,
+    afterJson: { slug: existing.slug },
     ipAddress,
   });
 
@@ -676,7 +1329,11 @@ export async function issueCustomerPortalTokenRecord(
     action: 'website.portal_token.issued',
     entityType: 'customer_portal_token',
     entityId: id,
-    afterJson: { partyId: party.id, tokenPrefix, expiresAt: expiresAt?.toISOString() ?? null },
+    afterJson: {
+      partyId: party.id,
+      tokenPrefix,
+      expiresAt: expiresAt?.toISOString() ?? null,
+    },
     ipAddress,
   });
 
@@ -728,6 +1385,76 @@ export async function revokeCustomerPortalTokenRecord(
 }
 
 // =============================================================================
+// HOST-HEADER MULTI-TENANT RESOLUTION (Subdomains & Custom Domains)
+// =============================================================================
+
+export async function resolveStorefrontByHost(
+  rawHost?: string | null,
+): Promise<HostResolutionResult> {
+  const host = normalizeHostname(rawHost);
+  const { baseDomain, appSubdomain } = getPlatformDomainConfig();
+
+  if (!host) {
+    return { matched: false, mode: 'app', baseDomain: baseDomain ?? undefined };
+  }
+
+  // 1. Check exact Custom Domain match first
+  const [customRow] = await db
+    .select({
+      slug: storeConfigs.slug,
+      workspaceId: storeConfigs.workspaceId,
+      enabled: storeConfigs.enabled,
+    })
+    .from(storeConfigs)
+    .where(eq(storeConfigs.customDomain, host))
+    .limit(1);
+
+  if (customRow && customRow.enabled && (await isWebsiteModuleEnabled(customRow.workspaceId))) {
+    return {
+      matched: true,
+      mode: 'custom_domain',
+      storeSlug: customRow.slug,
+      host,
+      baseDomain: baseDomain ?? undefined,
+    };
+  }
+
+  // 2. Check Tenant Subdomain (<slug>.<STOREFRONT_BASE_DOMAIN>)
+  if (baseDomain && host.endsWith(`.${baseDomain}`)) {
+    const sub = host.slice(0, -(baseDomain.length + 1));
+    const reserved = new Set([appSubdomain, 'app', 'www', 'api', 'admin', 'mail', 'portal']);
+    if (sub && !sub.includes('.') && !reserved.has(sub)) {
+      const [subRow] = await db
+        .select({
+          slug: storeConfigs.slug,
+          workspaceId: storeConfigs.workspaceId,
+          enabled: storeConfigs.enabled,
+        })
+        .from(storeConfigs)
+        .where(eq(storeConfigs.slug, sub))
+        .limit(1);
+
+      if (subRow && subRow.enabled && (await isWebsiteModuleEnabled(subRow.workspaceId))) {
+        return {
+          matched: true,
+          mode: 'subdomain',
+          storeSlug: subRow.slug,
+          host,
+          baseDomain,
+        };
+      }
+    }
+  }
+
+  return {
+    matched: false,
+    mode: 'app',
+    host,
+    baseDomain: baseDomain ?? undefined,
+  };
+}
+
+// =============================================================================
 // PUBLIC STOREFRONT ENDPOINTS (No Auth Required, Strictly Scoped to Published)
 // =============================================================================
 
@@ -759,9 +1486,21 @@ export async function getPublicStorefrontBySlug(
     throw new Error('Storefront workspace not found.');
   }
 
-  const { homePageRow } = await ensureStoreBootstrapped(configRow.workspaceId);
+  const { configRow: freshConfig, homePageRow } = await ensureStoreBootstrapped(
+    configRow.workspaceId,
+  );
 
-  const [catRows, itemRows] = await Promise.all([
+  const [pageRows, catRows, itemRows, gatewayRows, leadFormRows] = await Promise.all([
+    db
+      .select()
+      .from(storePages)
+      .where(
+        and(
+          eq(storePages.workspaceId, configRow.workspaceId),
+          eq(storePages.published, true),
+        ),
+      )
+      .orderBy(desc(storePages.isHome), asc(storePages.sortOrder), asc(storePages.createdAt)),
     db
       .select()
       .from(productCategories)
@@ -778,6 +1517,35 @@ export async function getPublicStorefrontBySlug(
       )
       .orderBy(desc(catalogItems.isFeatured), asc(catalogItems.sku))
       .limit(200),
+    db
+      .select({
+        id: storePaymentGateways.id,
+        provider: storePaymentGateways.provider,
+        labelFa: storePaymentGateways.labelFa,
+        labelEn: storePaymentGateways.labelEn,
+        sandbox: storePaymentGateways.sandbox,
+      })
+      .from(storePaymentGateways)
+      .where(
+        and(
+          eq(storePaymentGateways.workspaceId, configRow.workspaceId),
+          eq(storePaymentGateways.enabled, true),
+        ),
+      ),
+    db
+      .select({
+        slug: marketingLeadForms.slug,
+        titleFa: marketingLeadForms.titleFa,
+        titleEn: marketingLeadForms.titleEn,
+        description: marketingLeadForms.description,
+      })
+      .from(marketingLeadForms)
+      .where(
+        and(
+          eq(marketingLeadForms.workspaceId, configRow.workspaceId),
+          eq(marketingLeadForms.active, true),
+        ),
+      ),
   ]);
 
   const itemIds = itemRows.map((i) => i.id);
@@ -847,9 +1615,39 @@ export async function getPublicStorefrontBySlug(
     };
   });
 
+  const mappedConfig = mapStoreConfig(freshConfig);
+  const enabledShipping = mappedConfig.shippingMethods.filter((m) => m.enabled);
+
+  const paymentMethods: PublicPaymentMethod[] = [];
+  for (const gw of gatewayRows) {
+    paymentMethods.push({
+      id: gw.id,
+      provider: gw.provider as PaymentGatewayProvider,
+      labelFa: gw.labelFa,
+      labelEn: gw.labelEn,
+      sandbox: gw.sandbox,
+    });
+  }
+  if (mappedConfig.enableCod || paymentMethods.length === 0) {
+    paymentMethods.push({
+      id: 'cod',
+      provider: 'cod',
+      labelFa: 'پرداخت در محل / حواله بانکی',
+      labelEn: 'Pay on Delivery / Bank Transfer',
+    });
+  }
+
   return {
-    store: mapStoreConfig(configRow),
+    store: mappedConfig,
     homePage: mapStorePage(homePageRow),
+    pages: pageRows.map(mapStorePage),
+    leadForms: leadFormRows.map((lf) => ({
+      slug: lf.slug,
+      title: { fa: lf.titleFa, en: lf.titleEn },
+      description: lf.description ?? undefined,
+    })),
+    shippingMethods: enabledShipping,
+    paymentMethods,
     workspace: {
       locale: ws.locale as Locale,
       calendar: ws.calendar as CalendarSystem,
@@ -868,17 +1666,115 @@ export async function getPublicStorefrontBySlug(
   };
 }
 
+export async function submitPublicStoreInquiry(
+  slug: string,
+  input: {
+    formSlug?: string;
+    name: string;
+    company?: string;
+    email?: string;
+    phone: string;
+    notes?: string;
+  },
+): Promise<{ ok: boolean }> {
+  // If linked to an explicit Marketing Lead Form, delegate so its submission counter & automations run
+  if (input.formSlug?.trim()) {
+    const fallbackEmail =
+      input.email?.trim() || `lead-${Date.now().toString(36)}@store-inquiry.local`;
+    await submitPublicLeadForm(input.formSlug.trim(), {
+      name: input.name,
+      company: input.company,
+      email: fallbackEmail,
+      phone: input.phone,
+      notes: input.notes,
+    });
+    return { ok: true };
+  }
+
+  const cleanedSlug = normalizeSlug(slug);
+  const [configRow] = await db
+    .select()
+    .from(storeConfigs)
+    .where(eq(storeConfigs.slug, cleanedSlug))
+    .limit(1);
+  if (!configRow || !configRow.enabled) {
+    throw new Error('Storefront not found or currently offline.');
+  }
+
+  const workspaceId = configRow.workspaceId;
+  const partyId = uid('pty');
+  const displayName = input.company?.trim() || input.name.trim();
+  const normalizedEmail =
+    input.email?.trim().toLowerCase() || `lead-${crypto.randomBytes(4).toString('hex')}@store.local`;
+
+  await db.transaction(async (tx) => {
+    const [{ totalParties }] = await tx
+      .select({ totalParties: sql<number>`count(*)::int` })
+      .from(parties)
+      .where(eq(parties.workspaceId, workspaceId));
+
+    await tx.insert(parties).values({
+      id: partyId,
+      workspaceId,
+      code: `WEB-L${101 + Number(totalParties)}`,
+      nameFa: displayName,
+      nameEn: displayName,
+      contactFa: input.name.trim(),
+      contactEn: input.name.trim(),
+      email: normalizedEmail,
+      phone: input.phone.trim(),
+      cityFa: 'آنلاین',
+      cityEn: 'Online',
+      roles: ['lead'],
+      source: 'inbound',
+      leadScore: 75,
+      lifetimeValueCents: 0,
+    });
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'party',
+      entityId: partyId,
+      actorType: 'customer',
+      actorNameFa: input.name.trim(),
+      actorNameEn: input.name.trim(),
+      eventName: 'store.lead.submitted',
+      summaryFa: `درخواست مشاوره جدید از فروشگاه آنلاین توسط ${input.name.trim()} ثبت شد.${input.notes ? ` (${input.notes.trim().slice(0, 120)})` : ''}`,
+      summaryEn: `New inquiry submitted on online storefront by ${input.name.trim()}.${input.notes ? ` (${input.notes.trim().slice(0, 120)})` : ''}`,
+    });
+  });
+
+  notifyWorkspaceMembers({
+    workspaceId,
+    category: 'crm',
+    actorName: input.name.trim(),
+    titleFa: `سرنخ جدید از فروشگاه آنلاین`,
+    titleEn: `New Storefront Lead`,
+    bodyFa: `${input.name.trim()} فرم درخواست فروشگاه را تکمیل کرد.`,
+    bodyEn: `${input.name.trim()} submitted the embedded storefront inquiry form.`,
+    linkSection: 'crm',
+    linkEntityId: partyId,
+  }).catch(() => {});
+
+  return { ok: true };
+}
+
 export async function checkoutPublicStorefront(
   slug: string,
   input: {
     customerName: string;
-    email: string;
+    email?: string;
     phone: string;
+    companyName?: string;
     city?: string;
     address?: string;
     note?: string;
-    items: Array<{ itemId: string; variantId?: string; quantity: number }>;
+    shippingMethodId?: string;
+    paymentMethod?: 'cod' | PaymentGatewayProvider;
+    items: Array<{ itemId: string; variantId?: string | null; quantity: number }>;
   },
+  appBaseUrl: string,
 ): Promise<PublicStoreCheckoutResult> {
   const cleanedSlug = normalizeSlug(slug);
   const [configRow] = await db
@@ -905,7 +1801,39 @@ export async function checkoutPublicStorefront(
     .limit(1);
   if (!ws) throw new Error('Workspace not found.');
 
-  const result = await db.transaction(async (tx) => {
+  // Resolve shipping method authoritatively on server
+  const configuredShipping =
+    Array.isArray(configRow.shippingMethods) && configRow.shippingMethods.length > 0
+      ? configRow.shippingMethods.filter((m) => m.enabled)
+      : createDefaultShippingMethods().filter((m) => m.enabled);
+
+  const selectedShipping =
+    (input.shippingMethodId
+      ? configuredShipping.find((m) => m.id === input.shippingMethodId)
+      : undefined) ?? configuredShipping[0];
+
+  // Validate requested online gateway if not COD
+  const requestedPaymentMethod = input.paymentMethod ?? 'cod';
+  let activeGateway: typeof storePaymentGateways.$inferSelect | null = null;
+  if (requestedPaymentMethod !== 'cod') {
+    const [gw] = await db
+      .select()
+      .from(storePaymentGateways)
+      .where(
+        and(
+          eq(storePaymentGateways.workspaceId, workspaceId),
+          eq(storePaymentGateways.provider, requestedPaymentMethod),
+          eq(storePaymentGateways.enabled, true),
+        ),
+      )
+      .limit(1);
+    if (!gw) {
+      throw new Error('Selected payment gateway is not enabled for this store.');
+    }
+    activeGateway = gw;
+  }
+
+  const txResult = await db.transaction(async (tx) => {
     const requestedIds = [...new Set(input.items.map((i) => i.itemId))];
     const dbItems = await tx
       .select()
@@ -985,19 +1913,34 @@ export async function checkoutPublicStorefront(
       subtotalCents += unitPriceCents * qty;
     }
 
-    const taxRateBps = taxRateBpsForPack(ws.countryPack);
-    const taxCents = Math.round((subtotalCents * taxRateBps) / 10000);
-    const totalCents = subtotalCents + taxCents;
+    // Server-authoritative shipping fee calculation
+    let shippingCents = 0;
+    if (selectedShipping) {
+      const qualifiesFree =
+        selectedShipping.freeOverCents !== null &&
+        selectedShipping.freeOverCents !== undefined &&
+        selectedShipping.freeOverCents > 0 &&
+        subtotalCents >= selectedShipping.freeOverCents;
+      shippingCents = qualifiesFree ? 0 : Math.max(0, selectedShipping.feeCents);
+    }
 
-    // Match existing CRM party by email or create a new customer party
-    const normalizedEmail = input.email.trim().toLowerCase();
+    const taxRateBps = taxRateBpsForPack(ws.countryPack);
+    const taxableBaseCents = subtotalCents + shippingCents;
+    const taxCents = Math.round((taxableBaseCents * taxRateBps) / 10000);
+    const totalCents = taxableBaseCents + taxCents;
+
+    // Match existing CRM party by email or phone, or create a new customer party
+    const normalizedEmail =
+      input.email?.trim().toLowerCase() ||
+      `buyer-${input.phone.replace(/[^0-9]/g, '').slice(-8) || crypto.randomBytes(3).toString('hex')}@store.local`;
+
     const existingParties = await tx
       .select()
       .from(parties)
       .where(
         and(
           eq(parties.workspaceId, workspaceId),
-          sql`lower(${parties.email}) = ${normalizedEmail}`,
+          sql`(lower(${parties.email}) = ${normalizedEmail} OR ${parties.phone} = ${input.phone.trim()})`,
         ),
       )
       .limit(1);
@@ -1008,17 +1951,18 @@ export async function checkoutPublicStorefront(
     } else {
       partyId = uid('pty');
       const codeNum = Math.floor(1000 + Math.random() * 9000);
+      const displayName = input.companyName?.trim() || input.customerName.trim();
       await tx.insert(parties).values({
         id: partyId,
         workspaceId,
         code: `WEB-${codeNum}`,
-        nameFa: input.customerName.trim(),
-        nameEn: input.customerName.trim(),
+        nameFa: displayName,
+        nameEn: displayName,
         contactFa: input.customerName.trim(),
         contactEn: input.customerName.trim(),
         email: normalizedEmail,
         phone: input.phone.trim(),
-        cityFa: input.city?.trim() || 'نامشخص',
+        cityFa: input.city?.trim() || 'آنلاین',
         cityEn: input.city?.trim() || 'Online',
         roles: ['customer'],
         source: 'inbound',
@@ -1036,7 +1980,10 @@ export async function checkoutPublicStorefront(
       .limit(1);
 
     const orderId = uid('ord');
-    const orderNumber = `SO-WEB-${Math.floor(10000 + Math.random() * 89999)}`;
+    const randNum = Math.floor(10000 + Math.random() * 89999);
+    const orderNumber = `SO-WEB-${randNum}`;
+    const invoiceId = uid('inv');
+    const invoiceNumber = `INV-WEB-${randNum}`;
 
     await tx.insert(salesOrders).values({
       id: orderId,
@@ -1044,14 +1991,82 @@ export async function checkoutPublicStorefront(
       number: orderNumber,
       partyId,
       warehouseId: defaultWh?.id ?? null,
-      status: 'draft',
+      status: activeGateway ? 'confirmed' : 'draft',
       lines: orderLines,
-      subtotalCents,
+      subtotalCents: taxableBaseCents,
       taxRateBps,
       taxCents,
       totalCents,
     });
 
+    // Issue linked Finance Invoice + balanced AR/Revenue/Tax journal entry
+    const now = new Date();
+    const dueDate = new Date(now.getTime() + 7 * 86400_000);
+    await tx.insert(invoices).values({
+      id: invoiceId,
+      workspaceId,
+      number: invoiceNumber,
+      partyId,
+      orderId,
+      status: 'unpaid',
+      subtotalCents: taxableBaseCents,
+      taxRateBps,
+      taxCents,
+      totalCents,
+      paidCents: 0,
+      creditedCents: 0,
+      countryPack: ws.countryPack,
+      issuedAt: now,
+      dueDate,
+    });
+
+    const arEntryId = uid('jrn');
+    await tx.insert(journalEntries).values({
+      id: arEntryId,
+      workspaceId,
+      reference: invoiceNumber,
+      descriptionFa: `صدور فاکتور سفارش آنلاین ${orderNumber}`,
+      descriptionEn: `Storefront invoice issued for ${orderNumber}`,
+    });
+
+    const arLines: Array<typeof journalLines.$inferInsert> = [
+      {
+        id: uid('jln'),
+        workspaceId,
+        entryId: arEntryId,
+        accountCode: '1100',
+        accountNameFa: 'حساب‌های دریافتنی تجاری',
+        accountNameEn: 'Accounts Receivable',
+        debitCents: totalCents,
+        creditCents: 0,
+      },
+      {
+        id: uid('jln'),
+        workspaceId,
+        entryId: arEntryId,
+        accountCode: '4000',
+        accountNameFa: 'درآمد فروش کالا و خدمات',
+        accountNameEn: 'Sales & Shipping Revenue',
+        debitCents: 0,
+        creditCents: taxableBaseCents,
+      },
+    ];
+    if (taxCents > 0) {
+      arLines.push({
+        id: uid('jln'),
+        workspaceId,
+        entryId: arEntryId,
+        accountCode: '2150',
+        accountNameFa: 'مالیات بر ارزش افزوده پرداختنی',
+        accountNameEn: 'Sales Tax / VAT Payable',
+        debitCents: 0,
+        creditCents: taxCents,
+      });
+    }
+    await tx.insert(journalLines).values(arLines);
+
+    const shippingNoteFa = selectedShipping ? ` (${selectedShipping.nameFa})` : '';
+    const shippingNoteEn = selectedShipping ? ` (${selectedShipping.nameEn})` : '';
     await tx.insert(activities).values({
       id: uid('act'),
       workspaceId,
@@ -1061,11 +2076,11 @@ export async function checkoutPublicStorefront(
       actorNameFa: input.customerName.trim(),
       actorNameEn: input.customerName.trim(),
       eventName: 'store.order.placed',
-      summaryFa: `سفارش آنلاین ${orderNumber} توسط ${input.customerName.trim()} از فروشگاه ثبت شد.`,
-      summaryEn: `Online storefront order ${orderNumber} placed by ${input.customerName.trim()}.`,
+      summaryFa: `سفارش آنلاین ${orderNumber} توسط ${input.customerName.trim()} ثبت شد${shippingNoteFa}.`,
+      summaryEn: `Online storefront order ${orderNumber} placed by ${input.customerName.trim()}${shippingNoteEn}.`,
     });
 
-    // Automatically mint a 30-day Customer Portal token so the buyer can immediately track their order
+    // Automatically mint a 30-day Customer Portal token
     const rawToken = `byp_${crypto.randomBytes(24).toString('base64url')}`;
     const tokenHash = hashToken(rawToken);
     const expiresAt = new Date(Date.now() + 30 * 86400_000);
@@ -1084,10 +2099,16 @@ export async function checkoutPublicStorefront(
     return {
       orderNumber,
       orderId,
-      totalUsd: fromCents(totalCents),
+      invoiceId,
+      partyId,
+      subtotalCents,
+      shippingCents,
+      taxCents,
+      totalCents,
       portalToken: rawToken,
       portalUrl: `/?portal=${encodeURIComponent(rawToken)}`,
       customerName: input.customerName.trim(),
+      normalizedEmail,
     };
   });
 
@@ -1095,16 +2116,465 @@ export async function checkoutPublicStorefront(
   notifyWorkspaceMembers({
     workspaceId,
     category: 'sales',
-    actorName: result.customerName,
-    titleFa: `سفارش آنلاین جدید (${result.orderNumber})`,
-    titleEn: `New Online Store Order (${result.orderNumber})`,
-    bodyFa: `${result.customerName} سفارش جدیدی در فروشگاه آنلاین ثبت کرد.`,
-    bodyEn: `${result.customerName} placed a new order via the online storefront.`,
+    actorName: txResult.customerName,
+    titleFa: `سفارش آنلاین جدید (${txResult.orderNumber})`,
+    titleEn: `New Online Store Order (${txResult.orderNumber})`,
+    bodyFa: `${txResult.customerName} سفارش جدیدی در فروشگاه آنلاین ثبت کرد.`,
+    bodyEn: `${txResult.customerName} placed a new order via the online storefront.`,
     linkSection: 'sales',
-    linkEntityId: result.orderId,
+    linkEntityId: txResult.orderId,
   }).catch(() => {});
 
-  return result;
+  // If online gateway selected, initiate gateway payment session
+  if (activeGateway) {
+    const transactionId = uid('ptx');
+    const cleanBase = appBaseUrl.replace(/\/$/, '');
+    const callbackUrl = `${cleanBase}/api/public/payments/callback/${encodeURIComponent(
+      activeGateway.provider,
+    )}?txId=${encodeURIComponent(transactionId)}`;
+
+    const init = await initiateGatewayPayment({
+      provider: activeGateway.provider as PaymentGatewayProvider,
+      sandbox: activeGateway.sandbox,
+      merchantId: decryptGatewaySecret(activeGateway.merchantIdEnc),
+      secretKey: decryptGatewaySecret(activeGateway.secretKeyEnc),
+      transactionId,
+      orderNumber: txResult.orderNumber,
+      amountCents: txResult.totalCents,
+      currency: ws.currency as CurrencyCode,
+      customerEmail: txResult.normalizedEmail,
+      customerPhone: input.phone.trim(),
+      callbackUrl,
+      appBaseUrl: cleanBase,
+    });
+
+    await db.insert(storePaymentTransactions).values({
+      id: transactionId,
+      workspaceId,
+      orderId: txResult.orderId,
+      invoiceId: txResult.invoiceId,
+      partyId: txResult.partyId,
+      provider: activeGateway.provider,
+      amountCents: txResult.totalCents,
+      currency: ws.currency,
+      status: 'pending',
+      authority: init.authority,
+      sandbox: activeGateway.sandbox || init.isLocalSandbox,
+      storeSlug: configRow.slug,
+      portalRawToken: txResult.portalToken,
+    });
+
+    return {
+      orderNumber: txResult.orderNumber,
+      orderId: txResult.orderId,
+      invoiceId: txResult.invoiceId,
+      subtotalUsd: fromCents(txResult.subtotalCents),
+      shippingUsd: fromCents(txResult.shippingCents),
+      taxUsd: fromCents(txResult.taxCents),
+      totalUsd: fromCents(txResult.totalCents),
+      portalToken: txResult.portalToken,
+      portalUrl: txResult.portalUrl,
+      customerName: txResult.customerName,
+      paymentRequired: true,
+      paymentUrl: init.paymentUrl,
+      transactionId,
+      paymentProvider: activeGateway.provider as PaymentGatewayProvider,
+    };
+  }
+
+  return {
+    orderNumber: txResult.orderNumber,
+    orderId: txResult.orderId,
+    invoiceId: txResult.invoiceId,
+    subtotalUsd: fromCents(txResult.subtotalCents),
+    shippingUsd: fromCents(txResult.shippingCents),
+    taxUsd: fromCents(txResult.taxCents),
+    totalUsd: fromCents(txResult.totalCents),
+    portalToken: txResult.portalToken,
+    portalUrl: txResult.portalUrl,
+    customerName: txResult.customerName,
+    paymentRequired: false,
+    paymentProvider: 'cod',
+  };
+}
+
+// =============================================================================
+// PAYMENT GATEWAY VERIFICATION & ATOMIC INVOICE + DOUBLE-ENTRY SETTLEMENT
+// =============================================================================
+
+async function settleVerifiedPaymentTransaction(
+  txId: string,
+  refId: string,
+): Promise<{
+  settled: boolean;
+  portalToken?: string;
+  storeSlug: string;
+}> {
+  const outcome = await db.transaction(async (tx) => {
+    const [ptx] = await tx
+      .select()
+      .from(storePaymentTransactions)
+      .where(eq(storePaymentTransactions.id, txId))
+      .limit(1);
+    if (!ptx) {
+      throw new Error('Payment transaction not found.');
+    }
+    if (ptx.status === 'paid') {
+      return {
+        settled: true,
+        alreadyPaid: true,
+        workspaceId: ptx.workspaceId,
+        orderId: ptx.orderId,
+        portalToken: ptx.portalRawToken ?? undefined,
+        storeSlug: ptx.storeSlug,
+      };
+    }
+
+    const now = new Date();
+    await tx
+      .update(storePaymentTransactions)
+      .set({
+        status: 'paid',
+        refId,
+        verifiedAt: now,
+      })
+      .where(eq(storePaymentTransactions.id, ptx.id));
+
+    // Settle linked Finance Invoice + balanced Cash/AR Double-Entry Ledger posting
+    if (ptx.invoiceId) {
+      const [inv] = await tx
+        .select()
+        .from(invoices)
+        .where(
+          and(
+            eq(invoices.workspaceId, ptx.workspaceId),
+            eq(invoices.id, ptx.invoiceId),
+          ),
+        )
+        .limit(1);
+
+      if (inv && inv.status !== 'paid' && inv.status !== 'credited') {
+        const remainingCents = Math.max(0, inv.totalCents - (inv.paidCents ?? 0));
+        const settleCents = Math.min(remainingCents, ptx.amountCents);
+        if (settleCents > 0) {
+          await tx.insert(invoicePayments).values({
+            id: uid('pay'),
+            workspaceId: ptx.workspaceId,
+            invoiceId: inv.id,
+            amountCents: settleCents,
+            method: 'card',
+            reference: `${ptx.provider.toUpperCase()}-${refId}`,
+            note: ptx.sandbox ? 'Online Gateway (Sandbox)' : 'Online Payment Gateway',
+            paidAt: now,
+          });
+
+          const nextPaid = (inv.paidCents ?? 0) + settleCents;
+          const nextStatus = nextPaid >= inv.totalCents ? 'paid' : 'partial';
+
+          await tx
+            .update(invoices)
+            .set({
+              status: nextStatus,
+              paidCents: nextPaid,
+              paidAt: nextStatus === 'paid' ? now : null,
+            })
+            .where(eq(invoices.id, inv.id));
+
+          // Balanced Double-Entry Journal: Dr 1010 Operating Cash / Cr 1100 Accounts Receivable
+          const entryId = uid('jrn');
+          await tx.insert(journalEntries).values({
+            id: entryId,
+            workspaceId: ptx.workspaceId,
+            reference: `PG-${refId}`,
+            descriptionFa: `تسویه آنلاین فاکتور ${inv.number} از درگاه ${ptx.provider}`,
+            descriptionEn: `Online gateway settlement for ${inv.number} via ${ptx.provider}`,
+          });
+
+          await tx.insert(journalLines).values([
+            {
+              id: uid('jln'),
+              workspaceId: ptx.workspaceId,
+              entryId,
+              accountCode: '1010',
+              accountNameFa: 'نقد و بانک عملیاتی',
+              accountNameEn: 'Operating Cash & Bank',
+              debitCents: settleCents,
+              creditCents: 0,
+            },
+            {
+              id: uid('jln'),
+              workspaceId: ptx.workspaceId,
+              entryId,
+              accountCode: '1100',
+              accountNameFa: 'حساب‌های دریافتنی تجاری',
+              accountNameEn: 'Accounts Receivable',
+              debitCents: 0,
+              creditCents: settleCents,
+            },
+          ]);
+        }
+      }
+    }
+
+    // Mark Sales Order paid
+    await tx
+      .update(salesOrders)
+      .set({ status: 'paid' })
+      .where(
+        and(
+          eq(salesOrders.workspaceId, ptx.workspaceId),
+          eq(salesOrders.id, ptx.orderId),
+        ),
+      );
+
+    // Update CRM Party LTV
+    if (ptx.partyId) {
+      const [party] = await tx
+        .select()
+        .from(parties)
+        .where(
+          and(
+            eq(parties.workspaceId, ptx.workspaceId),
+            eq(parties.id, ptx.partyId),
+          ),
+        )
+        .limit(1);
+      if (party) {
+        const nextRoles = Array.from(
+          new Set([...party.roles.filter((r) => r !== 'lead'), 'customer']),
+        );
+        await tx
+          .update(parties)
+          .set({
+            roles: nextRoles,
+            lifetimeValueCents: party.lifetimeValueCents + ptx.amountCents,
+          })
+          .where(eq(parties.id, party.id));
+      }
+    }
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId: ptx.workspaceId,
+      entityType: 'order',
+      entityId: ptx.orderId,
+      actorType: 'customer',
+      actorNameFa: 'درگاه پرداخت آنلاین',
+      actorNameEn: 'Online Payment Gateway',
+      eventName: 'store.payment.verified',
+      summaryFa: `پرداخت آنلاین از درگاه ${ptx.provider} با کد پیگیری ${refId} تأیید و فاکتور تسویه شد.`,
+      summaryEn: `Online payment via ${ptx.provider} (Ref ${refId}) verified and invoice settled.`,
+    });
+
+    return {
+      settled: true,
+      alreadyPaid: false,
+      workspaceId: ptx.workspaceId,
+      orderId: ptx.orderId,
+      portalToken: ptx.portalRawToken ?? undefined,
+      storeSlug: ptx.storeSlug,
+    };
+  });
+
+  if (!outcome.alreadyPaid) {
+    notifyWorkspaceMembers({
+      workspaceId: outcome.workspaceId,
+      category: 'finance',
+      actorName: 'Payment Gateway',
+      titleFa: `پرداخت آنلاین سفارش تأیید شد`,
+      titleEn: `Online Store Payment Settled`,
+      bodyFa: `پرداخت آنلاین با کد رهگیری ${refId} با موفقیت تأیید و در دفتر کل ثبت شد.`,
+      bodyEn: `Online payment (Ref ${refId}) was verified and posted to the General Ledger.`,
+      linkSection: 'finance',
+      linkEntityId: outcome.orderId,
+    }).catch(() => {});
+  }
+
+  return {
+    settled: outcome.settled,
+    portalToken: outcome.portalToken,
+    storeSlug: outcome.storeSlug,
+  };
+}
+
+export async function handlePublicPaymentCallback(
+  provider: PaymentGatewayProvider,
+  query: {
+    txId?: string;
+    Authority?: string;
+    Status?: string;
+    trackId?: string;
+    success?: string;
+    status?: string;
+    session_id?: string;
+  },
+): Promise<{
+  verified: boolean;
+  redirectUrl: string;
+}> {
+  let ptx: typeof storePaymentTransactions.$inferSelect | undefined;
+  if (query.txId) {
+    const [row] = await db
+      .select()
+      .from(storePaymentTransactions)
+      .where(
+        and(
+          eq(storePaymentTransactions.id, query.txId),
+          eq(storePaymentTransactions.provider, provider),
+        ),
+      )
+      .limit(1);
+    ptx = row;
+  } else if (query.Authority || query.trackId || query.session_id) {
+    const authKey = String(query.Authority || query.trackId || query.session_id);
+    const [row] = await db
+      .select()
+      .from(storePaymentTransactions)
+      .where(eq(storePaymentTransactions.authority, authKey))
+      .limit(1);
+    ptx = row;
+  }
+
+  if (!ptx) {
+    return { verified: false, redirectUrl: '/?paymentStatus=failed' };
+  }
+
+  const baseRedirect = ptx.portalRawToken
+    ? `/?portal=${encodeURIComponent(ptx.portalRawToken)}`
+    : `/?store=${encodeURIComponent(ptx.storeSlug)}`;
+
+  // Check explicit cancellation flags from providers
+  const isCancelled =
+    (provider === 'zarinpal' && query.Status && query.Status !== 'OK') ||
+    (provider === 'zibal' && query.success === '0') ||
+    (provider === 'stripe' && query.status === 'cancelled');
+
+  if (isCancelled) {
+    if (ptx.status === 'pending') {
+      await db
+        .update(storePaymentTransactions)
+        .set({ status: 'cancelled' })
+        .where(eq(storePaymentTransactions.id, ptx.id));
+    }
+    return { verified: false, redirectUrl: `${baseRedirect}&paymentStatus=failed` };
+  }
+
+  const [gw] = await db
+    .select()
+    .from(storePaymentGateways)
+    .where(
+      and(
+        eq(storePaymentGateways.workspaceId, ptx.workspaceId),
+        eq(storePaymentGateways.provider, provider),
+      ),
+    )
+    .limit(1);
+
+  const verification = await verifyGatewayPayment({
+    provider,
+    sandbox: ptx.sandbox,
+    merchantId: decryptGatewaySecret(gw?.merchantIdEnc),
+    secretKey: decryptGatewaySecret(gw?.secretKeyEnc),
+    authority: ptx.authority,
+    amountCents: ptx.amountCents,
+    currency: (ptx.currency || 'IRT') as CurrencyCode,
+  });
+
+  if (!verification.verified) {
+    if (ptx.status === 'pending') {
+      await db
+        .update(storePaymentTransactions)
+        .set({ status: 'failed' })
+        .where(eq(storePaymentTransactions.id, ptx.id));
+    }
+    return { verified: false, redirectUrl: `${baseRedirect}&paymentStatus=failed` };
+  }
+
+  await settleVerifiedPaymentTransaction(ptx.id, verification.refId || ptx.authority);
+  return { verified: true, redirectUrl: `${baseRedirect}&paymentStatus=paid` };
+}
+
+export async function getPublicSandboxTransaction(txId: string) {
+  const [ptx] = await db
+    .select()
+    .from(storePaymentTransactions)
+    .where(eq(storePaymentTransactions.id, txId))
+    .limit(1);
+  if (!ptx || !ptx.sandbox || !ptx.authority.startsWith('sim_')) {
+    throw new Error('Sandbox payment session not found.');
+  }
+
+  const [order] = await db
+    .select({ number: salesOrders.number })
+    .from(salesOrders)
+    .where(eq(salesOrders.id, ptx.orderId))
+    .limit(1);
+  const [store] = await db
+    .select({
+      brandNameFa: storeConfigs.brandNameFa,
+      brandNameEn: storeConfigs.brandNameEn,
+      accentColor: storeConfigs.accentColor,
+    })
+    .from(storeConfigs)
+    .where(eq(storeConfigs.workspaceId, ptx.workspaceId))
+    .limit(1);
+
+  return {
+    id: ptx.id,
+    provider: ptx.provider as PaymentGatewayProvider,
+    status: ptx.status,
+    amountUsd: fromCents(ptx.amountCents),
+    currency: ptx.currency as CurrencyCode,
+    orderNumber: order?.number ?? ptx.orderId,
+    storeSlug: ptx.storeSlug,
+    brandName: store
+      ? { fa: store.brandNameFa, en: store.brandNameEn }
+      : { fa: 'فروشگاه', en: 'Store' },
+    accentColor: store?.accentColor ?? '#0071e3',
+    portalToken: ptx.portalRawToken ?? undefined,
+  };
+}
+
+export async function completePublicSandboxTransaction(
+  txId: string,
+  action: 'approve' | 'cancel',
+): Promise<{
+  status: 'paid' | 'cancelled';
+  refId?: string;
+  portalToken?: string;
+  storeSlug: string;
+}> {
+  const [ptx] = await db
+    .select()
+    .from(storePaymentTransactions)
+    .where(eq(storePaymentTransactions.id, txId))
+    .limit(1);
+  if (!ptx || !ptx.sandbox || !ptx.authority.startsWith('sim_')) {
+    throw new Error('Sandbox payment session not found.');
+  }
+
+  if (action === 'cancel') {
+    if (ptx.status === 'pending') {
+      await db
+        .update(storePaymentTransactions)
+        .set({ status: 'cancelled' })
+        .where(eq(storePaymentTransactions.id, ptx.id));
+    }
+    return {
+      status: 'cancelled',
+      portalToken: ptx.portalRawToken ?? undefined,
+      storeSlug: ptx.storeSlug,
+    };
+  }
+
+  const refId = `SIM-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  const res = await settleVerifiedPaymentTransaction(ptx.id, refId);
+  return {
+    status: 'paid',
+    refId,
+    portalToken: res.portalToken,
+    storeSlug: res.storeSlug,
+  };
 }
 
 // =============================================================================
@@ -1116,7 +2586,12 @@ async function resolveValidPortalToken(rawToken: string) {
   const [tok] = await db
     .select()
     .from(customerPortalTokens)
-    .where(and(eq(customerPortalTokens.tokenHash, tokenHash), isNull(customerPortalTokens.revokedAt)))
+    .where(
+      and(
+        eq(customerPortalTokens.tokenHash, tokenHash),
+        isNull(customerPortalTokens.revokedAt),
+      ),
+    )
     .limit(1);
 
   if (!tok) {
@@ -1139,84 +2614,90 @@ export async function getPublicCustomerPortalByToken(
     .set({ lastAccessedAt: new Date() })
     .where(eq(customerPortalTokens.id, tok.id));
 
-  const [wsRows, storeRows, partyRows, orderRows, invoiceRows, quoteRows, contractRows, fileRows, catalogRows] =
-    await Promise.all([
-      db.select().from(workspaces).where(eq(workspaces.id, tok.workspaceId)).limit(1),
-      db
-        .select()
-        .from(storeConfigs)
-        .where(eq(storeConfigs.workspaceId, tok.workspaceId))
-        .limit(1),
-      db
-        .select()
-        .from(parties)
-        .where(and(eq(parties.workspaceId, tok.workspaceId), eq(parties.id, tok.partyId)))
-        .limit(1),
-      db
-        .select()
-        .from(salesOrders)
-        .where(
-          and(
-            eq(salesOrders.workspaceId, tok.workspaceId),
-            eq(salesOrders.partyId, tok.partyId),
-          ),
-        )
-        .orderBy(desc(salesOrders.createdAt))
-        .limit(50),
-      db
-        .select()
-        .from(invoices)
-        .where(
-          and(
-            eq(invoices.workspaceId, tok.workspaceId),
-            eq(invoices.partyId, tok.partyId),
-          ),
-        )
-        .orderBy(desc(invoices.issuedAt))
-        .limit(50),
-      db
-        .select()
-        .from(financeQuotes)
-        .where(
-          and(
-            eq(financeQuotes.workspaceId, tok.workspaceId),
-            eq(financeQuotes.partyId, tok.partyId),
-          ),
-        )
-        .orderBy(desc(financeQuotes.createdAt))
-        .limit(50),
-      db
-        .select()
-        .from(contracts)
-        .where(
-          and(
-            eq(contracts.workspaceId, tok.workspaceId),
-            eq(contracts.partyId, tok.partyId),
-          ),
-        )
-        .orderBy(desc(contracts.createdAt))
-        .limit(30),
-      db
-        .select()
-        .from(workspaceFiles)
-        .where(
-          and(
-            eq(workspaceFiles.workspaceId, tok.workspaceId),
-            eq(workspaceFiles.linkedEntityType, 'party'),
-            eq(workspaceFiles.linkedEntityId, tok.partyId),
-          ),
-        )
-        .orderBy(desc(workspaceFiles.createdAt))
-        .limit(30),
-      db
-        .select({
-          id: catalogItems.id,
-          nameFa: catalogItems.nameFa,
-          nameEn: catalogItems.nameEn,
-        })
-        .from(catalogItems)
-        .where(eq(catalogItems.workspaceId, tok.workspaceId)),
-    ]);
+  const [
+    wsRows,
+    storeRows,
+    partyRows,
+    orderRows,
+    invoiceRows,
+    quoteRows,
+    contractRows,
+    fileRows,
+    catalogRows,
+  ] = await Promise.all([
+    db.select().from(workspaces).where(eq(workspaces.id, tok.workspaceId)).limit(1),
+    db
+      .select()
+      .from(storeConfigs)
+      .where(eq(storeConfigs.workspaceId, tok.workspaceId))
+      .limit(1),
+    db
+      .select()
+      .from(parties)
+      .where(and(eq(parties.workspaceId, tok.workspaceId), eq(parties.id, tok.partyId)))
+      .limit(1),
+    db
+      .select()
+      .from(salesOrders)
+      .where(
+        and(
+          eq(salesOrders.workspaceId, tok.workspaceId),
+          eq(salesOrders.partyId, tok.partyId),
+        ),
+      )
+      .orderBy(desc(salesOrders.createdAt))
+      .limit(50),
+    db
+      .select()
+      .from(invoices)
+      .where(
+        and(eq(invoices.workspaceId, tok.workspaceId), eq(invoices.partyId, tok.partyId)),
+      )
+      .orderBy(desc(invoices.issuedAt))
+      .limit(50),
+    db
+      .select()
+      .from(financeQuotes)
+      .where(
+        and(
+          eq(financeQuotes.workspaceId, tok.workspaceId),
+          eq(financeQuotes.partyId, tok.partyId),
+        ),
+      )
+      .orderBy(desc(financeQuotes.createdAt))
+      .limit(50),
+    db
+      .select()
+      .from(contracts)
+      .where(
+        and(
+          eq(contracts.workspaceId, tok.workspaceId),
+          eq(contracts.partyId, tok.partyId),
+        ),
+      )
+      .orderBy(desc(contracts.createdAt))
+      .limit(30),
+    db
+      .select()
+      .from(workspaceFiles)
+      .where(
+        and(
+          eq(workspaceFiles.workspaceId, tok.workspaceId),
+          eq(workspaceFiles.linkedEntityType, 'party'),
+          eq(workspaceFiles.linkedEntityId, tok.partyId),
+        ),
+      )
+      .orderBy(desc(workspaceFiles.createdAt))
+      .limit(30),
+    db
+      .select({
+        id: catalogItems.id,
+        nameFa: catalogItems.nameFa,
+        nameEn: catalogItems.nameEn,
+      })
+      .from(catalogItems)
+      .where(eq(catalogItems.workspaceId, tok.workspaceId)),
+  ]);
 
   const ws = wsRows[0];
   const party = partyRows[0];
