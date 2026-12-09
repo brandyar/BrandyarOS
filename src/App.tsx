@@ -1,27 +1,9 @@
-import { useEffect, useState } from 'react';
-import { AuthScreen } from './components/AuthScreen';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { CascadeBanner } from './components/CascadeBanner';
 import { CommandPalette } from './components/CommandPalette';
 import { Sidebar } from './components/Sidebar';
 import { TopBar, type QuickCreateTarget } from './components/TopBar';
-import { AutomationView } from './components/views/AutomationView';
-import { ContractsView } from './components/views/ContractsView';
-import { CrmView } from './components/views/CrmView';
-import { FilesView } from './components/views/FilesView';
-import { FinanceView } from './components/views/FinanceView';
-import { HrView } from './components/views/HrView';
-import { InventoryView } from './components/views/InventoryView';
-import { MarketingView } from './components/views/MarketingView';
-import { ModulesView } from './components/views/ModulesView';
-import { OverviewView } from './components/views/OverviewView';
-import { PlatformAdminView } from './components/views/PlatformAdminView';
-import { ProjectsView } from './components/views/ProjectsView';
-import { SalesView } from './components/views/SalesView';
-import { SettingsView } from './components/views/SettingsView';
-import { WebsiteView } from './components/views/WebsiteView';
-import { PublicCustomerPortalScreen } from './components/PublicCustomerPortalScreen';
-import { PublicLeadFormScreen } from './components/PublicLeadFormScreen';
-import { PublicStorefrontScreen } from './components/PublicStorefrontScreen';
 import { t, translateError } from './lib/i18n';
 import {
   DEFAULT_SUB_TABS,
@@ -30,6 +12,123 @@ import {
 } from './lib/navigation';
 import { WorkspaceProvider, useWorkspace } from './store/useWorkspaceStore';
 import type { ModuleId, NavSection } from './types/os';
+
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>,
+) {
+  return lazy(async () => {
+    try {
+      return await factory();
+    } catch (firstError) {
+      await new Promise((r) => setTimeout(r, 350));
+      try {
+        return await factory();
+      } catch {
+        throw firstError;
+      }
+    }
+  });
+}
+
+const AuthScreen = lazyWithRetry(() =>
+  import('./components/AuthScreen').then((m) => ({ default: m.AuthScreen })),
+);
+const AutomationView = lazyWithRetry(() =>
+  import('./components/views/AutomationView').then((m) => ({
+    default: m.AutomationView,
+  })),
+);
+const ContractsView = lazyWithRetry(() =>
+  import('./components/views/ContractsView').then((m) => ({
+    default: m.ContractsView,
+  })),
+);
+const CrmView = lazyWithRetry(() =>
+  import('./components/views/CrmView').then((m) => ({ default: m.CrmView })),
+);
+const FilesView = lazyWithRetry(() =>
+  import('./components/views/FilesView').then((m) => ({ default: m.FilesView })),
+);
+const FinanceView = lazyWithRetry(() =>
+  import('./components/views/FinanceView').then((m) => ({
+    default: m.FinanceView,
+  })),
+);
+const HrView = lazyWithRetry(() =>
+  import('./components/views/HrView').then((m) => ({ default: m.HrView })),
+);
+const InventoryView = lazyWithRetry(() =>
+  import('./components/views/InventoryView').then((m) => ({
+    default: m.InventoryView,
+  })),
+);
+const MarketingView = lazyWithRetry(() =>
+  import('./components/views/MarketingView').then((m) => ({
+    default: m.MarketingView,
+  })),
+);
+const ModulesView = lazyWithRetry(() =>
+  import('./components/views/ModulesView').then((m) => ({
+    default: m.ModulesView,
+  })),
+);
+const OverviewView = lazyWithRetry(() =>
+  import('./components/views/OverviewView').then((m) => ({
+    default: m.OverviewView,
+  })),
+);
+const PlatformAdminView = lazyWithRetry(() =>
+  import('./components/views/PlatformAdminView').then((m) => ({
+    default: m.PlatformAdminView,
+  })),
+);
+const ProjectsView = lazyWithRetry(() =>
+  import('./components/views/ProjectsView').then((m) => ({
+    default: m.ProjectsView,
+  })),
+);
+const SalesView = lazyWithRetry(() =>
+  import('./components/views/SalesView').then((m) => ({ default: m.SalesView })),
+);
+const SettingsView = lazyWithRetry(() =>
+  import('./components/views/SettingsView').then((m) => ({
+    default: m.SettingsView,
+  })),
+);
+const WebsiteView = lazyWithRetry(() =>
+  import('./components/views/WebsiteView').then((m) => ({
+    default: m.WebsiteView,
+  })),
+);
+const PublicCustomerPortalScreen = lazyWithRetry(() =>
+  import('./components/PublicCustomerPortalScreen').then((m) => ({
+    default: m.PublicCustomerPortalScreen,
+  })),
+);
+const PublicLeadFormScreen = lazyWithRetry(() =>
+  import('./components/PublicLeadFormScreen').then((m) => ({
+    default: m.PublicLeadFormScreen,
+  })),
+);
+const PublicStorefrontScreen = lazyWithRetry(() =>
+  import('./components/PublicStorefrontScreen').then((m) => ({
+    default: m.PublicStorefrontScreen,
+  })),
+);
+
+function ScreenLoadingFallback({ fullPage = false }: { fullPage?: boolean }) {
+  return (
+    <div
+      className={
+        fullPage
+          ? 'min-h-screen bg-[#f5f5f7] flex items-center justify-center p-6 text-[#6e6e73]'
+          : 'py-20 flex items-center justify-center text-[#6e6e73]'
+      }
+    >
+      <Loader2 className="w-6 h-6 animate-spin text-[#0071e3]" />
+    </div>
+  );
+}
 
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'brandyar_sidebar_collapsed';
 
@@ -202,37 +301,47 @@ function BrandyarShell() {
 
   if (publicStoreSlug) {
     return (
-      <PublicStorefrontScreen
-        slug={publicStoreSlug}
-        showBackToWorkspace={authenticated}
-        onOpenPortalToken={navigateToPortalToken}
-        onExitStorefront={exitPublicViews}
-      />
+      <Suspense fallback={<ScreenLoadingFallback fullPage />}>
+        <PublicStorefrontScreen
+          slug={publicStoreSlug}
+          showBackToWorkspace={authenticated}
+          onOpenPortalToken={navigateToPortalToken}
+          onExitStorefront={exitPublicViews}
+        />
+      </Suspense>
     );
   }
 
   if (publicPortalToken) {
     return (
-      <PublicCustomerPortalScreen
-        portalToken={publicPortalToken}
-        showBackToWorkspace={authenticated}
-        onOpenStoreSlug={navigateToStoreSlug}
-        onExitPortal={exitPublicViews}
-      />
+      <Suspense fallback={<ScreenLoadingFallback fullPage />}>
+        <PublicCustomerPortalScreen
+          portalToken={publicPortalToken}
+          showBackToWorkspace={authenticated}
+          onOpenStoreSlug={navigateToStoreSlug}
+          onExitPortal={exitPublicViews}
+        />
+      </Suspense>
     );
   }
 
   if (publicLeadSlug) {
     return (
-      <PublicLeadFormScreen
-        slug={publicLeadSlug}
-        onBackToLogin={exitPublicViews}
-      />
+      <Suspense fallback={<ScreenLoadingFallback fullPage />}>
+        <PublicLeadFormScreen
+          slug={publicLeadSlug}
+          onBackToLogin={exitPublicViews}
+        />
+      </Suspense>
     );
   }
 
   if (!authenticated) {
-    return <AuthScreen />;
+    return (
+      <Suspense fallback={<ScreenLoadingFallback fullPage />}>
+        <AuthScreen />
+      </Suspense>
+    );
   }
 
   const handleNavigate = (section: NavSection, partyId?: string) => {
@@ -323,105 +432,107 @@ function BrandyarShell() {
           )}
           <CascadeBanner />
 
-          {activeSection === 'overview' && (
-            <OverviewView
-              onNavigate={setActiveSection}
-              onOpenNewOrder={openHybridOrder}
-            />
-          )}
-          {activeSection === 'crm' && (
-            <CrmView
-              activeTab={subTabs.crm}
-              onTabChange={(next) => setSubTab('crm', next)}
-              selectedPartyId={selectedPartyId}
-              onSelectParty={setSelectedPartyId}
-              newPartyModalOpen={newPartyModalOpen}
-              onOpenNewPartyModal={() => setNewPartyModalOpen(true)}
-              onCloseNewPartyModal={() => setNewPartyModalOpen(false)}
-              newDealModalOpen={newDealModalOpen}
-              onCloseNewDealModal={() => setNewDealModalOpen(false)}
-            />
-          )}
-          {activeSection === 'sales' && (
-            <SalesView
-              newOrderModalOpen={newOrderModalOpen}
-              onCloseNewOrderModal={() => setNewOrderModalOpen(false)}
-            />
-          )}
-          {activeSection === 'inventory' && (
-            <InventoryView
-              activeTab={subTabs.inventory}
-              onTabChange={(next) => setSubTab('inventory', next)}
-            />
-          )}
-          {activeSection === 'projects' && (
-            <ProjectsView
-              activeTab={subTabs.projects}
-              onTabChange={(next) => setSubTab('projects', next)}
-              newProjectModalOpen={newProjectModalOpen}
-              onCloseNewProjectModal={() => setNewProjectModalOpen(false)}
-            />
-          )}
-          {activeSection === 'finance' && (
-            <FinanceView
-              activeTab={subTabs.finance}
-              onTabChange={(next) => setSubTab('finance', next)}
-              newQuoteModalOpen={newQuoteModalOpen}
-              onCloseNewQuoteModal={() => setNewQuoteModalOpen(false)}
-            />
-          )}
-          {activeSection === 'automation' && (
-            <AutomationView
-              activeTab={subTabs.automation}
-              onTabChange={(next) => setSubTab('automation', next)}
-            />
-          )}
-          {activeSection === 'hr' && (
-            <HrView
-              activeTab={subTabs.hr}
-              onTabChange={(next) => setSubTab('hr', next)}
-            />
-          )}
-          {activeSection === 'marketing' && (
-            <MarketingView
-              activeTab={subTabs.marketing}
-              onTabChange={(next) => setSubTab('marketing', next)}
-            />
-          )}
-          {activeSection === 'website' && (
-            <WebsiteView
-              activeTab={subTabs.website}
-              onTabChange={(next) => setSubTab('website', next)}
-              onOpenStoreSlug={navigateToStoreSlug}
-              onOpenPortalToken={navigateToPortalToken}
-            />
-          )}
-          {activeSection === 'contracts' && hasPermission('contracts:read') && (
-            <ContractsView
-              newContractModalOpen={newContractModalOpen}
-              onCloseNewContractModal={() => setNewContractModalOpen(false)}
-            />
-          )}
-          {activeSection === 'files' && hasPermission('files:read') && (
-            <FilesView
-              uploadModalOpen={uploadFileModalOpen}
-              onOpenUploadModal={() => setUploadFileModalOpen(true)}
-              onCloseUploadModal={() => setUploadFileModalOpen(false)}
-            />
-          )}
-          {activeSection === 'modules' && <ModulesView />}
-          {activeSection === 'settings' && (
-            <SettingsView
-              activeTab={subTabs.settings}
-              onTabChange={(next) => setSubTab('settings', next)}
-            />
-          )}
-          {activeSection === 'platform' && user?.isPlatformAdmin && (
-            <PlatformAdminView
-              activeTab={subTabs.platform}
-              onTabChange={(next) => setSubTab('platform', next)}
-            />
-          )}
+          <Suspense fallback={<ScreenLoadingFallback />}>
+            {activeSection === 'overview' && (
+              <OverviewView
+                onNavigate={setActiveSection}
+                onOpenNewOrder={openHybridOrder}
+              />
+            )}
+            {activeSection === 'crm' && (
+              <CrmView
+                activeTab={subTabs.crm}
+                onTabChange={(next) => setSubTab('crm', next)}
+                selectedPartyId={selectedPartyId}
+                onSelectParty={setSelectedPartyId}
+                newPartyModalOpen={newPartyModalOpen}
+                onOpenNewPartyModal={() => setNewPartyModalOpen(true)}
+                onCloseNewPartyModal={() => setNewPartyModalOpen(false)}
+                newDealModalOpen={newDealModalOpen}
+                onCloseNewDealModal={() => setNewDealModalOpen(false)}
+              />
+            )}
+            {activeSection === 'sales' && (
+              <SalesView
+                newOrderModalOpen={newOrderModalOpen}
+                onCloseNewOrderModal={() => setNewOrderModalOpen(false)}
+              />
+            )}
+            {activeSection === 'inventory' && (
+              <InventoryView
+                activeTab={subTabs.inventory}
+                onTabChange={(next) => setSubTab('inventory', next)}
+              />
+            )}
+            {activeSection === 'projects' && (
+              <ProjectsView
+                activeTab={subTabs.projects}
+                onTabChange={(next) => setSubTab('projects', next)}
+                newProjectModalOpen={newProjectModalOpen}
+                onCloseNewProjectModal={() => setNewProjectModalOpen(false)}
+              />
+            )}
+            {activeSection === 'finance' && (
+              <FinanceView
+                activeTab={subTabs.finance}
+                onTabChange={(next) => setSubTab('finance', next)}
+                newQuoteModalOpen={newQuoteModalOpen}
+                onCloseNewQuoteModal={() => setNewQuoteModalOpen(false)}
+              />
+            )}
+            {activeSection === 'automation' && (
+              <AutomationView
+                activeTab={subTabs.automation}
+                onTabChange={(next) => setSubTab('automation', next)}
+              />
+            )}
+            {activeSection === 'hr' && (
+              <HrView
+                activeTab={subTabs.hr}
+                onTabChange={(next) => setSubTab('hr', next)}
+              />
+            )}
+            {activeSection === 'marketing' && (
+              <MarketingView
+                activeTab={subTabs.marketing}
+                onTabChange={(next) => setSubTab('marketing', next)}
+              />
+            )}
+            {activeSection === 'website' && (
+              <WebsiteView
+                activeTab={subTabs.website}
+                onTabChange={(next) => setSubTab('website', next)}
+                onOpenStoreSlug={navigateToStoreSlug}
+                onOpenPortalToken={navigateToPortalToken}
+              />
+            )}
+            {activeSection === 'contracts' && hasPermission('contracts:read') && (
+              <ContractsView
+                newContractModalOpen={newContractModalOpen}
+                onCloseNewContractModal={() => setNewContractModalOpen(false)}
+              />
+            )}
+            {activeSection === 'files' && hasPermission('files:read') && (
+              <FilesView
+                uploadModalOpen={uploadFileModalOpen}
+                onOpenUploadModal={() => setUploadFileModalOpen(true)}
+                onCloseUploadModal={() => setUploadFileModalOpen(false)}
+              />
+            )}
+            {activeSection === 'modules' && <ModulesView />}
+            {activeSection === 'settings' && (
+              <SettingsView
+                activeTab={subTabs.settings}
+                onTabChange={(next) => setSubTab('settings', next)}
+              />
+            )}
+            {activeSection === 'platform' && user?.isPlatformAdmin && (
+              <PlatformAdminView
+                activeTab={subTabs.platform}
+                onTabChange={(next) => setSubTab('platform', next)}
+              />
+            )}
+          </Suspense>
         </main>
       </div>
 
