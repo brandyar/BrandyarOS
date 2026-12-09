@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -6,20 +6,23 @@ import {
   Check,
   Copy,
   Download,
+  Edit3,
   Eye,
   EyeOff,
   KeyRound,
   Laptop,
   Link2,
   LogOut,
+  Plus,
   RotateCcw,
   ShieldAlert,
   Terminal,
   Trash2,
   UserPlus,
+  X,
 } from 'lucide-react';
 import type { ActiveSessionSummary, WorkspaceGovernance } from '../../lib/api';
-import { formatDate, pickText } from '../../lib/format';
+import { formatDate, formatNumber, pickText } from '../../lib/format';
 import {
   CUSTOMIZABLE_LABEL_KEYS,
   t,
@@ -29,6 +32,7 @@ import {
   translateError,
 } from '../../lib/i18n';
 import type { SettingsTab } from '../../lib/navigation';
+import { PERMISSION_GROUPS } from '../../lib/permissions';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type {
   ApiKeySummary,
@@ -37,6 +41,7 @@ import type {
   CountryPackId,
   CurrencyCode,
   DealConversionTarget,
+  HrCustomRole,
   NavSection,
   PermissionKey,
   PrimaryActionMode,
@@ -110,6 +115,9 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
     revokeApiKey,
     updateWorkspaceUiConfig,
     applyBusinessMode,
+    createCustomRole,
+    updateCustomRole,
+    deleteCustomRole,
   } = useWorkspace();
 
   const { locale, calendar, currency, countryPack, uiConfig } = state.config;
@@ -117,6 +125,10 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
   const [localTab] = useState<SettingsTab>('general');
   const rawTab = activeTab ?? localTab;
   const isSettingsManager = hasPermission('settings:manage');
+  const canManageCustomRoles =
+    hasPermission('members:manage') ||
+    hasPermission('settings:manage') ||
+    hasPermission('hr:write');
   const tab: SettingsTab =
     !isSettingsManager && (rawTab === 'customization' || rawTab === 'apiKeys')
       ? 'general'
@@ -124,6 +136,60 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
   const [governance, setGovernance] = useState<WorkspaceGovernance | null>(null);
   const [govLoading, setGovLoading] = useState(false);
   const [govError, setGovError] = useState<string | null>(null);
+
+  // Custom Access Role Modal State (Unified in Settings → Roles & Access)
+  const [roleModalOpen, setRoleModalOpen] = useState(false);
+  const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
+  const [customRoleName, setCustomRoleName] = useState('');
+  const [customRoleDesc, setCustomRoleDesc] = useState('');
+  const [customRolePerms, setCustomRolePerms] = useState<PermissionKey[]>([
+    'crm:read',
+    'sales:read',
+    'hr:read',
+  ]);
+  const [roleBusy, setRoleBusy] = useState(false);
+
+  const openCreateRoleModal = () => {
+    setEditingRoleId(null);
+    setCustomRoleName('');
+    setCustomRoleDesc('');
+    setCustomRolePerms(['crm:read', 'sales:read', 'hr:read']);
+    setRoleModalOpen(true);
+  };
+
+  const openEditRoleModal = (role: HrCustomRole) => {
+    setEditingRoleId(role.id);
+    setCustomRoleName(pickText(role.name, locale));
+    setCustomRoleDesc(role.description ?? '');
+    setCustomRolePerms(role.permissions);
+    setRoleModalOpen(true);
+  };
+
+  const toggleRolePermission = (perm: PermissionKey) => {
+    setCustomRolePerms((prev) =>
+      prev.includes(perm) ? prev.filter((p) => p !== perm) : [...prev, perm],
+    );
+  };
+
+  const handleSaveCustomRole = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!customRoleName.trim() || customRolePerms.length === 0) return;
+    setRoleBusy(true);
+    const payload = {
+      nameFa: customRoleName.trim(),
+      nameEn: customRoleName.trim(),
+      descriptionFa: customRoleDesc.trim(),
+      descriptionEn: customRoleDesc.trim(),
+      permissions: customRolePerms,
+    };
+    const ok = editingRoleId
+      ? await updateCustomRole(editingRoleId, payload)
+      : await createCustomRole(payload);
+    setRoleBusy(false);
+    if (ok) {
+      setRoleModalOpen(false);
+    }
+  };
 
   // Workspace Customization Studio State
   const [custPrimaryAction, setCustPrimaryAction] = useState<PrimaryActionMode>(
@@ -1165,6 +1231,105 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
 
       {tab === 'rbac' && (
         <div className="space-y-6">
+          {/* Custom Access Roles (Full CRUD Management) */}
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f]">
+                  {t(locale, 'rbacCustomHrRolesTitle')}
+                </h3>
+                <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                  {t(locale, 'rbacManageInHrNotice')}
+                </p>
+              </div>
+              {canManageCustomRoles && (
+                <button
+                  type="button"
+                  onClick={openCreateRoleModal}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all whitespace-nowrap"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{t(locale, 'hrNewCustomRoleBtn')}</span>
+                </button>
+              )}
+            </div>
+
+            {(state.hrCustomRoles ?? []).length === 0 ? (
+              <div className="py-6 text-center text-[13px] text-[#86868b]">
+                {t(locale, 'hrNoCustomRolesYet')}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {(state.hrCustomRoles ?? []).map((customRole) => {
+                  const assignedCount = state.employees.filter(
+                    (emp) => emp.customRoleId === customRole.id,
+                  ).length;
+                  return (
+                    <div
+                      key={customRole.id}
+                      className="p-4 rounded-[16px] bg-[#f5f5f7]/40 border border-[#d2d2d7]/70 space-y-3"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[15px] text-[#1d1d1f]">
+                            {pickText(customRole.name, locale)}
+                          </div>
+                          {customRole.description && (
+                            <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                              {customRole.description}
+                            </div>
+                          )}
+                        </div>
+                        {canManageCustomRoles && (
+                          <div className="inline-flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => openEditRoleModal(customRole)}
+                              className="p-1.5 text-[#6e6e73] hover:text-[#0071e3] transition-colors"
+                              aria-label={t(locale, 'hrEditCustomRoleTitle')}
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void deleteCustomRole(customRole.id)}
+                              className="p-1.5 text-[#6e6e73] hover:text-rose-600 transition-colors"
+                              aria-label={t(locale, 'remove')}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {customRole.permissions.map((perm) => (
+                          <span
+                            key={perm}
+                            className="text-[11px] font-mono text-[#1d1d1f] bg-white border border-[#d2d2d7]/70 px-2 py-0.5 rounded-md"
+                          >
+                            {perm}
+                          </span>
+                        ))}
+                      </div>
+
+                      <div className="flex items-center justify-between text-[12px] text-[#6e6e73] pt-1 border-t border-[#d2d2d7]/40">
+                        <span className="tabular-nums">
+                          {formatNumber(assignedCount, locale)}{' '}
+                          {t(locale, 'hrDeptMemberCountSuffix')}
+                        </span>
+                        <span className="text-[#0066cc] font-medium tabular-nums">
+                          {formatNumber(customRole.permissions.length, locale)}{' '}
+                          {t(locale, 'permissionKey')}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {/* Core 5-Role System RBAC Matrix */}
           <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
             <div className="px-6 py-4 border-b border-[#f5f5f7] flex flex-wrap items-center justify-between gap-2">
@@ -1220,57 +1385,6 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                 </tbody>
               </table>
             </div>
-          </div>
-
-          {/* Live Summary of Operational Custom HR Roles */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
-            <div>
-              <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f]">
-                {t(locale, 'rbacCustomHrRolesTitle')}
-              </h3>
-              <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
-                {t(locale, 'rbacManageInHrNotice')}
-              </p>
-            </div>
-
-            {(state.hrCustomRoles ?? []).length === 0 ? (
-              <div className="text-[13px] text-[#86868b]">
-                {t(locale, 'hrNoCustomRolesYet')}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {(state.hrCustomRoles ?? []).map((customRole) => (
-                  <div
-                    key={customRole.id}
-                    className="p-4 rounded-[14px] bg-[#f5f5f7]/50 border border-[#d2d2d7]/60 space-y-2.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[14.5px] text-[#1d1d1f]">
-                        {pickText(customRole.name, locale)}
-                      </span>
-                      <span className="text-[12px] text-[#0066cc] font-medium tabular-nums">
-                        {customRole.permissions.length} {t(locale, 'permissionKey')}
-                      </span>
-                    </div>
-                    {customRole.description && (
-                      <div className="text-[12.5px] text-[#6e6e73]">
-                        {customRole.description}
-                      </div>
-                    )}
-                    <div className="flex flex-wrap gap-1.5">
-                      {customRole.permissions.map((perm) => (
-                        <span
-                          key={perm}
-                          className="text-[11px] font-mono text-[#1d1d1f] bg-white border border-[#d2d2d7]/70 px-2 py-0.5 rounded-md"
-                        >
-                          {perm}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         </div>
       )}
@@ -2352,6 +2466,111 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
               {custSaving ? t(locale, 'contractSaving') : t(locale, 'custSaveBtn')}
             </button>
           </div>
+        </div>
+      )}
+
+      {/* CREATE / EDIT CUSTOM ACCESS ROLE MODAL */}
+      {roleModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 overflow-y-auto"
+          onClick={() => setRoleModalOpen(false)}
+        >
+          <form
+            onSubmit={handleSaveCustomRole}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
+              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
+                {editingRoleId
+                  ? t(locale, 'hrEditCustomRoleTitle')
+                  : t(locale, 'hrNewCustomRoleBtn')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setRoleModalOpen(false)}
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                {t(locale, 'hrCustomRoleNameLabel')}
+              </label>
+              <input
+                required
+                value={customRoleName}
+                onChange={(e) => setCustomRoleName(e.target.value)}
+                placeholder={t(locale, 'hrCustomRoleNamePh')}
+                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                {t(locale, 'hrCustomRoleDescLabel')}
+              </label>
+              <input
+                value={customRoleDesc}
+                onChange={(e) => setCustomRoleDesc(e.target.value)}
+                placeholder={t(locale, 'hrCustomRoleDescPh')}
+                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-[12px] font-medium text-[#1d1d1f]">
+                {t(locale, 'hrSelectPermissionsLabel')} ({customRolePerms.length})
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#f5f5f7]/60 border border-[#d2d2d7]/60 rounded-[16px] p-4">
+                {PERMISSION_GROUPS.map((group) => (
+                  <div key={group.groupLabelEn} className="space-y-1.5">
+                    <div className="text-[11.5px] font-semibold text-[#1d1d1f]">
+                      {locale === 'fa' ? group.groupLabelFa : group.groupLabelEn}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {group.permissions.map((perm) => {
+                        const checked = customRolePerms.includes(perm);
+                        return (
+                          <button
+                            key={perm}
+                            type="button"
+                            onClick={() => toggleRolePermission(perm)}
+                            className={`px-2.5 py-1 text-[11.5px] font-mono rounded-full border transition-all ${
+                              checked
+                                ? 'bg-[#0071e3] text-white border-[#0071e3]'
+                                : 'bg-white text-[#424245] border-[#d2d2d7] hover:bg-[#f5f5f7]'
+                            }`}
+                          >
+                            {perm}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setRoleModalOpen(false)}
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73]"
+              >
+                {t(locale, 'cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={roleBusy || customRolePerms.length === 0}
+                className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60"
+              >
+                {roleBusy ? t(locale, 'savingEllipsis') : t(locale, 'save')}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

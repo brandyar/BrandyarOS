@@ -7,7 +7,6 @@ export type ProjectsTab = 'kanban' | 'list' | 'timeline' | 'time';
 export type HrTab =
   | 'employees'
   | 'departments'
-  | 'roles'
   | 'compensation'
   | 'payslips'
   | 'leaves'
@@ -114,7 +113,6 @@ export function getSectionSubmenus(
       return [
         { id: 'employees', labelKey: 'hrTabEmployees' },
         { id: 'departments', labelKey: 'hrTabDepartments' },
-        { id: 'roles', labelKey: 'hrTabRoles' },
         { id: 'compensation', labelKey: 'hrTabCompensation' },
         { id: 'payslips', labelKey: 'hrTabPayslips' },
         { id: 'leaves', labelKey: 'hrTabLeaves' },

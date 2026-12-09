@@ -10,7 +10,6 @@ import {
   FileText,
   Plus,
   Printer,
-  ShieldCheck,
   Trash2,
   Users,
   Wallet,
@@ -19,6 +18,7 @@ import {
 import { formatDate, formatMoney, formatNumber, pickText } from '../../lib/format';
 import { t, type UiKey } from '../../lib/i18n';
 import type { HrTab } from '../../lib/navigation';
+import { PERMISSION_GROUPS } from '../../lib/permissions';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type {
   CommissionTier,
@@ -26,7 +26,6 @@ import type {
   CompensationModelType,
   Employee,
   HrCompensationPlan,
-  HrCustomRole,
   HrDepartment,
   HrPayslip,
   LeaveDurationUnit,
@@ -34,6 +33,7 @@ import type {
   PermissionKey,
 } from '../../types/os';
 import { DatePicker } from '../ui/DatePicker';
+import { PayslipPrintModal } from './PayslipPrintModal';
 
 interface HrViewProps {
   activeTab?: HrTab;
@@ -48,56 +48,6 @@ const COMP_TYPES: CompensationModelType[] = [
   'commission_only',
 ];
 const COMM_MODES: CommissionTierMode[] = ['marginal', 'non_marginal', 'flat'];
-
-const PERMISSION_GROUPS: Array<{
-  groupLabelFa: string;
-  groupLabelEn: string;
-  permissions: PermissionKey[];
-}> = [
-  {
-    groupLabelFa: 'منابع انسانی، تیم و فضای کاری',
-    groupLabelEn: 'HR, Team & Workspace',
-    permissions: [
-      'hr:read',
-      'hr:write',
-      'members:read',
-      'members:manage',
-      'settings:manage',
-      'modules:manage',
-      'workspaces:create',
-    ],
-  },
-  {
-    groupLabelFa: 'مشتریان (CRM) و فروش',
-    groupLabelEn: 'CRM & Sales Orders',
-    permissions: ['crm:read', 'crm:write', 'sales:read', 'sales:write', 'sales:confirm'],
-  },
-  {
-    groupLabelFa: 'انبار، پروژه‌ها و قراردادها',
-    groupLabelEn: 'Inventory, Projects & Contracts',
-    permissions: [
-      'inventory:read',
-      'inventory:write',
-      'projects:read',
-      'projects:write',
-      'contracts:read',
-      'contracts:write',
-    ],
-  },
-  {
-    groupLabelFa: 'مالی، حسابداری، اسناد و اتوماسیون',
-    groupLabelEn: 'Finance, Files & Automation',
-    permissions: [
-      'finance:read',
-      'finance:pay',
-      'files:read',
-      'files:write',
-      'automation:read',
-      'automation:write',
-      'audit:read',
-    ],
-  },
-];
 
 export interface TierBreakdownRow {
   tier: CommissionTier;
@@ -244,9 +194,6 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
     createDepartment,
     updateDepartment,
     deleteDepartment,
-    createCustomRole,
-    updateCustomRole,
-    deleteCustomRole,
     createCompensationPlan,
     updateCompensationPlan,
     deleteCompensationPlan,
@@ -600,60 +547,6 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
     }
   };
 
-  // --- Custom Role Modal State ---
-  const [roleModalOpen, setRoleModalOpen] = useState(false);
-  const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
-  const [customRoleName, setCustomRoleName] = useState('');
-  const [customRoleDesc, setCustomRoleDesc] = useState('');
-  const [customRolePerms, setCustomRolePerms] = useState<PermissionKey[]>([
-    'crm:read',
-    'sales:read',
-    'hr:read',
-  ]);
-  const [roleBusy, setRoleBusy] = useState(false);
-
-  const openCreateRoleModal = () => {
-    setEditingRoleId(null);
-    setCustomRoleName('');
-    setCustomRoleDesc('');
-    setCustomRolePerms(['crm:read', 'sales:read', 'hr:read']);
-    setRoleModalOpen(true);
-  };
-
-  const openEditRoleModal = (role: HrCustomRole) => {
-    setEditingRoleId(role.id);
-    setCustomRoleName(pickText(role.name, locale));
-    setCustomRoleDesc(role.description ?? '');
-    setCustomRolePerms(role.permissions);
-    setRoleModalOpen(true);
-  };
-
-  const toggleRolePermission = (perm: PermissionKey) => {
-    setCustomRolePerms((prev) =>
-      prev.includes(perm) ? prev.filter((p) => p !== perm) : [...prev, perm],
-    );
-  };
-
-  const handleSaveCustomRole = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!customRoleName.trim() || customRolePerms.length === 0) return;
-    setRoleBusy(true);
-    const payload = {
-      nameFa: customRoleName.trim(),
-      nameEn: customRoleName.trim(),
-      descriptionFa: customRoleDesc.trim(),
-      descriptionEn: customRoleDesc.trim(),
-      permissions: customRolePerms,
-    };
-    const ok = editingRoleId
-      ? await updateCustomRole(editingRoleId, payload)
-      : await createCustomRole(payload);
-    setRoleBusy(false);
-    if (ok) {
-      setRoleModalOpen(false);
-    }
-  };
-
   // --- Compensation Plan Modal & Interactive Simulator State ---
   const [planModalOpen, setPlanModalOpen] = useState(false);
   const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
@@ -954,16 +847,6 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
                 <span>{t(locale, 'hrNewDepartmentBtn')}</span>
               </button>
             )}
-            {tab === 'roles' && (
-              <button
-                type="button"
-                onClick={openCreateRoleModal}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all whitespace-nowrap"
-              >
-                <ShieldCheck className="h-4 w-4" />
-                <span>{t(locale, 'hrNewCustomRoleBtn')}</span>
-              </button>
-            )}
             {tab === 'compensation' && (
               <button
                 type="button"
@@ -1104,7 +987,6 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
           [
             { id: 'employees', labelKey: 'hrTabEmployees' },
             { id: 'departments', labelKey: 'hrTabDepartments' },
-            { id: 'roles', labelKey: 'hrTabRoles' },
             { id: 'compensation', labelKey: 'hrTabCompensation' },
             { id: 'payslips', labelKey: 'hrTabPayslips' },
             { id: 'leaves', labelKey: 'hrTabLeaves' },
@@ -1424,100 +1306,6 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
                   </div>
                 );
               })
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 3: ACCESS ROLES */}
-      {tab === 'roles' && (
-        <div className="space-y-5">
-          {/* Custom RBAC Roles Section */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
-                  {t(locale, 'hrCustomRolesHeading')}
-                </h3>
-                <p className="text-[13px] text-[#6e6e73]">
-                  {t(locale, 'hrCustomRolesSubtitle')}
-                </p>
-              </div>
-              {canManageHr && (
-                <button
-                  type="button"
-                  onClick={openCreateRoleModal}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed]"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>{t(locale, 'hrNewCustomRoleBtn')}</span>
-                </button>
-              )}
-            </div>
-
-            {customRoles.length === 0 ? (
-              <div className="py-6 text-center text-[13px] text-[#86868b]">
-                {t(locale, 'hrNoCustomRolesYet')}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {customRoles.map((role) => {
-                  const assignedEmployees = state.employees.filter(
-                    (e) => e.customRoleId === role.id,
-                  );
-                  return (
-                    <div
-                      key={role.id}
-                      className="border border-[#d2d2d7]/70 rounded-[16px] p-4 space-y-3 bg-[#f5f5f7]/30"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="font-semibold text-[15px] text-[#1d1d1f]">
-                            {pickText(role.name, locale)}
-                          </div>
-                          <div className="text-[12.5px] text-[#6e6e73]">
-                            {role.description || ''}
-                          </div>
-                        </div>
-                        {canManageHr && (
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => openEditRoleModal(role)}
-                              className="p-1.5 text-[#6e6e73] hover:text-[#0071e3]"
-                            >
-                              <Edit3 className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void deleteCustomRole(role.id)}
-                              className="p-1.5 text-[#6e6e73] hover:text-rose-600"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap gap-1.5">
-                        {role.permissions.map((perm) => (
-                          <span
-                            key={perm}
-                            className="text-[11px] font-mono text-[#1d1d1f] bg-white border border-[#d2d2d7]/70 px-2 py-0.5 rounded-md"
-                          >
-                            {perm}
-                          </span>
-                        ))}
-                      </div>
-
-                      <div className="text-[12px] text-[#6e6e73] pt-1">
-                        {formatNumber(assignedEmployees.length, locale)}{' '}
-                        {t(locale, 'hrDeptMemberCountSuffix')}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
             )}
           </div>
         </div>
@@ -1898,15 +1686,6 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
                     {t(locale, 'hrPayslipPeriodCol')}
                   </th>
                   <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'hrPayrollColBaseSalary')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'hrPayslipBonusCol')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'hrPayslipDeductionsCol')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
                     {t(locale, 'hrPayrollColNetPayable')}
                   </th>
                   <th className="text-start font-medium px-4 py-3.5">
@@ -1921,7 +1700,7 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
                 {payslips.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={9}
+                      colSpan={6}
                       className="px-6 py-10 text-center text-[13px] text-[#86868b]"
                     >
                       {t(locale, 'hrNoPayslipsYet')}
@@ -1930,14 +1709,6 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
                 ) : (
                   payslips.map((ps) => {
                     const emp = employeeMap.get(ps.employeeId);
-                    const totalAdditions = Number(
-                      ((ps.commissionUsd || 0) + (ps.bonusUsd || 0)).toFixed(2),
-                    );
-                    const totalDeductions = Number(
-                      (
-                        (ps.advanceDeductionUsd || 0) + (ps.otherDeductionUsd || 0)
-                      ).toFixed(2),
-                    );
 
                     return (
                       <tr key={ps.id} className="hover:bg-[#f5f5f7]/60">
@@ -1957,19 +1728,6 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
                         </td>
                         <td className="px-4 py-3.5 font-mono text-[12.5px] text-[#424245] whitespace-nowrap">
                           {ps.periodLabel}
-                        </td>
-                        <td className="px-4 py-3.5 tabular-nums text-[#1d1d1f] whitespace-nowrap">
-                          {formatMoney(ps.baseSalaryUsd, currency, locale)}
-                        </td>
-                        <td className="px-4 py-3.5 tabular-nums text-emerald-700 font-medium whitespace-nowrap">
-                          {totalAdditions > 0
-                            ? `+${formatMoney(totalAdditions, currency, locale)}`
-                            : '—'}
-                        </td>
-                        <td className="px-4 py-3.5 tabular-nums text-rose-700 whitespace-nowrap">
-                          {totalDeductions > 0
-                            ? `-${formatMoney(totalDeductions, currency, locale)}`
-                            : '—'}
                         </td>
                         <td className="px-4 py-3.5 tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap">
                           {formatMoney(ps.netPayableUsd, currency, locale)}
@@ -1998,7 +1756,7 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
                               className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full hover:bg-[#e8e8ed]"
                             >
                               <Printer className="w-3.5 h-3.5" />
-                              <span>{t(locale, 'hrPayslipPrintBtn')}</span>
+                              <span>{t(locale, 'hrPayslipViewBtn')}</span>
                             </button>
                             {canManageHr && ps.status === 'issued' && (
                               <>
@@ -2947,112 +2705,7 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
         </div>
       )}
 
-      {/* MODAL 3: CREATE / EDIT CUSTOM RBAC ROLE */}
-      {roleModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 overflow-y-auto"
-          onClick={() => setRoleModalOpen(false)}
-        >
-          <form
-            onSubmit={handleSaveCustomRole}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 max-h-[90vh] overflow-y-auto"
-          >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
-                {editingRoleId
-                  ? t(locale, 'hrEditCustomRoleTitle')
-                  : t(locale, 'hrNewCustomRoleBtn')}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setRoleModalOpen(false)}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div>
-              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                {t(locale, 'hrCustomRoleNameLabel')}
-              </label>
-              <input
-                required
-                value={customRoleName}
-                onChange={(e) => setCustomRoleName(e.target.value)}
-                placeholder={t(locale, 'hrCustomRoleNamePh')}
-                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                {t(locale, 'hrCustomRoleDescLabel')}
-              </label>
-              <input
-                value={customRoleDesc}
-                onChange={(e) => setCustomRoleDesc(e.target.value)}
-                placeholder={t(locale, 'hrCustomRoleDescPh')}
-                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="block text-[12px] font-medium text-[#1d1d1f]">
-                {t(locale, 'hrSelectPermissionsLabel')} ({customRolePerms.length})
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#f5f5f7]/60 border border-[#d2d2d7]/60 rounded-[16px] p-4">
-                {PERMISSION_GROUPS.map((group) => (
-                  <div key={group.groupLabelEn} className="space-y-1.5">
-                    <div className="text-[11.5px] font-semibold text-[#1d1d1f]">
-                      {locale === 'fa' ? group.groupLabelFa : group.groupLabelEn}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {group.permissions.map((perm) => {
-                        const checked = customRolePerms.includes(perm);
-                        return (
-                          <button
-                            key={perm}
-                            type="button"
-                            onClick={() => toggleRolePermission(perm)}
-                            className={`px-2.5 py-1 text-[11.5px] font-mono rounded-full border transition-all ${
-                              checked
-                                ? 'bg-[#0071e3] text-white border-[#0071e3]'
-                                : 'bg-white text-[#424245] border-[#d2d2d7] hover:bg-[#f5f5f7]'
-                            }`}
-                          >
-                            {perm}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setRoleModalOpen(false)}
-                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73]"
-              >
-                {t(locale, 'cancel')}
-              </button>
-              <button
-                type="submit"
-                disabled={roleBusy || customRolePerms.length === 0}
-                className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60"
-              >
-                {roleBusy ? t(locale, 'savingEllipsis') : t(locale, 'save')}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* MODAL 4: CREATE / EDIT COMPENSATION PLAN */}
+      {/* MODAL 3: CREATE / EDIT COMPENSATION PLAN */}
       {planModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 overflow-y-auto"
@@ -3834,128 +3487,14 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
         </div>
       )}
 
-      {/* MODAL 8: PRINTABLE PAYSLIP VOUCHER */}
-      {viewingPayslip && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 overflow-y-auto"
-          onClick={() => setViewingPayslip(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6"
-          >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <div>
-                <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f]">
-                  {t(locale, 'hrPayslipVoucherTitle')}
-                </h3>
-                <div className="text-[12px] font-mono text-[#6e6e73]">
-                  {viewingPayslip.number} · {viewingPayslip.periodLabel}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setViewingPayslip(null)}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {(() => {
-              const emp = employeeMap.get(viewingPayslip.employeeId);
-              return (
-                <div className="space-y-4 text-[13.5px]">
-                  <div className="grid grid-cols-2 gap-3 p-3.5 rounded-[14px] bg-[#f5f5f7]/70">
-                    <div>
-                      <div className="text-[11.5px] text-[#6e6e73]">
-                        {t(locale, 'hrEmployeeLabel')}
-                      </div>
-                      <div className="font-semibold text-[#1d1d1f]">
-                        {emp ? pickText(emp.name, locale) : viewingPayslip.employeeId}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-[11.5px] text-[#6e6e73]">
-                        {t(locale, 'department')}
-                      </div>
-                      <div className="font-medium text-[#1d1d1f]">
-                        {emp ? pickText(emp.department, locale) : '—'}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="divide-y divide-[#e8e8ed] border border-[#d2d2d7]/70 rounded-[14px] px-4">
-                    <div className="py-2.5 flex items-center justify-between">
-                      <span className="text-[#424245]">
-                        {t(locale, 'hrPayrollColBaseSalary')}
-                      </span>
-                      <span className="font-medium tabular-nums">
-                        {formatMoney(viewingPayslip.baseSalaryUsd, currency, locale)}
-                      </span>
-                    </div>
-                    <div className="py-2.5 flex items-center justify-between">
-                      <span className="text-[#424245]">
-                        {t(locale, 'hrPayrollColCommission')}
-                      </span>
-                      <span className="font-medium text-emerald-700 tabular-nums">
-                        +{formatMoney(viewingPayslip.commissionUsd, currency, locale)}
-                      </span>
-                    </div>
-                    <div className="py-2.5 flex items-center justify-between">
-                      <span className="text-[#424245]">
-                        {t(locale, 'hrPayslipBonusLabel')}
-                      </span>
-                      <span className="font-medium text-emerald-700 tabular-nums">
-                        +{formatMoney(viewingPayslip.bonusUsd, currency, locale)}
-                      </span>
-                    </div>
-                    <div className="py-2.5 flex items-center justify-between">
-                      <span className="text-[#424245]">
-                        {t(locale, 'hrPayrollColAdvanceDeduction')}
-                      </span>
-                      <span className="font-medium text-rose-700 tabular-nums">
-                        -{formatMoney(viewingPayslip.advanceDeductionUsd, currency, locale)}
-                      </span>
-                    </div>
-                    <div className="py-2.5 flex items-center justify-between">
-                      <span className="text-[#424245]">
-                        {t(locale, 'hrPayslipOtherDeductionLabel')}
-                      </span>
-                      <span className="font-medium text-rose-700 tabular-nums">
-                        -{formatMoney(viewingPayslip.otherDeductionUsd, currency, locale)}
-                      </span>
-                    </div>
-                    <div className="py-3 flex items-center justify-between font-semibold text-[15px] text-[#1d1d1f]">
-                      <span>{t(locale, 'hrPayrollColNetPayable')}</span>
-                      <span className="text-[#0071e3] tabular-nums">
-                        {formatMoney(viewingPayslip.netPayableUsd, currency, locale)}
-                      </span>
-                    </div>
-                  </div>
-
-                  {viewingPayslip.notes && (
-                    <div className="text-[12.5px] text-[#6e6e73]">
-                      {viewingPayslip.notes}
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed]"
-              >
-                <Printer className="w-4 h-4" />
-                <span>{t(locale, 'hrPayslipPrintBtn')}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* MODAL 8: OFFICIAL PRINTABLE PAYSLIP VOUCHER */}
+      <PayslipPrintModal
+        payslip={viewingPayslip}
+        employee={
+          viewingPayslip ? employeeMap.get(viewingPayslip.employeeId) : undefined
+        }
+        onClose={() => setViewingPayslip(null)}
+      />
     </div>
   );
 }

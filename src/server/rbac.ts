@@ -193,6 +193,31 @@ export function requirePermission(permission: PermissionKey) {
   };
 }
 
+export function requireAnyPermission(...permissions: PermissionKey[]) {
+  return (
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction,
+  ): void => {
+    if (!req.auth) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const allowed = permissions.some((permission) =>
+      Array.isArray(req.auth!.permissions)
+        ? req.auth!.permissions.includes(permission)
+        : hasPermission(req.auth!.role, permission),
+    );
+    if (!allowed) {
+      res.status(403).json({
+        error: `Insufficient permissions: requires one of ${permissions.join(', ')}.`,
+      });
+      return;
+    }
+    next();
+  };
+}
+
 export function getRbacMatrixSummary(): Array<{
   permission: PermissionKey;
   roles: Record<WorkspaceRole, boolean>;

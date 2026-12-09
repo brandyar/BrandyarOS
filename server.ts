@@ -49,6 +49,7 @@ import { createRateLimiter } from './src/server/rateLimit.ts';
 import {
   getPermissionsForRole,
   hasPermission,
+  requireAnyPermission,
   requirePermission,
   type WorkspaceRole,
 } from './src/server/rbac.ts';
@@ -4105,7 +4106,7 @@ async function startServer() {
   app.post(
     '/api/workspace/hr/custom-roles',
     requireAuth,
-    requirePermission('hr:write'),
+    requireAnyPermission('members:manage', 'settings:manage', 'hr:write'),
     async (req: AuthenticatedRequest, res) => {
       const parsed = z
         .object({
@@ -4143,7 +4144,7 @@ async function startServer() {
   app.patch(
     '/api/workspace/hr/custom-roles/:roleId',
     requireAuth,
-    requirePermission('hr:write'),
+    requireAnyPermission('members:manage', 'settings:manage', 'hr:write'),
     async (req: AuthenticatedRequest, res) => {
       const parsed = z
         .object({
@@ -4182,7 +4183,7 @@ async function startServer() {
   app.delete(
     '/api/workspace/hr/custom-roles/:roleId',
     requireAuth,
-    requirePermission('hr:write'),
+    requireAnyPermission('members:manage', 'settings:manage', 'hr:write'),
     async (req: AuthenticatedRequest, res) => {
       try {
         const state = await deleteCustomRoleRecord(
