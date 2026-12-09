@@ -8,6 +8,7 @@ import {
   FileSignature,
   FolderKanban,
   FolderOpen,
+  Globe,
   LayoutDashboard,
   LogOut,
   Megaphone,
@@ -38,6 +39,7 @@ const MODULE_ICONS: Record<ModuleId, React.ComponentType<{ className?: string }>
   automation: Workflow,
   hr: Briefcase,
   marketing: Megaphone,
+  website: Globe,
 };
 
 interface SidebarProps {

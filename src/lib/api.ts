@@ -270,7 +270,7 @@ export class ApiError extends Error {
 export async function apiRequest<T>(
   path: string,
   options: {
-    method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+    method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
     token?: string | null;
     body?: unknown;
     signal?: AbortSignal;
@@ -326,3 +326,156 @@ export async function apiFetchBlob(
   const match = cd.match(/filename="?([^";]+)"?/i);
   return { blob, contentType, filename: match?.[1] };
 }
+
+// --- Website Studio, Public Storefront & Customer Portal APIs ---
+
+export function apiGetWebsiteOverview(token: string) {
+  return apiRequest<import('../types/os').WebsiteStudioOverview>(
+    '/api/workspace/website/overview',
+    { method: 'GET', token },
+  );
+}
+
+export function apiUpdateStoreConfig(
+  token: string,
+  patch: Partial<{
+    slug: string;
+    customDomain: string | null;
+    enabled: boolean;
+    themeId: import('../types/os').StoreThemeId;
+    brandNameFa: string;
+    brandNameEn: string;
+    taglineFa: string;
+    taglineEn: string;
+    logoUrl: string | null;
+    accentColor: string;
+    buttonStyle: import('../types/os').StoreButtonStyle;
+    announcementFa: string;
+    announcementEn: string;
+    contactPhone: string | null;
+    contactEmail: string | null;
+    contactAddressFa: string;
+    contactAddressEn: string;
+    seoTitleFa: string;
+    seoTitleEn: string;
+    seoDescriptionFa: string;
+    seoDescriptionEn: string;
+    enableCod: boolean;
+    enableOnlineQuoteAccept: boolean;
+  }>,
+) {
+  return apiRequest<import('../types/os').WebsiteStudioOverview>(
+    '/api/workspace/website/config',
+    { method: 'PATCH', token, body: patch },
+  );
+}
+
+export function apiApplyStoreTheme(
+  token: string,
+  themeId: import('../types/os').StoreThemeId,
+) {
+  return apiRequest<import('../types/os').WebsiteStudioOverview>(
+    '/api/workspace/website/theme',
+    { method: 'POST', token, body: { themeId } },
+  );
+}
+
+export function apiSaveStorePage(
+  token: string,
+  pageId: string,
+  payload: {
+    titleFa?: string;
+    titleEn?: string;
+    published?: boolean;
+    sections: import('../types/os').StoreSectionBlock[];
+  },
+) {
+  return apiRequest<import('../types/os').WebsiteStudioOverview>(
+    `/api/workspace/website/pages/${encodeURIComponent(pageId)}`,
+    { method: 'PUT', token, body: payload },
+  );
+}
+
+export function apiUpdateStoreCatalogItem(
+  token: string,
+  itemId: string,
+  payload: {
+    isPublished?: boolean;
+    isFeatured?: boolean;
+    compareAtPriceUsd?: number | null;
+    storeDescriptionFa?: string | null;
+    storeDescriptionEn?: string | null;
+    imageUrl?: string | null;
+  },
+) {
+  return apiRequest<{
+    overview: import('../types/os').WebsiteStudioOverview;
+    state: WorkspaceState;
+  }>(`/api/workspace/website/catalog/${encodeURIComponent(itemId)}`, {
+    method: 'PATCH',
+    token,
+    body: payload,
+  });
+}
+
+export function apiIssueCustomerPortalToken(
+  token: string,
+  payload: { partyId: string; label?: string; expiryDays?: number | null },
+) {
+  return apiRequest<{
+    overview: import('../types/os').WebsiteStudioOverview;
+    rawToken: string;
+    portalPath: string;
+  }>('/api/workspace/website/portal-tokens', {
+    method: 'POST',
+    token,
+    body: payload,
+  });
+}
+
+export function apiRevokeCustomerPortalToken(token: string, tokenId: string) {
+  return apiRequest<import('../types/os').WebsiteStudioOverview>(
+    `/api/workspace/website/portal-tokens/${encodeURIComponent(tokenId)}/revoke`,
+    { method: 'POST', token },
+  );
+}
+
+export function apiGetPublicStorefront(slug: string) {
+  return apiRequest<import('../types/os').PublicStorefrontPayload>(
+    `/api/public/store/${encodeURIComponent(slug)}`,
+    { method: 'GET' },
+  );
+}
+
+export function apiCheckoutPublicStorefront(
+  slug: string,
+  payload: {
+    customerName: string;
+    customerPhone: string;
+    customerEmail?: string;
+    companyName?: string;
+    shippingAddress?: string;
+    note?: string;
+    items: Array<{ itemId: string; variantId?: string | null; qty: number }>;
+  },
+) {
+  return apiRequest<import('../types/os').PublicStoreCheckoutResult>(
+    `/api/public/store/${encodeURIComponent(slug)}/checkout`,
+    { method: 'POST', body: payload },
+  );
+}
+
+export function apiGetPublicCustomerPortal(portalToken: string) {
+  return apiRequest<import('../types/os').PublicCustomerPortalPayload>(
+    `/api/public/portal/${encodeURIComponent(portalToken)}`,
+    { method: 'GET' },
+  );
+}
+
+export function apiAcceptPublicPortalQuote(portalToken: string, quoteId: string) {
+  return apiRequest<import('../types/os').PublicCustomerPortalPayload>(
+    `/api/public/portal/${encodeURIComponent(portalToken)}/quotes/${encodeURIComponent(quoteId)}/accept`,
+    { method: 'POST' },
+  );
+}
+

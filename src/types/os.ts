@@ -24,7 +24,8 @@ export type ModuleId =
   | 'finance'
   | 'automation'
   | 'hr'
-  | 'marketing';
+  | 'marketing'
+  | 'website';
 
 export type NavSection =
   | 'overview'
@@ -370,6 +371,10 @@ export interface CatalogItem {
   stockReserved: number;
   reorderPoint: number;
   imageUrl?: string;
+  isPublished?: boolean;
+  isFeatured?: boolean;
+  compareAtPriceUsd?: number;
+  storeDescription?: BilingualText;
   projectTemplateTasks?: BilingualText[];
   variants?: ProductVariant[];
   warehouseStocks?: WarehouseStock[];
@@ -956,3 +961,230 @@ export interface CreateApiKeyResult {
   apiKey: ApiKeySummary;
   rawSecret: string;
 }
+
+// --- Online Storefront, Modular Website Builder & Customer Portal (Phase 3.6) ---
+
+export type StoreThemeId = 'minimal_apple' | 'modern_retail' | 'b2b_catalog';
+export type StoreButtonStyle = 'pill' | 'rounded' | 'sharp';
+export type StoreSectionType =
+  | 'hero'
+  | 'categories'
+  | 'featured_products'
+  | 'promo_strip'
+  | 'trust_badges'
+  | 'testimonials'
+  | 'faq'
+  | 'rich_text';
+
+export interface StoreSectionBlock {
+  id: string;
+  type: StoreSectionType;
+  visible: boolean;
+  settings: Record<string, unknown>;
+}
+
+export interface StoreConfig {
+  id: string;
+  slug: string;
+  customDomain?: string;
+  enabled: boolean;
+  themeId: StoreThemeId;
+  brandName: BilingualText;
+  tagline: BilingualText;
+  logoUrl?: string;
+  accentColor: string;
+  buttonStyle: StoreButtonStyle;
+  announcement: BilingualText;
+  contactPhone?: string;
+  contactEmail?: string;
+  contactAddress: BilingualText;
+  seoTitle: BilingualText;
+  seoDescription: BilingualText;
+  enableCod: boolean;
+  enableOnlineQuoteAccept: boolean;
+  updatedAt: string;
+}
+
+export interface StorePage {
+  id: string;
+  slug: string;
+  title: BilingualText;
+  isHome: boolean;
+  published: boolean;
+  sections: StoreSectionBlock[];
+  updatedAt: string;
+}
+
+export interface CustomerPortalTokenSummary {
+  id: string;
+  partyId: string;
+  partyName: BilingualText;
+  partyCode: string;
+  partyEmail: string;
+  label: string;
+  tokenPrefix: string;
+  status: 'active' | 'revoked' | 'expired';
+  expiresAt?: string;
+  revokedAt?: string;
+  lastAccessedAt?: string;
+  createdByName: string;
+  createdAt: string;
+}
+
+export interface WebsiteStudioOverview {
+  storeConfig: StoreConfig;
+  pages: StorePage[];
+  portalTokens: CustomerPortalTokenSummary[];
+  stats: {
+    publishedProducts: number;
+    featuredProducts: number;
+    activePortalLinks: number;
+    storefrontOrders: number;
+  };
+}
+
+export interface PublicStorefrontProduct {
+  id: string;
+  sku: string;
+  categoryId?: string;
+  name: BilingualText;
+  itemType: CatalogItemType;
+  unitPriceUsd: number;
+  compareAtPriceUsd?: number;
+  storeDescription?: BilingualText;
+  imageUrl?: string;
+  isFeatured: boolean;
+  trackInventory: boolean;
+  availableStock: number;
+  hasVariants: boolean;
+  variants: Array<{
+    id: string;
+    sku: string;
+    name: BilingualText;
+    attributes: Record<string, string>;
+    priceUsd: number;
+    availableStock: number;
+  }>;
+}
+
+export interface PublicStorefrontPayload {
+  store: StoreConfig;
+  homePage: StorePage;
+  workspace: {
+    locale: Locale;
+    calendar: CalendarSystem;
+    currency: CurrencyCode;
+    countryPack: CountryPackId;
+  };
+  categories: Array<{
+    id: string;
+    name: BilingualText;
+    slug: string;
+    productCount: number;
+  }>;
+  products: PublicStorefrontProduct[];
+}
+
+export interface PublicStoreCheckoutResult {
+  orderNumber: string;
+  orderId: string;
+  totalUsd: number;
+  portalToken: string;
+  portalUrl: string;
+  customerName: string;
+}
+
+export interface PublicCustomerPortalPayload {
+  workspace: {
+    name: BilingualText;
+    locale: Locale;
+    calendar: CalendarSystem;
+    currency: CurrencyCode;
+    countryPack: CountryPackId;
+  };
+  storeSlug?: string;
+  storeBrandName?: BilingualText;
+  accentColor: string;
+  enableOnlineQuoteAccept: boolean;
+  party: {
+    id: string;
+    code: string;
+    name: BilingualText;
+    contactName: BilingualText;
+    email: string;
+    phone: string;
+    city: BilingualText;
+  };
+  orders: Array<{
+    id: string;
+    number: string;
+    status: OrderStatus;
+    subtotalUsd: number;
+    taxUsd: number;
+    totalUsd: number;
+    createdAt: string;
+    lines: Array<{
+      itemId: string;
+      itemName: BilingualText;
+      quantity: number;
+      unitPriceUsd: number;
+    }>;
+  }>;
+  invoices: Array<{
+    id: string;
+    number: string;
+    status: InvoiceStatus;
+    subtotalUsd: number;
+    taxUsd: number;
+    totalUsd: number;
+    paidUsd: number;
+    issuedAt: string;
+    dueDate: string;
+    lines: Array<{
+      description: string;
+      quantity: number;
+      unitPriceUsd: number;
+    }>;
+  }>;
+  quotes: Array<{
+    id: string;
+    number: string;
+    status: QuoteStatus;
+    subtotalUsd: number;
+    taxUsd: number;
+    totalUsd: number;
+    validUntil: string;
+    notes?: string;
+    createdAt: string;
+    lines: Array<{
+      description: string;
+      quantity: number;
+      unitPriceUsd: number;
+    }>;
+  }>;
+  contracts: Array<{
+    id: string;
+    number: string;
+    title: string;
+    status: ContractStatus;
+    billingCycle: ContractBillingCycle;
+    totalUsd: number;
+    startDate: string;
+    endDate?: string;
+    milestones: Array<{
+      id: string;
+      title: string;
+      amountUsd: number;
+      dueDate: string;
+      status: ContractMilestoneStatus;
+    }>;
+  }>;
+  files: Array<{
+    id: string;
+    name: string;
+    mimeType: string;
+    sizeBytes: number;
+    createdAt: string;
+  }>;
+}
+

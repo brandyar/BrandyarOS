@@ -485,6 +485,8 @@ interface WorkspaceContextValue {
     signal?: AbortSignal,
   ) => Promise<PaginatedResponse<T>>;
   state: WorkspaceState;
+  authToken: string | null;
+  applyWorkspaceState: (next: WorkspaceState) => void;
   lastCascade: CascadeNotice | null;
   clearCascade: () => void;
   isModuleEnabled: (id: ModuleId) => boolean;
@@ -2691,6 +2693,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         stateVersion,
         queryRecords,
         state,
+        authToken: token,
+        applyWorkspaceState: (next: WorkspaceState) => {
+          setState(next);
+          setStateVersion((v) => v + 1);
+        },
         lastCascade,
         clearCascade: () => setLastCascade(null),
         isModuleEnabled,

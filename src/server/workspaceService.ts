@@ -1782,6 +1782,18 @@ export async function getWorkspaceState(
         stockReserved: c.stockReserved,
         reorderPoint: c.reorderPoint,
         imageUrl: c.imageUrl ?? undefined,
+        isPublished: c.isPublished ?? true,
+        isFeatured: c.isFeatured ?? false,
+        compareAtPriceUsd: c.compareAtPriceCents
+          ? fromCents(c.compareAtPriceCents)
+          : undefined,
+        storeDescription:
+          c.storeDescriptionFa || c.storeDescriptionEn
+            ? {
+                fa: c.storeDescriptionFa ?? c.storeDescriptionEn ?? '',
+                en: c.storeDescriptionEn ?? c.storeDescriptionFa ?? '',
+              }
+            : undefined,
         projectTemplateTasks: c.projectTemplateTasks ?? undefined,
         variants: itemVariants,
         warehouseStocks: itemWarehouseStocks,
@@ -2329,6 +2341,7 @@ export async function applyBusinessModePreset(
         automation: true,
         hr: false,
         marketing: false,
+        website: false,
       },
     },
     commerce: {
@@ -2343,6 +2356,7 @@ export async function applyBusinessModePreset(
         automation: true,
         hr: false,
         marketing: false,
+        website: true,
       },
     },
     hybrid: {
@@ -2357,6 +2371,7 @@ export async function applyBusinessModePreset(
         automation: true,
         hr: false,
         marketing: false,
+        website: true,
       },
     },
   };

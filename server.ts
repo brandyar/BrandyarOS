@@ -54,6 +54,19 @@ import {
   type WorkspaceRole,
 } from './src/server/rbac.ts';
 import {
+  acceptPublicPortalQuote,
+  applyStoreThemeRecord,
+  checkoutPublicStorefront,
+  getPublicCustomerPortalByToken,
+  getPublicStorefrontBySlug,
+  getWebsiteStudioOverview,
+  issueCustomerPortalTokenRecord,
+  revokeCustomerPortalTokenRecord,
+  saveStorePageSections,
+  updateCatalogStorefrontItem,
+  updateStoreConfigRecord,
+} from './src/server/websiteService.ts';
+import {
   applyBusinessModePreset,
   cancelOrderTransactional,
   completeProjectRecord,
@@ -738,6 +751,7 @@ const moduleToggleSchema = z.object({
     'automation',
     'hr',
     'marketing',
+    'website',
   ]),
 });
 
@@ -1209,6 +1223,81 @@ async function startServer() {
     }
   });
 
+  // --- Public Storefront & Customer Portal APIs (Rate-Limited, Unauthenticated) ---
+  app.get('/api/public/store/:slug', inviteRateLimit, async (req, res) => {
+    try {
+      const payload = await getPublicStorefrontBySlug(String(req.params.slug));
+      res.json(payload);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Storefront not found or offline.';
+      res.status(404).json({ error: msg });
+    }
+  });
+
+  app.post('/api/public/store/:slug/checkout', inviteRateLimit, async (req, res) => {
+    const parsed = z
+      .object({
+        customerName: z.string().trim().min(2).max(140),
+        email: z.string().trim().email().max(180),
+        phone: z.string().trim().min(5).max(40),
+        city: z.string().trim().max(80).optional(),
+        address: z.string().trim().max(400).optional(),
+        note: z.string().trim().max(500).optional(),
+        items: z
+          .array(
+            z.object({
+              itemId: z.string().trim().min(1).max(80),
+              variantId: z.string().trim().min(1).max(80).optional(),
+              quantity: z.number().int().min(1).max(999),
+            }),
+          )
+          .min(1)
+          .max(30),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Please complete your contact details and cart items.' });
+      return;
+    }
+    try {
+      const result = await checkoutPublicStorefront(
+        String(req.params.slug),
+        parsed.data,
+      );
+      res.status(201).json(result);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Unable to complete storefront order.';
+      res.status(400).json({ error: msg });
+    }
+  });
+
+  app.get('/api/public/portal/:token', inviteRateLimit, async (req, res) => {
+    try {
+      const portal = await getPublicCustomerPortalByToken(String(req.params.token));
+      res.json(portal);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Customer portal link is invalid or expired.';
+      res.status(404).json({ error: msg });
+    }
+  });
+
+  app.post('/api/public/portal/:token/quotes/:quoteId/accept', inviteRateLimit, async (req, res) => {
+    try {
+      const portal = await acceptPublicPortalQuote(
+        String(req.params.token),
+        String(req.params.quoteId),
+      );
+      res.json(portal);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Unable to accept quote online.';
+      res.status(400).json({ error: msg });
+    }
+  });
+
   app.post('/api/auth/logout', requireAuth, async (req: AuthenticatedRequest, res) => {
     try {
       if (req.auth?.rawToken) {
@@ -1616,6 +1705,7 @@ async function startServer() {
     'automation',
     'hr',
     'marketing',
+    'website',
     'contracts',
     'files',
     'modules',
@@ -3774,7 +3864,17 @@ async function startServer() {
           ]),
           actionType: z.enum(['create_notification', 'create_task', 'webhook']),
           targetModule: z
-            .enum(['crm', 'sales', 'inventory', 'projects', 'finance', 'automation', 'hr', 'marketing'])
+            .enum([
+              'crm',
+              'sales',
+              'inventory',
+              'projects',
+              'finance',
+              'automation',
+              'hr',
+              'marketing',
+              'website',
+            ])
             .default('automation'),
           conditionLabelFa: z.string().trim().max(200).optional(),
           conditionLabelEn: z.string().trim().max(200).optional(),
@@ -5165,6 +5265,235 @@ async function startServer() {
       } catch (err) {
         console.error('Reset workspace error:', err);
         res.status(500).json({ error: 'Failed to reset workspace data.' });
+      }
+    },
+  );
+
+  // --- Milestone 3.6: Online Storefront, Modular Page Builder & Customer Portal ---
+  const storeThemeIdSchema = z.enum(['minimal_apple', 'modern_retail', 'b2b_catalog']);
+  const storeButtonStyleSchema = z.enum(['pill', 'rounded', 'sharp']);
+  const storeConfigPatchSchema = z.object({
+    slug: z.string().trim().min(2).max(60).optional(),
+    customDomain: z.string().trim().max(180).nullable().optional(),
+    enabled: z.boolean().optional(),
+    themeId: storeThemeIdSchema.optional(),
+    brandNameFa: z.string().trim().min(1).max(160).optional(),
+    brandNameEn: z.string().trim().min(1).max(160).optional(),
+    taglineFa: z.string().trim().max(240).optional(),
+    taglineEn: z.string().trim().max(240).optional(),
+    logoUrl: z.string().trim().max(600).nullable().optional(),
+    accentColor: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+    buttonStyle: storeButtonStyleSchema.optional(),
+    announcementFa: z.string().trim().max(240).optional(),
+    announcementEn: z.string().trim().max(240).optional(),
+    contactPhone: z.string().trim().max(60).nullable().optional(),
+    contactEmail: z.string().trim().max(160).nullable().optional(),
+    contactAddressFa: z.string().trim().max(320).optional(),
+    contactAddressEn: z.string().trim().max(320).optional(),
+    seoTitleFa: z.string().trim().max(160).optional(),
+    seoTitleEn: z.string().trim().max(160).optional(),
+    seoDescriptionFa: z.string().trim().max(320).optional(),
+    seoDescriptionEn: z.string().trim().max(320).optional(),
+    enableCod: z.boolean().optional(),
+    enableOnlineQuoteAccept: z.boolean().optional(),
+  });
+
+  const storeSectionBlockSchema = z.object({
+    id: z.string().trim().min(1).max(80),
+    type: z.enum([
+      'hero',
+      'categories',
+      'featured_products',
+      'promo_strip',
+      'trust_badges',
+      'testimonials',
+      'faq',
+      'rich_text',
+    ]),
+    visible: z.boolean(),
+    settings: z.record(z.string(), z.unknown()).default({}),
+  });
+
+  app.get(
+    '/api/workspace/website/overview',
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const overview = await getWebsiteStudioOverview(req.auth!);
+        res.json(overview);
+      } catch (err) {
+        console.error('Website overview error:', err);
+        res.status(500).json({ error: 'Failed to load website studio overview.' });
+      }
+    },
+  );
+
+  app.patch(
+    '/api/workspace/website/config',
+    requireAuth,
+    requireAnyPermission('settings:manage', 'sales:write', 'inventory:write', 'crm:write'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = storeConfigPatchSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid storefront settings payload.' });
+        return;
+      }
+      try {
+        const overview = await updateStoreConfigRecord(
+          req.auth!,
+          parsed.data,
+          getClientIp(req),
+        );
+        res.json(overview);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to update storefront settings.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/website/theme',
+    requireAuth,
+    requireAnyPermission('settings:manage', 'sales:write', 'inventory:write', 'crm:write'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = z.object({ themeId: storeThemeIdSchema }).safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid theme selection.' });
+        return;
+      }
+      try {
+        const overview = await applyStoreThemeRecord(
+          req.auth!,
+          parsed.data.themeId,
+          getClientIp(req),
+        );
+        res.json(overview);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to apply storefront theme.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.put(
+    '/api/workspace/website/pages/:pageId',
+    requireAuth,
+    requireAnyPermission('settings:manage', 'sales:write', 'inventory:write', 'crm:write'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = z
+        .object({
+          titleFa: z.string().trim().min(1).max(160).optional(),
+          titleEn: z.string().trim().min(1).max(160).optional(),
+          published: z.boolean().optional(),
+          sections: z.array(storeSectionBlockSchema).max(24),
+        })
+        .safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid store page sections payload.' });
+        return;
+      }
+      try {
+        const overview = await saveStorePageSections(
+          req.auth!,
+          String(req.params.pageId),
+          parsed.data,
+          getClientIp(req),
+        );
+        res.json(overview);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to save store page layout.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.patch(
+    '/api/workspace/website/catalog/:itemId',
+    requireAuth,
+    requireAnyPermission('inventory:write', 'sales:write', 'settings:manage'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = z
+        .object({
+          isPublished: z.boolean().optional(),
+          isFeatured: z.boolean().optional(),
+          compareAtPriceUsd: z.number().min(0).max(10_000_000).nullable().optional(),
+          storeDescriptionFa: z.string().trim().max(2000).nullable().optional(),
+          storeDescriptionEn: z.string().trim().max(2000).nullable().optional(),
+          imageUrl: z.string().trim().max(600).nullable().optional(),
+        })
+        .safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid catalog storefront update payload.' });
+        return;
+      }
+      try {
+        const overview = await updateCatalogStorefrontItem(
+          req.auth!,
+          String(req.params.itemId),
+          parsed.data,
+          getClientIp(req),
+        );
+        const state = await getWorkspaceState(req.auth!.workspaceId);
+        res.json({ overview, state });
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to update storefront product.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/website/portal-tokens',
+    requireAuth,
+    requireAnyPermission('crm:write', 'sales:write', 'settings:manage'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = z
+        .object({
+          partyId: z.string().trim().min(1).max(80),
+          label: z.string().trim().max(160).optional(),
+          expiryDays: z.number().int().min(1).max(365).nullable().optional(),
+        })
+        .safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid customer portal link request.' });
+        return;
+      }
+      try {
+        const result = await issueCustomerPortalTokenRecord(
+          req.auth!,
+          parsed.data,
+          getClientIp(req),
+        );
+        res.status(201).json(result);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to create customer portal link.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/website/portal-tokens/:tokenId/revoke',
+    requireAuth,
+    requireAnyPermission('crm:write', 'sales:write', 'settings:manage'),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const overview = await revokeCustomerPortalTokenRecord(
+          req.auth!,
+          String(req.params.tokenId),
+          getClientIp(req),
+        );
+        res.json(overview);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to revoke customer portal link.';
+        res.status(400).json({ error: msg });
       }
     },
   );

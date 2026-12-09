@@ -970,6 +970,75 @@ const SCHEMA_STATEMENTS: string[] = [
   );`,
   `CREATE INDEX IF NOT EXISTS idx_hr_payslips_ws ON hr_payslips(workspace_id);`,
   `CREATE INDEX IF NOT EXISTS idx_hr_payslips_emp ON hr_payslips(employee_id);`,
+  // --- Phase 3.6: Online Storefront, Modular Website Builder & Customer Portal ---
+  `ALTER TABLE catalog_items ADD COLUMN IF NOT EXISTS is_published BOOLEAN NOT NULL DEFAULT TRUE;`,
+  `ALTER TABLE catalog_items ADD COLUMN IF NOT EXISTS is_featured BOOLEAN NOT NULL DEFAULT FALSE;`,
+  `ALTER TABLE catalog_items ADD COLUMN IF NOT EXISTS compare_at_price_cents BIGINT;`,
+  `ALTER TABLE catalog_items ADD COLUMN IF NOT EXISTS store_description_fa TEXT;`,
+  `ALTER TABLE catalog_items ADD COLUMN IF NOT EXISTS store_description_en TEXT;`,
+  `CREATE INDEX IF NOT EXISTS idx_catalog_ws_published ON catalog_items(workspace_id, is_published, is_featured);`,
+  `CREATE TABLE IF NOT EXISTS store_configs (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL UNIQUE REFERENCES workspaces(id) ON DELETE CASCADE,
+    slug TEXT NOT NULL UNIQUE,
+    custom_domain TEXT,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    theme_id TEXT NOT NULL DEFAULT 'minimal_apple',
+    brand_name_fa TEXT NOT NULL,
+    brand_name_en TEXT NOT NULL,
+    tagline_fa TEXT NOT NULL DEFAULT '',
+    tagline_en TEXT NOT NULL DEFAULT '',
+    logo_url TEXT,
+    accent_color TEXT NOT NULL DEFAULT '#0071e3',
+    button_style TEXT NOT NULL DEFAULT 'pill',
+    announcement_fa TEXT NOT NULL DEFAULT '',
+    announcement_en TEXT NOT NULL DEFAULT '',
+    contact_phone TEXT,
+    contact_email TEXT,
+    contact_address_fa TEXT NOT NULL DEFAULT '',
+    contact_address_en TEXT NOT NULL DEFAULT '',
+    seo_title_fa TEXT NOT NULL DEFAULT '',
+    seo_title_en TEXT NOT NULL DEFAULT '',
+    seo_description_fa TEXT NOT NULL DEFAULT '',
+    seo_description_en TEXT NOT NULL DEFAULT '',
+    enable_cod BOOLEAN NOT NULL DEFAULT TRUE,
+    enable_online_quote_accept BOOLEAN NOT NULL DEFAULT TRUE,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_store_configs_ws ON store_configs(workspace_id);`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_store_configs_slug ON store_configs(slug);`,
+  `CREATE TABLE IF NOT EXISTS store_pages (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    slug TEXT NOT NULL,
+    title_fa TEXT NOT NULL,
+    title_en TEXT NOT NULL,
+    is_home BOOLEAN NOT NULL DEFAULT FALSE,
+    published BOOLEAN NOT NULL DEFAULT TRUE,
+    sections JSONB NOT NULL DEFAULT '[]'::jsonb,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );`,
+  `CREATE INDEX IF NOT EXISTS idx_store_pages_ws ON store_pages(workspace_id);`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_store_pages_ws_slug ON store_pages(workspace_id, slug);`,
+  `CREATE TABLE IF NOT EXISTS customer_portal_tokens (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    party_id TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,
+    label TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    token_prefix TEXT NOT NULL,
+    expires_at TIMESTAMPTZ,
+    revoked_at TIMESTAMPTZ,
+    last_accessed_at TIMESTAMPTZ,
+    created_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_by_name TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );`,
+  `CREATE INDEX IF NOT EXISTS idx_portal_tokens_ws ON customer_portal_tokens(workspace_id);`,
+  `CREATE INDEX IF NOT EXISTS idx_portal_tokens_party ON customer_portal_tokens(party_id);`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_portal_tokens_hash ON customer_portal_tokens(token_hash);`,
 ];
 
 export function ensureDatabaseSchema(): Promise<void> {
@@ -1031,6 +1100,17 @@ export function ensureDatabaseSchema(): Promise<void> {
              WHERE id = (SELECT id FROM users ORDER BY created_at ASC LIMIT 1)`,
           );
         }
+
+        // Backfill 'website' module row for any existing workspace that does not have it yet
+        await client.query(
+          `INSERT INTO workspace_modules (id, workspace_id, module_id, enabled)
+           SELECT 'wm_' || substr(md5(w.id || '_website'), 1, 12), w.id, 'website', TRUE
+           FROM workspaces w
+           WHERE NOT EXISTS (
+             SELECT 1 FROM workspace_modules wm
+             WHERE wm.workspace_id = w.id AND wm.module_id = 'website'
+           )`,
+        );
       } finally {
         client.release();
       }

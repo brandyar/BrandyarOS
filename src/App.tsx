@@ -18,7 +18,10 @@ import { PlatformAdminView } from './components/views/PlatformAdminView';
 import { ProjectsView } from './components/views/ProjectsView';
 import { SalesView } from './components/views/SalesView';
 import { SettingsView } from './components/views/SettingsView';
+import { WebsiteView } from './components/views/WebsiteView';
+import { PublicCustomerPortalScreen } from './components/PublicCustomerPortalScreen';
 import { PublicLeadFormScreen } from './components/PublicLeadFormScreen';
+import { PublicStorefrontScreen } from './components/PublicStorefrontScreen';
 import { t, translateError } from './lib/i18n';
 import {
   DEFAULT_SUB_TABS,
@@ -69,6 +72,67 @@ function BrandyarShell() {
       return null;
     }
   });
+  const [publicStoreSlug, setPublicStoreSlug] = useState<string | null>(() => {
+    try {
+      const val = new URLSearchParams(window.location.search).get('store');
+      return val && val.trim().length > 0 ? val.trim() : null;
+    } catch {
+      return null;
+    }
+  });
+  const [publicPortalToken, setPublicPortalToken] = useState<string | null>(() => {
+    try {
+      const val = new URLSearchParams(window.location.search).get('portal');
+      return val && val.trim().length > 0 ? val.trim() : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const navigateToStoreSlug = (slug: string) => {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('portal');
+      url.searchParams.delete('leadForm');
+      url.searchParams.set('store', slug);
+      window.history.replaceState(null, '', url.pathname + url.search);
+    } catch {
+      // ignore
+    }
+    setPublicPortalToken(null);
+    setPublicLeadSlug(null);
+    setPublicStoreSlug(slug);
+  };
+
+  const navigateToPortalToken = (tokenVal: string) => {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('store');
+      url.searchParams.delete('leadForm');
+      url.searchParams.set('portal', tokenVal);
+      window.history.replaceState(null, '', url.pathname + url.search);
+    } catch {
+      // ignore
+    }
+    setPublicStoreSlug(null);
+    setPublicLeadSlug(null);
+    setPublicPortalToken(tokenVal);
+  };
+
+  const exitPublicViews = () => {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('store');
+      url.searchParams.delete('portal');
+      url.searchParams.delete('leadForm');
+      window.history.replaceState(null, '', url.pathname + url.search);
+    } catch {
+      // ignore
+    }
+    setPublicStoreSlug(null);
+    setPublicPortalToken(null);
+    setPublicLeadSlug(null);
+  };
 
   const toggleSidebarCollapse = () => {
     setSidebarCollapsed((prev) => {
@@ -126,6 +190,7 @@ function BrandyarShell() {
       'automation',
       'hr',
       'marketing',
+      'website',
     ];
     if (
       moduleSections.includes(activeSection as ModuleId) &&
@@ -135,20 +200,33 @@ function BrandyarShell() {
     }
   }, [activeSection, state.modules, isModuleEnabled]);
 
+  if (publicStoreSlug) {
+    return (
+      <PublicStorefrontScreen
+        slug={publicStoreSlug}
+        showBackToWorkspace={authenticated}
+        onOpenPortalToken={navigateToPortalToken}
+        onExitStorefront={exitPublicViews}
+      />
+    );
+  }
+
+  if (publicPortalToken) {
+    return (
+      <PublicCustomerPortalScreen
+        portalToken={publicPortalToken}
+        showBackToWorkspace={authenticated}
+        onOpenStoreSlug={navigateToStoreSlug}
+        onExitPortal={exitPublicViews}
+      />
+    );
+  }
+
   if (publicLeadSlug) {
     return (
       <PublicLeadFormScreen
         slug={publicLeadSlug}
-        onBackToLogin={() => {
-          try {
-            const url = new URL(window.location.href);
-            url.searchParams.delete('leadForm');
-            window.history.replaceState(null, '', url.pathname + url.search);
-          } catch {
-            // ignore
-          }
-          setPublicLeadSlug(null);
-        }}
+        onBackToLogin={exitPublicViews}
       />
     );
   }
@@ -308,6 +386,14 @@ function BrandyarShell() {
             <MarketingView
               activeTab={subTabs.marketing}
               onTabChange={(next) => setSubTab('marketing', next)}
+            />
+          )}
+          {activeSection === 'website' && (
+            <WebsiteView
+              activeTab={subTabs.website}
+              onTabChange={(next) => setSubTab('website', next)}
+              onOpenStoreSlug={navigateToStoreSlug}
+              onOpenPortalToken={navigateToPortalToken}
             />
           )}
           {activeSection === 'contracts' && hasPermission('contracts:read') && (

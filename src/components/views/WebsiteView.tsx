@@ -1,0 +1,1941 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Copy,
+  Edit3,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Globe,
+  KeyRound,
+  LayoutTemplate,
+  Link2,
+  Loader2,
+  Monitor,
+  Package,
+  Palette,
+  Plus,
+  Save,
+  Search,
+  ShieldOff,
+  Smartphone,
+  Star,
+  Store,
+  Trash2,
+  X,
+} from 'lucide-react';
+import heroB2bImg from '../../assets/images/store_hero_b2b_1796811814377.jpg';
+import heroMinimalImg from '../../assets/images/store_hero_minimal_1796811813965.jpg';
+import heroRetailImg from '../../assets/images/store_hero_retail_1796811814252.jpg';
+import {
+  apiApplyStoreTheme,
+  apiGetWebsiteOverview,
+  apiIssueCustomerPortalToken,
+  apiRevokeCustomerPortalToken,
+  apiSaveStorePage,
+  apiUpdateStoreCatalogItem,
+  apiUpdateStoreConfig,
+} from '../../lib/api';
+import { formatDate, formatMoney, pickText } from '../../lib/format';
+import { t } from '../../lib/i18n';
+import type { WebsiteTab } from '../../lib/navigation';
+import {
+  SECTION_BLOCK_LIST,
+  SECTION_BLOCK_REGISTRY,
+  STORE_THEME_LIST,
+} from '../../lib/storefrontThemes';
+import { useWorkspace } from '../../store/useWorkspaceStore';
+import type {
+  CatalogItem,
+  Party,
+  PublicStorefrontProduct,
+  StoreButtonStyle,
+  StoreConfig,
+  StoreSectionBlock,
+  StoreSectionType,
+  StoreThemeId,
+  WebsiteStudioOverview,
+} from '../../types/os';
+import { StorefrontRenderer } from '../storefront/StorefrontRenderer';
+import { SearchableSelect } from '../ui/SearchableSelect';
+
+const THEME_PREVIEW_IMG: Record<StoreThemeId, string> = {
+  minimal_apple: heroMinimalImg,
+  modern_retail: heroRetailImg,
+  b2b_catalog: heroB2bImg,
+};
+
+const ACCENT_SWATCHES = [
+  '#0071e3',
+  '#1c1917',
+  '#0f172a',
+  '#059669',
+  '#7c3aed',
+  '#b45309',
+  '#be123c',
+];
+
+interface WebsiteViewProps {
+  activeTab: WebsiteTab;
+  onTabChange: (next: WebsiteTab) => void;
+  onOpenStoreSlug: (slug: string) => void;
+  onOpenPortalToken: (token: string) => void;
+}
+
+export function WebsiteView({
+  activeTab,
+  onTabChange,
+  onOpenStoreSlug,
+  onOpenPortalToken,
+}: WebsiteViewProps) {
+  const { state, authToken, applyWorkspaceState, hasPermission } = useWorkspace();
+  const { locale, currency, calendar } = state.config;
+  const canEdit =
+    hasPermission('settings:manage') ||
+    hasPermission('sales:write') ||
+    hasPermission('inventory:write') ||
+    hasPermission('crm:write');
+
+  const [overview, setOverview] = useState<WebsiteStudioOverview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [bannerMsg, setBannerMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  // Theme & Settings draft state
+  const [slug, setSlug] = useState('');
+  const [enabled, setEnabled] = useState(true);
+  const [brandNameFa, setBrandNameFa] = useState('');
+  const [brandNameEn, setBrandNameEn] = useState('');
+  const [taglineFa, setTaglineFa] = useState('');
+  const [taglineEn, setTaglineEn] = useState('');
+  const [logoUrl, setLogoUrl] = useState('');
+  const [accentColor, setAccentColor] = useState('#0071e3');
+  const [buttonStyle, setButtonStyle] = useState<StoreButtonStyle>('pill');
+  const [announcementFa, setAnnouncementFa] = useState('');
+  const [announcementEn, setAnnouncementEn] = useState('');
+  const [contactPhone, setContactPhone] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [contactAddressFa, setContactAddressFa] = useState('');
+  const [contactAddressEn, setContactAddressEn] = useState('');
+  const [enableCod, setEnableCod] = useState(true);
+  const [enableOnlineQuoteAccept, setEnableOnlineQuoteAccept] = useState(true);
+
+  // Page Builder draft state
+  const [draftSections, setDraftSections] = useState<StoreSectionBlock[]>([]);
+  const [selectedSectionId, setSelectedSectionId] = useState<string | null>(null);
+  const [previewViewport, setPreviewViewport] = useState<'desktop' | 'mobile'>('desktop');
+  const [addBlockOpen, setAddBlockOpen] = useState(false);
+
+  // Catalog tab state
+  const [catalogSearch, setCatalogSearch] = useState('');
+  const [catalogFilter, setCatalogFilter] = useState<'all' | 'published' | 'draft'>('all');
+  const [editingItem, setEditingItem] = useState<CatalogItem | null>(null);
+  const [itemComparePrice, setItemComparePrice] = useState('');
+  const [itemDescFa, setItemDescFa] = useState('');
+  const [itemDescEn, setItemDescEn] = useState('');
+  const [itemImageUrl, setItemImageUrl] = useState('');
+
+  // Portal tab state
+  const [portalPartyId, setPortalPartyId] = useState('');
+  const [portalPartyLabel, setPortalPartyLabel] = useState('');
+  const [portalLinkLabel, setPortalLinkLabel] = useState('');
+  const [portalExpiryDays, setPortalExpiryDays] = useState<string>('90');
+  const [newlyIssuedPortal, setNewlyIssuedPortal] = useState<{
+    rawToken: string;
+    fullUrl: string;
+  } | null>(null);
+
+  const hydrateFromOverview = (data: WebsiteStudioOverview) => {
+    setOverview(data);
+    const c = data.storeConfig;
+    setSlug(c.slug);
+    setEnabled(c.enabled);
+    setBrandNameFa(c.brandName.fa);
+    setBrandNameEn(c.brandName.en);
+    setTaglineFa(c.tagline.fa);
+    setTaglineEn(c.tagline.en);
+    setLogoUrl(c.logoUrl ?? '');
+    setAccentColor(c.accentColor);
+    setButtonStyle(c.buttonStyle);
+    setAnnouncementFa(c.announcement.fa);
+    setAnnouncementEn(c.announcement.en);
+    setContactPhone(c.contactPhone ?? '');
+    setContactEmail(c.contactEmail ?? '');
+    setContactAddressFa(c.contactAddress.fa);
+    setContactAddressEn(c.contactAddress.en);
+    setEnableCod(c.enableCod);
+    setEnableOnlineQuoteAccept(c.enableOnlineQuoteAccept);
+
+    const home = data.pages.find((p) => p.isHome) ?? data.pages[0];
+    if (home) {
+      setDraftSections(home.sections);
+      setSelectedSectionId((prev) =>
+        prev && home.sections.some((s) => s.id === prev)
+          ? prev
+          : home.sections[0]?.id ?? null,
+      );
+    }
+  };
+
+  useEffect(() => {
+    if (!authToken) return;
+    let mounted = true;
+    setLoading(true);
+    apiGetWebsiteOverview(authToken)
+      .then((data) => {
+        if (!mounted) return;
+        hydrateFromOverview(data);
+      })
+      .catch((err) => {
+        if (!mounted) return;
+        setErrorMsg(err instanceof Error ? err.message : 'Failed to load website studio.');
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [authToken]);
+
+  const showToast = (msg: string) => {
+    setBannerMsg(msg);
+    setErrorMsg(null);
+    window.setTimeout(() => {
+      setBannerMsg((curr) => (curr === msg ? null : curr));
+    }, 3200);
+  };
+
+  const copyToClipboard = (text: string, key: string) => {
+    navigator.clipboard?.writeText(text).catch(() => {});
+    setCopiedKey(key);
+    window.setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 1600);
+  };
+
+  const storePublicUrl = useMemo(() => {
+    const s = overview?.storeConfig.slug || slug || 'store';
+    try {
+      const url = new URL(window.location.href);
+      url.search = `?store=${encodeURIComponent(s)}`;
+      return url.toString();
+    } catch {
+      return `/?store=${encodeURIComponent(s)}`;
+    }
+  }, [overview?.storeConfig.slug, slug]);
+
+  // Live preview StoreConfig merging unsaved edits
+  const previewStoreConfig: StoreConfig | null = useMemo(() => {
+    if (!overview) return null;
+    return {
+      ...overview.storeConfig,
+      slug: slug || overview.storeConfig.slug,
+      enabled,
+      brandName: { fa: brandNameFa || overview.storeConfig.brandName.fa, en: brandNameEn || overview.storeConfig.brandName.en },
+      tagline: { fa: taglineFa, en: taglineEn },
+      logoUrl: logoUrl || undefined,
+      accentColor,
+      buttonStyle,
+      announcement: { fa: announcementFa, en: announcementEn },
+      contactPhone: contactPhone || undefined,
+      contactEmail: contactEmail || undefined,
+      contactAddress: { fa: contactAddressFa, en: contactAddressEn },
+      enableCod,
+      enableOnlineQuoteAccept,
+    };
+  }, [
+    overview,
+    slug,
+    enabled,
+    brandNameFa,
+    brandNameEn,
+    taglineFa,
+    taglineEn,
+    logoUrl,
+    accentColor,
+    buttonStyle,
+    announcementFa,
+    announcementEn,
+    contactPhone,
+    contactEmail,
+    contactAddressFa,
+    contactAddressEn,
+    enableCod,
+    enableOnlineQuoteAccept,
+  ]);
+
+  // Preview products derived from live workspace catalog
+  const previewProducts: PublicStorefrontProduct[] = useMemo(() => {
+    const published = state.catalog.filter((c) => c.isPublished !== false);
+    return published.map((item) => {
+      const avail = Math.max(0, (item.stockOnHand ?? 0) - (item.stockReserved ?? 0));
+      return {
+        id: item.id,
+        sku: item.sku,
+        categoryId: item.categoryId,
+        name: item.name,
+        itemType: item.itemType,
+        unitPriceUsd: item.unitPriceUsd,
+        compareAtPriceUsd: item.compareAtPriceUsd,
+        storeDescription: item.storeDescription,
+        imageUrl: item.imageUrl,
+        isFeatured: Boolean(item.isFeatured),
+        trackInventory: Boolean(item.trackInventory),
+        availableStock: avail,
+        hasVariants: Boolean(item.variants && item.variants.length > 0),
+        variants: (item.variants ?? []).map((v) => ({
+          id: v.id,
+          sku: v.sku,
+          name: v.name,
+          attributes: v.attributes ?? {},
+          priceUsd: Math.max(0, item.unitPriceUsd + (v.priceDeltaUsd ?? 0)),
+          availableStock: Math.max(0, (v.stockOnHand ?? 0) - (v.stockReserved ?? 0)),
+        })),
+      };
+    });
+  }, [state.catalog]);
+
+  const previewCategories = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of previewProducts) {
+      if (p.categoryId) {
+        counts.set(p.categoryId, (counts.get(p.categoryId) ?? 0) + 1);
+      }
+    }
+    return (state.categories ?? [])
+      .map((cat) => ({
+        id: cat.id,
+        name: cat.name,
+        slug: cat.slug,
+        productCount: counts.get(cat.id) ?? 0,
+      }))
+      .filter((c) => c.productCount > 0);
+  }, [state.categories, previewProducts]);
+
+  const filteredCatalog = useMemo(() => {
+    const q = catalogSearch.trim().toLowerCase();
+    return state.catalog.filter((item) => {
+      const pub = item.isPublished !== false;
+      if (catalogFilter === 'published' && !pub) return false;
+      if (catalogFilter === 'draft' && pub) return false;
+      if (!q) return true;
+      return (
+        item.sku.toLowerCase().includes(q) ||
+        item.name.fa.toLowerCase().includes(q) ||
+        item.name.en.toLowerCase().includes(q)
+      );
+    });
+  }, [state.catalog, catalogSearch, catalogFilter]);
+
+  const handleSaveConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken || !canEdit) return;
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const fresh = await apiUpdateStoreConfig(authToken, {
+        slug,
+        enabled,
+        brandNameFa,
+        brandNameEn,
+        taglineFa,
+        taglineEn,
+        logoUrl: logoUrl.trim() || null,
+        accentColor,
+        buttonStyle,
+        announcementFa,
+        announcementEn,
+        contactPhone: contactPhone.trim() || null,
+        contactEmail: contactEmail.trim() || null,
+        contactAddressFa,
+        contactAddressEn,
+        enableCod,
+        enableOnlineQuoteAccept,
+      });
+      hydrateFromOverview(fresh);
+      showToast(t(locale, 'webConfigSaved'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to save storefront config.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleApplyTheme = async (themeId: StoreThemeId) => {
+    if (!authToken || !canEdit) return;
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const fresh = await apiApplyStoreTheme(authToken, themeId);
+      hydrateFromOverview(fresh);
+      showToast(t(locale, 'webThemeApplied'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to switch theme.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSavePageSections = async () => {
+    if (!authToken || !canEdit || !overview) return;
+    const homePage = overview.pages.find((p) => p.isHome) ?? overview.pages[0];
+    if (!homePage) return;
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const fresh = await apiSaveStorePage(authToken, homePage.id, {
+        sections: draftSections,
+      });
+      hydrateFromOverview(fresh);
+      showToast(t(locale, 'webPageSaved'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to save page layout.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const addSectionBlock = (type: StoreSectionType) => {
+    const def = SECTION_BLOCK_REGISTRY[type];
+    const id = `sec_${type}_${Date.now().toString(36)}`;
+    const nextBlock: StoreSectionBlock = {
+      id,
+      type,
+      visible: true,
+      settings: def.createDefaultSettings(
+        brandNameFa || state.config.name.fa,
+        brandNameEn || state.config.name.en,
+      ),
+    };
+    setDraftSections((prev) => [...prev, nextBlock]);
+    setSelectedSectionId(id);
+    setAddBlockOpen(false);
+  };
+
+  const moveSection = (index: number, dir: -1 | 1) => {
+    const target = index + dir;
+    if (target < 0 || target >= draftSections.length) return;
+    setDraftSections((prev) => {
+      const copy = [...prev];
+      const [item] = copy.splice(index, 1);
+      copy.splice(target, 0, item);
+      return copy;
+    });
+  };
+
+  const toggleSectionVisibility = (id: string) => {
+    setDraftSections((prev) =>
+      prev.map((sec) => (sec.id === id ? { ...sec, visible: !sec.visible } : sec)),
+    );
+  };
+
+  const removeSection = (id: string) => {
+    setDraftSections((prev) => {
+      const next = prev.filter((s) => s.id !== id);
+      if (selectedSectionId === id) {
+        setSelectedSectionId(next[0]?.id ?? null);
+      }
+      return next;
+    });
+  };
+
+  const updateSectionSetting = (id: string, key: string, value: unknown) => {
+    setDraftSections((prev) =>
+      prev.map((sec) =>
+        sec.id === id ? { ...sec, settings: { ...sec.settings, [key]: value } } : sec,
+      ),
+    );
+  };
+
+  const handleToggleItemPublished = async (item: CatalogItem) => {
+    if (!authToken || !canEdit) return;
+    setErrorMsg(null);
+    try {
+      const res = await apiUpdateStoreCatalogItem(authToken, item.id, {
+        isPublished: !(item.isPublished !== false),
+      });
+      setOverview(res.overview);
+      applyWorkspaceState(res.state);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to update product.');
+    }
+  };
+
+  const handleToggleItemFeatured = async (item: CatalogItem) => {
+    if (!authToken || !canEdit) return;
+    setErrorMsg(null);
+    try {
+      const res = await apiUpdateStoreCatalogItem(authToken, item.id, {
+        isFeatured: !item.isFeatured,
+      });
+      setOverview(res.overview);
+      applyWorkspaceState(res.state);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to update product.');
+    }
+  };
+
+  const openEditItemModal = (item: CatalogItem) => {
+    setEditingItem(item);
+    setItemComparePrice(
+      item.compareAtPriceUsd && item.compareAtPriceUsd > 0
+        ? String(item.compareAtPriceUsd)
+        : '',
+    );
+    setItemDescFa(item.storeDescription?.fa ?? '');
+    setItemDescEn(item.storeDescription?.en ?? '');
+    setItemImageUrl(item.imageUrl ?? '');
+  };
+
+  const handleSaveItemDetails = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken || !editingItem) return;
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const parsedCompare = itemComparePrice.trim()
+        ? Number(itemComparePrice)
+        : null;
+      const res = await apiUpdateStoreCatalogItem(authToken, editingItem.id, {
+        compareAtPriceUsd:
+          parsedCompare !== null && Number.isFinite(parsedCompare) && parsedCompare > 0
+            ? parsedCompare
+            : null,
+        storeDescriptionFa: itemDescFa.trim() || null,
+        storeDescriptionEn: itemDescEn.trim() || null,
+        imageUrl: itemImageUrl.trim() || null,
+      });
+      setOverview(res.overview);
+      applyWorkspaceState(res.state);
+      setEditingItem(null);
+      showToast(t(locale, 'webProductUpdated'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to update product details.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleIssuePortalToken = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken || !portalPartyId) return;
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const expiryDays = portalExpiryDays === 'none' ? null : Number(portalExpiryDays);
+      const res = await apiIssueCustomerPortalToken(authToken, {
+        partyId: portalPartyId,
+        label: portalLinkLabel.trim() || undefined,
+        expiryDays,
+      });
+      setOverview(res.overview);
+      const fullUrl = (() => {
+        try {
+          const u = new URL(window.location.href);
+          u.search = `?portal=${encodeURIComponent(res.rawToken)}`;
+          return u.toString();
+        } catch {
+          return res.portalPath;
+        }
+      })();
+      setNewlyIssuedPortal({ rawToken: res.rawToken, fullUrl });
+      setPortalLinkLabel('');
+      showToast(t(locale, 'webPortalLinkCreated'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to issue portal link.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRevokePortalToken = async (tokenId: string) => {
+    if (!authToken) return;
+    setErrorMsg(null);
+    try {
+      const fresh = await apiRevokeCustomerPortalToken(authToken, tokenId);
+      setOverview(fresh);
+      showToast(t(locale, 'webPortalLinkRevoked'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to revoke portal link.');
+    }
+  };
+
+  if (loading || !overview || !previewStoreConfig) {
+    return (
+      <div className="py-20 flex flex-col items-center justify-center gap-3 text-[#6e6e73]">
+        <Loader2 className="w-6 h-6 animate-spin" />
+        <span className="text-[13px]">{t(locale, 'loading')}</span>
+      </div>
+    );
+  }
+
+  const selectedSection =
+    draftSections.find((s) => s.id === selectedSectionId) ?? draftSections[0] ?? null;
+
+  const subTabs: Array<{ id: WebsiteTab; label: string; icon: typeof Palette }> = [
+    { id: 'theme', label: t(locale, 'webTabTheme'), icon: Palette },
+    { id: 'builder', label: t(locale, 'webTabBuilder'), icon: LayoutTemplate },
+    { id: 'catalog', label: t(locale, 'webTabCatalog'), icon: Package },
+    { id: 'portal', label: t(locale, 'webTabPortal'), icon: KeyRound },
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* Top Studio Header & Live Store Actions */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-[26px] font-semibold tracking-tight text-[#1d1d1f]">
+            {t(locale, 'mod_website')}
+          </h1>
+          <p className="text-[13px] text-[#6e6e73] mt-0.5">
+            {t(locale, 'webStudioSubtitle')}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => copyToClipboard(storePublicUrl, 'store-url')}
+            className="h-10 px-4 rounded-full bg-white border border-[#d2d2d7] text-[13px] font-medium text-[#1d1d1f] inline-flex items-center gap-2 hover:bg-[#f5f5f7] transition-colors"
+          >
+            {copiedKey === 'store-url' ? (
+              <Check className="w-4 h-4 text-emerald-600" />
+            ) : (
+              <Copy className="w-4 h-4 text-[#6e6e73]" />
+            )}
+            <span>
+              {copiedKey === 'store-url'
+                ? t(locale, 'copied')
+                : t(locale, 'webCopyStoreLink')}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenStoreSlug(overview.storeConfig.slug)}
+            className="h-10 px-5 rounded-full bg-[#0071e3] text-white text-[13px] font-medium inline-flex items-center gap-2 hover:bg-[#0077ed] transition-colors"
+          >
+            <ExternalLink className="w-4 h-4" />
+            <span>{t(locale, 'webOpenStorefront')}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="bg-white rounded-[18px] border border-[#e5e5ea] p-4">
+          <div className="text-[12px] text-[#6e6e73]">
+            {t(locale, 'webKpiPublished')}
+          </div>
+          <div className="text-[24px] font-semibold tabular-nums mt-1">
+            {overview.stats.publishedProducts}
+          </div>
+        </div>
+        <div className="bg-white rounded-[18px] border border-[#e5e5ea] p-4">
+          <div className="text-[12px] text-[#6e6e73]">
+            {t(locale, 'webKpiFeatured')}
+          </div>
+          <div className="text-[24px] font-semibold tabular-nums mt-1">
+            {overview.stats.featuredProducts}
+          </div>
+        </div>
+        <div className="bg-white rounded-[18px] border border-[#e5e5ea] p-4">
+          <div className="text-[12px] text-[#6e6e73]">
+            {t(locale, 'webKpiWebOrders')}
+          </div>
+          <div className="text-[24px] font-semibold tabular-nums mt-1">
+            {overview.stats.storefrontOrders}
+          </div>
+        </div>
+        <div className="bg-white rounded-[18px] border border-[#e5e5ea] p-4">
+          <div className="text-[12px] text-[#6e6e73]">
+            {t(locale, 'webKpiPortalLinks')}
+          </div>
+          <div className="text-[24px] font-semibold tabular-nums mt-1">
+            {overview.stats.activePortalLinks}
+          </div>
+        </div>
+      </div>
+
+      {/* Feedback Banners */}
+      {bannerMsg && (
+        <div className="px-4 py-3 rounded-[14px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-[13px] flex items-center justify-between">
+          <span>{bannerMsg}</span>
+          <button type="button" onClick={() => setBannerMsg(null)}>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+      {errorMsg && (
+        <div className="px-4 py-3 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-700 text-[13px] flex items-center justify-between">
+          <span>{errorMsg}</span>
+          <button type="button" onClick={() => setErrorMsg(null)}>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Segmented Navigation Bar */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        {subTabs.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => onTabChange(tab.id)}
+              className={`h-10 px-4 rounded-full text-[13px] font-medium inline-flex items-center gap-2 whitespace-nowrap transition-colors ${
+                active
+                  ? 'bg-[#1d1d1f] text-white'
+                  : 'bg-white border border-[#e5e5ea] text-[#1d1d1f] hover:bg-[#f5f5f7]'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ===================================================================== */}
+      {/* TAB 1: THEME & STORE SETTINGS                                         */}
+      {/* ===================================================================== */}
+      {activeTab === 'theme' && (
+        <div className="space-y-6">
+          {/* Modular Theme Gallery */}
+          <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-4">
+            <div>
+              <h2 className="text-[16px] font-semibold">
+                {t(locale, 'webThemesTitle')}
+              </h2>
+              <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                {t(locale, 'webThemesDesc')}
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {STORE_THEME_LIST.map((preset) => {
+                const isActive = overview.storeConfig.themeId === preset.id;
+                return (
+                  <div
+                    key={preset.id}
+                    className={`rounded-[18px] border overflow-hidden flex flex-col transition-all ${
+                      isActive
+                        ? 'border-[#0071e3] ring-2 ring-[#0071e3]/15'
+                        : 'border-[#e5e5ea]'
+                    }`}
+                  >
+                    <div className="aspect-[16/10] bg-[#f5f5f7] overflow-hidden relative">
+                      <img
+                        src={THEME_PREVIEW_IMG[preset.id]}
+                        alt={locale === 'fa' ? preset.nameFa : preset.nameEn}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-[14px] font-semibold">
+                            {locale === 'fa' ? preset.nameFa : preset.nameEn}
+                          </h3>
+                          <span
+                            className="w-4 h-4 rounded-full border border-black/10 shrink-0"
+                            style={{ backgroundColor: preset.defaultAccent }}
+                          />
+                        </div>
+                        <p className="text-[12px] text-[#6e6e73] mt-1 leading-relaxed">
+                          {locale === 'fa' ? preset.descFa : preset.descEn}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={saving || isActive || !canEdit}
+                        onClick={() => handleApplyTheme(preset.id)}
+                        className={`w-full h-9 rounded-full text-[12px] font-medium transition-colors ${
+                          isActive
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : 'bg-[#1d1d1f] text-white hover:bg-black disabled:opacity-45'
+                        }`}
+                      >
+                        {isActive
+                          ? t(locale, 'webThemeActive')
+                          : t(locale, 'webApplyTheme')}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Store Identity, URL, Colors & Checkout Preferences */}
+          <form
+            onSubmit={handleSaveConfig}
+            className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f0f0f3] pb-4">
+              <div>
+                <h2 className="text-[16px] font-semibold">
+                  {t(locale, 'webStoreIdentityTitle')}
+                </h2>
+                <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                  {t(locale, 'webStoreIdentityDesc')}
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={enabled}
+                  onChange={(e) => setEnabled(e.target.checked)}
+                  disabled={!canEdit}
+                  className="w-4 h-4 accent-[#0071e3]"
+                />
+                <span className="text-[13px] font-medium">
+                  {t(locale, 'webStorePublishedToggle')}
+                </span>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'webStoreSlugLabel')}
+                </label>
+                <div className="flex items-center gap-2">
+                  <span className="text-[12px] font-mono text-[#6e6e73]" dir="ltr">
+                    /?store=
+                  </span>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={slug}
+                    onChange={(e) => setSlug(e.target.value)}
+                    disabled={!canEdit}
+                    className="flex-1 h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] font-mono outline-none focus:border-[#0071e3]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'webLogoUrlLabel')}
+                </label>
+                <input
+                  type="url"
+                  dir="ltr"
+                  placeholder="https://..."
+                  value={logoUrl}
+                  onChange={(e) => setLogoUrl(e.target.value)}
+                  disabled={!canEdit}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'webBrandNameFa')}
+                </label>
+                <input
+                  type="text"
+                  value={brandNameFa}
+                  onChange={(e) => setBrandNameFa(e.target.value)}
+                  disabled={!canEdit}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'webBrandNameEn')}
+                </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={brandNameEn}
+                  onChange={(e) => setBrandNameEn(e.target.value)}
+                  disabled={!canEdit}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'webTaglineFa')}
+                </label>
+                <input
+                  type="text"
+                  value={taglineFa}
+                  onChange={(e) => setTaglineFa(e.target.value)}
+                  disabled={!canEdit}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'webTaglineEn')}
+                </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={taglineEn}
+                  onChange={(e) => setTaglineEn(e.target.value)}
+                  disabled={!canEdit}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'webAnnouncementFa')}
+                </label>
+                <input
+                  type="text"
+                  value={announcementFa}
+                  onChange={(e) => setAnnouncementFa(e.target.value)}
+                  disabled={!canEdit}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'webAnnouncementEn')}
+                </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={announcementEn}
+                  onChange={(e) => setAnnouncementEn(e.target.value)}
+                  disabled={!canEdit}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                />
+              </div>
+            </div>
+
+            {/* Accent Color & Button Geometry */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[#f0f0f3]">
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-2">
+                  {t(locale, 'webAccentColorLabel')}
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  {ACCENT_SWATCHES.map((hex) => (
+                    <button
+                      key={hex}
+                      type="button"
+                      disabled={!canEdit}
+                      onClick={() => setAccentColor(hex)}
+                      className={`w-8 h-8 rounded-full border-2 transition-transform ${
+                        accentColor.toLowerCase() === hex
+                          ? 'scale-110 border-[#1d1d1f]'
+                          : 'border-transparent'
+                      }`}
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                  <input
+                    type="color"
+                    value={accentColor}
+                    onChange={(e) => setAccentColor(e.target.value)}
+                    disabled={!canEdit}
+                    className="w-9 h-9 rounded-full cursor-pointer border border-[#d2d2d7] p-0.5 bg-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-2">
+                  {t(locale, 'webButtonStyleLabel')}
+                </label>
+                <div className="flex items-center gap-2">
+                  {(['pill', 'rounded', 'sharp'] as StoreButtonStyle[]).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      disabled={!canEdit}
+                      onClick={() => setButtonStyle(st)}
+                      className={`h-9 px-4 text-[12px] font-medium border transition-colors ${
+                        st === 'pill'
+                          ? 'rounded-full'
+                          : st === 'rounded'
+                            ? 'rounded-[10px]'
+                            : 'rounded-[6px]'
+                      } ${
+                        buttonStyle === st
+                          ? 'bg-[#1d1d1f] text-white border-[#1d1d1f]'
+                          : 'bg-white text-[#1d1d1f] border-[#d2d2d7]'
+                      }`}
+                    >
+                      {t(
+                        locale,
+                        st === 'pill'
+                          ? 'webBtnStylePill'
+                          : st === 'rounded'
+                            ? 'webBtnStyleRounded'
+                            : 'webBtnStyleSharp',
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Contact & Portal Features */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[#f0f0f3]">
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'phone')}
+                </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={contactPhone}
+                  onChange={(e) => setContactPhone(e.target.value)}
+                  disabled={!canEdit}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'email')}
+                </label>
+                <input
+                  type="email"
+                  dir="ltr"
+                  value={contactEmail}
+                  onChange={(e) => setContactEmail(e.target.value)}
+                  disabled={!canEdit}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'webAddressFa')}
+                </label>
+                <input
+                  type="text"
+                  value={contactAddressFa}
+                  onChange={(e) => setContactAddressFa(e.target.value)}
+                  disabled={!canEdit}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'webAddressEn')}
+                </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={contactAddressEn}
+                  onChange={(e) => setContactAddressEn(e.target.value)}
+                  disabled={!canEdit}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-6 pt-2 border-t border-[#f0f0f3]">
+              <label className="inline-flex items-center gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={enableCod}
+                  onChange={(e) => setEnableCod(e.target.checked)}
+                  disabled={!canEdit}
+                  className="w-4 h-4 accent-[#0071e3]"
+                />
+                <span className="text-[13px]">{t(locale, 'webEnableCodToggle')}</span>
+              </label>
+
+              <label className="inline-flex items-center gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={enableOnlineQuoteAccept}
+                  onChange={(e) => setEnableOnlineQuoteAccept(e.target.checked)}
+                  disabled={!canEdit}
+                  className="w-4 h-4 accent-[#0071e3]"
+                />
+                <span className="text-[13px]">
+                  {t(locale, 'webEnableQuoteAcceptToggle')}
+                </span>
+              </label>
+            </div>
+
+            {canEdit && (
+              <div className="flex justify-end pt-2">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="h-10 px-6 rounded-full bg-[#0071e3] text-white text-[13px] font-medium inline-flex items-center gap-2 hover:bg-[#0077ed] disabled:opacity-50"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{saving ? t(locale, 'saving') : t(locale, 'saveChanges')}</span>
+                </button>
+              </div>
+            )}
+          </form>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* TAB 2: MODULAR SECTION PAGE BUILDER + LIVE PREVIEW                    */}
+      {/* ===================================================================== */}
+      {activeTab === 'builder' && (
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+          {/* Left Panel: Section Tree + Inspector */}
+          <div className="xl:col-span-4 space-y-4">
+            <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[14px] font-semibold">
+                  {t(locale, 'webSectionsListTitle')}
+                </h2>
+                <div className="relative">
+                  <button
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => setAddBlockOpen((v) => !v)}
+                    className="h-8 px-3 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[12px] font-medium inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{t(locale, 'webAddSection')}</span>
+                  </button>
+                  {addBlockOpen && (
+                    <div className="absolute end-0 mt-2 w-64 bg-white rounded-[16px] border border-[#e5e5ea] shadow-xl p-1.5 z-30">
+                      {SECTION_BLOCK_LIST.map((def) => (
+                        <button
+                          key={def.type}
+                          type="button"
+                          onClick={() => addSectionBlock(def.type)}
+                          className="w-full px-3 py-2 rounded-[10px] text-start hover:bg-[#f5f5f7] transition-colors"
+                        >
+                          <div className="text-[12px] font-semibold">
+                            {locale === 'fa' ? def.labelFa : def.labelEn}
+                          </div>
+                          <div className="text-[11px] text-[#6e6e73] line-clamp-1">
+                            {locale === 'fa' ? def.descFa : def.descEn}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                {draftSections.map((sec, idx) => {
+                  const def = SECTION_BLOCK_REGISTRY[sec.type];
+                  const active = selectedSection?.id === sec.id;
+                  return (
+                    <div
+                      key={sec.id}
+                      onClick={() => setSelectedSectionId(sec.id)}
+                      className={`p-2.5 rounded-[12px] border flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                        active
+                          ? 'border-[#0071e3] bg-[#0071e3]/5'
+                          : 'border-[#ececf0] hover:bg-[#fafafa]'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div
+                          className={`text-[12px] font-semibold truncate ${
+                            sec.visible ? 'text-[#1d1d1f]' : 'text-[#86868b] line-through'
+                          }`}
+                        >
+                          {locale === 'fa' ? def?.labelFa : def?.labelEn}
+                        </div>
+                      </div>
+                      <div
+                        className="flex items-center gap-0.5 shrink-0"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => moveSection(idx, -1)}
+                          disabled={idx === 0 || !canEdit}
+                          className="p-1 rounded-full hover:bg-black/5 disabled:opacity-30"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => moveSection(idx, 1)}
+                          disabled={idx === draftSections.length - 1 || !canEdit}
+                          className="p-1 rounded-full hover:bg-black/5 disabled:opacity-30"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleSectionVisibility(sec.id)}
+                          disabled={!canEdit}
+                          className="p-1 rounded-full hover:bg-black/5"
+                        >
+                          {sec.visible ? (
+                            <Eye className="w-3.5 h-3.5 text-[#1d1d1f]" />
+                          ) : (
+                            <EyeOff className="w-3.5 h-3.5 text-[#86868b]" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeSection(sec.id)}
+                          disabled={!canEdit || draftSections.length <= 1}
+                          className="p-1 rounded-full hover:bg-rose-50 text-rose-600 disabled:opacity-30"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {canEdit && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleSavePageSections}
+                  className="w-full h-10 rounded-full bg-[#0071e3] text-white text-[13px] font-medium inline-flex items-center justify-center gap-2 hover:bg-[#0077ed] disabled:opacity-50"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{saving ? t(locale, 'saving') : t(locale, 'webSaveLayout')}</span>
+                </button>
+              )}
+            </div>
+
+            {/* Selected Section Property Inspector */}
+            {selectedSection && (
+              <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-4 space-y-3">
+                <h3 className="text-[13px] font-semibold">
+                  {t(locale, 'webSectionInspector')}:{' '}
+                  <span className="text-[#0071e3]">
+                    {locale === 'fa'
+                      ? SECTION_BLOCK_REGISTRY[selectedSection.type]?.labelFa
+                      : SECTION_BLOCK_REGISTRY[selectedSection.type]?.labelEn}
+                  </span>
+                </h3>
+
+                {selectedSection.type === 'hero' && (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webFieldHeadlineFa')}
+                      </label>
+                      <input
+                        type="text"
+                        value={String(selectedSection.settings.headlineFa ?? '')}
+                        onChange={(e) =>
+                          updateSectionSetting(
+                            selectedSection.id,
+                            'headlineFa',
+                            e.target.value,
+                          )
+                        }
+                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webFieldHeadlineEn')}
+                      </label>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={String(selectedSection.settings.headlineEn ?? '')}
+                        onChange={(e) =>
+                          updateSectionSetting(
+                            selectedSection.id,
+                            'headlineEn',
+                            e.target.value,
+                          )
+                        }
+                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webFieldSubtitleFa')}
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={String(selectedSection.settings.subtitleFa ?? '')}
+                        onChange={(e) =>
+                          updateSectionSetting(
+                            selectedSection.id,
+                            'subtitleFa',
+                            e.target.value,
+                          )
+                        }
+                        className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webFieldCtaFa')}
+                      </label>
+                      <input
+                        type="text"
+                        value={String(selectedSection.settings.ctaLabelFa ?? '')}
+                        onChange={(e) =>
+                          updateSectionSetting(
+                            selectedSection.id,
+                            'ctaLabelFa',
+                            e.target.value,
+                          )
+                        }
+                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webFieldCustomHeroImg')}
+                      </label>
+                      <input
+                        type="url"
+                        dir="ltr"
+                        placeholder="https://..."
+                        value={String(selectedSection.settings.imageUrl ?? '')}
+                        onChange={(e) =>
+                          updateSectionSetting(
+                            selectedSection.id,
+                            'imageUrl',
+                            e.target.value,
+                          )
+                        }
+                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {selectedSection.type !== 'hero' && (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webFieldTitleFa')}
+                      </label>
+                      <input
+                        type="text"
+                        value={String(selectedSection.settings.titleFa ?? '')}
+                        onChange={(e) =>
+                          updateSectionSetting(
+                            selectedSection.id,
+                            'titleFa',
+                            e.target.value,
+                          )
+                        }
+                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webFieldTitleEn')}
+                      </label>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={String(selectedSection.settings.titleEn ?? '')}
+                        onChange={(e) =>
+                          updateSectionSetting(
+                            selectedSection.id,
+                            'titleEn',
+                            e.target.value,
+                          )
+                        }
+                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                      />
+                    </div>
+
+                    {(selectedSection.type === 'promo_strip' ||
+                      selectedSection.type === 'rich_text') && (
+                      <>
+                        <div>
+                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            {t(locale, 'webFieldBodyFa')}
+                          </label>
+                          <textarea
+                            rows={3}
+                            value={String(selectedSection.settings.bodyFa ?? '')}
+                            onChange={(e) =>
+                              updateSectionSetting(
+                                selectedSection.id,
+                                'bodyFa',
+                                e.target.value,
+                              )
+                            }
+                            className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            {t(locale, 'webFieldBodyEn')}
+                          </label>
+                          <textarea
+                            rows={2}
+                            dir="ltr"
+                            value={String(selectedSection.settings.bodyEn ?? '')}
+                            onChange={(e) =>
+                              updateSectionSetting(
+                                selectedSection.id,
+                                'bodyEn',
+                                e.target.value,
+                              )
+                            }
+                            className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
+                          />
+                        </div>
+                      </>
+                    )}
+
+                    {selectedSection.type === 'featured_products' && (
+                      <label className="inline-flex items-center gap-2 text-[12px] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={selectedSection.settings.showFeaturedFirst !== false}
+                          onChange={(e) =>
+                            updateSectionSetting(
+                              selectedSection.id,
+                              'showFeaturedFirst',
+                              e.target.checked,
+                            )
+                          }
+                          className="accent-[#0071e3]"
+                        />
+                        <span>{t(locale, 'webShowFeaturedFirst')}</span>
+                      </label>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Right Panel: Live Interactive Storefront Preview */}
+          <div className="xl:col-span-8 bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden">
+            <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-[12px] text-[#6e6e73]">
+                <Globe className="w-4 h-4" />
+                <span className="font-mono truncate max-w-[260px]" dir="ltr">
+                  /?store={previewStoreConfig.slug}
+                </span>
+              </div>
+              <div className="flex items-center gap-1 bg-[#f0f0f3] p-1 rounded-full">
+                <button
+                  type="button"
+                  onClick={() => setPreviewViewport('desktop')}
+                  className={`h-7 px-3 rounded-full text-[11px] font-medium inline-flex items-center gap-1 ${
+                    previewViewport === 'desktop'
+                      ? 'bg-white text-[#1d1d1f] shadow-xs'
+                      : 'text-[#6e6e73]'
+                  }`}
+                >
+                  <Monitor className="w-3.5 h-3.5" />
+                  <span>{t(locale, 'webDesktopPreview')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewViewport('mobile')}
+                  className={`h-7 px-3 rounded-full text-[11px] font-medium inline-flex items-center gap-1 ${
+                    previewViewport === 'mobile'
+                      ? 'bg-white text-[#1d1d1f] shadow-xs'
+                      : 'text-[#6e6e73]'
+                  }`}
+                >
+                  <Smartphone className="w-3.5 h-3.5" />
+                  <span>{t(locale, 'webMobilePreview')}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="bg-[#ececf0] p-3 sm:p-5 overflow-x-hidden">
+              <div
+                className={`mx-auto bg-white shadow-lg border border-[#d2d2d7] transition-all overflow-y-auto overflow-x-hidden relative ${
+                  previewViewport === 'mobile'
+                    ? 'w-full max-w-[390px] h-[680px] rounded-[28px] ring-4 ring-[#1d1d1f]/10'
+                    : 'w-full h-[680px] rounded-[16px]'
+                }`}
+              >
+                <StorefrontRenderer
+                  store={previewStoreConfig}
+                  sections={draftSections}
+                  categories={previewCategories}
+                  products={previewProducts}
+                  locale={locale}
+                  currency={currency}
+                  previewMode
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* TAB 3: INVENTORY-CONNECTED STORE CATALOG                              */}
+      {/* ===================================================================== */}
+      {activeTab === 'catalog' && (
+        <div className="bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden">
+          <div className="p-5 border-b border-[#f0f0f3] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative flex-1 max-w-sm">
+              <Search className="w-4 h-4 text-[#86868b] absolute top-1/2 -translate-y-1/2 start-3.5" />
+              <input
+                type="search"
+                value={catalogSearch}
+                onChange={(e) => setCatalogSearch(e.target.value)}
+                placeholder={t(locale, 'search')}
+                className="w-full h-10 ps-10 pe-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+              />
+            </div>
+            <div className="flex items-center gap-1.5">
+              {(['all', 'published', 'draft'] as const).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setCatalogFilter(f)}
+                  className={`h-9 px-3.5 rounded-full text-[12px] font-medium transition-colors ${
+                    catalogFilter === f
+                      ? 'bg-[#1d1d1f] text-white'
+                      : 'bg-[#f5f5f7] text-[#1d1d1f] hover:bg-[#e8e8ed]'
+                  }`}
+                >
+                  {t(
+                    locale,
+                    f === 'all'
+                      ? 'all'
+                      : f === 'published'
+                        ? 'webFilterPublished'
+                        : 'webFilterHidden',
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead>
+                <tr className="border-b border-[#f0f0f3] text-[#6e6e73] text-[12px]">
+                  <th className="py-3 px-4 text-start font-medium">
+                    {t(locale, 'webColProduct')}
+                  </th>
+                  <th className="py-3 px-4 text-start font-medium">
+                    {t(locale, 'unitPrice')}
+                  </th>
+                  <th className="py-3 px-4 text-center font-medium">
+                    {t(locale, 'webColStock')}
+                  </th>
+                  <th className="py-3 px-4 text-center font-medium">
+                    {t(locale, 'webColPublished')}
+                  </th>
+                  <th className="py-3 px-4 text-center font-medium">
+                    {t(locale, 'webColFeatured')}
+                  </th>
+                  <th className="py-3 px-4 text-end font-medium">
+                    {t(locale, 'actions')}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#f0f0f3]">
+                {filteredCatalog.map((item) => {
+                  const isPub = item.isPublished !== false;
+                  const avail = Math.max(
+                    0,
+                    (item.stockOnHand ?? 0) - (item.stockReserved ?? 0),
+                  );
+                  return (
+                    <tr key={item.id} className="hover:bg-[#fafafa]">
+                      <td className="py-3.5 px-4">
+                        <div className="font-medium text-[#1d1d1f]">
+                          {pickText(item.name, locale)}
+                        </div>
+                        <div className="text-[11px] font-mono text-[#6e6e73]">
+                          {item.sku}
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4 tabular-nums">
+                        <div className="font-medium">
+                          {formatMoney(item.unitPriceUsd, currency, locale)}
+                        </div>
+                        {item.compareAtPriceUsd &&
+                          item.compareAtPriceUsd > item.unitPriceUsd && (
+                            <div className="text-[11px] line-through text-[#86868b]">
+                              {formatMoney(item.compareAtPriceUsd, currency, locale)}
+                            </div>
+                          )}
+                      </td>
+                      <td className="py-3.5 px-4 text-center tabular-nums">
+                        {item.trackInventory && item.itemType !== 'SERVICE'
+                          ? avail
+                          : '—'}
+                      </td>
+                      <td className="py-3.5 px-4 text-center">
+                        <button
+                          type="button"
+                          disabled={!canEdit}
+                          onClick={() => handleToggleItemPublished(item)}
+                          className={`h-7 px-3 rounded-full text-[11px] font-medium transition-colors ${
+                            isPub
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-[#f5f5f7] text-[#6e6e73] border border-[#e5e5ea]'
+                          }`}
+                        >
+                          {isPub
+                            ? t(locale, 'webPublishedYes')
+                            : t(locale, 'webPublishedNo')}
+                        </button>
+                      </td>
+                      <td className="py-3.5 px-4 text-center">
+                        <button
+                          type="button"
+                          disabled={!canEdit}
+                          onClick={() => handleToggleItemFeatured(item)}
+                          className="p-1.5 rounded-full hover:bg-[#f5f5f7]"
+                          title={t(locale, 'webColFeatured')}
+                        >
+                          <Star
+                            className={`w-4 h-4 ${
+                              item.isFeatured
+                                ? 'fill-amber-400 text-amber-500'
+                                : 'text-[#c7c7cc]'
+                            }`}
+                          />
+                        </button>
+                      </td>
+                      <td className="py-3.5 px-4 text-end">
+                        <button
+                          type="button"
+                          disabled={!canEdit}
+                          onClick={() => openEditItemModal(item)}
+                          className="h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px] font-medium inline-flex items-center gap-1.5 hover:bg-[#f5f5f7]"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>{t(locale, 'edit')}</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* TAB 4: DEDICATED CUSTOMER PORTAL LINKS                                */}
+      {/* ===================================================================== */}
+      {activeTab === 'portal' && (
+        <div className="space-y-6">
+          {/* Issue New Portal Link Card */}
+          <form
+            onSubmit={handleIssuePortalToken}
+            className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-4"
+          >
+            <div>
+              <h2 className="text-[16px] font-semibold">
+                {t(locale, 'webIssuePortalTitle')}
+              </h2>
+              <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                {t(locale, 'webIssuePortalDesc')}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'party')} *
+                </label>
+                <SearchableSelect<Party>
+                  resource="parties"
+                  value={portalPartyId}
+                  selectedLabel={portalPartyLabel}
+                  onChange={(id, item) => {
+                    setPortalPartyId(id);
+                    if (item) setPortalPartyLabel(pickText(item.name, locale));
+                  }}
+                  getOptionId={(p) => p.id}
+                  getOptionLabel={(p) => pickText(p.name, locale)}
+                  getOptionSublabel={(p) => p.code || p.email}
+                  placeholder={t(locale, 'webSelectCustomerPlaceholder')}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'webPortalLabelField')}
+                </label>
+                <input
+                  type="text"
+                  value={portalLinkLabel}
+                  onChange={(e) => setPortalLinkLabel(e.target.value)}
+                  placeholder={t(locale, 'webPortalLabelPlaceholder')}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                />
+              </div>
+
+              <div className="flex items-end gap-2">
+                <div className="flex-1">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {t(locale, 'webPortalExpiryField')}
+                  </label>
+                  <select
+                    value={portalExpiryDays}
+                    onChange={(e) => setPortalExpiryDays(e.target.value)}
+                    className="w-full h-10 px-3.5 rounded-full border border-[#d2d2d7] text-[13px] bg-white outline-none focus:border-[#0071e3]"
+                  >
+                    <option value="30">30 {t(locale, 'daysUnit')}</option>
+                    <option value="90">90 {t(locale, 'daysUnit')}</option>
+                    <option value="365">365 {t(locale, 'daysUnit')}</option>
+                    <option value="none">{t(locale, 'webPortalNoExpiry')}</option>
+                  </select>
+                </div>
+                <button
+                  type="submit"
+                  disabled={saving || !portalPartyId || !canEdit}
+                  className="h-10 px-5 rounded-full bg-[#0071e3] text-white text-[13px] font-medium inline-flex items-center gap-2 hover:bg-[#0077ed] disabled:opacity-45 shrink-0"
+                >
+                  <Link2 className="w-4 h-4" />
+                  <span>{t(locale, 'webGenerateLinkBtn')}</span>
+                </button>
+              </div>
+            </div>
+
+            {newlyIssuedPortal && (
+              <div className="p-4 rounded-[16px] bg-emerald-50 border border-emerald-200 space-y-2.5">
+                <div className="text-[12px] font-semibold text-emerald-900">
+                  {t(locale, 'webOneTimeLinkNotice')}
+                </div>
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    dir="ltr"
+                    value={newlyIssuedPortal.fullUrl}
+                    className="flex-1 h-9 px-3.5 rounded-full bg-white border border-emerald-300 text-[12px] font-mono text-[#1d1d1f]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyToClipboard(newlyIssuedPortal.fullUrl, 'new-portal')
+                    }
+                    className="h-9 px-4 rounded-full bg-emerald-700 text-white text-[12px] font-medium inline-flex items-center justify-center gap-1.5"
+                  >
+                    {copiedKey === 'new-portal' ? (
+                      <Check className="w-3.5 h-3.5" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {copiedKey === 'new-portal'
+                        ? t(locale, 'copied')
+                        : t(locale, 'copyLink')}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenPortalToken(newlyIssuedPortal.rawToken)}
+                    className="h-9 px-4 rounded-full bg-white border border-emerald-300 text-emerald-900 text-[12px] font-medium inline-flex items-center justify-center gap-1.5"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>{t(locale, 'webOpenPortalPreview')}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </form>
+
+          {/* Portal Links Table */}
+          <div className="bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#f0f0f3]">
+              <h3 className="text-[15px] font-semibold">
+                {t(locale, 'webPortalLinksListTitle')}
+              </h3>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13px]">
+                <thead>
+                  <tr className="border-b border-[#f0f0f3] text-[#6e6e73] text-[12px]">
+                    <th className="py-3 px-4 text-start font-medium">
+                      {t(locale, 'party')}
+                    </th>
+                    <th className="py-3 px-4 text-start font-medium">
+                      {t(locale, 'webPortalLabelField')}
+                    </th>
+                    <th className="py-3 px-4 text-start font-medium">
+                      {t(locale, 'status')}
+                    </th>
+                    <th className="py-3 px-4 text-start font-medium">
+                      {t(locale, 'webLastAccessed')}
+                    </th>
+                    <th className="py-3 px-4 text-end font-medium">
+                      {t(locale, 'actions')}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f0f0f3]">
+                  {overview.portalTokens.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={5}
+                        className="py-10 text-center text-[#6e6e73] text-[13px]"
+                      >
+                        {t(locale, 'webNoPortalLinks')}
+                      </td>
+                    </tr>
+                  ) : (
+                    overview.portalTokens.map((tok) => (
+                      <tr key={tok.id}>
+                        <td className="py-3.5 px-4">
+                          <div className="font-medium">
+                            {pickText(tok.partyName, locale)}
+                          </div>
+                          <div className="text-[11px] font-mono text-[#6e6e73]">
+                            {tok.partyCode} · {tok.tokenPrefix}…
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4">{tok.label}</td>
+                        <td className="py-3.5 px-4">
+                          <span
+                            className={`text-[12px] font-medium ${
+                              tok.status === 'active'
+                                ? 'text-emerald-700'
+                                : 'text-[#86868b]'
+                            }`}
+                          >
+                            {tok.status === 'active'
+                              ? t(locale, 'active')
+                              : tok.status === 'revoked'
+                                ? t(locale, 'webStatusRevoked')
+                                : t(locale, 'webStatusExpired')}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 text-[#6e6e73] text-[12px]">
+                          {tok.lastAccessedAt
+                            ? formatDate(tok.lastAccessedAt, calendar, locale)
+                            : '—'}
+                        </td>
+                        <td className="py-3.5 px-4 text-end">
+                          {tok.status === 'active' && canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => handleRevokePortalToken(tok.id)}
+                              className="h-8 px-3 rounded-full border border-rose-200 text-rose-700 text-[12px] font-medium inline-flex items-center gap-1 hover:bg-rose-50"
+                            >
+                              <ShieldOff className="w-3.5 h-3.5" />
+                              <span>{t(locale, 'revoke')}</span>
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Catalog Storefront Details Modal */}
+      {editingItem && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveItemDetails}
+            className="w-full max-w-lg bg-white rounded-[24px] border border-[#e5e5ea] p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-[17px] font-semibold">
+                  {pickText(editingItem.name, locale)}
+                </h3>
+                <p className="text-[12px] font-mono text-[#6e6e73]">
+                  {editingItem.sku}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingItem(null)}
+                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[#f5f5f7]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                  {t(locale, 'webCompareAtPriceLabel')}
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  dir="ltr"
+                  value={itemComparePrice}
+                  onChange={(e) => setItemComparePrice(e.target.value)}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                  {t(locale, 'webProductImageUrl')}
+                </label>
+                <input
+                  type="url"
+                  dir="ltr"
+                  placeholder="https://..."
+                  value={itemImageUrl}
+                  onChange={(e) => setItemImageUrl(e.target.value)}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                {t(locale, 'webProductDescFa')}
+              </label>
+              <textarea
+                rows={3}
+                value={itemDescFa}
+                onChange={(e) => setItemDescFa(e.target.value)}
+                className="w-full p-3.5 rounded-[18px] border border-[#d2d2d7] text-[13px] resize-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                {t(locale, 'webProductDescEn')}
+              </label>
+              <textarea
+                rows={2}
+                dir="ltr"
+                value={itemDescEn}
+                onChange={(e) => setItemDescEn(e.target.value)}
+                className="w-full p-3.5 rounded-[18px] border border-[#d2d2d7] text-[13px] resize-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingItem(null)}
+                className="h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+              >
+                {t(locale, 'cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="h-10 px-5 rounded-full bg-[#0071e3] text-white text-[13px] font-medium"
+              >
+                {saving ? t(locale, 'saving') : t(locale, 'saveChanges')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

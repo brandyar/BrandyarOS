@@ -372,6 +372,11 @@ export const catalogItems = pgTable(
     stockReserved: integer('stock_reserved').notNull().default(0),
     reorderPoint: integer('reorder_point').notNull().default(0),
     imageUrl: text('image_url'),
+    isPublished: boolean('is_published').notNull().default(true),
+    isFeatured: boolean('is_featured').notNull().default(false),
+    compareAtPriceCents: bigint('compare_at_price_cents', { mode: 'number' }),
+    storeDescriptionFa: text('store_description_fa'),
+    storeDescriptionEn: text('store_description_en'),
     projectTemplateTasks: jsonb('project_template_tasks').$type<
       StoredBilingualText[] | null
     >(),
@@ -1545,5 +1550,104 @@ export const passwordResetTokens = pgTable(
     uniqueIndex('uq_pw_reset_hash').on(table.tokenHash),
   ],
 );
+
+export interface StoredSectionBlock {
+  id: string;
+  type: string;
+  visible: boolean;
+  settings: Record<string, unknown>;
+}
+
+export const storeConfigs = pgTable(
+  'store_configs',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .unique()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    slug: text('slug').notNull().unique(),
+    customDomain: text('custom_domain'),
+    enabled: boolean('enabled').notNull().default(true),
+    themeId: text('theme_id').notNull().default('minimal_apple'),
+    brandNameFa: text('brand_name_fa').notNull(),
+    brandNameEn: text('brand_name_en').notNull(),
+    taglineFa: text('tagline_fa').notNull().default(''),
+    taglineEn: text('tagline_en').notNull().default(''),
+    logoUrl: text('logo_url'),
+    accentColor: text('accent_color').notNull().default('#0071e3'),
+    buttonStyle: text('button_style').notNull().default('pill'),
+    announcementFa: text('announcement_fa').notNull().default(''),
+    announcementEn: text('announcement_en').notNull().default(''),
+    contactPhone: text('contact_phone'),
+    contactEmail: text('contact_email'),
+    contactAddressFa: text('contact_address_fa').notNull().default(''),
+    contactAddressEn: text('contact_address_en').notNull().default(''),
+    seoTitleFa: text('seo_title_fa').notNull().default(''),
+    seoTitleEn: text('seo_title_en').notNull().default(''),
+    seoDescriptionFa: text('seo_description_fa').notNull().default(''),
+    seoDescriptionEn: text('seo_description_en').notNull().default(''),
+    enableCod: boolean('enable_cod').notNull().default(true),
+    enableOnlineQuoteAccept: boolean('enable_online_quote_accept').notNull().default(true),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('uq_store_configs_ws').on(table.workspaceId),
+    uniqueIndex('uq_store_configs_slug').on(table.slug),
+  ],
+);
+
+export const storePages = pgTable(
+  'store_pages',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    slug: text('slug').notNull(),
+    titleFa: text('title_fa').notNull(),
+    titleEn: text('title_en').notNull(),
+    isHome: boolean('is_home').notNull().default(false),
+    published: boolean('published').notNull().default(true),
+    sections: jsonb('sections').$type<StoredSectionBlock[]>().notNull().default([]),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_store_pages_ws').on(table.workspaceId),
+    uniqueIndex('uq_store_pages_ws_slug').on(table.workspaceId, table.slug),
+  ],
+);
+
+export const customerPortalTokens = pgTable(
+  'customer_portal_tokens',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    partyId: text('party_id')
+      .notNull()
+      .references(() => parties.id, { onDelete: 'cascade' }),
+    label: text('label').notNull(),
+    tokenHash: text('token_hash').notNull().unique(),
+    tokenPrefix: text('token_prefix').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    lastAccessedAt: timestamp('last_accessed_at', { withTimezone: true }),
+    createdByUserId: text('created_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdByName: text('created_by_name').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_portal_tokens_ws').on(table.workspaceId),
+    index('idx_portal_tokens_party').on(table.partyId),
+    uniqueIndex('uq_portal_tokens_hash').on(table.tokenHash),
+  ],
+);
+
 
 

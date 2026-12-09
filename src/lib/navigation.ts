@@ -12,6 +12,7 @@ export type HrTab =
   | 'leaves'
   | 'advances';
 export type MarketingTab = 'campaigns' | 'leadForms';
+export type WebsiteTab = 'theme' | 'builder' | 'catalog' | 'portal';
 export type AutomationTab = 'rules' | 'runs';
 export type FinanceTab =
   | 'invoices'
@@ -46,6 +47,7 @@ export type SubTabMap = {
   automation: AutomationTab;
   hr: HrTab;
   marketing: MarketingTab;
+  website: WebsiteTab;
   settings: SettingsTab;
   platform: PlatformTab;
 };
@@ -63,6 +65,7 @@ export const DEFAULT_SUB_TABS: SubTabMap = {
   automation: 'rules',
   hr: 'employees',
   marketing: 'campaigns',
+  website: 'theme',
   settings: 'general',
   platform: 'policies',
 };
@@ -76,6 +79,7 @@ export function hasSubTabSupport(section: NavSection): section is keyof SubTabMa
     section === 'automation' ||
     section === 'hr' ||
     section === 'marketing' ||
+    section === 'website' ||
     section === 'settings' ||
     section === 'platform'
   );
@@ -122,6 +126,13 @@ export function getSectionSubmenus(
       return [
         { id: 'campaigns', labelKey: 'mktTabCampaigns' },
         { id: 'leadForms', labelKey: 'mktTabLeadForms' },
+      ];
+    case 'website':
+      return [
+        { id: 'theme', labelKey: 'webTabTheme' },
+        { id: 'builder', labelKey: 'webTabBuilder' },
+        { id: 'catalog', labelKey: 'webTabCatalog' },
+        { id: 'portal', labelKey: 'webTabPortal' },
       ];
     case 'finance':
       return [

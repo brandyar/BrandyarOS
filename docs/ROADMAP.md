@@ -15,8 +15,9 @@ Brandyar has transitioned from an in-browser prototype to a **self-hostable Full
 | --- | --- | --- |
 | Identity & Sessions | `[~]` Hardened v1 | Native email/password (`scrypt` + HMAC Bearer sessions in PostgreSQL), production Sign-In default (auto-bootstrap on empty first run), active sessions/devices revocation, password change, zero-SMTP password recovery (`?reset=` + admin-issued links), and auth rate limiting live. SMTP/TOTP MFA deferred. |
 | Organizations & Workspaces | `[x]` Multi-tenant live | Organizations, multi-workspace switcher, zero-SMTP invite links, 5-role server RBAC, and Platform Super Admin console live. |
-| Multi-Tenancy & Isolation | `[x]` Enforced | `workspace_id` scoped across all 58 PostgreSQL tables and API routes. |
+| Multi-Tenancy & Isolation | `[x]` Enforced | `workspace_id` scoped across all 61 PostgreSQL tables and API routes. |
 | Hybrid Golden Flow (CRM -> Sales -> Inventory/Projects -> Finance) | `[x]` Transactional v1 | Atomic PostgreSQL transactions + Double-Entry Ledger + `bigint` integer cents. |
+| Online Storefront, Page Builder & Customer Portal | `[~]` Phase 3.6.1 live | Inventory-connected storefront (`/?store=<slug>`), 3 switchable themes, 8 pluggable section blocks with live container-responsive desktop/mobile preview, and SHA-256 tokenized Customer Portal (`/?portal=<token>`). Subdomain/custom-domain routing & payment gateways next. |
 | Dual-Market & Unlimited Localization | `[x]` Active | Dynamic `platform_languages` registry (unlimited RTL/LTR languages + Super Admin Translation Studio), persistent auth language selector (`localStorage`), Jalali/Gregorian calendars, `IRT`/`USD`/`EUR`, Country Packs. |
 | Self-Hosted / Coolify Packaging | `[x]` Active | Debian 12 (`node:22-bookworm-slim`) non-root `Dockerfile`, `docker-compose.yml`, `/api/health`, `pgvector` + auto-DDL bootstrap, `/docs/DEPLOYMENT_COOLIFY.md`. |
 
@@ -139,11 +140,12 @@ Goal: Deepen operational modules for growing hybrid businesses and replace hardc
 
 ### Milestone 3.3 — HR, Compensation Plans, Marketing & Customer Support (Helpdesk)
 - [x] **HR Core & Comprehensive Profile Editing**: Full employee profile CRUD (`employees`: employee code, department assignment, custom RBAC role & per-employee granular permission overrides, phone, status `active | on_leave | inactive`, annual leave quota, and compensation formula).
-- [x] **Organizational Departments & Custom RBAC Roles**: Departments CRUD (`hr_departments` with code, manager assignment, charter, and member count) + custom workspace roles (`hr_custom_roles`) with visual module-grouped permission matrix.
+- [x] **Organizational Departments & Unified Workspace RBAC**: Departments CRUD (`hr_departments` with code, manager assignment, charter, and member count) + custom workspace roles (`hr_custom_roles`) centralized under **Settings → Roles & Access** alongside the 5-role system RBAC matrix, with per-employee assignment & granular overrides in HR.
 - [x] **Compensation Models & Tiered Commission Engine (`hr_compensation_plans`)**: Supports **Fixed Salary (`ثابت`)**, **Fixed + Commission (`ثابت + پورسانت`)**, and **Commission Only (`فقط پورسانت`)** with **Marginal Tiered (`پله‌ای مازاد` / progressive brackets)**, **Non-Marginal Tiered (`پله‌ای غیرمازاد` / reached-slab rate on total volume)**, and **Flat Rate (`درصد ثابت`)** modes, plus an interactive **Live Commission & Payroll Simulator**.
+- [x] **Official Payslips & Payroll Disbursement (`hr_payslips`)**: Single and monthly batch payslip generation (base salary + tiered commission + bonuses − tax − insurance − disbursed salary advances), balanced Double-Entry Ledger posting upon payment, and official A4 printable/downloadable payslip vouchers.
 - [x] **Daily & Hourly Leave Requests + Leave Quota Balance (`hr_leave_requests`)**: Daily (`startDate → endDate`) and Hourly (`startTime → endTime`, `hoursCount`) leave requests with live annual quota tracking (`used / remaining days`).
 - [x] **Salary Advances Connected to Double-Entry General Ledger (`hr_salary_advances`)**: Request, approve/reject, and disburse salary advances with atomic balanced Double-Entry Ledger posting (`Dr 1150 پیش‌پرداخت و مساعده کارکنان / Cr 1010 نقد و بانک عملیاتی`) and automatic payroll net-payable deduction.
-- [x] **Marketing & Public Lead Capture**: Marketing campaigns CRUD (`marketing_campaigns`), public standalone **Lead Capture Forms** (`lead_forms`, `?leadForm=<slug>`) connected directly to CRM leads + automation triggers (`lead.captured`).
+- [x] **Marketing & Public Lead Capture (v1)**: Marketing campaigns CRUD (`marketing_campaigns`), public standalone **Lead Capture Forms** (`lead_forms`, `?leadForm=<slug>`) connected directly to CRM leads + automation triggers (`lead.captured`).
 - [ ] **HR Attendance & Helpdesk**: Visual org chart tree, shift/attendance clock-in logs, and Customer Support ticket inbox / SLAs / KB.
 
 ### Milestone 3.4 — Real Workflow Automation Engine
@@ -153,6 +155,29 @@ Goal: Deepen operational modules for growing hybrid businesses and replace hardc
 ### Milestone 3.5 — Import/Export & Reporting
 - [x] **CSV Export & Bulk CSV Import**: RFC-4180 CSV export across 7 core resources (`parties`, `catalog`, `orders`, `invoices`, `vendor_bills`, `expenses`, `ledger`) and validated bulk CSV import for CRM Parties & Catalog items with row-level error reporting and skipped-row summaries.
 - [ ] Excel/PDF bulk templates, custom column mapping UI, and scheduled email report delivery.
+
+### Milestone 3.6 — Online Storefront, Modular Website Builder & Customer Portal (Priority 1)
+> **Architecture:** Schema-driven **Theme Token + Section Block Registry** (Shopify Online Store 2.0 / Odoo Website pattern) with CSS Container Query responsiveness (`@container`) so new themes and widgets plug in cleanly without rewriting existing stores.
+- [x] **Phase 3.6.1 — Core Storefront, Visual Site Studio & Customer Portal:**
+  - Dedicated `website` workspace module (`store_configs`, `store_pages`, `customer_portal_tokens`) with live catalog publishing controls (`is_published`, `is_featured`, store descriptions, product images, compare-at prices) directly on Inventory items.
+  - **Theme & Design Token System**: 3 built-in switchable themes (`Minimal Studio`, `Editorial Retail`, `B2B Supply Catalog`) with brand colors, logo, button style (`pill | rounded | sharp`), announcement bar, and contact info without losing page content.
+  - **Modular Section Block Registry & Live Builder**: 8 composable blocks (`hero`, `categories`, `featured_products`, `promo_strip`, `trust_badges`, `testimonials`, `faq`, `rich_text`) with add/remove/reorder/visibility controls and live container-responsive Desktop/Mobile preview.
+  - **Public Storefront (`/?store=<slug>`)**: live search, category filtering, variant selector modal, slide-over shopping cart, and server-authoritative checkout that atomically creates/matches a CRM Party, creates a `SO-WEB-*` Sales Order, reserves inventory stock, and mints a 30-day Customer Portal token.
+  - **Dedicated Customer Portal (`/?portal=<token>`)**: SHA-256 hashed, revocable, expirable tokenized links strictly scoped to `(workspaceId, partyId)` showing Order progress, Invoices (with paid/remaining balance & printable official view), Quotes (with 1-click **Online Quote Acceptance**), Contracts & Milestones, and Shared Files.
+- [ ] **Phase 3.6.2 — Tenant Subdomains, Custom Domains, Multi-Page Builder & Payments:**
+  - **Host-Header Multi-Tenant Routing**: automatic tenant subdomains (`<slug>.brandyar.ir` alongside `app.brandyar.ir` for the ERP shell via Wildcard DNS + SSL) + white-label `custom_domain` mapping (`shop.clientbrand.ir`), while retaining `/?store=<slug>` fallback for local dev & preview environments.
+  - **Multi-Page Storefront & Lead Forms**: unlimited custom pages (`/about`, `/terms`, campaign landing pages), embedded CRM `LeadFormBlock`, and shipping methods / delivery fee rules at checkout.
+  - **Pluggable Payment Gateways**: Country-Pack payment adapter interface (Iranian gateways such as Zarinpal/Zibal + Stripe for global workspaces) with verified webhook callbacks & automatic invoice settlement.
+- [ ] **Phase 3.6.3 — Technical SEO, Reviews & Theme Ecosystem:**
+  - Server-injected SEO meta/OpenGraph tags per store/page, automatic `sitemap.xml` & `robots.txt`, customer product reviews, blog/article blocks, and additional vertical theme presets.
+
+### Milestone 3.7 — Marketing Growth Suite Completion (Priority 2 — Builds on Storefront)
+> **Goal:** Upgrade Marketing from basic campaign logging + lead forms into an end-to-end growth & attribution engine connected directly to CRM, Storefront, Sales, and Finance.
+- [ ] **Dynamic Audience Segments (`marketing_segments`)**: filter and save live customer/lead cohorts from CRM & Sales (e.g., VIP LTV, repeat buyers, inactive 60+ days, specific source/tag, product category buyers).
+- [ ] **Discount Codes & Promotional Campaigns (`marketing_coupons`)**: percentage/fixed coupons, minimum order thresholds, usage caps, expiry windows, and automatic redemption inside Storefront Checkout & Sales Orders.
+- [ ] **UTM Attribution & Real Campaign ROI Analytics**: auto-capture `utm_source / utm_medium / utm_campaign` from Storefront & Lead Forms onto CRM Parties/Deals/Orders, computing true Cost-per-Lead (CPL), conversion funnel, and attributed revenue directly from settled Finance invoices.
+- [ ] **Campaign Landing Pages & Multi-Channel Broadcasts**: one-click campaign landing pages powered by the Milestone 3.6 Section Builder, reusable SMS/Email/Webhook message templates, scheduled sends, and delivery/click logs.
+- [ ] **Lifecycle & Retention Automations**: abandoned-inquiry follow-ups, post-purchase thank-you/portal links, and win-back workflows wired into the Milestone 3.4 Automation Engine.
 
 ---
 
@@ -201,8 +226,9 @@ Goal: Scale Brandyar across all three deployment models (**Brandyar Cloud**, **D
 
 ## Recommended Next Action (Post-v1.0 Priorities)
 
-With **Phase 1 Core Foundation + Zero-SMTP Password Recovery + Unlimited Multi-Language Engine**, **Phase 2 Core Modules (including CRM Duplicate Merge, Project Calendar/Gantt & Comments, Contracts, Customization)**, **Phase 3 Operational Modules (3.1 Inventory/Procurement, Sales Cancellations/Returns, HR Employees & Leaves, Marketing & Public Lead Forms, Custom Automation Rules & Logs, CSV Import/Export)**, and **Phase 4.3 (MCP Server & Scoped API Keys)** complete and production-ready:
-1. **Phase 4.2 — AI Business Assistant & Semantic Search (PGVector)**: embed workspace records into `pgvector` columns with strict `workspace_id` + RBAC filtering and permission-aware AI insights.
-2. **Phase 4.1 — Custom Fields & Dashboards**: workspace-defined custom fields (`custom_field_definitions`, `custom_field_values`) and saved custom views.
-3. **Phase 3.3 (Helpdesk) & Phase 3.2 (Channel Tagging / Partial Fulfillment)**: add customer support ticketing with SLAs and multi-channel order attribution.
+With **Phase 1 Core Foundation**, **Phase 2 Core Modules**, **Phase 3 Operational Modules (3.1 High-Scale Inventory & Procurement, Sales Cancellations/Returns, Complete HR/Payroll & Unified Settings RBAC, Marketing v1, Custom Automation Rules & Logs, CSV Import/Export, and 3.6.1 Online Storefront, Page Builder & Customer Portal)**, and **Phase 4.3 (MCP Server & Scoped API Keys)** complete and production-ready:
+1. **Milestone 3.6.2 — Tenant Subdomains, Custom Domains, Multi-Page Builder & Payment Gateways**: add host-header routing (`<slug>.domain.com` + custom domains), multi-page storefront management, shipping rules, and pluggable payment adapters (Zarinpal/Zibal & Stripe).
+2. **Milestone 3.7 — Marketing Growth Suite Completion**: layer dynamic CRM audience segments, discount coupon codes redeemed inside Storefront Checkout, UTM/ROI attribution, and campaign landing pages directly on top of Storefront & Finance.
+3. **Phase 4.2 — AI Business Assistant & Semantic Search (PGVector)**: embed workspace records into `pgvector` columns with strict `workspace_id` + RBAC filtering and permission-aware AI insights.
+4. **Phase 4.1 — Custom Fields & Dashboards**: workspace-defined custom fields (`custom_field_definitions`, `custom_field_values`) and saved custom views.
 

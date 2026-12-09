@@ -321,6 +321,23 @@ export function createInitialWorkspaceState(): WorkspaceState {
         subscribes: ['crm.party.created'],
         enabled: false,
       },
+      {
+        id: 'website',
+        name: { fa: 'فروشگاه و سایت', en: 'Website & Store' },
+        category: { fa: 'تجارت', en: 'Commerce' },
+        description: {
+          fa: 'سایت‌ساز بلوک‌محور، فروشگاه آنلاین متصل به انبار و فروش، و پرتال اختصاصی پیگیری مشتریان.',
+          en: 'Block-based website builder, live inventory storefront, and tokenized customer portal.',
+        },
+        version: '1.0.0',
+        author: 'Brandyar Core',
+        dependencies: ['inventory', 'sales'],
+        optionalDependencies: ['crm', 'finance'],
+        permissions: ['sales:read', 'sales:write', 'inventory:read'],
+        emits: ['store.order.placed', 'portal.quote.accepted'],
+        subscribes: ['inventory.item.updated'],
+        enabled: true,
+      },
     ],
     parties: [
       {
