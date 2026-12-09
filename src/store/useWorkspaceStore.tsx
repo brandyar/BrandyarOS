@@ -60,6 +60,9 @@ import type {
   CalendarSystem,
   CascadeNotice,
   CatalogItemType,
+  CommissionTier,
+  CommissionTierMode,
+  CompensationModelType,
   ContractBillingCycle,
   ContractStatus,
   CountryPackId,
@@ -70,6 +73,7 @@ import type {
   DuplicatePartyGroup,
   ExpenseStatus,
   FileFolder,
+  LeaveDurationUnit,
   LeaveStatus,
   LeaveType,
   LinkedEntityType,
@@ -681,37 +685,153 @@ interface WorkspaceContextValue {
   createEmployee: (input: {
     nameFa: string;
     nameEn: string;
+    employeeCode?: string;
     roleFa: string;
     roleEn: string;
-    departmentFa: string;
-    departmentEn: string;
+    departmentFa?: string;
+    departmentEn?: string;
+    departmentId?: string | null;
     email: string;
+    phone?: string;
     status?: 'active' | 'on_leave' | 'inactive';
+    customRoleId?: string | null;
+    customPermissions?: PermissionKey[];
+    compensationPlanId?: string | null;
+    compensationType?: CompensationModelType;
+    commissionTierMode?: CommissionTierMode;
+    baseSalaryUsd?: number;
+    flatCommissionPercent?: number;
+    commissionTiers?: CommissionTier[];
+    monthlySalesVolumeUsd?: number;
+    annualLeaveQuotaDays?: number;
   }) => Promise<boolean>;
   updateEmployee: (
     employeeId: string,
     patch: {
       nameFa?: string;
       nameEn?: string;
+      employeeCode?: string;
       roleFa?: string;
       roleEn?: string;
       departmentFa?: string;
       departmentEn?: string;
+      departmentId?: string | null;
+      email?: string;
+      phone?: string;
       status?: 'active' | 'on_leave' | 'inactive';
+      customRoleId?: string | null;
+      customPermissions?: PermissionKey[];
+      compensationPlanId?: string | null;
+      compensationType?: CompensationModelType;
+      commissionTierMode?: CommissionTierMode;
+      baseSalaryUsd?: number;
+      flatCommissionPercent?: number;
+      commissionTiers?: CommissionTier[];
+      monthlySalesVolumeUsd?: number;
+      annualLeaveQuotaDays?: number;
     },
   ) => Promise<boolean>;
   deleteEmployee: (employeeId: string) => Promise<boolean>;
+  createDepartment: (input: {
+    code: string;
+    nameFa: string;
+    nameEn: string;
+    managerEmployeeId?: string | null;
+    descriptionFa?: string;
+    descriptionEn?: string;
+  }) => Promise<boolean>;
+  updateDepartment: (
+    departmentId: string,
+    patch: {
+      code?: string;
+      nameFa?: string;
+      nameEn?: string;
+      managerEmployeeId?: string | null;
+      descriptionFa?: string;
+      descriptionEn?: string;
+    },
+  ) => Promise<boolean>;
+  deleteDepartment: (departmentId: string) => Promise<boolean>;
+  createCustomRole: (input: {
+    nameFa: string;
+    nameEn: string;
+    descriptionFa?: string;
+    descriptionEn?: string;
+    permissions: PermissionKey[];
+  }) => Promise<boolean>;
+  updateCustomRole: (
+    roleId: string,
+    patch: {
+      nameFa?: string;
+      nameEn?: string;
+      descriptionFa?: string;
+      descriptionEn?: string;
+      permissions?: PermissionKey[];
+    },
+  ) => Promise<boolean>;
+  deleteCustomRole: (roleId: string) => Promise<boolean>;
+  createCompensationPlan: (input: {
+    nameFa: string;
+    nameEn: string;
+    compensationType: CompensationModelType;
+    commissionTierMode: CommissionTierMode;
+    baseSalaryUsd: number;
+    flatCommissionPercent?: number;
+    tiers?: CommissionTier[];
+  }) => Promise<boolean>;
+  updateCompensationPlan: (
+    planId: string,
+    patch: {
+      nameFa?: string;
+      nameEn?: string;
+      compensationType?: CompensationModelType;
+      commissionTierMode?: CommissionTierMode;
+      baseSalaryUsd?: number;
+      flatCommissionPercent?: number;
+      tiers?: CommissionTier[];
+    },
+  ) => Promise<boolean>;
+  deleteCompensationPlan: (planId: string) => Promise<boolean>;
   createLeaveRequest: (input: {
     employeeId: string;
     leaveType: LeaveType;
+    durationUnit?: LeaveDurationUnit;
     startDate: string;
-    endDate: string;
+    endDate?: string;
+    startTime?: string;
+    endTime?: string;
+    hoursCount?: number;
     reason: string;
   }) => Promise<boolean>;
   reviewLeaveRequest: (
     leaveId: string,
     status: Extract<LeaveStatus, 'approved' | 'rejected'>,
   ) => Promise<boolean>;
+  createSalaryAdvance: (input: {
+    employeeId: string;
+    amountUsd: number;
+    reason: string;
+    repaymentMonth: string;
+  }) => Promise<boolean>;
+  reviewSalaryAdvance: (
+    advanceId: string,
+    status: 'approved' | 'rejected',
+  ) => Promise<boolean>;
+  paySalaryAdvance: (advanceId: string) => Promise<boolean>;
+  createPayslip: (input: {
+    employeeId?: string;
+    batchAllActive?: boolean;
+    periodLabel: string;
+    baseSalaryUsd?: number;
+    salesVolumeUsd?: number;
+    commissionUsd?: number;
+    bonusUsd?: number;
+    advanceDeductionUsd?: number;
+    otherDeductionUsd?: number;
+    notes?: string;
+  }) => Promise<boolean>;
+  payPayslip: (payslipId: string) => Promise<boolean>;
+  deletePayslip: (payslipId: string) => Promise<boolean>;
   createCampaign: (input: {
     nameFa: string;
     nameEn: string;
@@ -2074,12 +2194,25 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const createEmployee = (input: {
     nameFa: string;
     nameEn: string;
+    employeeCode?: string;
     roleFa: string;
     roleEn: string;
-    departmentFa: string;
-    departmentEn: string;
+    departmentFa?: string;
+    departmentEn?: string;
+    departmentId?: string | null;
     email: string;
+    phone?: string;
     status?: 'active' | 'on_leave' | 'inactive';
+    customRoleId?: string | null;
+    customPermissions?: PermissionKey[];
+    compensationPlanId?: string | null;
+    compensationType?: CompensationModelType;
+    commissionTierMode?: CommissionTierMode;
+    baseSalaryUsd?: number;
+    flatCommissionPercent?: number;
+    commissionTiers?: CommissionTier[];
+    monthlySalesVolumeUsd?: number;
+    annualLeaveQuotaDays?: number;
   }) => {
     return runMutation('/api/workspace/hr/employees', 'POST', input);
   };
@@ -2089,11 +2222,25 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     patch: {
       nameFa?: string;
       nameEn?: string;
+      employeeCode?: string;
       roleFa?: string;
       roleEn?: string;
       departmentFa?: string;
       departmentEn?: string;
+      departmentId?: string | null;
+      email?: string;
+      phone?: string;
       status?: 'active' | 'on_leave' | 'inactive';
+      customRoleId?: string | null;
+      customPermissions?: PermissionKey[];
+      compensationPlanId?: string | null;
+      compensationType?: CompensationModelType;
+      commissionTierMode?: CommissionTierMode;
+      baseSalaryUsd?: number;
+      flatCommissionPercent?: number;
+      commissionTiers?: CommissionTier[];
+      monthlySalesVolumeUsd?: number;
+      annualLeaveQuotaDays?: number;
     },
   ) => {
     return runMutation(
@@ -2110,11 +2257,123 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
+  const createDepartment = (input: {
+    code: string;
+    nameFa: string;
+    nameEn: string;
+    managerEmployeeId?: string | null;
+    descriptionFa?: string;
+    descriptionEn?: string;
+  }) => {
+    return runMutation('/api/workspace/hr/departments', 'POST', input);
+  };
+
+  const updateDepartment = (
+    departmentId: string,
+    patch: {
+      code?: string;
+      nameFa?: string;
+      nameEn?: string;
+      managerEmployeeId?: string | null;
+      descriptionFa?: string;
+      descriptionEn?: string;
+    },
+  ) => {
+    return runMutation(
+      `/api/workspace/hr/departments/${encodeURIComponent(departmentId)}`,
+      'PATCH',
+      patch,
+    );
+  };
+
+  const deleteDepartment = (departmentId: string) => {
+    return runMutation(
+      `/api/workspace/hr/departments/${encodeURIComponent(departmentId)}`,
+      'DELETE',
+    );
+  };
+
+  const createCustomRole = (input: {
+    nameFa: string;
+    nameEn: string;
+    descriptionFa?: string;
+    descriptionEn?: string;
+    permissions: PermissionKey[];
+  }) => {
+    return runMutation('/api/workspace/hr/custom-roles', 'POST', input);
+  };
+
+  const updateCustomRole = (
+    roleId: string,
+    patch: {
+      nameFa?: string;
+      nameEn?: string;
+      descriptionFa?: string;
+      descriptionEn?: string;
+      permissions?: PermissionKey[];
+    },
+  ) => {
+    return runMutation(
+      `/api/workspace/hr/custom-roles/${encodeURIComponent(roleId)}`,
+      'PATCH',
+      patch,
+    );
+  };
+
+  const deleteCustomRole = (roleId: string) => {
+    return runMutation(
+      `/api/workspace/hr/custom-roles/${encodeURIComponent(roleId)}`,
+      'DELETE',
+    );
+  };
+
+  const createCompensationPlan = (input: {
+    nameFa: string;
+    nameEn: string;
+    compensationType: CompensationModelType;
+    commissionTierMode: CommissionTierMode;
+    baseSalaryUsd: number;
+    flatCommissionPercent?: number;
+    tiers?: CommissionTier[];
+  }) => {
+    return runMutation('/api/workspace/hr/compensation-plans', 'POST', input);
+  };
+
+  const updateCompensationPlan = (
+    planId: string,
+    patch: {
+      nameFa?: string;
+      nameEn?: string;
+      compensationType?: CompensationModelType;
+      commissionTierMode?: CommissionTierMode;
+      baseSalaryUsd?: number;
+      flatCommissionPercent?: number;
+      tiers?: CommissionTier[];
+    },
+  ) => {
+    return runMutation(
+      `/api/workspace/hr/compensation-plans/${encodeURIComponent(planId)}`,
+      'PATCH',
+      patch,
+    );
+  };
+
+  const deleteCompensationPlan = (planId: string) => {
+    return runMutation(
+      `/api/workspace/hr/compensation-plans/${encodeURIComponent(planId)}`,
+      'DELETE',
+    );
+  };
+
   const createLeaveRequest = (input: {
     employeeId: string;
     leaveType: LeaveType;
+    durationUnit?: LeaveDurationUnit;
     startDate: string;
-    endDate: string;
+    endDate?: string;
+    startTime?: string;
+    endTime?: string;
+    hoursCount?: number;
     reason: string;
   }) => {
     return runMutation('/api/workspace/hr/leaves', 'POST', input);
@@ -2128,6 +2387,62 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       `/api/workspace/hr/leaves/${encodeURIComponent(leaveId)}/review`,
       'PATCH',
       { status },
+    );
+  };
+
+  const createSalaryAdvance = (input: {
+    employeeId: string;
+    amountUsd: number;
+    reason: string;
+    repaymentMonth: string;
+  }) => {
+    return runMutation('/api/workspace/hr/advances', 'POST', input);
+  };
+
+  const reviewSalaryAdvance = (
+    advanceId: string,
+    status: 'approved' | 'rejected',
+  ) => {
+    return runMutation(
+      `/api/workspace/hr/advances/${encodeURIComponent(advanceId)}/review`,
+      'PATCH',
+      { status },
+    );
+  };
+
+  const paySalaryAdvance = (advanceId: string) => {
+    return runMutation(
+      `/api/workspace/hr/advances/${encodeURIComponent(advanceId)}/pay`,
+      'POST',
+    );
+  };
+
+  const createPayslip = (input: {
+    employeeId?: string;
+    batchAllActive?: boolean;
+    periodLabel: string;
+    baseSalaryUsd?: number;
+    salesVolumeUsd?: number;
+    commissionUsd?: number;
+    bonusUsd?: number;
+    advanceDeductionUsd?: number;
+    otherDeductionUsd?: number;
+    notes?: string;
+  }) => {
+    return runMutation('/api/workspace/hr/payslips', 'POST', input);
+  };
+
+  const payPayslip = (payslipId: string) => {
+    return runMutation(
+      `/api/workspace/hr/payslips/${encodeURIComponent(payslipId)}/pay`,
+      'POST',
+    );
+  };
+
+  const deletePayslip = (payslipId: string) => {
+    return runMutation(
+      `/api/workspace/hr/payslips/${encodeURIComponent(payslipId)}`,
+      'DELETE',
     );
   };
 
@@ -2481,8 +2796,23 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         createEmployee,
         updateEmployee,
         deleteEmployee,
+        createDepartment,
+        updateDepartment,
+        deleteDepartment,
+        createCustomRole,
+        updateCustomRole,
+        deleteCustomRole,
+        createCompensationPlan,
+        updateCompensationPlan,
+        deleteCompensationPlan,
         createLeaveRequest,
         reviewLeaveRequest,
+        createSalaryAdvance,
+        reviewSalaryAdvance,
+        paySalaryAdvance,
+        createPayslip,
+        payPayslip,
+        deletePayslip,
         createCampaign,
         updateCampaign,
         deleteCampaign,

@@ -119,6 +119,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
   const [catQuery, setCatQuery] = useState('');
   const [catTypeFilter, setCatTypeFilter] = useState<'all' | CatalogItemType>('all');
   const [catCategoryFilter, setCatCategoryFilter] = useState<string>('all');
+  const [catStockFilter, setCatStockFilter] = useState<'all' | 'low_stock'>('all');
 
   const [movPage, setMovPage] = useState(1);
   const [movPageSize, setMovPageSize] = useState(10);
@@ -140,6 +141,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
     filters: {
       itemType: catTypeFilter,
       categoryId: catCategoryFilter,
+      status: catStockFilter,
     },
     enabled: tab === 'catalog',
     initialItems: state.catalog,
@@ -198,9 +200,19 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
     () => state.catalog.filter((c) => c.itemType === 'PHYSICAL_PRODUCT'),
     [state.catalog],
   );
-  const serviceItemsCount = state.catalog.length - physicalItems.length;
+  const totalCatalogCount = state.catalogMetrics?.totalCatalogCount ?? state.catalog.length;
+  const physicalItemsCount = state.catalogMetrics?.physicalItemsCount ?? physicalItems.length;
+  const serviceItemsCount =
+    state.catalogMetrics?.serviceItemsCount ?? state.catalog.length - physicalItems.length;
 
   const catalogStockMetrics = useMemo(() => {
+    if (state.catalogMetrics) {
+      return {
+        availableUnits: state.catalogMetrics.availableUnits,
+        reservedUnits: state.catalogMetrics.reservedUnits,
+        totalCostValueUsd: state.catalogMetrics.totalCostValueUsd,
+      };
+    }
     let availableUnits = 0;
     let reservedUnits = 0;
     let totalCostValueUsd = 0;
@@ -210,7 +222,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
       totalCostValueUsd += item.stockOnHand * (item.costPriceUsd ?? 0);
     }
     return { availableUnits, reservedUnits, totalCostValueUsd };
-  }, [physicalItems]);
+  }, [state.catalogMetrics, physicalItems]);
 
   const lowStockItems = useMemo(
     () =>
@@ -219,7 +231,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
       ),
     [state.catalog],
   );
-  const lowStockCount = lowStockItems.length;
+  const lowStockCount = state.catalogMetrics?.lowStockCount ?? lowStockItems.length;
 
   // Low-Stock Reorder PO Modal State
   const [reorderModalOpen, setReorderModalOpen] = useState(false);
@@ -297,7 +309,20 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
   };
 
   const warehouseSummaries = useMemo(() => {
+    const serverWhMap = new Map(
+      (state.catalogMetrics?.warehouses ?? []).map((w) => [w.warehouseId, w]),
+    );
     return state.warehouses.map((wh) => {
+      const serverAgg = serverWhMap.get(wh.id);
+      if (serverAgg) {
+        return {
+          warehouse: wh,
+          skuCount: serverAgg.skuCount,
+          totalUnits: serverAgg.totalUnits,
+          totalReserved: serverAgg.totalReserved,
+          totalCostValueUsd: serverAgg.totalCostValueUsd,
+        };
+      }
       const stocks = state.warehouseStocks.filter((s) => s.warehouseId === wh.id);
       const itemSet = new Set(stocks.filter((s) => s.quantityOnHand > 0).map((s) => s.catalogItemId));
       let totalUnits = 0;
@@ -319,7 +344,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
         totalCostValueUsd: Number(totalCostValueUsd.toFixed(2)),
       };
     });
-  }, [state.warehouses, state.warehouseStocks, catalogMap]);
+  }, [state.warehouses, state.catalogMetrics, state.warehouseStocks, catalogMap]);
 
   // --- Modal 1: New Catalog Item ---
   const [newItemOpen, setNewItemOpen] = useState(false);
@@ -438,8 +463,13 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
   // --- Modal 4: Product Variants Manager ---
   const [variantItemId, setVariantItemId] = useState<string | null>(null);
   const variantItem = useMemo(
-    () => (variantItemId ? state.catalog.find((c) => c.id === variantItemId) ?? null : null),
-    [variantItemId, state.catalog],
+    () =>
+      variantItemId
+        ? catalogQuery.items.find((c) => c.id === variantItemId) ??
+          state.catalog.find((c) => c.id === variantItemId) ??
+          null
+        : null,
+    [variantItemId, catalogQuery.items, state.catalog],
   );
   const [varSku, setVarSku] = useState('');
   const [varBarcode, setVarBarcode] = useState('');
@@ -716,7 +746,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
             )}
           </h2>
           <div className="text-[12.5px] text-[#6e6e73] tabular-nums">
-            {formatNumber(state.catalog.length, locale)} {t(locale, 'itemsSummary')} ·{' '}
+            {formatNumber(totalCatalogCount, locale)} {t(locale, 'itemsSummary')} ·{' '}
             {formatNumber(state.warehouses.length, locale)} {t(locale, 'invWarehousesCountLabel')} ·{' '}
             <span className={lowStockCount > 0 ? 'text-amber-700 font-medium' : ''}>
               {formatNumber(lowStockCount, locale)} {t(locale, 'lowStockAlert')}
@@ -751,7 +781,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
                 <Upload className="h-3.5 w-3.5" />
                 <span>{t(locale, 'csvImportBtn')}</span>
               </button>
-              {lowStockItems.length > 0 && (
+              {lowStockCount > 0 && lowStockItems.length > 0 && (
                 <button
                   type="button"
                   onClick={openReorderModal}
@@ -759,7 +789,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   <span>
-                    {t(locale, 'invReorderPoBtn')} ({formatNumber(lowStockItems.length, locale)})
+                    {t(locale, 'invReorderPoBtn')} ({formatNumber(lowStockCount, locale)})
                   </span>
                 </button>
               )}
@@ -845,10 +875,10 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
                 <Package className="w-4 h-4 text-[#0071e3]" />
               </div>
               <div className="font-display text-[24px] font-semibold text-[#1d1d1f] tabular-nums">
-                {formatNumber(state.catalog.length, locale)}
+                {formatNumber(totalCatalogCount, locale)}
               </div>
               <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
-                {formatNumber(physicalItems.length, locale)} · {formatNumber(serviceItemsCount, locale)} ({t(locale, 'invKpiPhysicalVsService')})
+                {formatNumber(physicalItemsCount, locale)} · {formatNumber(serviceItemsCount, locale)} ({t(locale, 'invKpiPhysicalVsService')})
               </div>
             </div>
 
@@ -917,6 +947,18 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
 
               <div className="flex flex-wrap items-center gap-2">
                 <select
+                  value={catStockFilter}
+                  onChange={(e) => {
+                    setCatStockFilter(e.target.value as 'all' | 'low_stock');
+                    setCatPage(1);
+                  }}
+                  className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                >
+                  <option value="all">{t(locale, 'invFilterAllStock')}</option>
+                  <option value="low_stock">{t(locale, 'invFilterLowStockOnly')}</option>
+                </select>
+
+                <select
                   value={catCategoryFilter}
                   onChange={(e) => {
                     setCatCategoryFilter(e.target.value);
@@ -973,9 +1015,10 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
                       const available = item.stockOnHand - item.stockReserved;
                       const isLow = item.trackInventory && available <= item.reorderPoint;
                       const cat = item.categoryId ? categoryMap.get(item.categoryId) : undefined;
-                      const itemWhStocks = state.warehouseStocks.filter(
-                        (s) => s.catalogItemId === item.id && s.quantityOnHand > 0,
-                      );
+                      const itemWhStocks = (
+                        item.warehouseStocks ??
+                        state.warehouseStocks.filter((s) => s.catalogItemId === item.id)
+                      ).filter((s) => s.quantityOnHand > 0);
                       const whQtyByWh = new Map<string, number>();
                       for (const st of itemWhStocks) {
                         whQtyByWh.set(st.warehouseId, (whQtyByWh.get(st.warehouseId) ?? 0) + st.quantityOnHand);
@@ -1260,11 +1303,18 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
                           </td>
                           <td className="px-4 py-3.5">
                             <div className="font-medium text-[#1d1d1f]">
-                              {cat ? pickText(cat.name, locale) : mov.catalogItemId}
+                              {mov.itemName
+                                ? pickText(mov.itemName, locale)
+                                : cat
+                                  ? pickText(cat.name, locale)
+                                  : mov.catalogItemId}
                             </div>
-                            {variant && (
+                            {(mov.variantSku || variant) && (
                               <div className="text-[11.5px] text-[#6e6e73] font-mono">
-                                {variant.sku} · {pickText(variant.name, locale)}
+                                {mov.variantSku ?? variant?.sku}
+                                {(mov.variantName || variant?.name) && (
+                                  <> · {pickText((mov.variantName ?? variant?.name)!, locale)}</>
+                                )}
                               </div>
                             )}
                           </td>
@@ -1877,7 +1927,8 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
                 </div>
               ) : (
                 state.categories.map((cat) => {
-                  const count = state.catalog.filter((i) => i.categoryId === cat.id).length;
+                  const count =
+                    cat.itemCount ?? state.catalog.filter((i) => i.categoryId === cat.id).length;
                   return (
                     <div key={cat.id} className="py-2.5 flex items-center justify-between gap-3">
                       <div>

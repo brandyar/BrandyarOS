@@ -15,7 +15,7 @@ Brandyar has transitioned from an in-browser prototype to a **self-hostable Full
 | --- | --- | --- |
 | Identity & Sessions | `[~]` Hardened v1 | Native email/password (`scrypt` + HMAC Bearer sessions in PostgreSQL), production Sign-In default (auto-bootstrap on empty first run), active sessions/devices revocation, password change, zero-SMTP password recovery (`?reset=` + admin-issued links), and auth rate limiting live. SMTP/TOTP MFA deferred. |
 | Organizations & Workspaces | `[x]` Multi-tenant live | Organizations, multi-workspace switcher, zero-SMTP invite links, 5-role server RBAC, and Platform Super Admin console live. |
-| Multi-Tenancy & Isolation | `[x]` Enforced | `workspace_id` scoped across all 54 PostgreSQL tables and API routes. |
+| Multi-Tenancy & Isolation | `[x]` Enforced | `workspace_id` scoped across all 58 PostgreSQL tables and API routes. |
 | Hybrid Golden Flow (CRM -> Sales -> Inventory/Projects -> Finance) | `[x]` Transactional v1 | Atomic PostgreSQL transactions + Double-Entry Ledger + `bigint` integer cents. |
 | Dual-Market & Unlimited Localization | `[x]` Active | Dynamic `platform_languages` registry (unlimited RTL/LTR languages + Super Admin Translation Studio), persistent auth language selector (`localStorage`), Jalali/Gregorian calendars, `IRT`/`USD`/`EUR`, Country Packs. |
 | Self-Hosted / Coolify Packaging | `[x]` Active | Debian 12 (`node:22-bookworm-slim`) non-root `Dockerfile`, `docker-compose.yml`, `/api/health`, `pgvector` + auto-DDL bootstrap, `/docs/DEPLOYMENT_COOLIFY.md`. |
@@ -55,7 +55,7 @@ Goal: Solidify the Platform Core contracts (`Organization -> Workspace -> Member
 ### Milestone 1.2 — Granular RBAC & Permission Engine
 - [x] Server-enforced RBAC policy engine (`owner`, `admin`, `manager`, `member`, `viewer`) with granular `module:action` middleware (`requirePermission`) on all workspace routes.
 - [x] Live 5-role RBAC matrix & member role management in Settings, with audit logging of permission changes.
-- [ ] Custom user-defined workspace roles & attribute-based record rules.
+- [x] Custom user-defined workspace roles (`hr_custom_roles`) & per-employee granular `PermissionKey[]` overrides enforced dynamically in `requireAuth` (`resolveEffectiveWorkspacePermissions`).
 
 ### Milestone 1.3 — Account Security & Session Lifecycle
 - [x] Active Sessions & Devices screen (view sessions with device/IP/last-seen metadata, revoke individual devices, revoke all other sessions).
@@ -130,16 +130,21 @@ Goal: Deepen operational modules for growing hybrid businesses and replace hardc
 - [x] Catalog categories (`product_categories`), product variants/attributes (`product_variants`), barcode/GTIN & cost pricing (`cost_price_cents`), and multi-warehouse stock balances (`warehouses`, `warehouse_stocks`).
 - [x] Full warehouse operations (`stock_movements`): stock receipts, issues, inter-warehouse transfers, stock adjustments, and PO goods receipts with server-side pagination and warehouse filters.
 - [x] **Procurement & Accounts Payable**: Suppliers (`parties`), Purchase Orders (`purchase_orders`) with partial/full Goods Receipts, Vendor Bills (`vendor_bills` & `vendor_bill_payments`), balanced Double-Entry Ledger postings (`Dr 1200 Inventory + Dr 2150 Input Tax / Cr 2010 AP` and `Dr 2010 AP / Cr 1010 Cash`), Cash Flow outflows, and **AP Aging (`0–30d / 31–60d / 61–90d / 90+d`)**.
+- [x] **High-Scale Catalog & PostgreSQL Indexing (10k+ SKUs & Variants)**: 16 composite B-Tree & partial PostgreSQL indexes (`idx_catalog_ws_sku`, `idx_catalog_ws_barcode`, `idx_catalog_ws_type_cat`, `idx_catalog_ws_low_stock`, `idx_variants_ws_sku`, `idx_variants_ws_barcode`, `idx_variants_ws_item`, `idx_wh_stocks_ws_item`, `idx_wh_stocks_ws_wh`, etc.), O(1) bounded initial state hydration (`limit 100` + low-stock priority slice + scoped variant/stock joins), SQL-level KPI & per-warehouse/per-category aggregates (`catalogMetrics`), cross-variant SKU/barcode/name search, server-side `low_stock` filter, and page-scoped `warehouseStocks` & `stockMovements` label batching.
 
 ### Milestone 3.2 — Sales & Multi-Channel Orders
 - [x] Hybrid Sales Orders + Tax/Discount calculation, dispatch warehouse selection, order cancellations, and **order returns** with atomic inventory stock restoration and reversing Double-Entry Ledger / Credit Note entries.
 - [ ] Shipping charges, partial fulfillment, and order change history.
 - [ ] Sales channel tagging (Direct, Web Store, API/POS) and sales performance reports.
 
-### Milestone 3.3 — HR, Marketing & Customer Support (Helpdesk)
-- [x] **HR Core**: Employee directory CRUD (`hr_employees`), status management (`active | on_leave | inactive`), and **Leave Request & Approval workflow** (`hr_leave_requests`: annual, sick, remote, unpaid).
+### Milestone 3.3 — HR, Compensation Plans, Marketing & Customer Support (Helpdesk)
+- [x] **HR Core & Comprehensive Profile Editing**: Full employee profile CRUD (`employees`: employee code, department assignment, custom RBAC role & per-employee granular permission overrides, phone, status `active | on_leave | inactive`, annual leave quota, and compensation formula).
+- [x] **Organizational Departments & Custom RBAC Roles**: Departments CRUD (`hr_departments` with code, manager assignment, charter, and member count) + custom workspace roles (`hr_custom_roles`) with visual module-grouped permission matrix.
+- [x] **Compensation Models & Tiered Commission Engine (`hr_compensation_plans`)**: Supports **Fixed Salary (`ثابت`)**, **Fixed + Commission (`ثابت + پورسانت`)**, and **Commission Only (`فقط پورسانت`)** with **Marginal Tiered (`پله‌ای مازاد` / progressive brackets)**, **Non-Marginal Tiered (`پله‌ای غیرمازاد` / reached-slab rate on total volume)**, and **Flat Rate (`درصد ثابت`)** modes, plus an interactive **Live Commission & Payroll Simulator**.
+- [x] **Daily & Hourly Leave Requests + Leave Quota Balance (`hr_leave_requests`)**: Daily (`startDate → endDate`) and Hourly (`startTime → endTime`, `hoursCount`) leave requests with live annual quota tracking (`used / remaining days`).
+- [x] **Salary Advances Connected to Double-Entry General Ledger (`hr_salary_advances`)**: Request, approve/reject, and disburse salary advances with atomic balanced Double-Entry Ledger posting (`Dr 1150 پیش‌پرداخت و مساعده کارکنان / Cr 1010 نقد و بانک عملیاتی`) and automatic payroll net-payable deduction.
 - [x] **Marketing & Public Lead Capture**: Marketing campaigns CRUD (`marketing_campaigns`), public standalone **Lead Capture Forms** (`lead_forms`, `?leadForm=<slug>`) connected directly to CRM leads + automation triggers (`lead.captured`).
-- [ ] **HR Advanced & Helpdesk**: Org chart, attendance & shift logs, localized payroll packs, email templates, and Customer Support ticket inbox / SLAs / KB.
+- [ ] **HR Attendance & Helpdesk**: Visual org chart tree, shift/attendance clock-in logs, and Customer Support ticket inbox / SLAs / KB.
 
 ### Milestone 3.4 — Real Workflow Automation Engine
 - [x] **Custom Automation Rules & Execution History**: workspace-scoped event rules (`order.confirmed`, `deal.won`, `invoice.paid`, `stock.low`, `lead.captured`) triggering workspace notifications, project tasks, or SSRF-protected outbound webhooks, manual **Test Run**, and persisted **`workflow_runs`** execution logs.

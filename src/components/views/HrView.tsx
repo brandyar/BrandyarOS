@@ -1,10 +1,38 @@
-import { useState, type FormEvent } from 'react';
-import { CalendarPlus, Check, Plus, Trash2, X } from 'lucide-react';
-import { formatDate, pickText } from '../../lib/format';
+import { useMemo, useState, type FormEvent } from 'react';
+import {
+  Banknote,
+  Building2,
+  Calculator,
+  CalendarPlus,
+  Check,
+  Clock,
+  Edit3,
+  FileText,
+  Plus,
+  Printer,
+  ShieldCheck,
+  Trash2,
+  Users,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { formatDate, formatMoney, formatNumber, pickText } from '../../lib/format';
 import { t, type UiKey } from '../../lib/i18n';
 import type { HrTab } from '../../lib/navigation';
 import { useWorkspace } from '../../store/useWorkspaceStore';
-import type { LeaveType } from '../../types/os';
+import type {
+  CommissionTier,
+  CommissionTierMode,
+  CompensationModelType,
+  Employee,
+  HrCompensationPlan,
+  HrCustomRole,
+  HrDepartment,
+  HrPayslip,
+  LeaveDurationUnit,
+  LeaveType,
+  PermissionKey,
+} from '../../types/os';
 import { DatePicker } from '../ui/DatePicker';
 
 interface HrViewProps {
@@ -14,83 +42,777 @@ interface HrViewProps {
 
 const LEAVE_TYPES: LeaveType[] = ['annual', 'sick', 'remote', 'unpaid'];
 const EMP_STATUSES = ['active', 'on_leave', 'inactive'] as const;
+const COMP_TYPES: CompensationModelType[] = [
+  'fixed',
+  'fixed_plus_commission',
+  'commission_only',
+];
+const COMM_MODES: CommissionTierMode[] = ['marginal', 'non_marginal', 'flat'];
 
-export function HrView({ activeTab }: HrViewProps) {
+const PERMISSION_GROUPS: Array<{
+  groupLabelFa: string;
+  groupLabelEn: string;
+  permissions: PermissionKey[];
+}> = [
+  {
+    groupLabelFa: 'منابع انسانی، تیم و فضای کاری',
+    groupLabelEn: 'HR, Team & Workspace',
+    permissions: [
+      'hr:read',
+      'hr:write',
+      'members:read',
+      'members:manage',
+      'settings:manage',
+      'modules:manage',
+      'workspaces:create',
+    ],
+  },
+  {
+    groupLabelFa: 'مشتریان (CRM) و فروش',
+    groupLabelEn: 'CRM & Sales Orders',
+    permissions: ['crm:read', 'crm:write', 'sales:read', 'sales:write', 'sales:confirm'],
+  },
+  {
+    groupLabelFa: 'انبار، پروژه‌ها و قراردادها',
+    groupLabelEn: 'Inventory, Projects & Contracts',
+    permissions: [
+      'inventory:read',
+      'inventory:write',
+      'projects:read',
+      'projects:write',
+      'contracts:read',
+      'contracts:write',
+    ],
+  },
+  {
+    groupLabelFa: 'مالی، حسابداری، اسناد و اتوماسیون',
+    groupLabelEn: 'Finance, Files & Automation',
+    permissions: [
+      'finance:read',
+      'finance:pay',
+      'files:read',
+      'files:write',
+      'automation:read',
+      'automation:write',
+      'audit:read',
+    ],
+  },
+];
+
+export interface TierBreakdownRow {
+  tier: CommissionTier;
+  eligibleSalesUsd: number;
+  commissionUsd: number;
+  isReached: boolean;
+}
+
+export interface CompensationCalculationResult {
+  baseSalaryUsd: number;
+  commissionUsd: number;
+  grossPayUsd: number;
+  breakdown: TierBreakdownRow[];
+}
+
+export function calculateCompensationPayout(params: {
+  compensationType: CompensationModelType;
+  commissionTierMode: CommissionTierMode;
+  baseSalaryUsd: number;
+  flatCommissionPercent: number;
+  tiers: CommissionTier[];
+  salesVolumeUsd: number;
+}): CompensationCalculationResult {
+  const sales = Math.max(0, Number(params.salesVolumeUsd) || 0);
+  const baseSalaryUsd =
+    params.compensationType === 'commission_only'
+      ? 0
+      : Math.max(0, Number(params.baseSalaryUsd) || 0);
+
+  if (params.compensationType === 'fixed') {
+    return {
+      baseSalaryUsd,
+      commissionUsd: 0,
+      grossPayUsd: baseSalaryUsd,
+      breakdown: [],
+    };
+  }
+
+  const sortedTiers = [...(params.tiers || [])].sort(
+    (a, b) => a.minSalesUsd - b.minSalesUsd,
+  );
+
+  if (params.commissionTierMode === 'flat' || sortedTiers.length === 0) {
+    const rate = Math.max(0, Number(params.flatCommissionPercent) || 0);
+    const commissionUsd = Number(((sales * rate) / 100).toFixed(2));
+    return {
+      baseSalaryUsd,
+      commissionUsd,
+      grossPayUsd: Number((baseSalaryUsd + commissionUsd).toFixed(2)),
+      breakdown: [
+        {
+          tier: {
+            id: 'flat-tier',
+            minSalesUsd: 0,
+            maxSalesUsd: null,
+            ratePercent: rate,
+          },
+          eligibleSalesUsd: sales,
+          commissionUsd,
+          isReached: sales > 0,
+        },
+      ],
+    };
+  }
+
+  if (params.commissionTierMode === 'non_marginal') {
+    // Whole-volume slab: highest tier whose minSalesUsd <= sales applies its rate to total sales
+    let reachedIndex = -1;
+    for (let i = 0; i < sortedTiers.length; i++) {
+      if (sales >= sortedTiers[i].minSalesUsd && sales > 0) {
+        reachedIndex = i;
+      }
+    }
+    const breakdown: TierBreakdownRow[] = sortedTiers.map((tier, idx) => {
+      const isReached = idx === reachedIndex;
+      const eligibleSalesUsd = isReached ? sales : 0;
+      const commissionUsd = isReached
+        ? Number(((sales * tier.ratePercent) / 100).toFixed(2))
+        : 0;
+      return {
+        tier,
+        eligibleSalesUsd,
+        commissionUsd,
+        isReached,
+      };
+    });
+    const totalComm = breakdown.reduce((sum, r) => sum + r.commissionUsd, 0);
+    return {
+      baseSalaryUsd,
+      commissionUsd: Number(totalComm.toFixed(2)),
+      grossPayUsd: Number((baseSalaryUsd + totalComm).toFixed(2)),
+      breakdown,
+    };
+  }
+
+  // Marginal / Progressive brackets: each tier applies only to the portion of sales inside [minSalesUsd, maxSalesUsd]
+  const breakdown: TierBreakdownRow[] = sortedTiers.map((tier) => {
+    if (sales <= tier.minSalesUsd) {
+      return {
+        tier,
+        eligibleSalesUsd: 0,
+        commissionUsd: 0,
+        isReached: false,
+      };
+    }
+    const upperCap =
+      tier.maxSalesUsd !== null && tier.maxSalesUsd !== undefined
+        ? Math.min(sales, tier.maxSalesUsd)
+        : sales;
+    const eligibleSalesUsd = Math.max(0, Number((upperCap - tier.minSalesUsd).toFixed(2)));
+    const commissionUsd = Number(((eligibleSalesUsd * tier.ratePercent) / 100).toFixed(2));
+    return {
+      tier,
+      eligibleSalesUsd,
+      commissionUsd,
+      isReached: eligibleSalesUsd > 0,
+    };
+  });
+
+  const totalComm = breakdown.reduce((sum, r) => sum + r.commissionUsd, 0);
+  return {
+    baseSalaryUsd,
+    commissionUsd: Number(totalComm.toFixed(2)),
+    grossPayUsd: Number((baseSalaryUsd + totalComm).toFixed(2)),
+    breakdown,
+  };
+}
+
+function createDefaultTiers(): CommissionTier[] {
+  return [
+    { id: 'tier-1', minSalesUsd: 0, maxSalesUsd: 10000, ratePercent: 3 },
+    { id: 'tier-2', minSalesUsd: 10000, maxSalesUsd: 30000, ratePercent: 6 },
+    { id: 'tier-3', minSalesUsd: 30000, maxSalesUsd: null, ratePercent: 10 },
+  ];
+}
+
+export function HrView({ activeTab, onTabChange }: HrViewProps) {
   const {
     state,
     hasPermission,
     createEmployee,
     updateEmployee,
     deleteEmployee,
+    createDepartment,
+    updateDepartment,
+    deleteDepartment,
+    createCustomRole,
+    updateCustomRole,
+    deleteCustomRole,
+    createCompensationPlan,
+    updateCompensationPlan,
+    deleteCompensationPlan,
     createLeaveRequest,
     reviewLeaveRequest,
+    createSalaryAdvance,
+    reviewSalaryAdvance,
+    paySalaryAdvance,
+    createPayslip,
+    payPayslip,
+    deletePayslip,
   } = useWorkspace();
-  const { locale, calendar } = state.config;
-  const tab: HrTab = activeTab ?? 'employees';
-  const canManageHr = hasPermission('members:manage');
 
-  // New Employee modal state
+  const { locale, calendar, currency } = state.config;
+  const [internalTab, setInternalTab] = useState<HrTab>('employees');
+  const tab: HrTab = activeTab ?? internalTab;
+  const handleSelectTab = (nextTab: HrTab) => {
+    setInternalTab(nextTab);
+    onTabChange?.(nextTab);
+  };
+
+  const canManageHr =
+    hasPermission('hr:write') || hasPermission('members:manage');
+
+  const departments = state.hrDepartments ?? [];
+  const customRoles = state.hrCustomRoles ?? [];
+  const compensationPlans = state.hrCompensationPlans ?? [];
+  const salaryAdvances = state.hrSalaryAdvances ?? [];
+  const payslips = state.hrPayslips ?? [];
+
+  const employeeMap = useMemo(
+    () => new Map(state.employees.map((e) => [e.id, e])),
+    [state.employees],
+  );
+  const departmentMap = useMemo(
+    () => new Map(departments.map((d) => [d.id, d])),
+    [departments],
+  );
+  const customRoleMap = useMemo(
+    () => new Map(customRoles.map((r) => [r.id, r])),
+    [customRoles],
+  );
+
+  // Compute leave usage (days) per employee for approved leaves
+  const leaveUsageByEmployee = useMemo(() => {
+    const usage = new Map<string, number>();
+    for (const lv of state.hrLeaveRequests) {
+      if (lv.status !== 'approved') continue;
+      const prev = usage.get(lv.employeeId) ?? 0;
+      if (lv.durationUnit === 'hourly') {
+        const hrs = Math.max(0.5, Number(lv.hoursCount) || 2);
+        usage.set(lv.employeeId, Number((prev + hrs / 8).toFixed(2)));
+      } else {
+        const startMs = new Date(lv.startDate).getTime();
+        const endMs = new Date(lv.endDate || lv.startDate).getTime();
+        const diffDays =
+          !Number.isNaN(startMs) && !Number.isNaN(endMs) && endMs >= startMs
+            ? Math.round((endMs - startMs) / 86400000) + 1
+            : 1;
+        usage.set(lv.employeeId, Number((prev + diffDays).toFixed(2)));
+      }
+    }
+    return usage;
+  }, [state.hrLeaveRequests]);
+
+  // Compute paid salary advances per employee
+  const paidAdvancesByEmployee = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const adv of salaryAdvances) {
+      if (adv.status !== 'paid') continue;
+      map.set(
+        adv.employeeId,
+        Number(((map.get(adv.employeeId) ?? 0) + adv.amountUsd).toFixed(2)),
+      );
+    }
+    return map;
+  }, [salaryAdvances]);
+
+  // Compute compensation payout per employee
+  const employeePayouts = useMemo(() => {
+    const map = new Map<
+      string,
+      CompensationCalculationResult & {
+        paidAdvanceUsd: number;
+        netPayableUsd: number;
+      }
+    >();
+    for (const emp of state.employees) {
+      const calc = calculateCompensationPayout({
+        compensationType: emp.compensationType ?? 'fixed',
+        commissionTierMode: emp.commissionTierMode ?? 'marginal',
+        baseSalaryUsd: emp.baseSalaryUsd ?? 0,
+        flatCommissionPercent: emp.flatCommissionPercent ?? 0,
+        tiers: emp.commissionTiers ?? [],
+        salesVolumeUsd: emp.monthlySalesVolumeUsd ?? 0,
+      });
+      const paidAdvanceUsd = paidAdvancesByEmployee.get(emp.id) ?? 0;
+      const netPayableUsd = Math.max(
+        0,
+        Number((calc.grossPayUsd - paidAdvanceUsd).toFixed(2)),
+      );
+      map.set(emp.id, {
+        ...calc,
+        paidAdvanceUsd,
+        netPayableUsd,
+      });
+    }
+    return map;
+  }, [state.employees, paidAdvancesByEmployee]);
+
+  // Executive KPIs
+  const kpiMetrics = useMemo(() => {
+    const activeCount = state.employees.filter((e) => e.status === 'active').length;
+    let totalGrossPayrollUsd = 0;
+    let totalCommissionUsd = 0;
+    let totalRemainingQuotaDays = 0;
+
+    for (const emp of state.employees) {
+      const p = employeePayouts.get(emp.id);
+      if (p && emp.status !== 'inactive') {
+        totalGrossPayrollUsd += p.grossPayUsd;
+        totalCommissionUsd += p.commissionUsd;
+      }
+      const quota = emp.annualLeaveQuotaDays ?? 26;
+      const used = leaveUsageByEmployee.get(emp.id) ?? 0;
+      totalRemainingQuotaDays += Math.max(0, quota - used);
+    }
+
+    const avgRemainingQuota =
+      state.employees.length > 0
+        ? Number((totalRemainingQuotaDays / state.employees.length).toFixed(1))
+        : 26;
+    const pendingLeavesCount = state.hrLeaveRequests.filter(
+      (l) => l.status === 'pending',
+    ).length;
+    const pendingAdvancesCount = salaryAdvances.filter(
+      (a) => a.status === 'pending' || a.status === 'approved',
+    ).length;
+    const totalDisbursedAdvancesUsd = salaryAdvances
+      .filter((a) => a.status === 'paid')
+      .reduce((s, a) => s + a.amountUsd, 0);
+
+    return {
+      activeCount,
+      deptCount: departments.length,
+      totalGrossPayrollUsd,
+      totalCommissionUsd,
+      pendingLeavesCount,
+      avgRemainingQuota,
+      pendingAdvancesCount,
+      totalDisbursedAdvancesUsd,
+    };
+  }, [
+    state.employees,
+    departments.length,
+    employeePayouts,
+    leaveUsageByEmployee,
+    state.hrLeaveRequests,
+    salaryAdvances,
+  ]);
+
+  // --- Employee Create / Full Edit Modal State ---
   const [empModalOpen, setEmpModalOpen] = useState(false);
+  const [editingEmployeeId, setEditingEmployeeId] = useState<string | null>(null);
   const [empName, setEmpName] = useState('');
+  const [empCode, setEmpCode] = useState('');
   const [empRole, setEmpRole] = useState('');
-  const [empDept, setEmpDept] = useState('');
+  const [empDepartmentId, setEmpDepartmentId] = useState<string>('');
+  const [empDeptManual, setEmpDeptManual] = useState('');
   const [empEmail, setEmpEmail] = useState('');
+  const [empPhone, setEmpPhone] = useState('');
+  const [empStatus, setEmpStatus] = useState<'active' | 'on_leave' | 'inactive'>('active');
+  const [empLeaveQuota, setEmpLeaveQuota] = useState(26);
+  const [empCustomRoleId, setEmpCustomRoleId] = useState<string>('');
+  const [empCustomPermissions, setEmpCustomPermissions] = useState<PermissionKey[]>([]);
+  const [empCompPlanId, setEmpCompPlanId] = useState<string>('');
+  const [empCompType, setEmpCompType] = useState<CompensationModelType>('fixed');
+  const [empCommMode, setEmpCommMode] = useState<CommissionTierMode>('marginal');
+  const [empBaseSalaryUsd, setEmpBaseSalaryUsd] = useState(1800);
+  const [empFlatCommPercent, setEmpFlatCommPercent] = useState(5);
+  const [empCommTiers, setEmpCommTiers] = useState<CommissionTier[]>(createDefaultTiers);
+  const [empMonthlySalesUsd, setEmpMonthlySalesUsd] = useState(0);
   const [empBusy, setEmpBusy] = useState(false);
 
-  // New Leave Request modal state
+  const openCreateEmployeeModal = () => {
+    setEditingEmployeeId(null);
+    setEmpName('');
+    setEmpCode(`EMP-${101 + state.employees.length}`);
+    setEmpRole('');
+    setEmpDepartmentId(departments[0]?.id ?? '');
+    setEmpDeptManual('');
+    setEmpEmail('');
+    setEmpPhone('');
+    setEmpStatus('active');
+    setEmpLeaveQuota(26);
+    setEmpCustomRoleId('');
+    setEmpCustomPermissions([]);
+    setEmpCompPlanId(compensationPlans[0]?.id ?? '');
+    if (compensationPlans[0]) {
+      const plan = compensationPlans[0];
+      setEmpCompType(plan.modelType);
+      setEmpCommMode(plan.tierMode);
+      setEmpBaseSalaryUsd(plan.defaultBaseSalaryUsd);
+      setEmpFlatCommPercent(plan.flatCommissionPercent);
+      setEmpCommTiers(plan.tiers.length > 0 ? plan.tiers : createDefaultTiers());
+    } else {
+      setEmpCompType('fixed');
+      setEmpCommMode('marginal');
+      setEmpBaseSalaryUsd(1800);
+      setEmpFlatCommPercent(5);
+      setEmpCommTiers(createDefaultTiers());
+    }
+    setEmpMonthlySalesUsd(0);
+    setEmpModalOpen(true);
+  };
+
+  const openEditEmployeeModal = (emp: Employee) => {
+    setEditingEmployeeId(emp.id);
+    setEmpName(pickText(emp.name, locale));
+    setEmpCode(emp.employeeCode || '');
+    setEmpRole(pickText(emp.role, locale));
+    setEmpDepartmentId(emp.departmentId ?? '');
+    setEmpDeptManual(pickText(emp.department, locale));
+    setEmpEmail(emp.email);
+    setEmpPhone(emp.phone || '');
+    setEmpStatus(emp.status);
+    setEmpLeaveQuota(emp.annualLeaveQuotaDays ?? 26);
+    setEmpCustomRoleId(emp.customRoleId ?? '');
+    setEmpCustomPermissions(emp.customPermissions ?? []);
+    setEmpCompPlanId(emp.compensationPlanId ?? '');
+    setEmpCompType(emp.compensationType ?? 'fixed');
+    setEmpCommMode(emp.commissionTierMode ?? 'marginal');
+    setEmpBaseSalaryUsd(emp.baseSalaryUsd ?? 0);
+    setEmpFlatCommPercent(emp.flatCommissionPercent ?? 0);
+    setEmpCommTiers(
+      emp.commissionTiers && emp.commissionTiers.length > 0
+        ? emp.commissionTiers
+        : createDefaultTiers(),
+    );
+    setEmpMonthlySalesUsd(emp.monthlySalesVolumeUsd ?? 0);
+    setEmpModalOpen(true);
+  };
+
+  const handleApplyCompPlanToEmployeeForm = (planId: string) => {
+    setEmpCompPlanId(planId);
+    const plan = compensationPlans.find((p) => p.id === planId);
+    if (!plan) return;
+    setEmpCompType(plan.modelType);
+    setEmpCommMode(plan.tierMode);
+    setEmpBaseSalaryUsd(plan.defaultBaseSalaryUsd);
+    setEmpFlatCommPercent(plan.flatCommissionPercent);
+    if (plan.tiers.length > 0) {
+      setEmpCommTiers(plan.tiers.map((tItem) => ({ ...tItem })));
+    }
+  };
+
+  const toggleEmployeePermission = (perm: PermissionKey) => {
+    setEmpCustomPermissions((prev) =>
+      prev.includes(perm) ? prev.filter((p) => p !== perm) : [...prev, perm],
+    );
+  };
+
+  const handleSaveEmployee = async (e: FormEvent) => {
+    e.preventDefault();
+    const trimmedName = empName.trim();
+    const trimmedRole = empRole.trim();
+    const selectedDept = empDepartmentId ? departmentMap.get(empDepartmentId) : undefined;
+    const deptFa = selectedDept ? selectedDept.name.fa : empDeptManual.trim() || trimmedRole;
+    const deptEn = selectedDept ? selectedDept.name.en : empDeptManual.trim() || trimmedRole;
+    if (!trimmedName || !trimmedRole || !empEmail.trim()) return;
+
+    setEmpBusy(true);
+    const payload = {
+      nameFa: trimmedName,
+      nameEn: trimmedName,
+      employeeCode: empCode.trim() || undefined,
+      roleFa: trimmedRole,
+      roleEn: trimmedRole,
+      departmentFa: deptFa,
+      departmentEn: deptEn,
+      departmentId: empDepartmentId || null,
+      email: empEmail.trim(),
+      phone: empPhone.trim(),
+      status: empStatus,
+      customRoleId: empCustomRoleId || null,
+      customPermissions: empCustomPermissions,
+      compensationPlanId: empCompPlanId || null,
+      compensationType: empCompType,
+      commissionTierMode: empCommMode,
+      baseSalaryUsd: Number(empBaseSalaryUsd) || 0,
+      flatCommissionPercent: Number(empFlatCommPercent) || 0,
+      commissionTiers: empCommTiers,
+      monthlySalesVolumeUsd: Number(empMonthlySalesUsd) || 0,
+      annualLeaveQuotaDays: Number(empLeaveQuota) || 26,
+    };
+
+    const ok = editingEmployeeId
+      ? await updateEmployee(editingEmployeeId, payload)
+      : await createEmployee(payload);
+    setEmpBusy(false);
+    if (ok) {
+      setEmpModalOpen(false);
+    }
+  };
+
+  // --- Department Modal State ---
+  const [deptModalOpen, setDeptModalOpen] = useState(false);
+  const [editingDeptId, setEditingDeptId] = useState<string | null>(null);
+  const [deptCode, setDeptCode] = useState('');
+  const [deptName, setDeptName] = useState('');
+  const [deptManagerId, setDeptManagerId] = useState<string>('');
+  const [deptDesc, setDeptDesc] = useState('');
+  const [deptBusy, setDeptBusy] = useState(false);
+
+  const openCreateDeptModal = () => {
+    setEditingDeptId(null);
+    setDeptCode('');
+    setDeptName('');
+    setDeptManagerId('');
+    setDeptDesc('');
+    setDeptModalOpen(true);
+  };
+
+  const openEditDeptModal = (dept: HrDepartment) => {
+    setEditingDeptId(dept.id);
+    setDeptCode(dept.code);
+    setDeptName(pickText(dept.name, locale));
+    setDeptManagerId(dept.managerEmployeeId ?? '');
+    setDeptDesc(dept.description ?? '');
+    setDeptModalOpen(true);
+  };
+
+  const handleSaveDepartment = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!deptCode.trim() || !deptName.trim()) return;
+    setDeptBusy(true);
+    const payload = {
+      code: deptCode.trim().toUpperCase(),
+      nameFa: deptName.trim(),
+      nameEn: deptName.trim(),
+      managerEmployeeId: deptManagerId || null,
+      descriptionFa: deptDesc.trim(),
+      descriptionEn: deptDesc.trim(),
+    };
+    const ok = editingDeptId
+      ? await updateDepartment(editingDeptId, payload)
+      : await createDepartment(payload);
+    setDeptBusy(false);
+    if (ok) {
+      setDeptModalOpen(false);
+    }
+  };
+
+  // --- Custom Role Modal State ---
+  const [roleModalOpen, setRoleModalOpen] = useState(false);
+  const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
+  const [customRoleName, setCustomRoleName] = useState('');
+  const [customRoleDesc, setCustomRoleDesc] = useState('');
+  const [customRolePerms, setCustomRolePerms] = useState<PermissionKey[]>([
+    'crm:read',
+    'sales:read',
+    'hr:read',
+  ]);
+  const [roleBusy, setRoleBusy] = useState(false);
+
+  const openCreateRoleModal = () => {
+    setEditingRoleId(null);
+    setCustomRoleName('');
+    setCustomRoleDesc('');
+    setCustomRolePerms(['crm:read', 'sales:read', 'hr:read']);
+    setRoleModalOpen(true);
+  };
+
+  const openEditRoleModal = (role: HrCustomRole) => {
+    setEditingRoleId(role.id);
+    setCustomRoleName(pickText(role.name, locale));
+    setCustomRoleDesc(role.description ?? '');
+    setCustomRolePerms(role.permissions);
+    setRoleModalOpen(true);
+  };
+
+  const toggleRolePermission = (perm: PermissionKey) => {
+    setCustomRolePerms((prev) =>
+      prev.includes(perm) ? prev.filter((p) => p !== perm) : [...prev, perm],
+    );
+  };
+
+  const handleSaveCustomRole = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!customRoleName.trim() || customRolePerms.length === 0) return;
+    setRoleBusy(true);
+    const payload = {
+      nameFa: customRoleName.trim(),
+      nameEn: customRoleName.trim(),
+      descriptionFa: customRoleDesc.trim(),
+      descriptionEn: customRoleDesc.trim(),
+      permissions: customRolePerms,
+    };
+    const ok = editingRoleId
+      ? await updateCustomRole(editingRoleId, payload)
+      : await createCustomRole(payload);
+    setRoleBusy(false);
+    if (ok) {
+      setRoleModalOpen(false);
+    }
+  };
+
+  // --- Compensation Plan Modal & Interactive Simulator State ---
+  const [planModalOpen, setPlanModalOpen] = useState(false);
+  const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
+  const [planName, setPlanName] = useState('');
+  const [planCompType, setPlanCompType] =
+    useState<CompensationModelType>('fixed_plus_commission');
+  const [planCommMode, setPlanCommMode] = useState<CommissionTierMode>('marginal');
+  const [planBaseSalaryUsd, setPlanBaseSalaryUsd] = useState(1400);
+  const [planFlatCommPercent, setPlanFlatCommPercent] = useState(5);
+  const [planTiers, setPlanTiers] = useState<CommissionTier[]>(createDefaultTiers);
+  const [planBusy, setPlanBusy] = useState(false);
+
+  const [simTargetId, setSimTargetId] = useState<string>('');
+  const [simSalesVolumeUsd, setSimSalesVolumeUsd] = useState<number>(28000);
+
+  const openCreatePlanModal = () => {
+    setEditingPlanId(null);
+    setPlanName('');
+    setPlanCompType('fixed_plus_commission');
+    setPlanCommMode('marginal');
+    setPlanBaseSalaryUsd(1400);
+    setPlanFlatCommPercent(5);
+    setPlanTiers(createDefaultTiers());
+    setPlanModalOpen(true);
+  };
+
+  const openEditPlanModal = (plan: HrCompensationPlan) => {
+    setEditingPlanId(plan.id);
+    setPlanName(pickText(plan.name, locale));
+    setPlanCompType(plan.modelType);
+    setPlanCommMode(plan.tierMode);
+    setPlanBaseSalaryUsd(plan.defaultBaseSalaryUsd);
+    setPlanFlatCommPercent(plan.flatCommissionPercent);
+    setPlanTiers(plan.tiers.length > 0 ? plan.tiers : createDefaultTiers());
+    setPlanModalOpen(true);
+  };
+
+  const handleSaveCompPlan = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!planName.trim()) return;
+    setPlanBusy(true);
+    const payload = {
+      nameFa: planName.trim(),
+      nameEn: planName.trim(),
+      compensationType: planCompType,
+      commissionTierMode: planCommMode,
+      baseSalaryUsd: Number(planBaseSalaryUsd) || 0,
+      flatCommissionPercent: Number(planFlatCommPercent) || 0,
+      tiers: planTiers,
+    };
+    const ok = editingPlanId
+      ? await updateCompensationPlan(editingPlanId, payload)
+      : await createCompensationPlan(payload);
+    setPlanBusy(false);
+    if (ok) {
+      setPlanModalOpen(false);
+    }
+  };
+
+  // Live Simulator Calculation (compares active formula & marginal vs non-marginal)
+  const activeSimConfig = useMemo(() => {
+    if (simTargetId.startsWith('emp:')) {
+      const emp = employeeMap.get(simTargetId.slice(4));
+      if (emp) {
+        return {
+          label: pickText(emp.name, locale),
+          compensationType: emp.compensationType ?? 'fixed',
+          commissionTierMode: emp.commissionTierMode ?? 'marginal',
+          baseSalaryUsd: emp.baseSalaryUsd ?? 0,
+          flatCommissionPercent: emp.flatCommissionPercent ?? 0,
+          tiers:
+            emp.commissionTiers && emp.commissionTiers.length > 0
+              ? emp.commissionTiers
+              : createDefaultTiers(),
+        };
+      }
+    }
+    const plan =
+      compensationPlans.find((p) => `plan:${p.id}` === simTargetId) ??
+      compensationPlans.find((p) => p.modelType !== 'fixed') ??
+      compensationPlans[0];
+
+    if (plan) {
+      return {
+        label: pickText(plan.name, locale),
+        compensationType: plan.modelType,
+        commissionTierMode: plan.tierMode,
+        baseSalaryUsd: plan.defaultBaseSalaryUsd,
+        flatCommissionPercent: plan.flatCommissionPercent,
+        tiers: plan.tiers.length > 0 ? plan.tiers : createDefaultTiers(),
+      };
+    }
+
+    return {
+      label: t(locale, 'hrCompType_fixed_plus_commission'),
+      compensationType: 'fixed_plus_commission' as CompensationModelType,
+      commissionTierMode: 'marginal' as CommissionTierMode,
+      baseSalaryUsd: 1400,
+      flatCommissionPercent: 5,
+      tiers: createDefaultTiers(),
+    };
+  }, [simTargetId, employeeMap, compensationPlans, locale]);
+
+  const simulatedResult = useMemo(
+    () =>
+      calculateCompensationPayout({
+        ...activeSimConfig,
+        salesVolumeUsd: simSalesVolumeUsd,
+      }),
+    [activeSimConfig, simSalesVolumeUsd],
+  );
+
+  // --- Leave Request Modal State (Daily & Hourly) ---
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
   const [leaveEmployeeId, setLeaveEmployeeId] = useState(
     state.employees[0]?.id ?? '',
   );
   const [leaveType, setLeaveType] = useState<LeaveType>('annual');
+  const [leaveDurationUnit, setLeaveDurationUnit] =
+    useState<LeaveDurationUnit>('daily');
   const [leaveStartDate, setLeaveStartDate] = useState(() =>
     new Date().toISOString().slice(0, 10),
   );
   const [leaveEndDate, setLeaveEndDate] = useState(() =>
     new Date().toISOString().slice(0, 10),
   );
+  const [leaveStartTime, setLeaveStartTime] = useState('09:00');
+  const [leaveEndTime, setLeaveEndTime] = useState('12:00');
+  const [leaveHoursCount, setLeaveHoursCount] = useState(3);
   const [leaveReason, setLeaveReason] = useState('');
   const [leaveBusy, setLeaveBusy] = useState(false);
 
-  const employeeMap = new Map(state.employees.map((e) => [e.id, e]));
-
-  const handleCreateEmployee = async (e: FormEvent) => {
-    e.preventDefault();
-    const trimmedName = empName.trim();
-    const trimmedRole = empRole.trim();
-    const trimmedDept = empDept.trim();
-    if (!trimmedName || !trimmedRole || !trimmedDept || !empEmail.trim()) return;
-
-    setEmpBusy(true);
-    const ok = await createEmployee({
-      nameFa: trimmedName,
-      nameEn: trimmedName,
-      roleFa: trimmedRole,
-      roleEn: trimmedRole,
-      departmentFa: trimmedDept,
-      departmentEn: trimmedDept,
-      email: empEmail.trim(),
-    });
-    setEmpBusy(false);
-    if (ok) {
-      setEmpName('');
-      setEmpRole('');
-      setEmpDept('');
-      setEmpEmail('');
-      setEmpModalOpen(false);
+  const handleTimeChange = (nextStart: string, nextEnd: string) => {
+    setLeaveStartTime(nextStart);
+    setLeaveEndTime(nextEnd);
+    const [sh, sm] = nextStart.split(':').map(Number);
+    const [eh, em] = nextEnd.split(':').map(Number);
+    if (!Number.isNaN(sh) && !Number.isNaN(eh)) {
+      const diff = (eh * 60 + (em || 0) - (sh * 60 + (sm || 0))) / 60;
+      if (diff > 0) {
+        setLeaveHoursCount(Number(diff.toFixed(1)));
+      }
     }
   };
 
   const handleCreateLeave = async (e: FormEvent) => {
     e.preventDefault();
     const targetEmp = leaveEmployeeId || state.employees[0]?.id;
-    if (!targetEmp || !leaveStartDate || !leaveEndDate || !leaveReason.trim()) return;
+    if (!targetEmp || !leaveStartDate || !leaveReason.trim()) return;
     setLeaveBusy(true);
     const ok = await createLeaveRequest({
       employeeId: targetEmp,
       leaveType,
+      durationUnit: leaveDurationUnit,
       startDate: leaveStartDate,
-      endDate: leaveEndDate,
+      endDate: leaveDurationUnit === 'hourly' ? leaveStartDate : leaveEndDate,
+      startTime: leaveDurationUnit === 'hourly' ? leaveStartTime : undefined,
+      endTime: leaveDurationUnit === 'hourly' ? leaveEndTime : undefined,
+      hoursCount: leaveDurationUnit === 'hourly' ? Number(leaveHoursCount) || 2 : undefined,
       reason: leaveReason.trim(),
     });
     setLeaveBusy(false);
@@ -100,28 +822,185 @@ export function HrView({ activeTab }: HrViewProps) {
     }
   };
 
+  // --- Salary Advance Modal State ---
+  const [advModalOpen, setAdvModalOpen] = useState(false);
+  const [advEmployeeId, setAdvEmployeeId] = useState(state.employees[0]?.id ?? '');
+  const [advAmountUsd, setAdvAmountUsd] = useState(400);
+  const [advRepaymentMonth, setAdvRepaymentMonth] = useState(() =>
+    new Date().toISOString().slice(0, 7),
+  );
+  const [advReason, setAdvReason] = useState('');
+  const [advBusy, setAdvBusy] = useState(false);
+
+  const handleCreateSalaryAdvance = async (e: FormEvent) => {
+    e.preventDefault();
+    const targetEmp = advEmployeeId || state.employees[0]?.id;
+    if (!targetEmp || advAmountUsd <= 0 || !advReason.trim() || !advRepaymentMonth.trim()) {
+      return;
+    }
+    setAdvBusy(true);
+    const ok = await createSalaryAdvance({
+      employeeId: targetEmp,
+      amountUsd: Number(advAmountUsd),
+      repaymentMonth: advRepaymentMonth.trim(),
+      reason: advReason.trim(),
+    });
+    setAdvBusy(false);
+    if (ok) {
+      setAdvReason('');
+      setAdvModalOpen(false);
+    }
+  };
+
+  // --- Payslip Issuance & Voucher Modal State ---
+  const [payslipModalOpen, setPayslipModalOpen] = useState(false);
+  const [psEmployeeId, setPsEmployeeId] = useState(state.employees[0]?.id ?? '');
+  const [psPeriodLabel, setPsPeriodLabel] = useState(() =>
+    new Date().toISOString().slice(0, 7),
+  );
+  const [psBaseSalaryUsd, setPsBaseSalaryUsd] = useState(1800);
+  const [psSalesVolumeUsd, setPsSalesVolumeUsd] = useState(0);
+  const [psCommissionUsd, setPsCommissionUsd] = useState(0);
+  const [psBonusUsd, setPsBonusUsd] = useState(0);
+  const [psAdvanceDeductionUsd, setPsAdvanceDeductionUsd] = useState(0);
+  const [psOtherDeductionUsd, setPsOtherDeductionUsd] = useState(0);
+  const [psNotes, setPsNotes] = useState('');
+  const [psBusy, setPsBusy] = useState(false);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [viewingPayslip, setViewingPayslip] = useState<HrPayslip | null>(null);
+
+  const syncPayslipDraftForEmployee = (empId: string) => {
+    setPsEmployeeId(empId);
+    const emp = employeeMap.get(empId);
+    const payout = employeePayouts.get(empId);
+    if (emp && payout) {
+      setPsBaseSalaryUsd(payout.baseSalaryUsd);
+      setPsSalesVolumeUsd(emp.monthlySalesVolumeUsd ?? 0);
+      setPsCommissionUsd(payout.commissionUsd);
+      setPsBonusUsd(0);
+      setPsAdvanceDeductionUsd(payout.paidAdvanceUsd);
+      setPsOtherDeductionUsd(Number((payout.grossPayUsd * 0.07).toFixed(2)));
+    }
+  };
+
+  const openSinglePayslipModal = (preselectedEmpId?: string) => {
+    const targetId = preselectedEmpId || state.employees[0]?.id || '';
+    syncPayslipDraftForEmployee(targetId);
+    setPsNotes('');
+    setPayslipModalOpen(true);
+  };
+
+  const handleIssueSinglePayslip = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!psEmployeeId || !psPeriodLabel.trim()) return;
+    setPsBusy(true);
+    const ok = await createPayslip({
+      employeeId: psEmployeeId,
+      periodLabel: psPeriodLabel.trim(),
+      baseSalaryUsd: Number(psBaseSalaryUsd) || 0,
+      salesVolumeUsd: Number(psSalesVolumeUsd) || 0,
+      commissionUsd: Number(psCommissionUsd) || 0,
+      bonusUsd: Number(psBonusUsd) || 0,
+      advanceDeductionUsd: Number(psAdvanceDeductionUsd) || 0,
+      otherDeductionUsd: Number(psOtherDeductionUsd) || 0,
+      notes: psNotes.trim() || undefined,
+    });
+    setPsBusy(false);
+    if (ok) {
+      setPayslipModalOpen(false);
+    }
+  };
+
+  const handleBatchIssuePayslips = async () => {
+    if (batchBusy || state.employees.length === 0) return;
+    setBatchBusy(true);
+    await createPayslip({
+      periodLabel: psPeriodLabel.trim() || new Date().toISOString().slice(0, 7),
+      batchAllActive: true,
+    });
+    setBatchBusy(false);
+  };
+
   return (
     <div className="space-y-6">
+      {/* Header & Primary Action */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
           <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f] tracking-tight">
-            {t(locale, tab === 'employees' ? 'hrTabEmployees' : 'hrTabLeaves')}
+            {t(locale, 'hrTitle')}
           </h2>
           <p className="text-[14px] text-[#6e6e73]">{t(locale, 'hrSubtitle')}</p>
         </div>
 
         {canManageHr && (
           <div className="flex flex-wrap items-center gap-2">
-            {tab === 'employees' ? (
+            {tab === 'employees' && (
               <button
                 type="button"
-                onClick={() => setEmpModalOpen(true)}
+                onClick={openCreateEmployeeModal}
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all whitespace-nowrap"
               >
                 <Plus className="h-4 w-4" />
                 <span>{t(locale, 'hrNewEmployeeBtn')}</span>
               </button>
-            ) : (
+            )}
+            {tab === 'departments' && (
+              <button
+                type="button"
+                onClick={openCreateDeptModal}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all whitespace-nowrap"
+              >
+                <Building2 className="h-4 w-4" />
+                <span>{t(locale, 'hrNewDepartmentBtn')}</span>
+              </button>
+            )}
+            {tab === 'roles' && (
+              <button
+                type="button"
+                onClick={openCreateRoleModal}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all whitespace-nowrap"
+              >
+                <ShieldCheck className="h-4 w-4" />
+                <span>{t(locale, 'hrNewCustomRoleBtn')}</span>
+              </button>
+            )}
+            {tab === 'compensation' && (
+              <button
+                type="button"
+                onClick={openCreatePlanModal}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all whitespace-nowrap"
+              >
+                <Plus className="h-4 w-4" />
+                <span>{t(locale, 'hrNewCompPlanBtn')}</span>
+              </button>
+            )}
+            {tab === 'payslips' && (
+              <>
+                <button
+                  type="button"
+                  disabled={state.employees.length === 0}
+                  onClick={() => openSinglePayslipModal()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] disabled:opacity-50 transition-all whitespace-nowrap"
+                >
+                  <FileText className="h-4 w-4" />
+                  <span>{t(locale, 'hrIssueSinglePayslipBtn')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={batchBusy || state.employees.length === 0}
+                  onClick={() => void handleBatchIssuePayslips()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:bg-[#f5f5f7] active:scale-[0.98] disabled:opacity-50 transition-all whitespace-nowrap"
+                >
+                  <Calculator className="h-4 w-4 text-[#0071e3]" />
+                  <span>
+                    {batchBusy
+                      ? t(locale, 'savingEllipsis')
+                      : t(locale, 'hrIssueBatchPayslipsBtn')}
+                  </span>
+                </button>
+              </>
+            )}
+            {tab === 'leaves' && (
               <button
                 type="button"
                 disabled={state.employees.length === 0}
@@ -137,30 +1016,143 @@ export function HrView({ activeTab }: HrViewProps) {
                 <span>{t(locale, 'hrNewLeaveBtn')}</span>
               </button>
             )}
+            {tab === 'advances' && (
+              <button
+                type="button"
+                disabled={state.employees.length === 0}
+                onClick={() => {
+                  if (!advEmployeeId && state.employees[0]) {
+                    setAdvEmployeeId(state.employees[0].id);
+                  }
+                  setAdvModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] disabled:opacity-50 transition-all whitespace-nowrap"
+              >
+                <Wallet className="h-4 w-4" />
+                <span>{t(locale, 'hrNewAdvanceBtn')}</span>
+              </button>
+            )}
           </div>
         )}
       </div>
 
+      {/* 4-Card Executive HR KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5">
+          <div className="flex items-center justify-between text-[12px] text-[#6e6e73] font-medium">
+            <span>{t(locale, 'hrKpiHeadcount')}</span>
+            <Users className="w-4 h-4 text-[#0071e3]" />
+          </div>
+          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums">
+            {formatNumber(kpiMetrics.activeCount, locale)} /{' '}
+            {formatNumber(kpiMetrics.deptCount, locale)}
+          </div>
+          <div className="text-[12px] text-[#86868b]">
+            {t(locale, 'hrKpiHeadcountSub')}
+          </div>
+        </div>
+
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5">
+          <div className="flex items-center justify-between text-[12px] text-[#6e6e73] font-medium">
+            <span>{t(locale, 'hrKpiMonthlyPayroll')}</span>
+            <Calculator className="w-4 h-4 text-emerald-600" />
+          </div>
+          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums">
+            {formatMoney(kpiMetrics.totalGrossPayrollUsd, currency, locale)}
+          </div>
+          <div className="text-[12px] text-emerald-700 font-medium tabular-nums">
+            +{formatMoney(kpiMetrics.totalCommissionUsd, currency, locale)}{' '}
+            {t(locale, 'hrPayrollColCommission')}
+          </div>
+        </div>
+
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5">
+          <div className="flex items-center justify-between text-[12px] text-[#6e6e73] font-medium">
+            <span>{t(locale, 'hrKpiLeaveOverview')}</span>
+            <Clock className="w-4 h-4 text-amber-600" />
+          </div>
+          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums">
+            {formatNumber(kpiMetrics.pendingLeavesCount, locale)} ·{' '}
+            {formatNumber(kpiMetrics.avgRemainingQuota, locale)}{' '}
+            <span className="text-[13px] font-normal text-[#6e6e73]">
+              {t(locale, 'hrDaysUnit')}
+            </span>
+          </div>
+          <div className="text-[12px] text-[#86868b]">
+            {t(locale, 'hrKpiLeaveOverviewSub')}
+          </div>
+        </div>
+
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5">
+          <div className="flex items-center justify-between text-[12px] text-[#6e6e73] font-medium">
+            <span>{t(locale, 'hrKpiSalaryAdvances')}</span>
+            <Banknote className="w-4 h-4 text-indigo-600" />
+          </div>
+          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums">
+            {formatNumber(kpiMetrics.pendingAdvancesCount, locale)} ·{' '}
+            {formatMoney(kpiMetrics.totalDisbursedAdvancesUsd, currency, locale)}
+          </div>
+          <div className="text-[12px] text-[#86868b]">
+            {t(locale, 'hrKpiSalaryAdvancesSub')}
+          </div>
+        </div>
+      </div>
+
+      {/* Submenu Switcher Pills */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#d2d2d7]/60 pb-3">
+        {(
+          [
+            { id: 'employees', labelKey: 'hrTabEmployees' },
+            { id: 'departments', labelKey: 'hrTabDepartments' },
+            { id: 'roles', labelKey: 'hrTabRoles' },
+            { id: 'compensation', labelKey: 'hrTabCompensation' },
+            { id: 'payslips', labelKey: 'hrTabPayslips' },
+            { id: 'leaves', labelKey: 'hrTabLeaves' },
+            { id: 'advances', labelKey: 'hrTabAdvances' },
+          ] as Array<{ id: HrTab; labelKey: UiKey }>
+        ).map((item) => {
+          const isActive = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleSelectTab(item.id)}
+              className={`px-4 py-1.5 text-[13px] font-medium rounded-full transition-all ${
+                isActive
+                  ? 'bg-[#1d1d1f] text-white'
+                  : 'bg-white border border-[#d2d2d7]/80 text-[#424245] hover:bg-[#f5f5f7]'
+              }`}
+            >
+              {t(locale, item.labelKey)}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* TAB 1: EMPLOYEES */}
       {tab === 'employees' && (
         <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-[14px]">
+            <table className="w-full text-[13.5px]">
               <thead>
-                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap">
                   <th className="text-start font-medium px-6 py-3.5">
                     {t(locale, 'name')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'roleTitle')}
                   </th>
                   <th className="text-start font-medium px-4 py-3.5">
                     {t(locale, 'department')}
                   </th>
                   <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'status')}
+                    {t(locale, 'hrAssignedCustomRoleLabel')}
                   </th>
-                  <th className="text-end font-medium px-4 py-3.5">
-                    {t(locale, 'created')}
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'hrCompModelTypeLabel')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'hrLeaveBalanceLabel')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'status')}
                   </th>
                   {canManageHr && (
                     <th className="text-end font-medium px-6 py-3.5">
@@ -173,77 +1165,181 @@ export function HrView({ activeTab }: HrViewProps) {
                 {state.employees.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={canManageHr ? 6 : 5}
+                      colSpan={canManageHr ? 7 : 6}
                       className="px-6 py-10 text-center text-[13px] text-[#86868b]"
                     >
                       {t(locale, 'hrNoEmployees')}
                     </td>
                   </tr>
                 ) : (
-                  state.employees.map((emp) => (
-                    <tr key={emp.id} className="hover:bg-[#f5f5f7]/60">
-                      <td className="px-6 py-4">
-                        <div className="font-semibold text-[#1d1d1f]">
-                          {pickText(emp.name, locale)}
-                        </div>
-                        <div className="text-[12px] text-[#6e6e73] font-mono">
-                          {emp.email}
-                        </div>
-                      </td>
-                      <td className="px-4 py-4 text-[#424245]">
-                        {pickText(emp.role, locale)}
-                      </td>
-                      <td className="px-4 py-4 text-[#6e6e73]">
-                        {pickText(emp.department, locale)}
-                      </td>
-                      <td className="px-4 py-4">
-                        {canManageHr ? (
-                          <select
-                            value={emp.status}
-                            onChange={(e) =>
-                              void updateEmployee(emp.id, {
-                                status: e.target.value as 'active' | 'on_leave' | 'inactive',
-                              })
-                            }
-                            className="px-3 py-1 text-[12.5px] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3]"
-                          >
-                            {EMP_STATUSES.map((st) => (
-                              <option key={st} value={st}>
-                                {t(locale, `hrStatus_${st}` as UiKey)}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <span
-                            className={`text-[13px] font-medium ${
-                              emp.status === 'active'
-                                ? 'text-emerald-700'
-                                : emp.status === 'on_leave'
-                                  ? 'text-amber-700'
-                                  : 'text-[#6e6e73]'
-                            }`}
-                          >
-                            {t(locale, `hrStatus_${emp.status}` as UiKey)}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-4 text-end text-[13px] text-[#6e6e73] tabular-nums whitespace-nowrap">
-                        {formatDate(emp.joinedAt, calendar, locale)}
-                      </td>
-                      {canManageHr && (
-                        <td className="px-6 py-4 text-end whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => void deleteEmployee(emp.id)}
-                            aria-label={t(locale, 'remove')}
-                            className="p-1.5 text-[#86868b] hover:text-rose-600 transition-colors"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                  state.employees.map((emp) => {
+                    const dept = emp.departmentId
+                      ? departmentMap.get(emp.departmentId)
+                      : undefined;
+                    const customRole = emp.customRoleId
+                      ? customRoleMap.get(emp.customRoleId)
+                      : undefined;
+                    const payout = employeePayouts.get(emp.id);
+                    const usedDays = leaveUsageByEmployee.get(emp.id) ?? 0;
+                    const quotaDays = emp.annualLeaveQuotaDays ?? 26;
+                    const remainingDays = Math.max(
+                      0,
+                      Number((quotaDays - usedDays).toFixed(1)),
+                    );
+                    const effectivePermCount =
+                      emp.customPermissions && emp.customPermissions.length > 0
+                        ? emp.customPermissions.length
+                        : customRole
+                          ? customRole.permissions.length
+                          : 0;
+
+                    return (
+                      <tr key={emp.id} className="hover:bg-[#f5f5f7]/60">
+                        <td className="px-6 py-3.5 whitespace-nowrap">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-[#1d1d1f]">
+                              {pickText(emp.name, locale)}
+                            </span>
+                            {emp.employeeCode && (
+                              <span className="text-[11px] font-mono text-[#6e6e73] bg-[#f5f5f7] px-2 py-0.5 rounded-md">
+                                {emp.employeeCode}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[12px] text-[#6e6e73] font-mono">
+                            {emp.email}
+                            {emp.phone ? ` · ${emp.phone}` : ''}
+                          </div>
                         </td>
-                      )}
-                    </tr>
-                  ))
+
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          <div className="font-medium text-[#1d1d1f]">
+                            {pickText(emp.role, locale)}
+                          </div>
+                          <div className="text-[12px] text-[#6e6e73]">
+                            {dept
+                              ? `${pickText(dept.name, locale)} (${dept.code})`
+                              : pickText(emp.department, locale)}
+                          </div>
+                        </td>
+
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          {customRole ? (
+                            <div className="text-[12.5px] font-medium text-[#0071e3]">
+                              {pickText(customRole.name, locale)}
+                            </div>
+                          ) : emp.customPermissions &&
+                            emp.customPermissions.length > 0 ? (
+                            <div className="text-[12.5px] font-medium text-indigo-700">
+                              {t(locale, 'hrCustomOverrideBadge')}
+                            </div>
+                          ) : (
+                            <div className="text-[12px] text-[#86868b]">
+                              {t(locale, 'memberRole')}
+                            </div>
+                          )}
+                          {effectivePermCount > 0 && (
+                            <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
+                              {formatNumber(effectivePermCount, locale)}{' '}
+                              {t(locale, 'hrPermissionsCountSuffix')}
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          <div className="text-[12.5px] font-medium text-[#1d1d1f]">
+                            {t(
+                              locale,
+                              `hrCompType_${emp.compensationType ?? 'fixed'}` as UiKey,
+                            )}
+                          </div>
+                          {emp.compensationType !== 'fixed' && (
+                            <div className="text-[11.5px] text-[#6e6e73]">
+                              {t(
+                                locale,
+                                `hrCommMode_${emp.commissionTierMode ?? 'marginal'}` as UiKey,
+                              )}
+                            </div>
+                          )}
+                          {payout && (
+                            <div className="text-[12.5px] font-semibold text-emerald-700 tabular-nums mt-0.5">
+                              {formatMoney(payout.netPayableUsd, currency, locale)}
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          <div className="text-[12.5px] font-medium text-[#1d1d1f] tabular-nums">
+                            {t(locale, 'hrLeaveRemainingPrefix')}{' '}
+                            {formatNumber(remainingDays, locale)} /{' '}
+                            {formatNumber(quotaDays, locale)} {t(locale, 'hrDaysUnit')}
+                          </div>
+                          <div className="text-[11.5px] text-[#86868b] tabular-nums">
+                            {t(locale, 'hrLeaveUsedPrefix')}{' '}
+                            {formatNumber(usedDays, locale)} {t(locale, 'hrDaysUnit')}
+                          </div>
+                        </td>
+
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          {canManageHr ? (
+                            <select
+                              value={emp.status}
+                              onChange={(e) =>
+                                void updateEmployee(emp.id, {
+                                  status: e.target.value as
+                                    | 'active'
+                                    | 'on_leave'
+                                    | 'inactive',
+                                })
+                              }
+                              className="px-3 py-1 text-[12.5px] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                            >
+                              {EMP_STATUSES.map((st) => (
+                                <option key={st} value={st}>
+                                  {t(locale, `hrStatus_${st}` as UiKey)}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <span
+                              className={`text-[13px] font-medium ${
+                                emp.status === 'active'
+                                  ? 'text-emerald-700'
+                                  : emp.status === 'on_leave'
+                                    ? 'text-amber-700'
+                                    : 'text-[#6e6e73]'
+                              }`}
+                            >
+                              {t(locale, `hrStatus_${emp.status}` as UiKey)}
+                            </span>
+                          )}
+                        </td>
+
+                        {canManageHr && (
+                          <td className="px-6 py-4 text-end whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openEditEmployeeModal(emp)}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full hover:bg-[#e8e8ed] transition-colors"
+                              >
+                                <Edit3 className="w-3.5 h-3.5 text-[#0071e3]" />
+                                <span>{t(locale, 'hrEditEmployeeBtn')}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void deleteEmployee(emp.id)}
+                                aria-label={t(locale, 'remove')}
+                                className="p-1.5 text-[#86868b] hover:text-rose-600 transition-colors"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -251,17 +1347,705 @@ export function HrView({ activeTab }: HrViewProps) {
         </div>
       )}
 
+      {/* TAB 2: DEPARTMENTS & CUSTOM RBAC ROLES */}
+      {tab === 'departments' && (
+        <div className="space-y-6">
+          {/* Departments Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {departments.length === 0 ? (
+              <div className="col-span-full bg-white border border-[#d2d2d7]/60 rounded-[18px] p-8 text-center text-[13px] text-[#86868b]">
+                {t(locale, 'hrNoDepartmentsYet')}
+              </div>
+            ) : (
+              departments.map((dept) => {
+                const manager = dept.managerEmployeeId
+                  ? employeeMap.get(dept.managerEmployeeId)
+                  : undefined;
+                const memberCount = state.employees.filter(
+                  (e) =>
+                    e.departmentId === dept.id ||
+                    pickText(e.department, locale) === pickText(dept.name, locale),
+                ).length;
+
+                return (
+                  <div
+                    key={dept.id}
+                    className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 flex flex-col justify-between space-y-4"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <span className="text-[11px] font-mono text-[#0071e3] font-semibold">
+                            {dept.code}
+                          </span>
+                          <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f]">
+                            {pickText(dept.name, locale)}
+                          </h3>
+                        </div>
+                        <span className="text-[12px] font-medium text-[#424245] tabular-nums">
+                          {formatNumber(memberCount, locale)}{' '}
+                          {t(locale, 'hrDeptMemberCountSuffix')}
+                        </span>
+                      </div>
+
+                      <p className="text-[13px] text-[#6e6e73] leading-relaxed">
+                        {dept.description || ''}
+                      </p>
+                    </div>
+
+                    <div className="pt-3 border-t border-[#f5f5f7] flex items-center justify-between text-[12.5px]">
+                      <div className="text-[#6e6e73]">
+                        {t(locale, 'hrDeptManagerLabel')}:{' '}
+                        <span className="font-medium text-[#1d1d1f]">
+                          {manager
+                            ? pickText(manager.name, locale)
+                            : t(locale, 'hrNoManagerOption')}
+                        </span>
+                      </div>
+                      {canManageHr && (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openEditDeptModal(dept)}
+                            className="p-1.5 text-[#6e6e73] hover:text-[#0071e3]"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void deleteDepartment(dept.id)}
+                            className="p-1.5 text-[#6e6e73] hover:text-rose-600"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: ACCESS ROLES */}
+      {tab === 'roles' && (
+        <div className="space-y-5">
+          {/* Custom RBAC Roles Section */}
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+                  {t(locale, 'hrCustomRolesHeading')}
+                </h3>
+                <p className="text-[13px] text-[#6e6e73]">
+                  {t(locale, 'hrCustomRolesSubtitle')}
+                </p>
+              </div>
+              {canManageHr && (
+                <button
+                  type="button"
+                  onClick={openCreateRoleModal}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed]"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{t(locale, 'hrNewCustomRoleBtn')}</span>
+                </button>
+              )}
+            </div>
+
+            {customRoles.length === 0 ? (
+              <div className="py-6 text-center text-[13px] text-[#86868b]">
+                {t(locale, 'hrNoCustomRolesYet')}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {customRoles.map((role) => {
+                  const assignedEmployees = state.employees.filter(
+                    (e) => e.customRoleId === role.id,
+                  );
+                  return (
+                    <div
+                      key={role.id}
+                      className="border border-[#d2d2d7]/70 rounded-[16px] p-4 space-y-3 bg-[#f5f5f7]/30"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-semibold text-[15px] text-[#1d1d1f]">
+                            {pickText(role.name, locale)}
+                          </div>
+                          <div className="text-[12.5px] text-[#6e6e73]">
+                            {role.description || ''}
+                          </div>
+                        </div>
+                        {canManageHr && (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => openEditRoleModal(role)}
+                              className="p-1.5 text-[#6e6e73] hover:text-[#0071e3]"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void deleteCustomRole(role.id)}
+                              className="p-1.5 text-[#6e6e73] hover:text-rose-600"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {role.permissions.map((perm) => (
+                          <span
+                            key={perm}
+                            className="text-[11px] font-mono text-[#1d1d1f] bg-white border border-[#d2d2d7]/70 px-2 py-0.5 rounded-md"
+                          >
+                            {perm}
+                          </span>
+                        ))}
+                      </div>
+
+                      <div className="text-[12px] text-[#6e6e73] pt-1">
+                        {formatNumber(assignedEmployees.length, locale)}{' '}
+                        {t(locale, 'hrDeptMemberCountSuffix')}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: COMPENSATION MODELS, MARGINAL/NON-MARGINAL TIERS & PAYROLL SIMULATOR */}
+      {tab === 'compensation' && (
+        <div className="space-y-6">
+          {/* Compensation Plans Cards */}
+          <div className="space-y-3">
+            <div>
+              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'hrCompPlansHeading')}
+              </h3>
+              <p className="text-[13px] text-[#6e6e73]">
+                {t(locale, 'hrCompPlansSubtitle')}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {compensationPlans.map((plan) => (
+                <div
+                  key={plan.id}
+                  className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <h4 className="font-display text-[15.5px] font-semibold text-[#1d1d1f]">
+                        {pickText(plan.name, locale)}
+                      </h4>
+                      {canManageHr && (
+                        <div className="inline-flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => openEditPlanModal(plan)}
+                            className="p-1 text-[#6e6e73] hover:text-[#0071e3]"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void deleteCompensationPlan(plan.id)}
+                            className="p-1 text-[#6e6e73] hover:text-rose-600"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="text-[12.5px] text-[#0071e3] font-medium">
+                      {t(locale, `hrCompType_${plan.modelType}` as UiKey)}
+                    </div>
+
+                    {plan.modelType !== 'commission_only' && (
+                      <div className="text-[13px] text-[#1d1d1f] tabular-nums">
+                        {t(locale, 'hrBaseSalaryLabel')}:{' '}
+                        <span className="font-semibold">
+                          {formatMoney(plan.defaultBaseSalaryUsd, currency, locale)}
+                        </span>
+                      </div>
+                    )}
+
+                    {plan.modelType !== 'fixed' && (
+                      <div className="space-y-1.5 pt-1">
+                        <div className="text-[12px] font-medium text-[#424245]">
+                          {t(locale, `hrCommMode_${plan.tierMode}` as UiKey)}
+                        </div>
+                        {plan.tierMode === 'flat' ? (
+                          <div className="text-[12.5px] text-emerald-700 font-semibold">
+                            {formatNumber(plan.flatCommissionPercent, locale)}%
+                          </div>
+                        ) : (
+                          <div className="space-y-1 bg-[#f5f5f7]/70 rounded-[12px] p-2.5 text-[12px] tabular-nums">
+                            {plan.tiers.map((tier) => (
+                              <div
+                                key={tier.id}
+                                className="flex items-center justify-between text-[#1d1d1f]"
+                              >
+                                <span>
+                                  {formatMoney(tier.minSalesUsd, currency, locale)} →{' '}
+                                  {tier.maxSalesUsd !== null &&
+                                  tier.maxSalesUsd !== undefined
+                                    ? formatMoney(tier.maxSalesUsd, currency, locale)
+                                    : '∞'}
+                                </span>
+                                <span className="font-semibold text-emerald-700">
+                                  {formatNumber(tier.ratePercent, locale)}%
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setSimTargetId(`plan:${plan.id}`)}
+                    className="w-full py-2 text-[12.5px] font-medium text-[#0071e3] bg-[#0071e3]/10 rounded-full hover:bg-[#0071e3]/15 transition-colors"
+                  >
+                    {t(locale, 'hrSimBracketBreakdownTitle')}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Interactive Commission & Payroll Simulator */}
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#d2d2d7]/60 pb-4">
+              <div>
+                <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+                  {t(locale, 'hrPayrollSimulatorHeading')}
+                </h3>
+                <p className="text-[13px] text-[#6e6e73]">
+                  {t(locale, 'hrPayrollSimulatorSubtitle')}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  {t(locale, 'hrSimSelectPlanOrEmpLabel')}
+                </label>
+                <select
+                  value={simTargetId}
+                  onChange={(e) => setSimTargetId(e.target.value)}
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                >
+                  {compensationPlans.map((p) => (
+                    <option key={`plan:${p.id}`} value={`plan:${p.id}`}>
+                      {pickText(p.name, locale)} (
+                      {t(locale, `hrCommMode_${p.tierMode}` as UiKey)})
+                    </option>
+                  ))}
+                  {state.employees.map((e) => (
+                    <option key={`emp:${e.id}`} value={`emp:${e.id}`}>
+                      {pickText(e.name, locale)} —{' '}
+                      {t(
+                        locale,
+                        `hrCompType_${e.compensationType ?? 'fixed'}` as UiKey,
+                      )}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  {t(locale, 'hrSimTestSalesLabel')} (USD)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={500}
+                  dir="ltr"
+                  value={simSalesVolumeUsd}
+                  onChange={(e) =>
+                    setSimSalesVolumeUsd(Math.max(0, Number(e.target.value) || 0))
+                  }
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] tabular-nums"
+                />
+              </div>
+            </div>
+
+            {activeSimConfig.compensationType !== 'fixed' && (
+              <div className="bg-[#f5f5f7]/60 border border-[#d2d2d7]/60 rounded-[16px] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[13px] font-semibold text-[#1d1d1f]">
+                    {t(locale, 'hrSimBracketBreakdownTitle')} — {activeSimConfig.label}
+                  </div>
+                  <div className="text-[12px] text-[#6e6e73]">
+                    {activeSimConfig.commissionTierMode === 'marginal'
+                      ? t(locale, 'hrCommModeMarginalDesc')
+                      : t(locale, 'hrCommModeNonMarginalDesc')}
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[13px] tabular-nums">
+                    <thead>
+                      <tr className="border-b border-[#d2d2d7]/60 text-[11.5px] text-[#6e6e73]">
+                        <th className="text-start font-medium py-2">
+                          {t(locale, 'hrSimBracketRangeCol')}
+                        </th>
+                        <th className="text-start font-medium py-2">
+                          {t(locale, 'hrSimEligibleSalesCol')}
+                        </th>
+                        <th className="text-start font-medium py-2">
+                          {t(locale, 'hrSimTierRateCol')}
+                        </th>
+                        <th className="text-end font-medium py-2">
+                          {t(locale, 'hrSimTierPayoutCol')}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#e8e8ed]">
+                      {simulatedResult.breakdown.map((row) => (
+                        <tr
+                          key={row.tier.id}
+                          className={
+                            row.isReached ? 'text-[#1d1d1f] font-medium' : 'text-[#86868b]'
+                          }
+                        >
+                          <td className="py-2">
+                            {formatMoney(row.tier.minSalesUsd, currency, locale)} →{' '}
+                            {row.tier.maxSalesUsd !== null &&
+                            row.tier.maxSalesUsd !== undefined
+                              ? formatMoney(row.tier.maxSalesUsd, currency, locale)
+                              : '∞'}
+                          </td>
+                          <td className="py-2">
+                            {formatMoney(row.eligibleSalesUsd, currency, locale)}
+                          </td>
+                          <td className="py-2">
+                            {formatNumber(row.tier.ratePercent, locale)}%
+                          </td>
+                          <td className="py-2 text-end text-emerald-700 font-semibold">
+                            {formatMoney(row.commissionUsd, currency, locale)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-[#d2d2d7]/60 text-[13.5px]">
+                  <div>
+                    {t(locale, 'hrBaseSalaryLabel')}:{' '}
+                    <span className="font-semibold text-[#1d1d1f] tabular-nums">
+                      {formatMoney(simulatedResult.baseSalaryUsd, currency, locale)}
+                    </span>
+                  </div>
+                  <div>
+                    {t(locale, 'hrPayrollColCommission')}:{' '}
+                    <span className="font-semibold text-emerald-700 tabular-nums">
+                      +{formatMoney(simulatedResult.commissionUsd, currency, locale)}
+                    </span>
+                  </div>
+                  <div>
+                    {t(locale, 'total')}:{' '}
+                    <span className="font-display text-[16px] font-semibold text-[#0071e3] tabular-nums">
+                      {formatMoney(simulatedResult.grossPayUsd, currency, locale)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Employee Monthly Payroll & Commission Payout Table */}
+            <div className="overflow-x-auto pt-2">
+              <table className="w-full text-[13.5px]">
+                <thead>
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap">
+                    <th className="text-start font-medium py-3 pe-4">
+                      {t(locale, 'hrPayrollColEmployee')}
+                    </th>
+                    <th className="text-start font-medium py-3 px-3">
+                      {t(locale, 'hrPayrollColBaseSalary')}
+                    </th>
+                    <th className="text-start font-medium py-3 px-3">
+                      {t(locale, 'hrPayrollColMonthlySales')}
+                    </th>
+                    <th className="text-start font-medium py-3 px-3">
+                      {t(locale, 'hrPayrollColCommission')}
+                    </th>
+                    <th className="text-start font-medium py-3 px-3">
+                      {t(locale, 'hrPayrollColAdvanceDeduction')}
+                    </th>
+                    <th className="text-end font-medium py-3 ps-4">
+                      {t(locale, 'hrPayrollColNetPayable')}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f5f5f7]">
+                  {state.employees.map((emp) => {
+                    const payout = employeePayouts.get(emp.id);
+                    if (!payout) return null;
+                    return (
+                      <tr key={emp.id} className="hover:bg-[#f5f5f7]/60">
+                        <td className="py-3.5 pe-4 whitespace-nowrap">
+                          <div className="font-semibold text-[#1d1d1f]">
+                            {pickText(emp.name, locale)}
+                          </div>
+                          <div className="text-[12px] text-[#6e6e73]">
+                            {t(
+                              locale,
+                              `hrCompType_${emp.compensationType ?? 'fixed'}` as UiKey,
+                            )}
+                            {emp.compensationType !== 'fixed'
+                              ? ` · ${t(
+                                  locale,
+                                  `hrCommMode_${emp.commissionTierMode ?? 'marginal'}` as UiKey,
+                                )}`
+                              : ''}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-3 tabular-nums text-[#1d1d1f] whitespace-nowrap">
+                          {formatMoney(payout.baseSalaryUsd, currency, locale)}
+                        </td>
+                        <td className="py-3.5 px-3 tabular-nums whitespace-nowrap">
+                          {canManageHr && emp.compensationType !== 'fixed' ? (
+                            <input
+                              type="number"
+                              min={0}
+                              step={500}
+                              dir="ltr"
+                              defaultValue={emp.monthlySalesVolumeUsd ?? 0}
+                              onBlur={(e) => {
+                                const val = Math.max(0, Number(e.target.value) || 0);
+                                if (val !== (emp.monthlySalesVolumeUsd ?? 0)) {
+                                  void updateEmployee(emp.id, {
+                                    monthlySalesVolumeUsd: val,
+                                  });
+                                }
+                              }}
+                              className="w-32 px-3 py-1 text-[12.5px] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] tabular-nums"
+                            />
+                          ) : (
+                            <span className="text-[#6e6e73]">
+                              {formatMoney(
+                                emp.monthlySalesVolumeUsd ?? 0,
+                                currency,
+                                locale,
+                              )}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-3 tabular-nums font-medium text-emerald-700 whitespace-nowrap">
+                          +{formatMoney(payout.commissionUsd, currency, locale)}
+                        </td>
+                        <td className="py-3.5 px-3 tabular-nums text-rose-700 whitespace-nowrap">
+                          {payout.paidAdvanceUsd > 0
+                            ? `-${formatMoney(payout.paidAdvanceUsd, currency, locale)}`
+                            : '—'}
+                        </td>
+                        <td className="py-3.5 ps-4 text-end tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap">
+                          {formatMoney(payout.netPayableUsd, currency, locale)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: PAYSLIPS ISSUANCE & LEDGER SETTLEMENT */}
+      {tab === 'payslips' && (
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+          <div className="px-6 py-4 border-b border-[#d2d2d7]/60 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'hrPayslipsHeading')}
+              </h3>
+              <p className="text-[12.5px] text-[#6e6e73]">
+                {t(locale, 'hrPayslipsSubtitle')}
+              </p>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13.5px]">
+              <thead>
+                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap">
+                  <th className="text-start font-medium px-6 py-3.5">
+                    {t(locale, 'hrPayslipNumberCol')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'hrEmployeeLabel')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'hrPayslipPeriodCol')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'hrPayrollColBaseSalary')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'hrPayslipBonusCol')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'hrPayslipDeductionsCol')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'hrPayrollColNetPayable')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'status')}
+                  </th>
+                  <th className="text-end font-medium px-6 py-3.5">
+                    {t(locale, 'actions')}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#f5f5f7]">
+                {payslips.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={9}
+                      className="px-6 py-10 text-center text-[13px] text-[#86868b]"
+                    >
+                      {t(locale, 'hrNoPayslipsYet')}
+                    </td>
+                  </tr>
+                ) : (
+                  payslips.map((ps) => {
+                    const emp = employeeMap.get(ps.employeeId);
+                    const totalAdditions = Number(
+                      ((ps.commissionUsd || 0) + (ps.bonusUsd || 0)).toFixed(2),
+                    );
+                    const totalDeductions = Number(
+                      (
+                        (ps.advanceDeductionUsd || 0) + (ps.otherDeductionUsd || 0)
+                      ).toFixed(2),
+                    );
+
+                    return (
+                      <tr key={ps.id} className="hover:bg-[#f5f5f7]/60">
+                        <td className="px-6 py-3.5 font-mono text-[12.5px] font-semibold text-[#1d1d1f] whitespace-nowrap">
+                          {ps.number}
+                        </td>
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          <div className="font-semibold text-[#1d1d1f]">
+                            {emp ? pickText(emp.name, locale) : ps.employeeId}
+                          </div>
+                          {emp && (
+                            <div className="text-[11.5px] text-[#6e6e73]">
+                              {pickText(emp.department, locale)}
+                              {emp.employeeCode ? ` · ${emp.employeeCode}` : ''}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 font-mono text-[12.5px] text-[#424245] whitespace-nowrap">
+                          {ps.periodLabel}
+                        </td>
+                        <td className="px-4 py-3.5 tabular-nums text-[#1d1d1f] whitespace-nowrap">
+                          {formatMoney(ps.baseSalaryUsd, currency, locale)}
+                        </td>
+                        <td className="px-4 py-3.5 tabular-nums text-emerald-700 font-medium whitespace-nowrap">
+                          {totalAdditions > 0
+                            ? `+${formatMoney(totalAdditions, currency, locale)}`
+                            : '—'}
+                        </td>
+                        <td className="px-4 py-3.5 tabular-nums text-rose-700 whitespace-nowrap">
+                          {totalDeductions > 0
+                            ? `-${formatMoney(totalDeductions, currency, locale)}`
+                            : '—'}
+                        </td>
+                        <td className="px-4 py-3.5 tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap">
+                          {formatMoney(ps.netPayableUsd, currency, locale)}
+                        </td>
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          <span
+                            className={`text-[12.5px] font-semibold ${
+                              ps.status === 'paid'
+                                ? 'text-emerald-700'
+                                : 'text-amber-700'
+                            }`}
+                          >
+                            {t(locale, `hrPayslipStatus_${ps.status}` as UiKey)}
+                          </span>
+                          {ps.paidAt && (
+                            <div className="text-[11px] text-[#86868b]">
+                              {formatDate(ps.paidAt, calendar, locale)}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-6 py-3.5 text-end whitespace-nowrap">
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setViewingPayslip(ps)}
+                              className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full hover:bg-[#e8e8ed]"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                              <span>{t(locale, 'hrPayslipPrintBtn')}</span>
+                            </button>
+                            {canManageHr && ps.status === 'issued' && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => void payPayslip(ps.id)}
+                                  className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-white bg-emerald-600 rounded-full hover:bg-emerald-700"
+                                >
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>{t(locale, 'hrPayslipPayBtn')}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void deletePayslip(ps.id)}
+                                  className="p-1.5 text-[#6e6e73] hover:text-rose-600"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 6: DAILY & HOURLY LEAVE REQUESTS */}
       {tab === 'leaves' && (
         <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-[14px]">
+            <table className="w-full text-[13.5px]">
               <thead>
-                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap">
                   <th className="text-start font-medium px-6 py-3.5">
                     {t(locale, 'hrEmployeeLabel')}
                   </th>
                   <th className="text-start font-medium px-4 py-3.5">
                     {t(locale, 'hrLeaveTypeLabel')}
+                  </th>
+                  <th className="text-start font-medium px-4 py-3.5">
+                    {t(locale, 'hrLeaveDurationUnitLabel')}
                   </th>
                   <th className="text-start font-medium px-4 py-3.5">
                     {t(locale, 'hrStartDateLabel')}
@@ -283,7 +2067,7 @@ export function HrView({ activeTab }: HrViewProps) {
                 {state.hrLeaveRequests.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={canManageHr ? 6 : 5}
+                      colSpan={canManageHr ? 7 : 6}
                       className="px-6 py-10 text-center text-[13px] text-[#86868b]"
                     >
                       {t(locale, 'hrNoLeaves')}
@@ -301,7 +2085,7 @@ export function HrView({ activeTab }: HrViewProps) {
 
                     return (
                       <tr key={lv.id} className="hover:bg-[#f5f5f7]/60">
-                        <td className="px-6 py-4">
+                        <td className="px-6 py-3.5 whitespace-nowrap">
                           <div className="font-semibold text-[#1d1d1f]">
                             {emp ? pickText(emp.name, locale) : lv.employeeId}
                           </div>
@@ -311,17 +2095,39 @@ export function HrView({ activeTab }: HrViewProps) {
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-4 text-[13px] text-[#424245]">
+                        <td className="px-4 py-3.5 text-[13px] text-[#424245] whitespace-nowrap">
                           {t(locale, `leaveType_${lv.leaveType}` as UiKey)}
                         </td>
-                        <td className="px-4 py-4 text-[13px] text-[#1d1d1f] tabular-nums whitespace-nowrap">
-                          {formatDate(lv.startDate, calendar, locale)} →{' '}
-                          {formatDate(lv.endDate, calendar, locale)}
+                        <td className="px-4 py-3.5 text-[13px] text-[#1d1d1f] whitespace-nowrap">
+                          {lv.durationUnit === 'hourly' ? (
+                            <span className="font-medium text-[#0071e3]">
+                              {t(locale, 'hrLeaveUnit_hourly')} (
+                              {formatNumber(lv.hoursCount ?? 2, locale)}{' '}
+                              {t(locale, 'hrHoursUnit')})
+                            </span>
+                          ) : (
+                            <span>{t(locale, 'hrLeaveUnit_daily')}</span>
+                          )}
                         </td>
-                        <td className="px-4 py-4 text-[13px] text-[#424245] max-w-xs truncate">
+                        <td className="px-4 py-3.5 text-[13px] text-[#1d1d1f] tabular-nums whitespace-nowrap">
+                          {lv.durationUnit === 'hourly' ? (
+                            <div>
+                              <div>{formatDate(lv.startDate, calendar, locale)}</div>
+                              <div className="text-[12px] text-[#6e6e73] font-mono">
+                                {lv.startTime || '09:00'} → {lv.endTime || '11:00'}
+                              </div>
+                            </div>
+                          ) : (
+                            <span>
+                              {formatDate(lv.startDate, calendar, locale)} →{' '}
+                              {formatDate(lv.endDate, calendar, locale)}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 text-[13px] text-[#424245] max-w-xs truncate">
                           {lv.reason}
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5 whitespace-nowrap">
                           <div className={`text-[13px] font-medium ${statusColor}`}>
                             {t(locale, `leaveStatus_${lv.status}` as UiKey)}
                           </div>
@@ -332,12 +2138,14 @@ export function HrView({ activeTab }: HrViewProps) {
                           )}
                         </td>
                         {canManageHr && (
-                          <td className="px-6 py-4 text-end whitespace-nowrap">
+                          <td className="px-6 py-3.5 text-end whitespace-nowrap">
                             {lv.status === 'pending' ? (
                               <div className="inline-flex items-center gap-2">
                                 <button
                                   type="button"
-                                  onClick={() => void reviewLeaveRequest(lv.id, 'approved')}
+                                  onClick={() =>
+                                    void reviewLeaveRequest(lv.id, 'approved')
+                                  }
                                   className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-white bg-emerald-600 rounded-full hover:bg-emerald-700"
                                 >
                                   <Check className="w-3 h-3" />
@@ -345,7 +2153,9 @@ export function HrView({ activeTab }: HrViewProps) {
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => void reviewLeaveRequest(lv.id, 'rejected')}
+                                  onClick={() =>
+                                    void reviewLeaveRequest(lv.id, 'rejected')
+                                  }
                                   className="px-3 py-1 text-[12px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full hover:bg-rose-100"
                                 >
                                   {t(locale, 'hrRejectBtn')}
@@ -366,20 +2176,165 @@ export function HrView({ activeTab }: HrViewProps) {
         </div>
       )}
 
-      {/* Modal: New Employee */}
+      {/* TAB 7: SALARY ADVANCES (WITH DOUBLE-ENTRY GENERAL LEDGER INTEGRATION) */}
+      {tab === 'advances' && (
+        <div className="space-y-4">
+          <div className="bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-[16px] px-4 py-3 text-[12.5px] text-[#424245]">
+            {t(locale, 'hrAdvanceLedgerHint')}
+          </div>
+
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13.5px]">
+                <thead>
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap">
+                    <th className="text-start font-medium px-6 py-3.5">
+                      {t(locale, 'hrEmployeeLabel')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'hrAdvanceAmountLabel')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'hrAdvanceRepaymentMonthLabel')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'hrAdvanceReasonLabel')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'status')}
+                    </th>
+                    {canManageHr && (
+                      <th className="text-end font-medium px-6 py-3.5">
+                        {t(locale, 'actions')}
+                      </th>
+                    )}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f5f5f7]">
+                  {salaryAdvances.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={canManageHr ? 6 : 5}
+                        className="px-6 py-10 text-center text-[13px] text-[#86868b]"
+                      >
+                        {t(locale, 'hrNoAdvancesYet')}
+                      </td>
+                    </tr>
+                  ) : (
+                    salaryAdvances.map((adv) => {
+                      const emp = employeeMap.get(adv.employeeId);
+                      const statusColor =
+                        adv.status === 'paid'
+                          ? 'text-emerald-700'
+                          : adv.status === 'approved'
+                            ? 'text-[#0071e3]'
+                            : adv.status === 'rejected'
+                              ? 'text-rose-700'
+                              : 'text-amber-700';
+
+                      return (
+                        <tr key={adv.id} className="hover:bg-[#f5f5f7]/60">
+                          <td className="px-6 py-3.5 whitespace-nowrap">
+                            <div className="font-semibold text-[#1d1d1f]">
+                              {emp ? pickText(emp.name, locale) : adv.employeeId}
+                            </div>
+                            {emp && (
+                              <div className="text-[12px] text-[#6e6e73]">
+                                {pickText(emp.department, locale)}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap">
+                            {formatMoney(adv.amountUsd, currency, locale)}
+                          </td>
+                          <td className="px-4 py-3.5 text-[13px] text-[#424245] font-mono whitespace-nowrap">
+                            {adv.repaymentMonth}
+                          </td>
+                          <td className="px-4 py-3.5 text-[13px] text-[#424245] max-w-xs truncate">
+                            {adv.reason}
+                          </td>
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <div className={`text-[13px] font-medium ${statusColor}`}>
+                              {t(locale, `hrAdvanceStatus_${adv.status}` as UiKey)}
+                            </div>
+                            {adv.reviewedByName && (
+                              <div className="text-[11.5px] text-[#86868b]">
+                                {adv.reviewedByName}
+                              </div>
+                            )}
+                          </td>
+                          {canManageHr && (
+                            <td className="px-6 py-4 text-end whitespace-nowrap">
+                              <div className="inline-flex items-center gap-2">
+                                {adv.status === 'pending' && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void reviewSalaryAdvance(adv.id, 'approved')
+                                      }
+                                      className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-white bg-emerald-600 rounded-full hover:bg-emerald-700"
+                                    >
+                                      <Check className="w-3 h-3" />
+                                      <span>{t(locale, 'hrApproveBtn')}</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void reviewSalaryAdvance(adv.id, 'rejected')
+                                      }
+                                      className="px-3 py-1 text-[12px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full hover:bg-rose-100"
+                                    >
+                                      {t(locale, 'hrRejectBtn')}
+                                    </button>
+                                  </>
+                                )}
+                                {(adv.status === 'pending' ||
+                                  adv.status === 'approved') && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void paySalaryAdvance(adv.id)}
+                                    className="inline-flex items-center gap-1 px-3.5 py-1 text-[12px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed]"
+                                  >
+                                    <Banknote className="w-3.5 h-3.5" />
+                                    <span>{t(locale, 'hrAdvanceDisburseBtn')}</span>
+                                  </button>
+                                )}
+                                {adv.status === 'paid' && (
+                                  <span className="text-[12px] font-mono text-emerald-700">
+                                    Dr 1150 / Cr 1010
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 1: CREATE / FULL EDIT EMPLOYEE */}
       {empModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 overflow-y-auto"
           onClick={() => setEmpModalOpen(false)}
         >
           <form
-            onSubmit={handleCreateEmployee}
+            onSubmit={handleSaveEmployee}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6"
+            className="w-full max-w-3xl bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-6 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
               <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
-                {t(locale, 'hrNewEmployeeBtn')}
+                {editingEmployeeId
+                  ? t(locale, 'hrEditEmployeeTitle')
+                  : t(locale, 'hrNewEmployeeBtn')}
               </h3>
               <button
                 type="button"
@@ -391,62 +2346,479 @@ export function HrView({ activeTab }: HrViewProps) {
               </button>
             </div>
 
-            <div>
-              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                {t(locale, 'authFullNameLabel')}
-              </label>
-              <input
-                required
-                value={empName}
-                onChange={(e) => setEmpName(e.target.value)}
-                placeholder={t(locale, 'hrFullNamePh')}
-                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                  {t(locale, 'roleTitle')}
-                </label>
-                <input
-                  required
-                  value={empRole}
-                  onChange={(e) => setEmpRole(e.target.value)}
-                  placeholder={t(locale, 'hrRolePh')}
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
-                />
+            {/* Section 1: Personal Profile, Department & Leave Quota */}
+            <div className="space-y-4">
+              <h4 className="text-[13.5px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'hrSectionProfile')}
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div className="sm:col-span-2">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                    {t(locale, 'authFullNameLabel')}
+                  </label>
+                  <input
+                    required
+                    value={empName}
+                    onChange={(e) => setEmpName(e.target.value)}
+                    placeholder={t(locale, 'hrFullNamePh')}
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                    {t(locale, 'hrEmployeeCodeLabel')}
+                  </label>
+                  <input
+                    dir="ltr"
+                    value={empCode}
+                    onChange={(e) => setEmpCode(e.target.value)}
+                    placeholder={t(locale, 'hrEmployeeCodePh')}
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] font-mono"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                  {t(locale, 'department')}
-                </label>
-                <input
-                  required
-                  value={empDept}
-                  onChange={(e) => setEmpDept(e.target.value)}
-                  placeholder={t(locale, 'hrDeptPh')}
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
-                />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                    {t(locale, 'roleTitle')}
+                  </label>
+                  <input
+                    required
+                    value={empRole}
+                    onChange={(e) => setEmpRole(e.target.value)}
+                    placeholder={t(locale, 'hrRolePh')}
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                    {t(locale, 'hrSelectDepartmentLabel')}
+                  </label>
+                  <select
+                    value={empDepartmentId}
+                    onChange={(e) => setEmpDepartmentId(e.target.value)}
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  >
+                    <option value="">{t(locale, 'hrCustomDepartmentOption')}</option>
+                    {departments.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {pickText(d.name, locale)} ({d.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {!empDepartmentId && (
+                <div>
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                    {t(locale, 'department')}
+                  </label>
+                  <input
+                    value={empDeptManual}
+                    onChange={(e) => setEmpDeptManual(e.target.value)}
+                    placeholder={t(locale, 'hrDeptPh')}
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                    {t(locale, 'emailLabel')}
+                  </label>
+                  <input
+                    required
+                    type="email"
+                    dir="ltr"
+                    value={empEmail}
+                    onChange={(e) => setEmpEmail(e.target.value)}
+                    placeholder="member@company.com"
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                    {t(locale, 'hrPhoneLabel')}
+                  </label>
+                  <input
+                    dir="ltr"
+                    value={empPhone}
+                    onChange={(e) => setEmpPhone(e.target.value)}
+                    placeholder={t(locale, 'hrPhonePh')}
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                    {t(locale, 'hrAnnualLeaveQuotaLabel')}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={365}
+                    dir="ltr"
+                    value={empLeaveQuota}
+                    onChange={(e) =>
+                      setEmpLeaveQuota(Math.max(0, Number(e.target.value) || 0))
+                    }
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                </div>
               </div>
             </div>
 
-            <div>
-              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                {t(locale, 'emailLabel')}
-              </label>
-              <input
-                required
-                type="email"
-                dir="ltr"
-                value={empEmail}
-                onChange={(e) => setEmpEmail(e.target.value)}
-                placeholder="member@company.com"
-                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
-              />
+            {/* Section 2: Custom RBAC Role & Granular Permissions */}
+            <div className="space-y-3 border-t border-[#d2d2d7]/60 pt-4">
+              <h4 className="text-[13.5px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'hrSectionPermissions')}
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                    {t(locale, 'hrAssignedCustomRoleLabel')}
+                  </label>
+                  <select
+                    value={empCustomRoleId}
+                    onChange={(e) => setEmpCustomRoleId(e.target.value)}
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  >
+                    <option value="">{t(locale, 'hrNoCustomRoleOption')}</option>
+                    {customRoles.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {pickText(r.name, locale)} ({r.permissions.length}{' '}
+                        {t(locale, 'hrPermissionsCountSuffix')})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {empCustomRoleId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const r = customRoleMap.get(empCustomRoleId);
+                        if (r) setEmpCustomPermissions([...r.permissions]);
+                      }}
+                      className="px-3.5 py-2 text-[12px] font-medium text-[#0071e3] bg-[#0071e3]/10 rounded-full hover:bg-[#0071e3]/15"
+                    >
+                      {t(locale, 'hrUseRolePermissionsBtn')}
+                    </button>
+                  )}
+                  {empCustomPermissions.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setEmpCustomPermissions([])}
+                      className="px-3.5 py-2 text-[12px] font-medium text-[#6e6e73] bg-[#f5f5f7] rounded-full hover:bg-[#e8e8ed]"
+                    >
+                      {t(locale, 'hrClearCustomPermissionsBtn')}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <p className="text-[12px] text-[#6e6e73]">
+                {t(locale, 'hrGranularPermissionsHint')}
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#f5f5f7]/60 border border-[#d2d2d7]/60 rounded-[16px] p-3.5">
+                {PERMISSION_GROUPS.map((group) => (
+                  <div key={group.groupLabelEn} className="space-y-1.5">
+                    <div className="text-[11.5px] font-semibold text-[#1d1d1f]">
+                      {locale === 'fa' ? group.groupLabelFa : group.groupLabelEn}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {group.permissions.map((perm) => {
+                        const checked = empCustomPermissions.includes(perm);
+                        return (
+                          <button
+                            key={perm}
+                            type="button"
+                            onClick={() => toggleEmployeePermission(perm)}
+                            className={`px-2.5 py-1 text-[11.5px] font-mono rounded-full border transition-all ${
+                              checked
+                                ? 'bg-[#0071e3] text-white border-[#0071e3]'
+                                : 'bg-white text-[#424245] border-[#d2d2d7] hover:bg-[#f5f5f7]'
+                            }`}
+                          >
+                            {perm}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            {/* Section 3: Compensation Model & Marginal / Non-Marginal Tiers */}
+            <div className="space-y-4 border-t border-[#d2d2d7]/60 pt-4">
+              <h4 className="text-[13.5px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'hrSectionCompensation')}
+              </h4>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                    {t(locale, 'hrSelectCompPlanLabel')}
+                  </label>
+                  <select
+                    value={empCompPlanId}
+                    onChange={(e) =>
+                      handleApplyCompPlanToEmployeeForm(e.target.value)
+                    }
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  >
+                    <option value="">{t(locale, 'hrCustomCompPlanOption')}</option>
+                    {compensationPlans.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {pickText(p.name, locale)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                    {t(locale, 'hrCompModelTypeLabel')}
+                  </label>
+                  <select
+                    value={empCompType}
+                    onChange={(e) =>
+                      setEmpCompType(e.target.value as CompensationModelType)
+                    }
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  >
+                    {COMP_TYPES.map((ct) => (
+                      <option key={ct} value={ct}>
+                        {t(locale, `hrCompType_${ct}` as UiKey)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                {empCompType !== 'commission_only' && (
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                      {t(locale, 'hrBaseSalaryLabel')} (USD)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={50}
+                      dir="ltr"
+                      value={empBaseSalaryUsd}
+                      onChange={(e) =>
+                        setEmpBaseSalaryUsd(Math.max(0, Number(e.target.value) || 0))
+                      }
+                      className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    />
+                  </div>
+                )}
+
+                {empCompType !== 'fixed' && (
+                  <>
+                    <div>
+                      <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                        {t(locale, 'hrCommissionModeLabel')}
+                      </label>
+                      <select
+                        value={empCommMode}
+                        onChange={(e) =>
+                          setEmpCommMode(e.target.value as CommissionTierMode)
+                        }
+                        className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                      >
+                        {COMM_MODES.map((cm) => (
+                          <option key={cm} value={cm}>
+                            {t(locale, `hrCommMode_${cm}` as UiKey)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                        {t(locale, 'hrMonthlySalesVolumeLabel')} (USD)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        step={500}
+                        dir="ltr"
+                        value={empMonthlySalesUsd}
+                        onChange={(e) =>
+                          setEmpMonthlySalesUsd(
+                            Math.max(0, Number(e.target.value) || 0),
+                          )
+                        }
+                        className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {empCompType !== 'fixed' && empCommMode === 'flat' && (
+                <div className="max-w-xs">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                    {t(locale, 'hrFlatCommissionLabel')}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={0.5}
+                    dir="ltr"
+                    value={empFlatCommPercent}
+                    onChange={(e) =>
+                      setEmpFlatCommPercent(
+                        Math.max(0, Math.min(100, Number(e.target.value) || 0)),
+                      )
+                    }
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                </div>
+              )}
+
+              {empCompType !== 'fixed' && empCommMode !== 'flat' && (
+                <div className="space-y-2.5 bg-[#f5f5f7]/60 border border-[#d2d2d7]/60 rounded-[16px] p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[12.5px] font-semibold text-[#1d1d1f]">
+                      {t(locale, 'hrCommissionTiersTitle')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEmpCommTiers((prev) => {
+                          const last = prev[prev.length - 1];
+                          const nextMin = last?.maxSalesUsd ?? (last?.minSalesUsd ?? 0) + 10000;
+                          return [
+                            ...prev,
+                            {
+                              id: `tier-${Date.now()}`,
+                              minSalesUsd: nextMin,
+                              maxSalesUsd: null,
+                              ratePercent: (last?.ratePercent ?? 5) + 3,
+                            },
+                          ];
+                        })
+                      }
+                      className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#0071e3] bg-white border border-[#d2d2d7] rounded-full hover:bg-[#f5f5f7]"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{t(locale, 'hrAddTierBtn')}</span>
+                    </button>
+                  </div>
+
+                  <div className="space-y-2">
+                    {empCommTiers.map((tier, idx) => (
+                      <div
+                        key={tier.id}
+                        className="grid grid-cols-12 gap-2 items-center"
+                      >
+                        <div className="col-span-4">
+                          <label className="block text-[11px] text-[#6e6e73] mb-0.5">
+                            {t(locale, 'hrTierMinSalesLabel')}
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            dir="ltr"
+                            value={tier.minSalesUsd}
+                            onChange={(e) => {
+                              const val = Math.max(0, Number(e.target.value) || 0);
+                              setEmpCommTiers((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, minSalesUsd: val } : item,
+                                ),
+                              );
+                            }}
+                            className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full"
+                          />
+                        </div>
+                        <div className="col-span-4">
+                          <label className="block text-[11px] text-[#6e6e73] mb-0.5">
+                            {t(locale, 'hrTierMaxSalesLabel')}
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            dir="ltr"
+                            placeholder={t(locale, 'hrTierUnlimitedPlaceholder')}
+                            value={tier.maxSalesUsd ?? ''}
+                            onChange={(e) => {
+                              const raw = e.target.value.trim();
+                              setEmpCommTiers((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx
+                                    ? {
+                                        ...item,
+                                        maxSalesUsd:
+                                          raw === ''
+                                            ? null
+                                            : Math.max(0, Number(raw) || 0),
+                                      }
+                                    : item,
+                                ),
+                              );
+                            }}
+                            className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full"
+                          />
+                        </div>
+                        <div className="col-span-3">
+                          <label className="block text-[11px] text-[#6e6e73] mb-0.5">
+                            {t(locale, 'hrTierRatePercentLabel')}
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step={0.5}
+                            dir="ltr"
+                            value={tier.ratePercent}
+                            onChange={(e) => {
+                              const val = Math.max(
+                                0,
+                                Math.min(100, Number(e.target.value) || 0),
+                              );
+                              setEmpCommTiers((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, ratePercent: val } : item,
+                                ),
+                              );
+                            }}
+                            className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full"
+                          />
+                        </div>
+                        <div className="col-span-1 pt-4 text-end">
+                          {empCommTiers.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEmpCommTiers((prev) =>
+                                  prev.filter((_, i) => i !== idx),
+                                )
+                              }
+                              className="p-1 text-[#86868b] hover:text-rose-600"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#d2d2d7]/60">
               <button
                 type="button"
                 onClick={() => setEmpModalOpen(false)}
@@ -459,14 +2831,502 @@ export function HrView({ activeTab }: HrViewProps) {
                 disabled={empBusy}
                 className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60"
               >
-                {empBusy ? t(locale, 'savingEllipsis') : t(locale, 'create')}
+                {empBusy
+                  ? t(locale, 'savingEllipsis')
+                  : editingEmployeeId
+                    ? t(locale, 'saveChanges')
+                    : t(locale, 'create')}
               </button>
             </div>
           </form>
         </div>
       )}
 
-      {/* Modal: New Leave Request */}
+      {/* MODAL 2: CREATE / EDIT DEPARTMENT */}
+      {deptModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 overflow-y-auto"
+          onClick={() => setDeptModalOpen(false)}
+        >
+          <form
+            onSubmit={handleSaveDepartment}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6"
+          >
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
+              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
+                {editingDeptId
+                  ? t(locale, 'hrEditDepartmentTitle')
+                  : t(locale, 'hrNewDepartmentBtn')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDeptModalOpen(false)}
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  {t(locale, 'hrDeptCodeLabel')}
+                </label>
+                <input
+                  required
+                  dir="ltr"
+                  value={deptCode}
+                  onChange={(e) => setDeptCode(e.target.value)}
+                  placeholder={t(locale, 'hrDeptCodePh')}
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full font-mono uppercase"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  {t(locale, 'hrDeptNameLabel')}
+                </label>
+                <input
+                  required
+                  value={deptName}
+                  onChange={(e) => setDeptName(e.target.value)}
+                  placeholder={t(locale, 'hrDeptPh')}
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                {t(locale, 'hrDeptManagerLabel')}
+              </label>
+              <select
+                value={deptManagerId}
+                onChange={(e) => setDeptManagerId(e.target.value)}
+                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+              >
+                <option value="">{t(locale, 'hrNoManagerOption')}</option>
+                {state.employees.map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {pickText(emp.name, locale)} ({pickText(emp.role, locale)})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                {t(locale, 'hrDeptDescLabel')}
+              </label>
+              <textarea
+                rows={3}
+                value={deptDesc}
+                onChange={(e) => setDeptDesc(e.target.value)}
+                placeholder={t(locale, 'hrDeptDescPh')}
+                className="w-full px-4 py-2.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] resize-none"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeptModalOpen(false)}
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73]"
+              >
+                {t(locale, 'cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={deptBusy}
+                className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed]"
+              >
+                {deptBusy ? t(locale, 'savingEllipsis') : t(locale, 'save')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL 3: CREATE / EDIT CUSTOM RBAC ROLE */}
+      {roleModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 overflow-y-auto"
+          onClick={() => setRoleModalOpen(false)}
+        >
+          <form
+            onSubmit={handleSaveCustomRole}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
+              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
+                {editingRoleId
+                  ? t(locale, 'hrEditCustomRoleTitle')
+                  : t(locale, 'hrNewCustomRoleBtn')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setRoleModalOpen(false)}
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                {t(locale, 'hrCustomRoleNameLabel')}
+              </label>
+              <input
+                required
+                value={customRoleName}
+                onChange={(e) => setCustomRoleName(e.target.value)}
+                placeholder={t(locale, 'hrCustomRoleNamePh')}
+                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                {t(locale, 'hrCustomRoleDescLabel')}
+              </label>
+              <input
+                value={customRoleDesc}
+                onChange={(e) => setCustomRoleDesc(e.target.value)}
+                placeholder={t(locale, 'hrCustomRoleDescPh')}
+                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-[12px] font-medium text-[#1d1d1f]">
+                {t(locale, 'hrSelectPermissionsLabel')} ({customRolePerms.length})
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#f5f5f7]/60 border border-[#d2d2d7]/60 rounded-[16px] p-4">
+                {PERMISSION_GROUPS.map((group) => (
+                  <div key={group.groupLabelEn} className="space-y-1.5">
+                    <div className="text-[11.5px] font-semibold text-[#1d1d1f]">
+                      {locale === 'fa' ? group.groupLabelFa : group.groupLabelEn}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {group.permissions.map((perm) => {
+                        const checked = customRolePerms.includes(perm);
+                        return (
+                          <button
+                            key={perm}
+                            type="button"
+                            onClick={() => toggleRolePermission(perm)}
+                            className={`px-2.5 py-1 text-[11.5px] font-mono rounded-full border transition-all ${
+                              checked
+                                ? 'bg-[#0071e3] text-white border-[#0071e3]'
+                                : 'bg-white text-[#424245] border-[#d2d2d7] hover:bg-[#f5f5f7]'
+                            }`}
+                          >
+                            {perm}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setRoleModalOpen(false)}
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73]"
+              >
+                {t(locale, 'cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={roleBusy || customRolePerms.length === 0}
+                className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60"
+              >
+                {roleBusy ? t(locale, 'savingEllipsis') : t(locale, 'save')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL 4: CREATE / EDIT COMPENSATION PLAN */}
+      {planModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 overflow-y-auto"
+          onClick={() => setPlanModalOpen(false)}
+        >
+          <form
+            onSubmit={handleSaveCompPlan}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
+              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
+                {editingPlanId
+                  ? t(locale, 'hrEditCompPlanTitle')
+                  : t(locale, 'hrNewCompPlanBtn')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPlanModalOpen(false)}
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                {t(locale, 'hrCompPlanNameLabel')}
+              </label>
+              <input
+                required
+                value={planName}
+                onChange={(e) => setPlanName(e.target.value)}
+                placeholder={t(locale, 'hrCompPlanNamePh')}
+                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  {t(locale, 'hrCompModelTypeLabel')}
+                </label>
+                <select
+                  value={planCompType}
+                  onChange={(e) =>
+                    setPlanCompType(e.target.value as CompensationModelType)
+                  }
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                >
+                  {COMP_TYPES.map((ct) => (
+                    <option key={ct} value={ct}>
+                      {t(locale, `hrCompType_${ct}` as UiKey)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {planCompType !== 'commission_only' && (
+                <div>
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                    {t(locale, 'hrBaseSalaryLabel')} (USD)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={50}
+                    dir="ltr"
+                    value={planBaseSalaryUsd}
+                    onChange={(e) =>
+                      setPlanBaseSalaryUsd(Math.max(0, Number(e.target.value) || 0))
+                    }
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                  />
+                </div>
+              )}
+            </div>
+
+            {planCompType !== 'fixed' && (
+              <>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                    {t(locale, 'hrCommissionModeLabel')}
+                  </label>
+                  <select
+                    value={planCommMode}
+                    onChange={(e) =>
+                      setPlanCommMode(e.target.value as CommissionTierMode)
+                    }
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                  >
+                    {COMM_MODES.map((cm) => (
+                      <option key={cm} value={cm}>
+                        {t(locale, `hrCommMode_${cm}` as UiKey)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {planCommMode === 'flat' ? (
+                  <div className="max-w-xs">
+                    <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                      {t(locale, 'hrFlatCommissionLabel')}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={0.5}
+                      dir="ltr"
+                      value={planFlatCommPercent}
+                      onChange={(e) =>
+                        setPlanFlatCommPercent(
+                          Math.max(0, Math.min(100, Number(e.target.value) || 0)),
+                        )
+                      }
+                      className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                    />
+                  </div>
+                ) : (
+                  <div className="space-y-2.5 bg-[#f5f5f7]/60 border border-[#d2d2d7]/60 rounded-[16px] p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[12.5px] font-semibold text-[#1d1d1f]">
+                        {t(locale, 'hrCommissionTiersTitle')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPlanTiers((prev) => {
+                            const last = prev[prev.length - 1];
+                            const nextMin =
+                              last?.maxSalesUsd ?? (last?.minSalesUsd ?? 0) + 10000;
+                            return [
+                              ...prev,
+                              {
+                                id: `tier-${Date.now()}`,
+                                minSalesUsd: nextMin,
+                                maxSalesUsd: null,
+                                ratePercent: (last?.ratePercent ?? 5) + 3,
+                              },
+                            ];
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#0071e3] bg-white border border-[#d2d2d7] rounded-full hover:bg-[#f5f5f7]"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>{t(locale, 'hrAddTierBtn')}</span>
+                      </button>
+                    </div>
+
+                    <div className="space-y-2">
+                      {planTiers.map((tier, idx) => (
+                        <div
+                          key={tier.id}
+                          className="grid grid-cols-12 gap-2 items-center"
+                        >
+                          <div className="col-span-4">
+                            <label className="block text-[11px] text-[#6e6e73] mb-0.5">
+                              {t(locale, 'hrTierMinSalesLabel')}
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              dir="ltr"
+                              value={tier.minSalesUsd}
+                              onChange={(e) => {
+                                const val = Math.max(0, Number(e.target.value) || 0);
+                                setPlanTiers((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx ? { ...item, minSalesUsd: val } : item,
+                                  ),
+                                );
+                              }}
+                              className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full"
+                            />
+                          </div>
+                          <div className="col-span-4">
+                            <label className="block text-[11px] text-[#6e6e73] mb-0.5">
+                              {t(locale, 'hrTierMaxSalesLabel')}
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              dir="ltr"
+                              placeholder={t(locale, 'hrTierUnlimitedPlaceholder')}
+                              value={tier.maxSalesUsd ?? ''}
+                              onChange={(e) => {
+                                const raw = e.target.value.trim();
+                                setPlanTiers((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx
+                                      ? {
+                                          ...item,
+                                          maxSalesUsd:
+                                            raw === ''
+                                              ? null
+                                              : Math.max(0, Number(raw) || 0),
+                                        }
+                                      : item,
+                                  ),
+                                );
+                              }}
+                              className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full"
+                            />
+                          </div>
+                          <div className="col-span-3">
+                            <label className="block text-[11px] text-[#6e6e73] mb-0.5">
+                              {t(locale, 'hrTierRatePercentLabel')}
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              step={0.5}
+                              dir="ltr"
+                              value={tier.ratePercent}
+                              onChange={(e) => {
+                                const val = Math.max(
+                                  0,
+                                  Math.min(100, Number(e.target.value) || 0),
+                                );
+                                setPlanTiers((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx ? { ...item, ratePercent: val } : item,
+                                  ),
+                                );
+                              }}
+                              className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full"
+                            />
+                          </div>
+                          <div className="col-span-1 pt-4 text-end">
+                            {planTiers.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPlanTiers((prev) =>
+                                    prev.filter((_, i) => i !== idx),
+                                  )
+                                }
+                                className="p-1 text-[#86868b] hover:text-rose-600"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPlanModalOpen(false)}
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73]"
+              >
+                {t(locale, 'cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={planBusy}
+                className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed]"
+              >
+                {planBusy ? t(locale, 'savingEllipsis') : t(locale, 'save')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL 5: DAILY & HOURLY LEAVE REQUEST */}
       {leaveModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 overflow-y-auto"
@@ -508,47 +3368,130 @@ export function HrView({ activeTab }: HrViewProps) {
               </select>
             </div>
 
-            <div>
-              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                {t(locale, 'hrLeaveTypeLabel')}
-              </label>
-              <select
-                value={leaveType}
-                onChange={(e) => setLeaveType(e.target.value as LeaveType)}
-                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
-              >
-                {LEAVE_TYPES.map((lt) => (
-                  <option key={lt} value={lt}>
-                    {t(locale, `leaveType_${lt}` as UiKey)}
-                  </option>
-                ))}
-              </select>
-            </div>
-
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                  {t(locale, 'hrStartDateLabel')}
+                  {t(locale, 'hrLeaveTypeLabel')}
                 </label>
-                <DatePicker
-                  required
-                  value={leaveStartDate}
-                  onChange={setLeaveStartDate}
-                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
-                />
+                <select
+                  value={leaveType}
+                  onChange={(e) => setLeaveType(e.target.value as LeaveType)}
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                >
+                  {LEAVE_TYPES.map((lt) => (
+                    <option key={lt} value={lt}>
+                      {t(locale, `leaveType_${lt}` as UiKey)}
+                    </option>
+                  ))}
+                </select>
               </div>
+
               <div>
                 <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
-                  {t(locale, 'hrEndDateLabel')}
+                  {t(locale, 'hrLeaveDurationUnitLabel')}
                 </label>
-                <DatePicker
-                  required
-                  value={leaveEndDate}
-                  onChange={setLeaveEndDate}
-                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
-                />
+                <select
+                  value={leaveDurationUnit}
+                  onChange={(e) =>
+                    setLeaveDurationUnit(e.target.value as LeaveDurationUnit)
+                  }
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                >
+                  <option value="daily">{t(locale, 'hrLeaveUnit_daily')}</option>
+                  <option value="hourly">{t(locale, 'hrLeaveUnit_hourly')}</option>
+                </select>
               </div>
             </div>
+
+            {leaveDurationUnit === 'daily' ? (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                    {t(locale, 'hrStartDateLabel')}
+                  </label>
+                  <DatePicker
+                    required
+                    value={leaveStartDate}
+                    onChange={setLeaveStartDate}
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                    {t(locale, 'hrEndDateLabel')}
+                  </label>
+                  <DatePicker
+                    required
+                    value={leaveEndDate}
+                    onChange={setLeaveEndDate}
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                    {t(locale, 'hrStartDateLabel')}
+                  </label>
+                  <DatePicker
+                    required
+                    value={leaveStartDate}
+                    onChange={setLeaveStartDate}
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                      {t(locale, 'hrStartTimeLabel')}
+                    </label>
+                    <input
+                      type="time"
+                      dir="ltr"
+                      value={leaveStartTime}
+                      onChange={(e) =>
+                        handleTimeChange(e.target.value, leaveEndTime)
+                      }
+                      className="w-full px-3 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                      {t(locale, 'hrEndTimeLabel')}
+                    </label>
+                    <input
+                      type="time"
+                      dir="ltr"
+                      value={leaveEndTime}
+                      onChange={(e) =>
+                        handleTimeChange(leaveStartTime, e.target.value)
+                      }
+                      className="w-full px-3 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                      {t(locale, 'hrHoursCountLabel')}
+                    </label>
+                    <input
+                      type="number"
+                      min={0.5}
+                      max={24}
+                      step={0.5}
+                      dir="ltr"
+                      value={leaveHoursCount}
+                      onChange={(e) =>
+                        setLeaveHoursCount(
+                          Math.max(0.5, Number(e.target.value) || 1),
+                        )
+                      }
+                      className="w-full px-3 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
@@ -580,6 +3523,437 @@ export function HrView({ activeTab }: HrViewProps) {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* MODAL 6: NEW SALARY ADVANCE REQUEST */}
+      {advModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 overflow-y-auto"
+          onClick={() => setAdvModalOpen(false)}
+        >
+          <form
+            onSubmit={handleCreateSalaryAdvance}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6"
+          >
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
+              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'hrNewAdvanceBtn')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setAdvModalOpen(false)}
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                {t(locale, 'hrEmployeeLabel')}
+              </label>
+              <select
+                value={advEmployeeId}
+                onChange={(e) => setAdvEmployeeId(e.target.value)}
+                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+              >
+                {state.employees.map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {pickText(emp.name, locale)} ({pickText(emp.department, locale)})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  {t(locale, 'hrAdvanceAmountLabel')} (USD)
+                </label>
+                <input
+                  required
+                  type="number"
+                  min={1}
+                  step={50}
+                  dir="ltr"
+                  value={advAmountUsd}
+                  onChange={(e) =>
+                    setAdvAmountUsd(Math.max(1, Number(e.target.value) || 0))
+                  }
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  {t(locale, 'hrAdvanceRepaymentMonthLabel')}
+                </label>
+                <input
+                  required
+                  value={advRepaymentMonth}
+                  onChange={(e) => setAdvRepaymentMonth(e.target.value)}
+                  placeholder={t(locale, 'hrAdvanceRepaymentMonthPh')}
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                {t(locale, 'hrAdvanceReasonLabel')}
+              </label>
+              <textarea
+                required
+                rows={3}
+                value={advReason}
+                onChange={(e) => setAdvReason(e.target.value)}
+                placeholder={t(locale, 'hrAdvanceReasonPh')}
+                className="w-full px-4 py-2.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] resize-none"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setAdvModalOpen(false)}
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73]"
+              >
+                {t(locale, 'cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={advBusy || !advReason.trim()}
+                className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60"
+              >
+                {advBusy ? t(locale, 'savingEllipsis') : t(locale, 'create')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL 7: ISSUE SINGLE PAYSLIP */}
+      {payslipModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 overflow-y-auto"
+          onClick={() => setPayslipModalOpen(false)}
+        >
+          <form
+            onSubmit={handleIssueSinglePayslip}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6"
+          >
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
+              <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'hrIssueSinglePayslipBtn')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPayslipModalOpen(false)}
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  {t(locale, 'hrEmployeeLabel')}
+                </label>
+                <select
+                  value={psEmployeeId}
+                  onChange={(e) => syncPayslipDraftForEmployee(e.target.value)}
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                >
+                  {state.employees.map((emp) => (
+                    <option key={emp.id} value={emp.id}>
+                      {pickText(emp.name, locale)} ({emp.employeeCode})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  {t(locale, 'hrPayslipPeriodLabel')}
+                </label>
+                <input
+                  required
+                  value={psPeriodLabel}
+                  onChange={(e) => setPsPeriodLabel(e.target.value)}
+                  placeholder="2026-12 / 1405-09"
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  {t(locale, 'hrPayrollColBaseSalary')}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={50}
+                  dir="ltr"
+                  value={psBaseSalaryUsd}
+                  onChange={(e) =>
+                    setPsBaseSalaryUsd(Math.max(0, Number(e.target.value) || 0))
+                  }
+                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full tabular-nums"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  {t(locale, 'hrPayrollColCommission')}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={25}
+                  dir="ltr"
+                  value={psCommissionUsd}
+                  onChange={(e) =>
+                    setPsCommissionUsd(Math.max(0, Number(e.target.value) || 0))
+                  }
+                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full tabular-nums"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  {t(locale, 'hrPayslipBonusLabel')}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={25}
+                  dir="ltr"
+                  value={psBonusUsd}
+                  onChange={(e) =>
+                    setPsBonusUsd(Math.max(0, Number(e.target.value) || 0))
+                  }
+                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full tabular-nums"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  {t(locale, 'hrPayrollColAdvanceDeduction')}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={25}
+                  dir="ltr"
+                  value={psAdvanceDeductionUsd}
+                  onChange={(e) =>
+                    setPsAdvanceDeductionUsd(
+                      Math.max(0, Number(e.target.value) || 0),
+                    )
+                  }
+                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full tabular-nums"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  {t(locale, 'hrPayslipOtherDeductionLabel')}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={10}
+                  dir="ltr"
+                  value={psOtherDeductionUsd}
+                  onChange={(e) =>
+                    setPsOtherDeductionUsd(
+                      Math.max(0, Number(e.target.value) || 0),
+                    )
+                  }
+                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full tabular-nums"
+                />
+              </div>
+
+              <div className="flex flex-col justify-end">
+                <div className="text-[11.5px] text-[#6e6e73]">
+                  {t(locale, 'hrPayrollColNetPayable')}
+                </div>
+                <div className="font-display text-[17px] font-semibold text-[#0071e3] tabular-nums">
+                  {formatMoney(
+                    Math.max(
+                      0,
+                      psBaseSalaryUsd +
+                        psCommissionUsd +
+                        psBonusUsd -
+                        psAdvanceDeductionUsd -
+                        psOtherDeductionUsd,
+                    ),
+                    currency,
+                    locale,
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                {t(locale, 'hrPayslipNotesLabel')}
+              </label>
+              <input
+                value={psNotes}
+                onChange={(e) => setPsNotes(e.target.value)}
+                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPayslipModalOpen(false)}
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73]"
+              >
+                {t(locale, 'cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={psBusy || !psEmployeeId || !psPeriodLabel.trim()}
+                className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60"
+              >
+                {psBusy
+                  ? t(locale, 'savingEllipsis')
+                  : t(locale, 'hrIssueSinglePayslipBtn')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL 8: PRINTABLE PAYSLIP VOUCHER */}
+      {viewingPayslip && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 overflow-y-auto"
+          onClick={() => setViewingPayslip(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6"
+          >
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
+              <div>
+                <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f]">
+                  {t(locale, 'hrPayslipVoucherTitle')}
+                </h3>
+                <div className="text-[12px] font-mono text-[#6e6e73]">
+                  {viewingPayslip.number} · {viewingPayslip.periodLabel}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingPayslip(null)}
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {(() => {
+              const emp = employeeMap.get(viewingPayslip.employeeId);
+              return (
+                <div className="space-y-4 text-[13.5px]">
+                  <div className="grid grid-cols-2 gap-3 p-3.5 rounded-[14px] bg-[#f5f5f7]/70">
+                    <div>
+                      <div className="text-[11.5px] text-[#6e6e73]">
+                        {t(locale, 'hrEmployeeLabel')}
+                      </div>
+                      <div className="font-semibold text-[#1d1d1f]">
+                        {emp ? pickText(emp.name, locale) : viewingPayslip.employeeId}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11.5px] text-[#6e6e73]">
+                        {t(locale, 'department')}
+                      </div>
+                      <div className="font-medium text-[#1d1d1f]">
+                        {emp ? pickText(emp.department, locale) : '—'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="divide-y divide-[#e8e8ed] border border-[#d2d2d7]/70 rounded-[14px] px-4">
+                    <div className="py-2.5 flex items-center justify-between">
+                      <span className="text-[#424245]">
+                        {t(locale, 'hrPayrollColBaseSalary')}
+                      </span>
+                      <span className="font-medium tabular-nums">
+                        {formatMoney(viewingPayslip.baseSalaryUsd, currency, locale)}
+                      </span>
+                    </div>
+                    <div className="py-2.5 flex items-center justify-between">
+                      <span className="text-[#424245]">
+                        {t(locale, 'hrPayrollColCommission')}
+                      </span>
+                      <span className="font-medium text-emerald-700 tabular-nums">
+                        +{formatMoney(viewingPayslip.commissionUsd, currency, locale)}
+                      </span>
+                    </div>
+                    <div className="py-2.5 flex items-center justify-between">
+                      <span className="text-[#424245]">
+                        {t(locale, 'hrPayslipBonusLabel')}
+                      </span>
+                      <span className="font-medium text-emerald-700 tabular-nums">
+                        +{formatMoney(viewingPayslip.bonusUsd, currency, locale)}
+                      </span>
+                    </div>
+                    <div className="py-2.5 flex items-center justify-between">
+                      <span className="text-[#424245]">
+                        {t(locale, 'hrPayrollColAdvanceDeduction')}
+                      </span>
+                      <span className="font-medium text-rose-700 tabular-nums">
+                        -{formatMoney(viewingPayslip.advanceDeductionUsd, currency, locale)}
+                      </span>
+                    </div>
+                    <div className="py-2.5 flex items-center justify-between">
+                      <span className="text-[#424245]">
+                        {t(locale, 'hrPayslipOtherDeductionLabel')}
+                      </span>
+                      <span className="font-medium text-rose-700 tabular-nums">
+                        -{formatMoney(viewingPayslip.otherDeductionUsd, currency, locale)}
+                      </span>
+                    </div>
+                    <div className="py-3 flex items-center justify-between font-semibold text-[15px] text-[#1d1d1f]">
+                      <span>{t(locale, 'hrPayrollColNetPayable')}</span>
+                      <span className="text-[#0071e3] tabular-nums">
+                        {formatMoney(viewingPayslip.netPayableUsd, currency, locale)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {viewingPayslip.notes && (
+                    <div className="text-[12.5px] text-[#6e6e73]">
+                      {viewingPayslip.notes}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed]"
+              >
+                <Printer className="w-4 h-4" />
+                <span>{t(locale, 'hrPayslipPrintBtn')}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -44,6 +44,14 @@ export interface StoredPurchaseOrderLine {
   unitCostCents: number;
 }
 
+export interface StoredCommissionTier {
+  id: string;
+  minSalesUsd: number;
+  maxSalesUsd?: number | null;
+  ratePercent: number;
+  bonusUsd?: number;
+}
+
 export const users = pgTable('users', {
   id: text('id').primaryKey(),
   email: text('email').notNull().unique(),
@@ -983,17 +991,33 @@ export const employees = pgTable(
     workspaceId: text('workspace_id')
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
+    employeeCode: text('employee_code'),
     nameFa: text('name_fa').notNull(),
     nameEn: text('name_en').notNull(),
     roleFa: text('role_fa').notNull(),
     roleEn: text('role_en').notNull(),
     departmentFa: text('department_fa').notNull(),
     departmentEn: text('department_en').notNull(),
+    departmentId: text('department_id'),
     email: text('email').notNull(),
+    phone: text('phone'),
     status: text('status').notNull().default('active'),
+    customRoleId: text('custom_role_id'),
+    customPermissions: jsonb('custom_permissions').$type<string[]>().notNull().default([]),
+    compensationPlanId: text('compensation_plan_id'),
+    compensationType: text('compensation_type').notNull().default('fixed'), // 'fixed' | 'fixed_plus_commission' | 'commission_only'
+    commissionTierMode: text('commission_tier_mode').notNull().default('marginal'), // 'marginal' | 'non_marginal' | 'flat'
+    baseSalaryCents: bigint('base_salary_cents', { mode: 'number' }).notNull().default(0),
+    flatCommissionBps: integer('flat_commission_bps').notNull().default(0),
+    commissionTiers: jsonb('commission_tiers').$type<StoredCommissionTier[]>().notNull().default([]),
+    monthlySalesCents: bigint('monthly_sales_cents', { mode: 'number' }).notNull().default(0),
+    annualLeaveQuotaDays: integer('annual_leave_quota_days').notNull().default(26),
     joinedAt: timestamp('joined_at', { withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [index('idx_employees_ws').on(table.workspaceId)],
+  (table) => [
+    index('idx_employees_ws').on(table.workspaceId),
+    index('idx_employees_ws_email').on(table.workspaceId, table.email),
+  ],
 );
 
 export const campaigns = pgTable(
@@ -1277,6 +1301,63 @@ export const apiKeys = pgTable(
   ],
 );
 
+export const hrDepartments = pgTable(
+  'hr_departments',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    code: text('code').notNull(),
+    nameFa: text('name_fa').notNull(),
+    nameEn: text('name_en').notNull(),
+    managerEmployeeId: text('manager_employee_id'),
+    description: text('description'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_hr_departments_ws').on(table.workspaceId),
+    uniqueIndex('uq_hr_departments_ws_code').on(table.workspaceId, table.code),
+  ],
+);
+
+export const hrCustomRoles = pgTable(
+  'hr_custom_roles',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    nameFa: text('name_fa').notNull(),
+    nameEn: text('name_en').notNull(),
+    description: text('description'),
+    permissions: jsonb('permissions').$type<string[]>().notNull().default([]),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('idx_hr_custom_roles_ws').on(table.workspaceId)],
+);
+
+export const hrCompensationPlans = pgTable(
+  'hr_compensation_plans',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    nameFa: text('name_fa').notNull(),
+    nameEn: text('name_en').notNull(),
+    modelType: text('model_type').notNull().default('fixed_plus_commission'), // 'fixed' | 'fixed_plus_commission' | 'commission_only'
+    tierMode: text('tier_mode').notNull().default('marginal'), // 'marginal' | 'non_marginal' | 'flat'
+    defaultBaseSalaryCents: bigint('default_base_salary_cents', { mode: 'number' })
+      .notNull()
+      .default(0),
+    flatCommissionBps: integer('flat_commission_bps').notNull().default(0),
+    tiers: jsonb('tiers').$type<StoredCommissionTier[]>().notNull().default([]),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('idx_hr_comp_plans_ws').on(table.workspaceId)],
+);
+
 export const hrLeaveRequests = pgTable(
   'hr_leave_requests',
   {
@@ -1288,8 +1369,12 @@ export const hrLeaveRequests = pgTable(
       .notNull()
       .references(() => employees.id, { onDelete: 'cascade' }),
     leaveType: text('leave_type').notNull().default('annual'),
+    durationUnit: text('duration_unit').notNull().default('daily'), // 'daily' | 'hourly'
     startDate: timestamp('start_date', { withTimezone: true }).notNull(),
     endDate: timestamp('end_date', { withTimezone: true }).notNull(),
+    startTime: text('start_time'),
+    endTime: text('end_time'),
+    hoursCount: integer('hours_count'),
     reason: text('reason').notNull(),
     status: text('status').notNull().default('pending'),
     reviewedByName: text('reviewed_by_name'),
@@ -1299,6 +1384,66 @@ export const hrLeaveRequests = pgTable(
   (table) => [
     index('idx_hr_leaves_ws').on(table.workspaceId),
     index('idx_hr_leaves_emp').on(table.employeeId),
+  ],
+);
+
+export const hrSalaryAdvances = pgTable(
+  'hr_salary_advances',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    number: text('number').notNull(),
+    employeeId: text('employee_id')
+      .notNull()
+      .references(() => employees.id, { onDelete: 'cascade' }),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull().default(0),
+    reason: text('reason').notNull(),
+    repaymentMonth: text('repayment_month'),
+    status: text('status').notNull().default('pending'), // 'pending' | 'approved' | 'rejected' | 'paid'
+    reviewedByName: text('reviewed_by_name'),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    paidAt: timestamp('paid_at', { withTimezone: true }),
+    journalEntryId: text('journal_entry_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_hr_advances_ws').on(table.workspaceId),
+    index('idx_hr_advances_emp').on(table.employeeId),
+  ],
+);
+
+export const hrPayslips = pgTable(
+  'hr_payslips',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    number: text('number').notNull(),
+    employeeId: text('employee_id')
+      .notNull()
+      .references(() => employees.id, { onDelete: 'cascade' }),
+    periodLabel: text('period_label').notNull(),
+    baseSalaryCents: bigint('base_salary_cents', { mode: 'number' }).notNull().default(0),
+    salesVolumeCents: bigint('sales_volume_cents', { mode: 'number' }).notNull().default(0),
+    commissionCents: bigint('commission_cents', { mode: 'number' }).notNull().default(0),
+    bonusCents: bigint('bonus_cents', { mode: 'number' }).notNull().default(0),
+    advanceDeductionCents: bigint('advance_deduction_cents', { mode: 'number' }).notNull().default(0),
+    otherDeductionCents: bigint('other_deduction_cents', { mode: 'number' }).notNull().default(0),
+    netPayableCents: bigint('net_payable_cents', { mode: 'number' }).notNull().default(0),
+    status: text('status').notNull().default('issued'), // 'issued' | 'paid'
+    notes: text('notes'),
+    journalEntryId: text('journal_entry_id'),
+    issuedByName: text('issued_by_name'),
+    issuedAt: timestamp('issued_at', { withTimezone: true }).defaultNow().notNull(),
+    paidAt: timestamp('paid_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_hr_payslips_ws').on(table.workspaceId),
+    index('idx_hr_payslips_emp').on(table.employeeId),
   ],
 );
 

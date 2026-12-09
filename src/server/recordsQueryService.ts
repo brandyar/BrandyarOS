@@ -34,6 +34,7 @@ import {
   timeEntries,
   vendorBillPayments,
   vendorBills,
+  warehouseStocks,
   workspaceFiles,
 } from '../db/schema.ts';
 import type {
@@ -75,6 +76,7 @@ import type {
   TimeEntry,
   VendorBill,
   VendorBillStatus,
+  WarehouseStock,
   WorkspaceFile,
 } from '../types/os.ts';
 import type { AuthContext } from './auth.ts';
@@ -241,12 +243,39 @@ export async function queryPaginatedRecords(
       assertAnyPermission(auth, ['inventory:read', 'sales:read', 'finance:read']);
       const filters: SQL[] = [eq(catalogItems.workspaceId, workspaceId)];
       if (pattern) {
-        const searchCond = or(
-          ilike(catalogItems.sku, pattern),
-          ilike(catalogItems.barcode, pattern),
-          ilike(catalogItems.nameFa, pattern),
-          ilike(catalogItems.nameEn, pattern),
+        const matchedVariantParents = await db
+          .select({ catalogItemId: productVariants.catalogItemId })
+          .from(productVariants)
+          .where(
+            and(
+              eq(productVariants.workspaceId, workspaceId),
+              or(
+                ilike(productVariants.sku, pattern),
+                ilike(productVariants.barcode, pattern),
+                ilike(productVariants.nameFa, pattern),
+                ilike(productVariants.nameEn, pattern),
+              ),
+            ),
+          )
+          .limit(200);
+        const variantParentIds = Array.from(
+          new Set(matchedVariantParents.map((v) => v.catalogItemId)),
         );
+        const searchCond =
+          variantParentIds.length > 0
+            ? or(
+                ilike(catalogItems.sku, pattern),
+                ilike(catalogItems.barcode, pattern),
+                ilike(catalogItems.nameFa, pattern),
+                ilike(catalogItems.nameEn, pattern),
+                inArray(catalogItems.id, variantParentIds),
+              )
+            : or(
+                ilike(catalogItems.sku, pattern),
+                ilike(catalogItems.barcode, pattern),
+                ilike(catalogItems.nameFa, pattern),
+                ilike(catalogItems.nameEn, pattern),
+              );
         if (searchCond) filters.push(searchCond);
       }
       if (params.itemType && params.itemType !== 'all') {
@@ -254,6 +283,12 @@ export async function queryPaginatedRecords(
       }
       if (params.categoryId && params.categoryId !== 'all') {
         filters.push(eq(catalogItems.categoryId, params.categoryId));
+      }
+      if (params.status === 'low_stock') {
+        filters.push(eq(catalogItems.trackInventory, true));
+        filters.push(
+          sql`(${catalogItems.stockOnHand} - ${catalogItems.stockReserved}) <= ${catalogItems.reorderPoint}`,
+        );
       }
       const whereClause = and(...filters);
       const [{ total }] = await db
@@ -270,19 +305,30 @@ export async function queryPaginatedRecords(
         .offset(meta.offset);
 
       const itemIds = rows.map((r) => r.id);
-      const varRows =
+      const [varRows, whStockRows] =
         itemIds.length > 0
-          ? await db
-              .select()
-              .from(productVariants)
-              .where(
-                and(
-                  eq(productVariants.workspaceId, workspaceId),
-                  inArray(productVariants.catalogItemId, itemIds),
+          ? await Promise.all([
+              db
+                .select()
+                .from(productVariants)
+                .where(
+                  and(
+                    eq(productVariants.workspaceId, workspaceId),
+                    inArray(productVariants.catalogItemId, itemIds),
+                  ),
+                )
+                .orderBy(asc(productVariants.sku)),
+              db
+                .select()
+                .from(warehouseStocks)
+                .where(
+                  and(
+                    eq(warehouseStocks.workspaceId, workspaceId),
+                    inArray(warehouseStocks.catalogItemId, itemIds),
+                  ),
                 ),
-              )
-              .orderBy(asc(productVariants.sku))
-          : [];
+            ])
+          : [[], []];
 
       const items: CatalogItem[] = rows.map((c) => {
         const variants: ProductVariant[] = varRows
@@ -299,6 +345,17 @@ export async function queryPaginatedRecords(
             stockOnHand: v.stockOnHand,
             stockReserved: v.stockReserved,
             createdAt: v.createdAt.toISOString(),
+          }));
+        const itemWarehouseStocks: WarehouseStock[] = whStockRows
+          .filter((s) => s.catalogItemId === c.id)
+          .map((s) => ({
+            id: s.id,
+            warehouseId: s.warehouseId,
+            catalogItemId: s.catalogItemId,
+            variantId: s.variantId ?? undefined,
+            quantityOnHand: s.quantityOnHand,
+            quantityReserved: s.quantityReserved,
+            updatedAt: s.updatedAt.toISOString(),
           }));
         return {
           id: c.id,
@@ -317,6 +374,7 @@ export async function queryPaginatedRecords(
           imageUrl: c.imageUrl ?? undefined,
           projectTemplateTasks: c.projectTemplateTasks ?? undefined,
           variants,
+          warehouseStocks: itemWarehouseStocks,
         };
       });
       return { items, page: meta.page, pageSize: meta.pageSize, total: meta.total, totalPages: meta.totalPages };
@@ -348,7 +406,8 @@ export async function queryPaginatedRecords(
                 ilike(catalogItems.nameEn, pattern),
               ),
             ),
-          );
+          )
+          .limit(200);
         const matchedIds = matchedItems.map((m) => m.id);
         const searchCond =
           matchedIds.length > 0
@@ -377,21 +436,70 @@ export async function queryPaginatedRecords(
         .limit(meta.pageSize)
         .offset(meta.offset);
 
-      const items: StockMovement[] = rows.map((m) => ({
-        id: m.id,
-        number: m.number,
-        movementType: m.movementType as StockMovementType,
-        catalogItemId: m.catalogItemId,
-        variantId: m.variantId ?? undefined,
-        fromWarehouseId: m.fromWarehouseId ?? undefined,
-        toWarehouseId: m.toWarehouseId ?? undefined,
-        quantity: m.quantity,
-        referenceType: m.referenceType ?? undefined,
-        referenceId: m.referenceId ?? undefined,
-        note: m.note ?? undefined,
-        createdByName: m.createdByName,
-        createdAt: m.createdAt.toISOString(),
-      }));
+      const movItemIds = Array.from(new Set(rows.map((r) => r.catalogItemId)));
+      const movVariantIds = Array.from(
+        new Set(rows.map((r) => r.variantId).filter((v): v is string => Boolean(v))),
+      );
+      const [movCatRows, movVarRows] = await Promise.all([
+        movItemIds.length > 0
+          ? db
+              .select({
+                id: catalogItems.id,
+                sku: catalogItems.sku,
+                nameFa: catalogItems.nameFa,
+                nameEn: catalogItems.nameEn,
+              })
+              .from(catalogItems)
+              .where(
+                and(
+                  eq(catalogItems.workspaceId, workspaceId),
+                  inArray(catalogItems.id, movItemIds),
+                ),
+              )
+          : Promise.resolve([]),
+        movVariantIds.length > 0
+          ? db
+              .select({
+                id: productVariants.id,
+                sku: productVariants.sku,
+                nameFa: productVariants.nameFa,
+                nameEn: productVariants.nameEn,
+              })
+              .from(productVariants)
+              .where(
+                and(
+                  eq(productVariants.workspaceId, workspaceId),
+                  inArray(productVariants.id, movVariantIds),
+                ),
+              )
+          : Promise.resolve([]),
+      ]);
+      const movCatMap = new Map(movCatRows.map((c) => [c.id, c]));
+      const movVarMap = new Map(movVarRows.map((v) => [v.id, v]));
+
+      const items: StockMovement[] = rows.map((m) => {
+        const cat = movCatMap.get(m.catalogItemId);
+        const variant = m.variantId ? movVarMap.get(m.variantId) : undefined;
+        return {
+          id: m.id,
+          number: m.number,
+          movementType: m.movementType as StockMovementType,
+          catalogItemId: m.catalogItemId,
+          itemSku: cat?.sku,
+          itemName: cat ? { fa: cat.nameFa, en: cat.nameEn } : undefined,
+          variantId: m.variantId ?? undefined,
+          variantSku: variant?.sku,
+          variantName: variant ? { fa: variant.nameFa, en: variant.nameEn } : undefined,
+          fromWarehouseId: m.fromWarehouseId ?? undefined,
+          toWarehouseId: m.toWarehouseId ?? undefined,
+          quantity: m.quantity,
+          referenceType: m.referenceType ?? undefined,
+          referenceId: m.referenceId ?? undefined,
+          note: m.note ?? undefined,
+          createdByName: m.createdByName,
+          createdAt: m.createdAt.toISOString(),
+        };
+      });
       return { items, page: meta.page, pageSize: meta.pageSize, total: meta.total, totalPages: meta.totalPages };
     }
 

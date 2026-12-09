@@ -2,8 +2,16 @@ import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { and, asc, eq, gt } from 'drizzle-orm';
 import { db } from '../db/index.ts';
-import { memberships, sessions, users, workspaces } from '../db/schema.ts';
 import {
+  employees,
+  hrCustomRoles,
+  memberships,
+  sessions,
+  users,
+  workspaces,
+} from '../db/schema.ts';
+import {
+  ALL_PERMISSIONS,
   getPermissionsForRole,
   type PermissionKey,
   type WorkspaceRole,
@@ -11,6 +19,67 @@ import {
 
 const FALLBACK_SESSION_KEY = crypto.randomBytes(32).toString('hex');
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
+const VALID_PERMISSION_SET = new Set<string>(ALL_PERMISSIONS);
+
+function sanitizePermissions(raw: unknown): PermissionKey[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (item): item is PermissionKey =>
+      typeof item === 'string' && VALID_PERMISSION_SET.has(item),
+  );
+}
+
+export async function resolveEffectiveWorkspacePermissions(
+  workspaceId: string,
+  userEmail: string,
+  role: WorkspaceRole,
+): Promise<PermissionKey[]> {
+  if (role === 'owner' || role === 'admin') {
+    return getPermissionsForRole(role);
+  }
+  try {
+    const normalizedEmail = userEmail.trim().toLowerCase();
+    const [emp] = await db
+      .select({
+        customRoleId: employees.customRoleId,
+        customPermissions: employees.customPermissions,
+      })
+      .from(employees)
+      .where(
+        and(
+          eq(employees.workspaceId, workspaceId),
+          eq(employees.email, normalizedEmail),
+        ),
+      )
+      .limit(1);
+
+    if (emp) {
+      const directOverrides = sanitizePermissions(emp.customPermissions);
+      if (directOverrides.length > 0) {
+        return directOverrides;
+      }
+      if (emp.customRoleId) {
+        const [customRole] = await db
+          .select({ permissions: hrCustomRoles.permissions })
+          .from(hrCustomRoles)
+          .where(
+            and(
+              eq(hrCustomRoles.workspaceId, workspaceId),
+              eq(hrCustomRoles.id, emp.customRoleId),
+            ),
+          )
+          .limit(1);
+        const rolePerms = sanitizePermissions(customRole?.permissions);
+        if (rolePerms.length > 0) {
+          return rolePerms;
+        }
+      }
+    }
+  } catch {
+    // Fallback to role matrix if table not yet migrated
+  }
+  return getPermissionsForRole(role);
+}
 
 function getSigningKey(): string {
   return process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16
@@ -188,6 +257,11 @@ export async function requireAuth(
     }
 
     const role = activeMembership.role as WorkspaceRole;
+    const permissions = await resolveEffectiveWorkspacePermissions(
+      activeMembership.workspaceId,
+      sess.email,
+      role,
+    );
 
     req.auth = {
       sessionId: sess.sessionId,
@@ -198,7 +272,7 @@ export async function requireAuth(
       organizationId: activeMembership.organizationId ?? null,
       workspaceId: activeMembership.workspaceId,
       role,
-      permissions: getPermissionsForRole(role),
+      permissions,
       rawToken,
     };
     next();

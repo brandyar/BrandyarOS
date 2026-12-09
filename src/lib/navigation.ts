@@ -4,7 +4,14 @@ import type { NavSection } from '../types/os';
 export type CrmTab = 'pipeline' | 'directory';
 export type InventoryTab = 'catalog' | 'warehouses' | 'purchaseOrders';
 export type ProjectsTab = 'kanban' | 'list' | 'timeline' | 'time';
-export type HrTab = 'employees' | 'leaves';
+export type HrTab =
+  | 'employees'
+  | 'departments'
+  | 'roles'
+  | 'compensation'
+  | 'payslips'
+  | 'leaves'
+  | 'advances';
 export type MarketingTab = 'campaigns' | 'leadForms';
 export type AutomationTab = 'rules' | 'runs';
 export type FinanceTab =
@@ -106,7 +113,12 @@ export function getSectionSubmenus(
     case 'hr':
       return [
         { id: 'employees', labelKey: 'hrTabEmployees' },
+        { id: 'departments', labelKey: 'hrTabDepartments' },
+        { id: 'roles', labelKey: 'hrTabRoles' },
+        { id: 'compensation', labelKey: 'hrTabCompensation' },
+        { id: 'payslips', labelKey: 'hrTabPayslips' },
         { id: 'leaves', labelKey: 'hrTabLeaves' },
+        { id: 'advances', labelKey: 'hrTabAdvances' },
       ];
     case 'marketing':
       return [

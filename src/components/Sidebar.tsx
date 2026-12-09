@@ -361,48 +361,37 @@ export function Sidebar({
 
   const renderSidebarContent = (isCompact: boolean) => (
     <div className="flex h-full flex-col bg-white border-e border-[#d2d2d7]/70">
-      {/* Organization & Workspace Switcher Header + Collapse Toggle */}
+      {/* Organization & Workspace Switcher Header + Collapse Toggle (Matches TopBar h-[56px]) */}
       <div
-        className={`relative border-b border-[#d2d2d7]/60 ${
-          isCompact ? 'px-2 py-2.5 flex flex-col items-center gap-2' : 'px-3.5 py-2.5'
+        className={`relative h-[56px] shrink-0 border-b border-[#d2d2d7]/70 flex items-center ${
+          isCompact ? 'px-2 justify-center' : 'px-3.5 justify-between'
         }`}
       >
         {isCompact ? (
-          <>
-            <button
-              type="button"
-              title={workspaceDisplayName}
-              aria-label={workspaceDisplayName}
-              onClick={() => {
-                setFlyoutSection(null);
-                setSwitcherOpen((prev) => !prev);
-              }}
-              className="w-10 h-10 rounded-[11px] bg-[#1d1d1f] text-white font-display text-[15px] font-semibold flex items-center justify-center hover:bg-[#3a3a3c] transition-colors"
-            >
-              {workspaceMonogram}
-            </button>
-            <button
-              type="button"
-              onClick={onToggleCollapse}
-              title={t(locale, 'sidebarExpand')}
-              aria-label={t(locale, 'sidebarExpand')}
-              className="w-9 h-8 rounded-[9px] flex items-center justify-center text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-[#f5f5f7] transition-colors"
-            >
-              <PanelLeftOpen className="h-4 w-4 rtl:scale-x-[-1]" />
-            </button>
-          </>
+          <button
+            type="button"
+            title={workspaceDisplayName}
+            aria-label={workspaceDisplayName}
+            onClick={() => {
+              setFlyoutSection(null);
+              setSwitcherOpen((prev) => !prev);
+            }}
+            className="w-9 h-9 rounded-[10px] bg-[#1d1d1f] text-white font-display text-[14px] font-semibold flex items-center justify-center hover:bg-[#3a3a3c] transition-colors"
+          >
+            {workspaceMonogram}
+          </button>
         ) : (
-          <div className="flex items-center justify-between gap-1.5">
+          <div className="w-full flex items-center justify-between gap-1.5">
             <button
               type="button"
               onClick={() => setSwitcherOpen((prev) => !prev)}
-              className="flex-1 min-w-0 flex items-center justify-between gap-2 px-2 py-1.5 rounded-[10px] hover:bg-[#f5f5f7] transition-colors text-start"
+              className="flex-1 min-w-0 flex items-center justify-between gap-2 px-2 py-1 rounded-[10px] hover:bg-[#f5f5f7] transition-colors text-start"
             >
               <div className="min-w-0">
-                <div className="font-display text-[15px] font-semibold tracking-tight text-[#1d1d1f] truncate leading-tight">
+                <div className="font-display text-[14.5px] font-semibold tracking-tight text-[#1d1d1f] truncate leading-tight">
                   {workspaceDisplayName}
                 </div>
-                <div className="text-[11px] text-[#6e6e73] truncate mt-0.5">
+                <div className="text-[11px] text-[#6e6e73] truncate leading-tight mt-0.5">
                   {currentWsSummary
                     ? pickText(currentWsSummary.organizationName, locale)
                     : t(locale, 'brand')}
@@ -437,7 +426,7 @@ export function Sidebar({
             className={
               isCompact
                 ? 'absolute start-full top-2 ms-2.5 w-64 p-1.5 bg-white border border-[#d2d2d7] rounded-[14px] shadow-[0_18px_48px_rgba(0,0,0,0.14)] space-y-1 z-50'
-                : 'mt-2 p-1.5 bg-white border border-[#d2d2d7] rounded-[14px] shadow-[0_12px_32px_rgba(0,0,0,0.1)] space-y-1'
+                : 'absolute top-full start-2.5 end-2.5 mt-1.5 p-1.5 bg-white border border-[#d2d2d7] rounded-[14px] shadow-[0_18px_48px_rgba(0,0,0,0.14)] space-y-1 z-50'
             }
           >
             <div className="px-2.5 py-1 text-[11px] font-medium text-[#6e6e73]">
@@ -494,9 +483,22 @@ export function Sidebar({
       {/* Main Navigation */}
       <nav
         className={`flex-1 ${
-          isCompact ? 'overflow-visible px-2 py-3 space-y-3' : 'overflow-y-auto px-3 py-4 space-y-5'
+          isCompact ? 'overflow-visible px-2 py-3 space-y-2.5' : 'overflow-y-auto px-3 py-4 space-y-5'
         }`}
       >
+        {isCompact && (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              title={t(locale, 'sidebarExpand')}
+              aria-label={t(locale, 'sidebarExpand')}
+              className="w-10 h-9 rounded-[10px] flex items-center justify-center text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-[#f5f5f7] transition-colors"
+            >
+              <PanelLeftOpen className="h-4 w-4 rtl:scale-x-[-1]" />
+            </button>
+          </div>
+        )}
         <div>
           <button
             type="button"

@@ -1164,59 +1164,113 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
       )}
 
       {tab === 'rbac' && (
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-          <div className="px-6 py-4 border-b border-[#f5f5f7] flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f]">
-                {t(locale, 'rbacMatrixTitle')}
-              </h3>
-              <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
-                {t(locale, 'activeRolePrefix')}{' '}
-                {user ? tRoleName(locale, user.role) : '—'}
-              </p>
+        <div className="space-y-6">
+          {/* Core 5-Role System RBAC Matrix */}
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f]">
+                  {t(locale, 'rbacMatrixTitle')}
+                </h3>
+                <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                  {t(locale, 'activeRolePrefix')}{' '}
+                  {user ? tRoleName(locale, user.role) : '—'}
+                </p>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13px]">
+                <thead>
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                    <th className="text-start font-medium px-6 py-3.5">
+                      {t(locale, 'permissionKey')}
+                    </th>
+                    {ALL_ROLES.map((role) => (
+                      <th
+                        key={role}
+                        className={`text-center font-medium px-3 py-3.5 whitespace-nowrap ${
+                          user?.role === role ? 'text-[#0066cc]' : ''
+                        }`}
+                      >
+                        {tRoleName(locale, role)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f5f5f7]">
+                  {(governance?.rbacMatrix ?? []).map((row) => (
+                    <tr key={row.permission} className="hover:bg-[#f5f5f7]/60">
+                      <td className="px-6 py-3 font-mono text-[#1d1d1f]">
+                        {row.permission}
+                      </td>
+                      {ALL_ROLES.map((role) => (
+                        <td key={role} className="px-3 py-3 text-center">
+                          {row.roles[role] ? (
+                            <span className="text-[#0066cc] font-semibold">
+                              {t(locale, 'allowLabel')}
+                            </span>
+                          ) : (
+                            <span className="text-[#86868b]">—</span>
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
-              <thead>
-                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
-                  <th className="text-start font-medium px-6 py-3.5">
-                    {t(locale, 'permissionKey')}
-                  </th>
-                  {ALL_ROLES.map((role) => (
-                    <th
-                      key={role}
-                      className={`text-center font-medium px-3 py-3.5 whitespace-nowrap ${
-                        user?.role === role ? 'text-[#0066cc]' : ''
-                      }`}
-                    >
-                      {tRoleName(locale, role)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f5f5f7]">
-                {(governance?.rbacMatrix ?? []).map((row) => (
-                  <tr key={row.permission} className="hover:bg-[#f5f5f7]/60">
-                    <td className="px-6 py-3 font-mono text-[#1d1d1f]">
-                      {row.permission}
-                    </td>
-                    {ALL_ROLES.map((role) => (
-                      <td key={role} className="px-3 py-3 text-center">
-                        {row.roles[role] ? (
-                          <span className="text-[#0066cc] font-semibold">
-                            {t(locale, 'allowLabel')}
-                          </span>
-                        ) : (
-                          <span className="text-[#86868b]">—</span>
-                        )}
-                      </td>
-                    ))}
-                  </tr>
+          {/* Live Summary of Operational Custom HR Roles */}
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
+            <div>
+              <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'rbacCustomHrRolesTitle')}
+              </h3>
+              <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                {t(locale, 'rbacManageInHrNotice')}
+              </p>
+            </div>
+
+            {(state.hrCustomRoles ?? []).length === 0 ? (
+              <div className="text-[13px] text-[#86868b]">
+                {t(locale, 'hrNoCustomRolesYet')}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {(state.hrCustomRoles ?? []).map((customRole) => (
+                  <div
+                    key={customRole.id}
+                    className="p-4 rounded-[14px] bg-[#f5f5f7]/50 border border-[#d2d2d7]/60 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[14.5px] text-[#1d1d1f]">
+                        {pickText(customRole.name, locale)}
+                      </span>
+                      <span className="text-[12px] text-[#0066cc] font-medium tabular-nums">
+                        {customRole.permissions.length} {t(locale, 'permissionKey')}
+                      </span>
+                    </div>
+                    {customRole.description && (
+                      <div className="text-[12.5px] text-[#6e6e73]">
+                        {customRole.description}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap gap-1.5">
+                      {customRole.permissions.map((perm) => (
+                        <span
+                          key={perm}
+                          className="text-[11px] font-mono text-[#1d1d1f] bg-white border border-[#d2d2d7]/70 px-2 py-0.5 rounded-md"
+                        >
+                          {perm}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
                 ))}
-              </tbody>
-            </table>
+              </div>
+            )}
           </div>
         </div>
       )}

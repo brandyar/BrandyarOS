@@ -29,6 +29,8 @@ export type PermissionKey =
   | 'files:write'
   | 'automation:read'
   | 'automation:write'
+  | 'hr:read'
+  | 'hr:write'
   | 'modules:manage'
   | 'members:read'
   | 'members:manage'
@@ -54,6 +56,8 @@ export const ALL_PERMISSIONS: PermissionKey[] = [
   'files:write',
   'automation:read',
   'automation:write',
+  'hr:read',
+  'hr:write',
   'modules:manage',
   'members:read',
   'members:manage',
@@ -82,6 +86,8 @@ const ROLE_PERMISSION_MATRIX: Record<WorkspaceRole, PermissionKey[]> = {
     'files:write',
     'automation:read',
     'automation:write',
+    'hr:read',
+    'hr:write',
     'modules:manage',
     'members:read',
     'members:manage',
@@ -105,6 +111,8 @@ const ROLE_PERMISSION_MATRIX: Record<WorkspaceRole, PermissionKey[]> = {
     'files:read',
     'files:write',
     'automation:read',
+    'hr:read',
+    'hr:write',
     'members:read',
     'audit:read',
   ],
@@ -121,6 +129,7 @@ const ROLE_PERMISSION_MATRIX: Record<WorkspaceRole, PermissionKey[]> = {
     'files:read',
     'files:write',
     'automation:read',
+    'hr:read',
     'members:read',
   ],
   viewer: [
@@ -132,6 +141,7 @@ const ROLE_PERMISSION_MATRIX: Record<WorkspaceRole, PermissionKey[]> = {
     'contracts:read',
     'files:read',
     'automation:read',
+    'hr:read',
     'members:read',
   ],
 };
@@ -170,7 +180,10 @@ export function requirePermission(permission: PermissionKey) {
       res.status(401).json({ error: 'Authentication required.' });
       return;
     }
-    if (!hasPermission(req.auth.role, permission)) {
+    const allowed = Array.isArray(req.auth.permissions)
+      ? req.auth.permissions.includes(permission)
+      : hasPermission(req.auth.role, permission);
+    if (!allowed) {
       res.status(403).json({
         error: `Insufficient permissions: requires ${permission}.`,
       });

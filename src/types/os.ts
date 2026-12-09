@@ -55,6 +55,8 @@ export type PermissionKey =
   | 'files:write'
   | 'automation:read'
   | 'automation:write'
+  | 'hr:read'
+  | 'hr:write'
   | 'modules:manage'
   | 'members:read'
   | 'members:manage'
@@ -198,6 +200,7 @@ export interface ProductCategory {
   name: BilingualText;
   slug: string;
   parentId?: string;
+  itemCount?: number;
   createdAt: string;
 }
 
@@ -236,6 +239,26 @@ export interface WarehouseStock {
   updatedAt: string;
 }
 
+export interface WarehouseAggregateMetric {
+  warehouseId: string;
+  skuCount: number;
+  totalUnits: number;
+  totalReserved: number;
+  totalCostValueUsd: number;
+}
+
+export interface CatalogAggregateMetrics {
+  totalCatalogCount: number;
+  physicalItemsCount: number;
+  serviceItemsCount: number;
+  totalVariantsCount: number;
+  availableUnits: number;
+  reservedUnits: number;
+  totalCostValueUsd: number;
+  lowStockCount: number;
+  warehouses: WarehouseAggregateMetric[];
+}
+
 export type StockMovementType =
   | 'receipt'
   | 'issue'
@@ -251,7 +274,11 @@ export interface StockMovement {
   number: string;
   movementType: StockMovementType;
   catalogItemId: string;
+  itemSku?: string;
+  itemName?: BilingualText;
   variantId?: string;
+  variantSku?: string;
+  variantName?: BilingualText;
   fromWarehouseId?: string;
   toWarehouseId?: string;
   quantity: number;
@@ -345,6 +372,7 @@ export interface CatalogItem {
   imageUrl?: string;
   projectTemplateTasks?: BilingualText[];
   variants?: ProductVariant[];
+  warehouseStocks?: WarehouseStock[];
 }
 
 export interface OrderLine {
@@ -620,29 +648,130 @@ export interface WorkflowRun {
   createdAt: string;
 }
 
+export type CompensationModelType =
+  | 'fixed'
+  | 'fixed_plus_commission'
+  | 'commission_only';
+
+export type CommissionTierMode = 'marginal' | 'non_marginal' | 'flat';
+
+export interface CommissionTier {
+  id: string;
+  minSalesUsd: number;
+  maxSalesUsd?: number | null;
+  ratePercent: number;
+  bonusUsd?: number;
+}
+
+export interface HrCompensationPlan {
+  id: string;
+  name: BilingualText;
+  modelType: CompensationModelType;
+  tierMode: CommissionTierMode;
+  defaultBaseSalaryUsd: number;
+  flatCommissionPercent: number;
+  tiers: CommissionTier[];
+  createdAt: string;
+}
+
+export interface HrDepartment {
+  id: string;
+  code: string;
+  name: BilingualText;
+  managerEmployeeId?: string;
+  description?: string;
+  createdAt: string;
+}
+
+export interface HrCustomRole {
+  id: string;
+  name: BilingualText;
+  description?: string;
+  permissions: PermissionKey[];
+  createdAt: string;
+}
+
 export interface Employee {
   id: string;
+  employeeCode?: string;
   name: BilingualText;
   role: BilingualText;
   department: BilingualText;
+  departmentId?: string;
   email: string;
+  phone?: string;
   status: 'active' | 'on_leave' | 'inactive';
+  customRoleId?: string;
+  customPermissions?: PermissionKey[];
+  compensationPlanId?: string;
+  compensationType: CompensationModelType;
+  commissionTierMode: CommissionTierMode;
+  baseSalaryUsd: number;
+  flatCommissionPercent: number;
+  commissionTiers: CommissionTier[];
+  monthlySalesVolumeUsd: number;
+  annualLeaveQuotaDays: number;
   joinedAt: string;
 }
 
 export type LeaveType = 'annual' | 'sick' | 'unpaid' | 'remote';
 export type LeaveStatus = 'pending' | 'approved' | 'rejected';
+export type LeaveDurationUnit = 'daily' | 'hourly';
 
 export interface HrLeaveRequest {
   id: string;
   employeeId: string;
   leaveType: LeaveType;
+  durationUnit: LeaveDurationUnit;
   startDate: string;
   endDate: string;
+  startTime?: string;
+  endTime?: string;
+  hoursCount?: number;
   reason: string;
   status: LeaveStatus;
   reviewedByName?: string;
   reviewedAt?: string;
+  createdAt: string;
+}
+
+export type SalaryAdvanceStatus = 'pending' | 'approved' | 'rejected' | 'paid';
+
+export interface HrSalaryAdvance {
+  id: string;
+  number: string;
+  employeeId: string;
+  amountUsd: number;
+  reason: string;
+  repaymentMonth?: string;
+  status: SalaryAdvanceStatus;
+  reviewedByName?: string;
+  reviewedAt?: string;
+  paidAt?: string;
+  journalEntryId?: string;
+  createdAt: string;
+}
+
+export type PayslipStatus = 'issued' | 'paid';
+
+export interface HrPayslip {
+  id: string;
+  number: string;
+  employeeId: string;
+  periodLabel: string;
+  baseSalaryUsd: number;
+  salesVolumeUsd: number;
+  commissionUsd: number;
+  bonusUsd: number;
+  advanceDeductionUsd: number;
+  otherDeductionUsd: number;
+  netPayableUsd: number;
+  status: PayslipStatus;
+  notes?: string;
+  journalEntryId?: string;
+  issuedByName?: string;
+  issuedAt: string;
+  paidAt?: string;
   createdAt: string;
 }
 

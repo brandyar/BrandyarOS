@@ -8,7 +8,14 @@ import {
   automations,
   campaigns,
   employees,
+  hrCompensationPlans,
+  hrCustomRoles,
+  hrDepartments,
   hrLeaveRequests,
+  hrPayslips,
+  hrSalaryAdvances,
+  journalEntries,
+  journalLines,
   marketingLeadForms,
   parties,
   projects,
@@ -19,18 +26,75 @@ import {
 import type { WorkspaceState } from '../data/seed.ts';
 import type {
   AutomationActionType,
+  CommissionTier,
+  CommissionTierMode,
+  CompensationModelType,
+  LeaveDurationUnit,
   LeaveStatus,
   LeaveType,
   ModuleId,
   PartySource,
+  PermissionKey,
 } from '../types/os.ts';
 import type { AuthContext } from './auth.ts';
 import { notifyWorkspaceMembers } from './notificationsService.ts';
 import { recordAuditLog } from './platformService.ts';
+import { ALL_PERMISSIONS } from './rbac.ts';
 import { getWorkspaceState } from './workspaceService.ts';
 
 function uid(prefix: string): string {
   return `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
+}
+
+function toCents(usd: number): number {
+  return Math.round((Number.isFinite(usd) ? usd : 0) * 100);
+}
+
+const VALID_PERMISSIONS_SET = new Set<string>(ALL_PERMISSIONS);
+
+function sanitizePermissionList(list?: string[]): PermissionKey[] {
+  if (!Array.isArray(list)) return [];
+  return Array.from(
+    new Set(
+      list.filter(
+        (p): p is PermissionKey =>
+          typeof p === 'string' && VALID_PERMISSIONS_SET.has(p),
+      ),
+    ),
+  );
+}
+
+function sanitizeCommissionTiers(tiers?: CommissionTier[]): CommissionTier[] {
+  if (!Array.isArray(tiers)) return [];
+  return tiers
+    .map((t, index) => ({
+      id: t.id?.trim() || `tier_${index + 1}`,
+      minSalesUsd: Math.max(0, Number(t.minSalesUsd) || 0),
+      maxSalesUsd:
+        t.maxSalesUsd === null || t.maxSalesUsd === undefined || Number(t.maxSalesUsd) <= 0
+          ? null
+          : Math.max(0, Number(t.maxSalesUsd)),
+      ratePercent: Math.min(100, Math.max(0, Number(t.ratePercent) || 0)),
+      bonusUsd: Math.max(0, Number(t.bonusUsd) || 0),
+    }))
+    .sort((a, b) => a.minSalesUsd - b.minSalesUsd);
+}
+
+function computeHourlyDuration(startTime?: string, endTime?: string, explicitHours?: number): number {
+  if (typeof explicitHours === 'number' && explicitHours > 0) {
+    return Math.min(24, Math.max(1, Math.round(explicitHours)));
+  }
+  if (startTime && endTime) {
+    const [sh, sm] = startTime.split(':').map(Number);
+    const [eh, em] = endTime.split(':').map(Number);
+    if (!Number.isNaN(sh) && !Number.isNaN(eh)) {
+      const diffHours = (eh * 60 + (em || 0) - (sh * 60 + (sm || 0))) / 60;
+      if (diffHours > 0) {
+        return Math.min(24, Math.max(1, Math.round(diffHours)));
+      }
+    }
+  }
+  return 2;
 }
 
 async function isModuleActive(workspaceId: string, moduleId: ModuleId): Promise<boolean> {
@@ -120,37 +184,127 @@ export async function assertSafeWebhookUrl(rawUrl: string): Promise<URL> {
 }
 
 // ============================================================
-// HR — Employees & Leave Requests
+// HR — Employees, Departments, Custom RBAC Roles, Compensation Plans, Leaves & Salary Advances
 // ============================================================
 
 export async function createEmployeeRecord(
   auth: AuthContext,
   input: {
+    employeeCode?: string;
     nameFa: string;
     nameEn: string;
     roleFa: string;
     roleEn: string;
-    departmentFa: string;
-    departmentEn: string;
+    departmentFa?: string;
+    departmentEn?: string;
+    departmentId?: string;
     email: string;
+    phone?: string;
     status?: 'active' | 'on_leave' | 'inactive';
+    customRoleId?: string;
+    customPermissions?: string[];
+    compensationPlanId?: string;
+    compensationType?: CompensationModelType;
+    commissionTierMode?: CommissionTierMode;
+    baseSalaryUsd?: number;
+    flatCommissionPercent?: number;
+    commissionTiers?: CommissionTier[];
+    monthlySalesVolumeUsd?: number;
+    annualLeaveQuotaDays?: number;
   },
   ipAddress: string | null,
 ): Promise<WorkspaceState> {
   await assertModuleActive(auth.workspaceId, 'hr');
   const empId = uid('emp');
 
+  let resolvedDeptFa = input.departmentFa?.trim() || 'عملیات';
+  let resolvedDeptEn = input.departmentEn?.trim() || 'Operations';
+  let resolvedDeptId: string | null = input.departmentId?.trim() || null;
+
+  if (resolvedDeptId) {
+    const [dept] = await db
+      .select()
+      .from(hrDepartments)
+      .where(
+        and(
+          eq(hrDepartments.workspaceId, auth.workspaceId),
+          eq(hrDepartments.id, resolvedDeptId),
+        ),
+      )
+      .limit(1);
+    if (dept) {
+      resolvedDeptFa = dept.nameFa;
+      resolvedDeptEn = dept.nameEn;
+    } else {
+      resolvedDeptId = null;
+    }
+  }
+
+  let compType: CompensationModelType = input.compensationType ?? 'fixed';
+  let tierMode: CommissionTierMode = input.commissionTierMode ?? 'marginal';
+  let baseSalaryCents = toCents(input.baseSalaryUsd ?? 2000);
+  let flatCommissionBps = Math.round((input.flatCommissionPercent ?? 0) * 100);
+  let tiers = sanitizeCommissionTiers(input.commissionTiers);
+  let resolvedPlanId: string | null = input.compensationPlanId?.trim() || null;
+
+  if (resolvedPlanId && !input.compensationType) {
+    const [plan] = await db
+      .select()
+      .from(hrCompensationPlans)
+      .where(
+        and(
+          eq(hrCompensationPlans.workspaceId, auth.workspaceId),
+          eq(hrCompensationPlans.id, resolvedPlanId),
+        ),
+      )
+      .limit(1);
+    if (plan) {
+      compType = (plan.modelType || 'fixed_plus_commission') as CompensationModelType;
+      tierMode = (plan.tierMode || 'marginal') as CommissionTierMode;
+      baseSalaryCents = plan.defaultBaseSalaryCents;
+      flatCommissionBps = plan.flatCommissionBps;
+      tiers = Array.isArray(plan.tiers) ? plan.tiers : [];
+    } else {
+      resolvedPlanId = null;
+    }
+  }
+
+  if (compType === 'commission_only') {
+    baseSalaryCents = 0;
+  }
+
+  const [{ totalEmp }] = await db
+    .select({ totalEmp: sql<number>`count(*)::int` })
+    .from(employees)
+    .where(eq(employees.workspaceId, auth.workspaceId));
+
+  const code =
+    input.employeeCode?.trim() || `EMP-${101 + (Number(totalEmp) || 0)}`;
+
   await db.insert(employees).values({
     id: empId,
     workspaceId: auth.workspaceId,
+    employeeCode: code,
     nameFa: input.nameFa.trim(),
     nameEn: input.nameEn.trim(),
     roleFa: input.roleFa.trim(),
     roleEn: input.roleEn.trim(),
-    departmentFa: input.departmentFa.trim(),
-    departmentEn: input.departmentEn.trim(),
+    departmentFa: resolvedDeptFa,
+    departmentEn: resolvedDeptEn,
+    departmentId: resolvedDeptId,
     email: input.email.trim().toLowerCase(),
+    phone: input.phone?.trim() || null,
     status: input.status ?? 'active',
+    customRoleId: input.customRoleId?.trim() || null,
+    customPermissions: sanitizePermissionList(input.customPermissions),
+    compensationPlanId: resolvedPlanId,
+    compensationType: compType,
+    commissionTierMode: tierMode,
+    baseSalaryCents,
+    flatCommissionBps,
+    commissionTiers: tiers,
+    monthlySalesCents: toCents(input.monthlySalesVolumeUsd ?? 0),
+    annualLeaveQuotaDays: Math.max(0, Math.min(365, Math.round(input.annualLeaveQuotaDays ?? 26))),
   });
 
   await db.insert(activities).values({
@@ -162,8 +316,8 @@ export async function createEmployeeRecord(
     actorNameFa: auth.fullName,
     actorNameEn: auth.fullName,
     eventName: 'hr.employee.created',
-    summaryFa: `کارمند جدید «${input.nameFa.trim()}» به تیم اضافه شد.`,
-    summaryEn: `Onboarded employee "${input.nameEn.trim()}".`,
+    summaryFa: `کارمند جدید «${input.nameFa.trim()}» (${code}) به تیم اضافه شد.`,
+    summaryEn: `Onboarded employee "${input.nameEn.trim()}" (${code}).`,
   });
 
   await recordAuditLog({
@@ -175,7 +329,12 @@ export async function createEmployeeRecord(
     action: 'hr.employee.created',
     entityType: 'employee',
     entityId: empId,
-    afterJson: { email: input.email.trim().toLowerCase(), roleEn: input.roleEn },
+    afterJson: {
+      employeeCode: code,
+      email: input.email.trim().toLowerCase(),
+      roleEn: input.roleEn,
+      compensationType: compType,
+    },
     ipAddress,
   });
 
@@ -186,13 +345,27 @@ export async function updateEmployeeRecord(
   auth: AuthContext,
   employeeId: string,
   patch: {
+    employeeCode?: string;
     nameFa?: string;
     nameEn?: string;
     roleFa?: string;
     roleEn?: string;
     departmentFa?: string;
     departmentEn?: string;
+    departmentId?: string | null;
+    email?: string;
+    phone?: string | null;
     status?: 'active' | 'on_leave' | 'inactive';
+    customRoleId?: string | null;
+    customPermissions?: string[];
+    compensationPlanId?: string | null;
+    compensationType?: CompensationModelType;
+    commissionTierMode?: CommissionTierMode;
+    baseSalaryUsd?: number;
+    flatCommissionPercent?: number;
+    commissionTiers?: CommissionTier[];
+    monthlySalesVolumeUsd?: number;
+    annualLeaveQuotaDays?: number;
   },
   ipAddress: string | null,
 ): Promise<WorkspaceState> {
@@ -204,16 +377,90 @@ export async function updateEmployeeRecord(
     .limit(1);
   if (!existing) throw new Error('Employee not found in workspace.');
 
+  let nextDeptId =
+    patch.departmentId !== undefined ? patch.departmentId : existing.departmentId;
+  let nextDeptFa = patch.departmentFa?.trim() ?? existing.departmentFa;
+  let nextDeptEn = patch.departmentEn?.trim() ?? existing.departmentEn;
+
+  if (patch.departmentId) {
+    const [dept] = await db
+      .select()
+      .from(hrDepartments)
+      .where(
+        and(
+          eq(hrDepartments.workspaceId, auth.workspaceId),
+          eq(hrDepartments.id, patch.departmentId),
+        ),
+      )
+      .limit(1);
+    if (dept) {
+      nextDeptId = dept.id;
+      nextDeptFa = dept.nameFa;
+      nextDeptEn = dept.nameEn;
+    }
+  }
+
+  const nextCompType =
+    (patch.compensationType ?? existing.compensationType ?? 'fixed') as CompensationModelType;
+  const nextBaseSalaryCents =
+    nextCompType === 'commission_only'
+      ? 0
+      : patch.baseSalaryUsd !== undefined
+        ? toCents(patch.baseSalaryUsd)
+        : existing.baseSalaryCents;
+
   await db
     .update(employees)
     .set({
-      nameFa: patch.nameFa?.trim() ?? existing.nameFa,
-      nameEn: patch.nameEn?.trim() ?? existing.nameEn,
-      roleFa: patch.roleFa?.trim() ?? existing.roleFa,
-      roleEn: patch.roleEn?.trim() ?? existing.roleEn,
-      departmentFa: patch.departmentFa?.trim() ?? existing.departmentFa,
-      departmentEn: patch.departmentEn?.trim() ?? existing.departmentEn,
+      employeeCode:
+        patch.employeeCode !== undefined
+          ? patch.employeeCode.trim() || existing.employeeCode
+          : existing.employeeCode,
+      nameFa: patch.nameFa?.trim() || existing.nameFa,
+      nameEn: patch.nameEn?.trim() || existing.nameEn,
+      roleFa: patch.roleFa?.trim() || existing.roleFa,
+      roleEn: patch.roleEn?.trim() || existing.roleEn,
+      departmentFa: nextDeptFa,
+      departmentEn: nextDeptEn,
+      departmentId: nextDeptId,
+      email: patch.email ? patch.email.trim().toLowerCase() : existing.email,
+      phone:
+        patch.phone !== undefined
+          ? patch.phone?.trim() || null
+          : existing.phone,
       status: patch.status ?? existing.status,
+      customRoleId:
+        patch.customRoleId !== undefined
+          ? patch.customRoleId?.trim() || null
+          : existing.customRoleId,
+      customPermissions:
+        patch.customPermissions !== undefined
+          ? sanitizePermissionList(patch.customPermissions)
+          : existing.customPermissions,
+      compensationPlanId:
+        patch.compensationPlanId !== undefined
+          ? patch.compensationPlanId?.trim() || null
+          : existing.compensationPlanId,
+      compensationType: nextCompType,
+      commissionTierMode:
+        patch.commissionTierMode ?? existing.commissionTierMode ?? 'marginal',
+      baseSalaryCents: nextBaseSalaryCents,
+      flatCommissionBps:
+        patch.flatCommissionPercent !== undefined
+          ? Math.round(patch.flatCommissionPercent * 100)
+          : existing.flatCommissionBps,
+      commissionTiers:
+        patch.commissionTiers !== undefined
+          ? sanitizeCommissionTiers(patch.commissionTiers)
+          : existing.commissionTiers,
+      monthlySalesCents:
+        patch.monthlySalesVolumeUsd !== undefined
+          ? toCents(patch.monthlySalesVolumeUsd)
+          : existing.monthlySalesCents,
+      annualLeaveQuotaDays:
+        patch.annualLeaveQuotaDays !== undefined
+          ? Math.max(0, Math.min(365, Math.round(patch.annualLeaveQuotaDays)))
+          : existing.annualLeaveQuotaDays,
     })
     .where(and(eq(employees.workspaceId, auth.workspaceId), eq(employees.id, employeeId)));
 
@@ -226,8 +473,13 @@ export async function updateEmployeeRecord(
     action: 'hr.employee.updated',
     entityType: 'employee',
     entityId: employeeId,
-    beforeJson: { status: existing.status, roleEn: existing.roleEn },
-    afterJson: patch,
+    beforeJson: {
+      status: existing.status,
+      roleEn: existing.roleEn,
+      compensationType: existing.compensationType,
+      customRoleId: existing.customRoleId,
+    },
+    afterJson: patch as Record<string, unknown>,
     ipAddress,
   });
 
@@ -267,13 +519,523 @@ export async function deleteEmployeeRecord(
   return getWorkspaceState(auth.workspaceId);
 }
 
+// --- HR Departments ---
+
+export async function createDepartmentRecord(
+  auth: AuthContext,
+  input: {
+    code?: string;
+    nameFa: string;
+    nameEn: string;
+    managerEmployeeId?: string;
+    description?: string;
+  },
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  await assertModuleActive(auth.workspaceId, 'hr');
+  const deptId = uid('dept');
+  const rawCode =
+    input.code?.trim().toUpperCase() ||
+    `DEPT-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+
+  await db.insert(hrDepartments).values({
+    id: deptId,
+    workspaceId: auth.workspaceId,
+    code: rawCode,
+    nameFa: input.nameFa.trim(),
+    nameEn: input.nameEn.trim(),
+    managerEmployeeId: input.managerEmployeeId?.trim() || null,
+    description: input.description?.trim() || null,
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'hr.department.created',
+    entityType: 'hr_department',
+    entityId: deptId,
+    afterJson: { code: rawCode, nameEn: input.nameEn.trim() },
+    ipAddress,
+  });
+
+  return getWorkspaceState(auth.workspaceId);
+}
+
+export async function updateDepartmentRecord(
+  auth: AuthContext,
+  departmentId: string,
+  patch: {
+    code?: string;
+    nameFa?: string;
+    nameEn?: string;
+    managerEmployeeId?: string | null;
+    description?: string | null;
+  },
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  await assertModuleActive(auth.workspaceId, 'hr');
+  const [existing] = await db
+    .select()
+    .from(hrDepartments)
+    .where(
+      and(
+        eq(hrDepartments.workspaceId, auth.workspaceId),
+        eq(hrDepartments.id, departmentId),
+      ),
+    )
+    .limit(1);
+  if (!existing) throw new Error('Department not found.');
+
+  const nextNameFa = patch.nameFa?.trim() || existing.nameFa;
+  const nextNameEn = patch.nameEn?.trim() || existing.nameEn;
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(hrDepartments)
+      .set({
+        code: patch.code?.trim().toUpperCase() || existing.code,
+        nameFa: nextNameFa,
+        nameEn: nextNameEn,
+        managerEmployeeId:
+          patch.managerEmployeeId !== undefined
+            ? patch.managerEmployeeId?.trim() || null
+            : existing.managerEmployeeId,
+        description:
+          patch.description !== undefined
+            ? patch.description?.trim() || null
+            : existing.description,
+      })
+      .where(
+        and(
+          eq(hrDepartments.workspaceId, auth.workspaceId),
+          eq(hrDepartments.id, departmentId),
+        ),
+      );
+
+    await tx
+      .update(employees)
+      .set({
+        departmentFa: nextNameFa,
+        departmentEn: nextNameEn,
+      })
+      .where(
+        and(
+          eq(employees.workspaceId, auth.workspaceId),
+          eq(employees.departmentId, departmentId),
+        ),
+      );
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'hr.department.updated',
+    entityType: 'hr_department',
+    entityId: departmentId,
+    afterJson: patch as Record<string, unknown>,
+    ipAddress,
+  });
+
+  return getWorkspaceState(auth.workspaceId);
+}
+
+export async function deleteDepartmentRecord(
+  auth: AuthContext,
+  departmentId: string,
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  await assertModuleActive(auth.workspaceId, 'hr');
+  await db.transaction(async (tx) => {
+    await tx
+      .update(employees)
+      .set({ departmentId: null })
+      .where(
+        and(
+          eq(employees.workspaceId, auth.workspaceId),
+          eq(employees.departmentId, departmentId),
+        ),
+      );
+    await tx
+      .delete(hrDepartments)
+      .where(
+        and(
+          eq(hrDepartments.workspaceId, auth.workspaceId),
+          eq(hrDepartments.id, departmentId),
+        ),
+      );
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'hr.department.deleted',
+    entityType: 'hr_department',
+    entityId: departmentId,
+    ipAddress,
+  });
+
+  return getWorkspaceState(auth.workspaceId);
+}
+
+// --- Custom RBAC Roles ---
+
+export async function createCustomRoleRecord(
+  auth: AuthContext,
+  input: {
+    nameFa: string;
+    nameEn: string;
+    description?: string;
+    permissions: string[];
+  },
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  await assertModuleActive(auth.workspaceId, 'hr');
+  const roleId = uid('crole');
+  const perms = sanitizePermissionList(input.permissions);
+
+  await db.insert(hrCustomRoles).values({
+    id: roleId,
+    workspaceId: auth.workspaceId,
+    nameFa: input.nameFa.trim(),
+    nameEn: input.nameEn.trim(),
+    description: input.description?.trim() || null,
+    permissions: perms,
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'hr.custom_role.created',
+    entityType: 'hr_custom_role',
+    entityId: roleId,
+    afterJson: { nameEn: input.nameEn.trim(), permissions: perms },
+    ipAddress,
+  });
+
+  return getWorkspaceState(auth.workspaceId);
+}
+
+export async function updateCustomRoleRecord(
+  auth: AuthContext,
+  roleId: string,
+  patch: {
+    nameFa?: string;
+    nameEn?: string;
+    description?: string | null;
+    permissions?: string[];
+  },
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  await assertModuleActive(auth.workspaceId, 'hr');
+  const [existing] = await db
+    .select()
+    .from(hrCustomRoles)
+    .where(
+      and(
+        eq(hrCustomRoles.workspaceId, auth.workspaceId),
+        eq(hrCustomRoles.id, roleId),
+      ),
+    )
+    .limit(1);
+  if (!existing) throw new Error('Custom role not found.');
+
+  await db
+    .update(hrCustomRoles)
+    .set({
+      nameFa: patch.nameFa?.trim() || existing.nameFa,
+      nameEn: patch.nameEn?.trim() || existing.nameEn,
+      description:
+        patch.description !== undefined
+          ? patch.description?.trim() || null
+          : existing.description,
+      permissions:
+        patch.permissions !== undefined
+          ? sanitizePermissionList(patch.permissions)
+          : existing.permissions,
+    })
+    .where(
+      and(
+        eq(hrCustomRoles.workspaceId, auth.workspaceId),
+        eq(hrCustomRoles.id, roleId),
+      ),
+    );
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'hr.custom_role.updated',
+    entityType: 'hr_custom_role',
+    entityId: roleId,
+    afterJson: patch as Record<string, unknown>,
+    ipAddress,
+  });
+
+  return getWorkspaceState(auth.workspaceId);
+}
+
+export async function deleteCustomRoleRecord(
+  auth: AuthContext,
+  roleId: string,
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  await assertModuleActive(auth.workspaceId, 'hr');
+  await db.transaction(async (tx) => {
+    await tx
+      .update(employees)
+      .set({ customRoleId: null })
+      .where(
+        and(
+          eq(employees.workspaceId, auth.workspaceId),
+          eq(employees.customRoleId, roleId),
+        ),
+      );
+    await tx
+      .delete(hrCustomRoles)
+      .where(
+        and(
+          eq(hrCustomRoles.workspaceId, auth.workspaceId),
+          eq(hrCustomRoles.id, roleId),
+        ),
+      );
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'hr.custom_role.deleted',
+    entityType: 'hr_custom_role',
+    entityId: roleId,
+    ipAddress,
+  });
+
+  return getWorkspaceState(auth.workspaceId);
+}
+
+// --- Compensation Plans (Fixed, Fixed+Commission, Commission-Only, Marginal & Non-Marginal Tiers) ---
+
+export async function createCompensationPlanRecord(
+  auth: AuthContext,
+  input: {
+    nameFa: string;
+    nameEn: string;
+    modelType: CompensationModelType;
+    tierMode: CommissionTierMode;
+    defaultBaseSalaryUsd: number;
+    flatCommissionPercent?: number;
+    tiers?: CommissionTier[];
+  },
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  await assertModuleActive(auth.workspaceId, 'hr');
+  const planId = uid('cplan');
+  const cleanTiers = sanitizeCommissionTiers(input.tiers);
+
+  await db.insert(hrCompensationPlans).values({
+    id: planId,
+    workspaceId: auth.workspaceId,
+    nameFa: input.nameFa.trim(),
+    nameEn: input.nameEn.trim(),
+    modelType: input.modelType,
+    tierMode: input.tierMode,
+    defaultBaseSalaryCents:
+      input.modelType === 'commission_only'
+        ? 0
+        : toCents(input.defaultBaseSalaryUsd),
+    flatCommissionBps: Math.round((input.flatCommissionPercent ?? 0) * 100),
+    tiers: cleanTiers,
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'hr.compensation_plan.created',
+    entityType: 'hr_compensation_plan',
+    entityId: planId,
+    afterJson: {
+      nameEn: input.nameEn.trim(),
+      modelType: input.modelType,
+      tierMode: input.tierMode,
+    },
+    ipAddress,
+  });
+
+  return getWorkspaceState(auth.workspaceId);
+}
+
+export async function updateCompensationPlanRecord(
+  auth: AuthContext,
+  planId: string,
+  patch: {
+    nameFa?: string;
+    nameEn?: string;
+    modelType?: CompensationModelType;
+    tierMode?: CommissionTierMode;
+    defaultBaseSalaryUsd?: number;
+    flatCommissionPercent?: number;
+    tiers?: CommissionTier[];
+    propagateToAssignedEmployees?: boolean;
+  },
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  await assertModuleActive(auth.workspaceId, 'hr');
+  const [existing] = await db
+    .select()
+    .from(hrCompensationPlans)
+    .where(
+      and(
+        eq(hrCompensationPlans.workspaceId, auth.workspaceId),
+        eq(hrCompensationPlans.id, planId),
+      ),
+    )
+    .limit(1);
+  if (!existing) throw new Error('Compensation plan not found.');
+
+  const nextModelType = (patch.modelType ?? existing.modelType) as CompensationModelType;
+  const nextTierMode = (patch.tierMode ?? existing.tierMode) as CommissionTierMode;
+  const nextBaseCents =
+    nextModelType === 'commission_only'
+      ? 0
+      : patch.defaultBaseSalaryUsd !== undefined
+        ? toCents(patch.defaultBaseSalaryUsd)
+        : existing.defaultBaseSalaryCents;
+  const nextFlatBps =
+    patch.flatCommissionPercent !== undefined
+      ? Math.round(patch.flatCommissionPercent * 100)
+      : existing.flatCommissionBps;
+  const nextTiers =
+    patch.tiers !== undefined
+      ? sanitizeCommissionTiers(patch.tiers)
+      : existing.tiers;
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(hrCompensationPlans)
+      .set({
+        nameFa: patch.nameFa?.trim() || existing.nameFa,
+        nameEn: patch.nameEn?.trim() || existing.nameEn,
+        modelType: nextModelType,
+        tierMode: nextTierMode,
+        defaultBaseSalaryCents: nextBaseCents,
+        flatCommissionBps: nextFlatBps,
+        tiers: nextTiers,
+      })
+      .where(
+        and(
+          eq(hrCompensationPlans.workspaceId, auth.workspaceId),
+          eq(hrCompensationPlans.id, planId),
+        ),
+      );
+
+    if (patch.propagateToAssignedEmployees) {
+      await tx
+        .update(employees)
+        .set({
+          compensationType: nextModelType,
+          commissionTierMode: nextTierMode,
+          baseSalaryCents: nextBaseCents,
+          flatCommissionBps: nextFlatBps,
+          commissionTiers: nextTiers,
+        })
+        .where(
+          and(
+            eq(employees.workspaceId, auth.workspaceId),
+            eq(employees.compensationPlanId, planId),
+          ),
+        );
+    }
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'hr.compensation_plan.updated',
+    entityType: 'hr_compensation_plan',
+    entityId: planId,
+    afterJson: patch as Record<string, unknown>,
+    ipAddress,
+  });
+
+  return getWorkspaceState(auth.workspaceId);
+}
+
+export async function deleteCompensationPlanRecord(
+  auth: AuthContext,
+  planId: string,
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  await assertModuleActive(auth.workspaceId, 'hr');
+  await db.transaction(async (tx) => {
+    await tx
+      .update(employees)
+      .set({ compensationPlanId: null })
+      .where(
+        and(
+          eq(employees.workspaceId, auth.workspaceId),
+          eq(employees.compensationPlanId, planId),
+        ),
+      );
+    await tx
+      .delete(hrCompensationPlans)
+      .where(
+        and(
+          eq(hrCompensationPlans.workspaceId, auth.workspaceId),
+          eq(hrCompensationPlans.id, planId),
+        ),
+      );
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'hr.compensation_plan.deleted',
+    entityType: 'hr_compensation_plan',
+    entityId: planId,
+    ipAddress,
+  });
+
+  return getWorkspaceState(auth.workspaceId);
+}
+
+// --- Daily & Hourly Leave Requests ---
+
 export async function createLeaveRequestRecord(
   auth: AuthContext,
   input: {
     employeeId: string;
     leaveType: LeaveType;
+    durationUnit?: LeaveDurationUnit;
     startDate: string;
-    endDate: string;
+    endDate?: string;
+    startTime?: string;
+    endTime?: string;
+    hoursCount?: number;
     reason: string;
   },
   ipAddress: string | null,
@@ -286,11 +1048,20 @@ export async function createLeaveRequestRecord(
     .limit(1);
   if (!emp) throw new Error('Employee not found in workspace.');
 
+  const durationUnit: LeaveDurationUnit = input.durationUnit ?? 'daily';
   const start = new Date(input.startDate);
-  const end = new Date(input.endDate);
+  const end =
+    durationUnit === 'hourly'
+      ? start
+      : new Date(input.endDate || input.startDate);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
     throw new Error('Invalid leave date range.');
   }
+
+  const hoursCount =
+    durationUnit === 'hourly'
+      ? computeHourlyDuration(input.startTime, input.endTime, input.hoursCount)
+      : null;
 
   const leaveId = uid('lvr');
   await db.insert(hrLeaveRequests).values({
@@ -298,8 +1069,12 @@ export async function createLeaveRequestRecord(
     workspaceId: auth.workspaceId,
     employeeId: emp.id,
     leaveType: input.leaveType,
+    durationUnit,
     startDate: start,
     endDate: end,
+    startTime: durationUnit === 'hourly' ? (input.startTime?.trim() || '09:00') : null,
+    endTime: durationUnit === 'hourly' ? (input.endTime?.trim() || '12:00') : null,
+    hoursCount,
     reason: input.reason.trim(),
     status: 'pending',
   });
@@ -313,7 +1088,12 @@ export async function createLeaveRequestRecord(
     action: 'hr.leave.requested',
     entityType: 'hr_leave_request',
     entityId: leaveId,
-    afterJson: { employeeId: emp.id, leaveType: input.leaveType },
+    afterJson: {
+      employeeId: emp.id,
+      leaveType: input.leaveType,
+      durationUnit,
+      hoursCount,
+    },
     ipAddress,
   });
 
@@ -346,7 +1126,7 @@ export async function reviewLeaveRequestRecord(
         and(eq(hrLeaveRequests.workspaceId, auth.workspaceId), eq(hrLeaveRequests.id, leaveId)),
       );
 
-    if (status === 'approved') {
+    if (status === 'approved' && leave.durationUnit !== 'hourly') {
       await tx
         .update(employees)
         .set({ status: 'on_leave' })
@@ -367,6 +1147,702 @@ export async function reviewLeaveRequestRecord(
     entityId: leaveId,
     beforeJson: { status: leave.status },
     afterJson: { status },
+    ipAddress,
+  });
+
+  return getWorkspaceState(auth.workspaceId);
+}
+
+// --- Salary Advances (درخواست مساعده حقوق) + Double-Entry Ledger Integration ---
+
+export async function createSalaryAdvanceRecord(
+  auth: AuthContext,
+  input: {
+    employeeId: string;
+    amountUsd: number;
+    reason: string;
+    repaymentMonth?: string;
+  },
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  await assertModuleActive(auth.workspaceId, 'hr');
+  const [emp] = await db
+    .select()
+    .from(employees)
+    .where(
+      and(
+        eq(employees.workspaceId, auth.workspaceId),
+        eq(employees.id, input.employeeId),
+      ),
+    )
+    .limit(1);
+  if (!emp) throw new Error('Employee not found in workspace.');
+
+  const amountCents = toCents(input.amountUsd);
+  if (amountCents <= 0) {
+    throw new Error('Salary advance amount must be greater than zero.');
+  }
+
+  const [{ totalAdv }] = await db
+    .select({ totalAdv: sql<number>`count(*)::int` })
+    .from(hrSalaryAdvances)
+    .where(eq(hrSalaryAdvances.workspaceId, auth.workspaceId));
+
+  const advId = uid('adv');
+  const advNumber = `ADV-${new Date().getFullYear()}-${String(101 + (Number(totalAdv) || 0)).padStart(4, '0')}`;
+
+  await db.insert(hrSalaryAdvances).values({
+    id: advId,
+    workspaceId: auth.workspaceId,
+    number: advNumber,
+    employeeId: emp.id,
+    amountCents,
+    reason: input.reason.trim(),
+    repaymentMonth: input.repaymentMonth?.trim() || null,
+    status: 'pending',
+  });
+
+  await db.insert(activities).values({
+    id: uid('act'),
+    workspaceId: auth.workspaceId,
+    entityType: 'workspace',
+    entityId: advId,
+    actorType: 'USER',
+    actorNameFa: auth.fullName,
+    actorNameEn: auth.fullName,
+    eventName: 'hr.advance.requested',
+    summaryFa: `درخواست مساعده ${advNumber} برای «${emp.nameFa}» ثبت شد.`,
+    summaryEn: `Salary advance ${advNumber} requested for "${emp.nameEn}".`,
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'hr.advance.requested',
+    entityType: 'hr_salary_advance',
+    entityId: advId,
+    afterJson: {
+      number: advNumber,
+      employeeId: emp.id,
+      amountUsd: input.amountUsd,
+    },
+    ipAddress,
+  });
+
+  return getWorkspaceState(auth.workspaceId);
+}
+
+export async function reviewSalaryAdvanceRecord(
+  auth: AuthContext,
+  advanceId: string,
+  status: 'approved' | 'rejected',
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  await assertModuleActive(auth.workspaceId, 'hr');
+  const [adv] = await db
+    .select()
+    .from(hrSalaryAdvances)
+    .where(
+      and(
+        eq(hrSalaryAdvances.workspaceId, auth.workspaceId),
+        eq(hrSalaryAdvances.id, advanceId),
+      ),
+    )
+    .limit(1);
+  if (!adv) throw new Error('Salary advance request not found.');
+  if (adv.status === 'paid') {
+    throw new Error('Paid salary advance cannot be modified.');
+  }
+
+  await db
+    .update(hrSalaryAdvances)
+    .set({
+      status,
+      reviewedByName: auth.fullName,
+      reviewedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(hrSalaryAdvances.workspaceId, auth.workspaceId),
+        eq(hrSalaryAdvances.id, advanceId),
+      ),
+    );
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: `hr.advance.${status}`,
+    entityType: 'hr_salary_advance',
+    entityId: advanceId,
+    beforeJson: { status: adv.status },
+    afterJson: { status },
+    ipAddress,
+  });
+
+  return getWorkspaceState(auth.workspaceId);
+}
+
+export async function paySalaryAdvanceTransactional(
+  auth: AuthContext,
+  advanceId: string,
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  await assertModuleActive(auth.workspaceId, 'hr');
+  const [adv] = await db
+    .select()
+    .from(hrSalaryAdvances)
+    .where(
+      and(
+        eq(hrSalaryAdvances.workspaceId, auth.workspaceId),
+        eq(hrSalaryAdvances.id, advanceId),
+      ),
+    )
+    .limit(1);
+  if (!adv) throw new Error('Salary advance request not found.');
+  if (adv.status === 'paid') {
+    throw new Error('This salary advance has already been disbursed.');
+  }
+  if (adv.status === 'rejected') {
+    throw new Error('Rejected salary advance cannot be disbursed.');
+  }
+
+  const [emp] = await db
+    .select()
+    .from(employees)
+    .where(
+      and(
+        eq(employees.workspaceId, auth.workspaceId),
+        eq(employees.id, adv.employeeId),
+      ),
+    )
+    .limit(1);
+
+  const empNameFa = emp?.nameFa || 'کارمند';
+  const empNameEn = emp?.nameEn || 'Employee';
+  const entryId = uid('jrn');
+  const now = new Date();
+
+  await db.transaction(async (tx) => {
+    await tx.insert(journalEntries).values({
+      id: entryId,
+      workspaceId: auth.workspaceId,
+      reference: adv.number,
+      descriptionFa: `پرداخت مساعده حقوق ${adv.number} — ${empNameFa}`,
+      descriptionEn: `Disbursed salary advance ${adv.number} — ${empNameEn}`,
+      createdAt: now,
+    });
+
+    await tx.insert(journalLines).values([
+      {
+        id: uid('jln'),
+        workspaceId: auth.workspaceId,
+        entryId,
+        accountCode: '1150',
+        accountNameFa: 'پیش‌پرداخت و مساعده کارکنان',
+        accountNameEn: 'Employee Salary Advances',
+        debitCents: adv.amountCents,
+        creditCents: 0,
+      },
+      {
+        id: uid('jln'),
+        workspaceId: auth.workspaceId,
+        entryId,
+        accountCode: '1010',
+        accountNameFa: 'نقد و بانک عملیاتی',
+        accountNameEn: 'Operating Cash & Bank',
+        debitCents: 0,
+        creditCents: adv.amountCents,
+      },
+    ]);
+
+    await tx
+      .update(hrSalaryAdvances)
+      .set({
+        status: 'paid',
+        reviewedByName: adv.reviewedByName ?? auth.fullName,
+        reviewedAt: adv.reviewedAt ?? now,
+        paidAt: now,
+        journalEntryId: entryId,
+      })
+      .where(
+        and(
+          eq(hrSalaryAdvances.workspaceId, auth.workspaceId),
+          eq(hrSalaryAdvances.id, advanceId),
+        ),
+      );
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId: auth.workspaceId,
+      entityType: 'expense',
+      entityId: advanceId,
+      actorType: 'USER',
+      actorNameFa: auth.fullName,
+      actorNameEn: auth.fullName,
+      eventName: 'hr.advance.paid',
+      summaryFa: `مساعده ${adv.number} (${empNameFa}) پرداخت و سند حسابداری دوطرفه در دفتر کل ثبت شد.`,
+      summaryEn: `Salary advance ${adv.number} (${empNameEn}) disbursed and posted to Double-Entry General Ledger.`,
+    });
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'hr.advance.paid',
+    entityType: 'hr_salary_advance',
+    entityId: advanceId,
+    beforeJson: { status: adv.status },
+    afterJson: { status: 'paid', journalEntryId: entryId },
+    ipAddress,
+  });
+
+  return getWorkspaceState(auth.workspaceId);
+}
+
+// --- Payslip Issuance & Double-Entry Ledger Settlement ---
+
+function computeEmployeeCompensationBreakdown(emp: {
+  compensationType: string;
+  commissionTierMode: string;
+  baseSalaryCents: number;
+  flatCommissionBps: number;
+  commissionTiers: CommissionTier[];
+  monthlySalesCents: number;
+  salesOverrideUsd?: number;
+}): {
+  baseSalaryUsd: number;
+  salesVolumeUsd: number;
+  commissionUsd: number;
+  tierBonusUsd: number;
+} {
+  const baseSalaryUsd =
+    emp.compensationType === 'commission_only'
+      ? 0
+      : Number(((emp.baseSalaryCents || 0) / 100).toFixed(2));
+  const salesVolumeUsd =
+    emp.salesOverrideUsd !== undefined
+      ? Math.max(0, Number(emp.salesOverrideUsd) || 0)
+      : Number(((emp.monthlySalesCents || 0) / 100).toFixed(2));
+
+  if (emp.compensationType === 'fixed' || salesVolumeUsd <= 0) {
+    return { baseSalaryUsd, salesVolumeUsd, commissionUsd: 0, tierBonusUsd: 0 };
+  }
+
+  const tiers = sanitizeCommissionTiers(emp.commissionTiers);
+  const flatPercent = (emp.flatCommissionBps || 0) / 100;
+
+  if (emp.commissionTierMode === 'flat' || tiers.length === 0) {
+    const commissionUsd = Number(((salesVolumeUsd * flatPercent) / 100).toFixed(2));
+    return { baseSalaryUsd, salesVolumeUsd, commissionUsd, tierBonusUsd: 0 };
+  }
+
+  if (emp.commissionTierMode === 'non_marginal') {
+    let matchedTier = tiers[0];
+    for (const t of tiers) {
+      if (salesVolumeUsd >= t.minSalesUsd) {
+        matchedTier = t;
+      }
+    }
+    const commissionUsd = Number(
+      ((salesVolumeUsd * (matchedTier?.ratePercent ?? 0)) / 100).toFixed(2),
+    );
+    const tierBonusUsd = Number((matchedTier?.bonusUsd ?? 0).toFixed(2));
+    return { baseSalaryUsd, salesVolumeUsd, commissionUsd, tierBonusUsd };
+  }
+
+  // Marginal progressive brackets
+  let commissionUsd = 0;
+  let tierBonusUsd = 0;
+  for (const t of tiers) {
+    if (salesVolumeUsd <= t.minSalesUsd) continue;
+    const upper =
+      t.maxSalesUsd !== null && t.maxSalesUsd !== undefined && t.maxSalesUsd > t.minSalesUsd
+        ? Math.min(salesVolumeUsd, t.maxSalesUsd)
+        : salesVolumeUsd;
+    const slice = Math.max(0, upper - t.minSalesUsd);
+    commissionUsd += (slice * t.ratePercent) / 100;
+    if (salesVolumeUsd >= t.minSalesUsd && (t.bonusUsd ?? 0) > 0) {
+      tierBonusUsd += t.bonusUsd ?? 0;
+    }
+  }
+  return {
+    baseSalaryUsd,
+    salesVolumeUsd,
+    commissionUsd: Number(commissionUsd.toFixed(2)),
+    tierBonusUsd: Number(tierBonusUsd.toFixed(2)),
+  };
+}
+
+export async function createPayslipRecord(
+  auth: AuthContext,
+  input: {
+    employeeId?: string;
+    batchAllActive?: boolean;
+    periodLabel: string;
+    baseSalaryUsd?: number;
+    salesVolumeUsd?: number;
+    commissionUsd?: number;
+    bonusUsd?: number;
+    advanceDeductionUsd?: number;
+    otherDeductionUsd?: number;
+    notes?: string;
+  },
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  await assertModuleActive(auth.workspaceId, 'hr');
+  const periodLabel = input.periodLabel?.trim();
+  if (!periodLabel) {
+    throw new Error('Payslip period label is required.');
+  }
+
+  const allEmployees = await db
+    .select()
+    .from(employees)
+    .where(eq(employees.workspaceId, auth.workspaceId));
+
+  const targetEmployees = input.batchAllActive
+    ? allEmployees.filter((e) => e.status !== 'inactive')
+    : allEmployees.filter((e) => e.id === input.employeeId);
+
+  if (targetEmployees.length === 0) {
+    throw new Error('No matching employee found for payslip issuance.');
+  }
+
+  const existingPayslips = await db
+    .select()
+    .from(hrPayslips)
+    .where(eq(hrPayslips.workspaceId, auth.workspaceId));
+
+  const existingAdvances = await db
+    .select()
+    .from(hrSalaryAdvances)
+    .where(eq(hrSalaryAdvances.workspaceId, auth.workspaceId));
+
+  let seqOffset = existingPayslips.length;
+  const createdIds: string[] = [];
+
+  await db.transaction(async (tx) => {
+    for (const emp of targetEmployees) {
+      if (
+        input.batchAllActive &&
+        existingPayslips.some(
+          (ps) =>
+            ps.employeeId === emp.id &&
+            ps.periodLabel.trim().toLowerCase() === periodLabel.toLowerCase(),
+        )
+      ) {
+        continue;
+      }
+
+      const autoCalc = computeEmployeeCompensationBreakdown({
+        compensationType: emp.compensationType,
+        commissionTierMode: emp.commissionTierMode,
+        baseSalaryCents: emp.baseSalaryCents,
+        flatCommissionBps: emp.flatCommissionBps,
+        commissionTiers: Array.isArray(emp.commissionTiers) ? emp.commissionTiers : [],
+        monthlySalesCents: emp.monthlySalesCents,
+        salesOverrideUsd: !input.batchAllActive ? input.salesVolumeUsd : undefined,
+      });
+
+      const baseSalaryUsd =
+        !input.batchAllActive && input.baseSalaryUsd !== undefined
+          ? Math.max(0, Number(input.baseSalaryUsd) || 0)
+          : autoCalc.baseSalaryUsd;
+      const salesVolumeUsd = autoCalc.salesVolumeUsd;
+      const commissionUsd =
+        !input.batchAllActive && input.commissionUsd !== undefined
+          ? Math.max(0, Number(input.commissionUsd) || 0)
+          : autoCalc.commissionUsd;
+      const bonusUsd =
+        !input.batchAllActive && input.bonusUsd !== undefined
+          ? Math.max(0, Number(input.bonusUsd) || 0)
+          : autoCalc.tierBonusUsd;
+
+      const defaultAdvanceUsd = existingAdvances
+        .filter(
+          (a) =>
+            a.employeeId === emp.id &&
+            (a.status === 'approved' || a.status === 'paid') &&
+            (!a.repaymentMonth || periodLabel.includes(a.repaymentMonth)),
+        )
+        .reduce((sum, a) => sum + (a.amountCents || 0) / 100, 0);
+
+      const advanceDeductionUsd =
+        !input.batchAllActive && input.advanceDeductionUsd !== undefined
+          ? Math.max(0, Number(input.advanceDeductionUsd) || 0)
+          : Number(defaultAdvanceUsd.toFixed(2));
+
+      const otherDeductionUsd =
+        !input.batchAllActive && input.otherDeductionUsd !== undefined
+          ? Math.max(0, Number(input.otherDeductionUsd) || 0)
+          : 0;
+
+      const grossUsd = baseSalaryUsd + commissionUsd + bonusUsd;
+      const netPayableUsd = Math.max(
+        0,
+        Number((grossUsd - advanceDeductionUsd - otherDeductionUsd).toFixed(2)),
+      );
+
+      seqOffset += 1;
+      const payslipId = uid('pay_hr');
+      const payslipNumber = `PAY-${new Date().getFullYear()}-${String(100 + seqOffset).padStart(4, '0')}`;
+
+      await tx.insert(hrPayslips).values({
+        id: payslipId,
+        workspaceId: auth.workspaceId,
+        number: payslipNumber,
+        employeeId: emp.id,
+        periodLabel,
+        baseSalaryCents: toCents(baseSalaryUsd),
+        salesVolumeCents: toCents(salesVolumeUsd),
+        commissionCents: toCents(commissionUsd),
+        bonusCents: toCents(bonusUsd),
+        advanceDeductionCents: toCents(advanceDeductionUsd),
+        otherDeductionCents: toCents(otherDeductionUsd),
+        netPayableCents: toCents(netPayableUsd),
+        status: 'issued',
+        notes: input.notes?.trim() || null,
+        issuedByName: auth.fullName,
+        issuedAt: new Date(),
+      });
+
+      createdIds.push(payslipId);
+    }
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: input.batchAllActive ? 'hr.payslip.batch_issued' : 'hr.payslip.issued',
+    entityType: 'hr_payslip',
+    entityId: createdIds[0] || auth.workspaceId,
+    afterJson: {
+      periodLabel,
+      count: createdIds.length,
+    },
+    ipAddress,
+  });
+
+  return getWorkspaceState(auth.workspaceId);
+}
+
+export async function payPayslipTransactional(
+  auth: AuthContext,
+  payslipId: string,
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  await assertModuleActive(auth.workspaceId, 'hr');
+  const [ps] = await db
+    .select()
+    .from(hrPayslips)
+    .where(
+      and(
+        eq(hrPayslips.workspaceId, auth.workspaceId),
+        eq(hrPayslips.id, payslipId),
+      ),
+    )
+    .limit(1);
+  if (!ps) throw new Error('Payslip not found.');
+  if (ps.status === 'paid') {
+    throw new Error('This payslip has already been settled.');
+  }
+
+  const [emp] = await db
+    .select()
+    .from(employees)
+    .where(
+      and(
+        eq(employees.workspaceId, auth.workspaceId),
+        eq(employees.id, ps.employeeId),
+      ),
+    )
+    .limit(1);
+
+  const empNameFa = emp?.nameFa || 'پرسنل';
+  const empNameEn = emp?.nameEn || 'Employee';
+  const grossCents =
+    (ps.baseSalaryCents || 0) + (ps.commissionCents || 0) + (ps.bonusCents || 0);
+  const effectiveAdvCents = Math.min(grossCents, Math.max(0, ps.advanceDeductionCents || 0));
+  const effectiveOtherCents = Math.min(
+    Math.max(0, grossCents - effectiveAdvCents),
+    Math.max(0, ps.otherDeductionCents || 0),
+  );
+  const netCashCents = Math.max(0, grossCents - effectiveAdvCents - effectiveOtherCents);
+
+  const entryId = uid('jrn');
+  const now = new Date();
+
+  await db.transaction(async (tx) => {
+    if (grossCents > 0) {
+      await tx.insert(journalEntries).values({
+        id: entryId,
+        workspaceId: auth.workspaceId,
+        reference: ps.number,
+        descriptionFa: `تسویه فیش حقوقی ${ps.number} (${ps.periodLabel}) — ${empNameFa}`,
+        descriptionEn: `Payroll settlement ${ps.number} (${ps.periodLabel}) — ${empNameEn}`,
+        createdAt: now,
+      });
+
+      const linesToInsert: Array<{
+        id: string;
+        workspaceId: string;
+        entryId: string;
+        accountCode: string;
+        accountNameFa: string;
+        accountNameEn: string;
+        debitCents: number;
+        creditCents: number;
+      }> = [
+        {
+          id: uid('jln'),
+          workspaceId: auth.workspaceId,
+          entryId,
+          accountCode: '5200',
+          accountNameFa: 'هزینه تیم و پیمانکاران اجرایی',
+          accountNameEn: 'Team & Contractor Costs',
+          debitCents: grossCents,
+          creditCents: 0,
+        },
+      ];
+
+      if (effectiveAdvCents > 0) {
+        linesToInsert.push({
+          id: uid('jln'),
+          workspaceId: auth.workspaceId,
+          entryId,
+          accountCode: '1150',
+          accountNameFa: 'پیش‌پرداخت و مساعده کارکنان',
+          accountNameEn: 'Employee Salary Advances',
+          debitCents: 0,
+          creditCents: effectiveAdvCents,
+        });
+      }
+
+      if (effectiveOtherCents > 0) {
+        linesToInsert.push({
+          id: uid('jln'),
+          workspaceId: auth.workspaceId,
+          entryId,
+          accountCode: '2010',
+          accountNameFa: 'حساب‌های پرداختنی تجاری',
+          accountNameEn: 'Accounts Payable',
+          debitCents: 0,
+          creditCents: effectiveOtherCents,
+        });
+      }
+
+      if (netCashCents > 0) {
+        linesToInsert.push({
+          id: uid('jln'),
+          workspaceId: auth.workspaceId,
+          entryId,
+          accountCode: '1010',
+          accountNameFa: 'نقد و بانک عملیاتی',
+          accountNameEn: 'Operating Cash & Bank',
+          debitCents: 0,
+          creditCents: netCashCents,
+        });
+      }
+
+      await tx.insert(journalLines).values(linesToInsert);
+    }
+
+    await tx
+      .update(hrPayslips)
+      .set({
+        status: 'paid',
+        paidAt: now,
+        journalEntryId: grossCents > 0 ? entryId : null,
+      })
+      .where(
+        and(
+          eq(hrPayslips.workspaceId, auth.workspaceId),
+          eq(hrPayslips.id, payslipId),
+        ),
+      );
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId: auth.workspaceId,
+      entityType: 'expense',
+      entityId: payslipId,
+      actorType: 'USER',
+      actorNameFa: auth.fullName,
+      actorNameEn: auth.fullName,
+      eventName: 'hr.payslip.paid',
+      summaryFa: `فیش حقوقی ${ps.number} (${empNameFa}) پرداخت و سند حسابداری دوطرفه در دفتر کل ثبت شد.`,
+      summaryEn: `Payslip ${ps.number} (${empNameEn}) paid and posted to Double-Entry General Ledger.`,
+    });
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'hr.payslip.paid',
+    entityType: 'hr_payslip',
+    entityId: payslipId,
+    beforeJson: { status: ps.status },
+    afterJson: { status: 'paid', journalEntryId: grossCents > 0 ? entryId : null },
+    ipAddress,
+  });
+
+  return getWorkspaceState(auth.workspaceId);
+}
+
+export async function deletePayslipRecord(
+  auth: AuthContext,
+  payslipId: string,
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  await assertModuleActive(auth.workspaceId, 'hr');
+  const [ps] = await db
+    .select()
+    .from(hrPayslips)
+    .where(
+      and(
+        eq(hrPayslips.workspaceId, auth.workspaceId),
+        eq(hrPayslips.id, payslipId),
+      ),
+    )
+    .limit(1);
+  if (!ps) throw new Error('Payslip not found.');
+  if (ps.status === 'paid') {
+    throw new Error('Paid payslip with ledger journal entry cannot be deleted.');
+  }
+
+  await db
+    .delete(hrPayslips)
+    .where(
+      and(
+        eq(hrPayslips.workspaceId, auth.workspaceId),
+        eq(hrPayslips.id, payslipId),
+      ),
+    );
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'hr.payslip.deleted',
+    entityType: 'hr_payslip',
+    entityId: payslipId,
     ipAddress,
   });
 

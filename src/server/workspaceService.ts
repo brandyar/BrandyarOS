@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   activities,
@@ -13,7 +13,12 @@ import {
   employees,
   financeExpenses,
   financeQuotes,
+  hrCompensationPlans,
+  hrCustomRoles,
+  hrDepartments,
   hrLeaveRequests,
+  hrPayslips,
+  hrSalaryAdvances,
   invoicePayments,
   invoices,
   journalEntries,
@@ -57,12 +62,15 @@ import type {
   CalendarSystem,
   CascadeNotice,
   CatalogItemType,
+  CommissionTierMode,
+  CompensationModelType,
   CountryPackId,
   CurrencyCode,
   DealConversionTarget,
   DealStage,
   ExpenseStatus,
   InvoiceStatus,
+  LeaveDurationUnit,
   LeaveStatus,
   LeaveType,
   Locale,
@@ -73,11 +81,14 @@ import type {
   PartyRole,
   PartySource,
   PaymentMethod,
+  PayslipStatus,
+  PermissionKey,
   PrimaryActionMode,
   PurchaseOrderStatus,
   QuoteStatus,
   RecurringFrequency,
   RecurringScheduleStatus,
+  SalaryAdvanceStatus,
   StockMovementType,
   TaskPriority,
   TaskStatus,
@@ -190,6 +201,12 @@ export async function seedWorkspaceData(
       await tx.delete(parties).where(eq(parties.workspaceId, workspaceId));
       await tx.delete(activities).where(eq(activities.workspaceId, workspaceId));
       await tx.delete(automations).where(eq(automations.workspaceId, workspaceId));
+      await tx.delete(hrPayslips).where(eq(hrPayslips.workspaceId, workspaceId));
+      await tx.delete(hrSalaryAdvances).where(eq(hrSalaryAdvances.workspaceId, workspaceId));
+      await tx.delete(hrLeaveRequests).where(eq(hrLeaveRequests.workspaceId, workspaceId));
+      await tx.delete(hrDepartments).where(eq(hrDepartments.workspaceId, workspaceId));
+      await tx.delete(hrCustomRoles).where(eq(hrCustomRoles.workspaceId, workspaceId));
+      await tx.delete(hrCompensationPlans).where(eq(hrCompensationPlans.workspaceId, workspaceId));
       await tx.delete(employees).where(eq(employees.workspaceId, workspaceId));
       await tx.delete(campaigns).where(eq(campaigns.workspaceId, workspaceId));
       await tx
@@ -858,21 +875,160 @@ export async function seedWorkspaceData(
     );
 
     // 10. HR & Marketing seed records
-    await tx.insert(employees).values(
-      seed.employees.map((e) => ({
-        id: uid('emp'),
+    const customRoleIdMap = new Map<string, string>();
+    for (const cr of seed.hrCustomRoles) {
+      const newRoleId = uid('crole');
+      customRoleIdMap.set(cr.id, newRoleId);
+      await tx.insert(hrCustomRoles).values({
+        id: newRoleId,
         workspaceId,
+        nameFa: cr.name.fa,
+        nameEn: cr.name.en,
+        description: cr.description ?? null,
+        permissions: cr.permissions,
+        createdAt: new Date(cr.createdAt),
+      });
+    }
+
+    const compPlanIdMap = new Map<string, string>();
+    for (const cp of seed.hrCompensationPlans) {
+      const newPlanId = uid('cplan');
+      compPlanIdMap.set(cp.id, newPlanId);
+      await tx.insert(hrCompensationPlans).values({
+        id: newPlanId,
+        workspaceId,
+        nameFa: cp.name.fa,
+        nameEn: cp.name.en,
+        modelType: cp.modelType,
+        tierMode: cp.tierMode,
+        defaultBaseSalaryCents: toCents(cp.defaultBaseSalaryUsd),
+        flatCommissionBps: Math.round(cp.flatCommissionPercent * 100),
+        tiers: cp.tiers,
+        createdAt: new Date(cp.createdAt),
+      });
+    }
+
+    const deptIdMap = new Map<string, string>();
+    for (const dept of seed.hrDepartments) {
+      deptIdMap.set(dept.id, uid('dept'));
+    }
+
+    const empIdMap = new Map<string, string>();
+    for (const e of seed.employees) {
+      const newEmpId = uid('emp');
+      empIdMap.set(e.id, newEmpId);
+      await tx.insert(employees).values({
+        id: newEmpId,
+        workspaceId,
+        employeeCode: e.employeeCode ?? null,
         nameFa: e.name.fa,
         nameEn: e.name.en,
         roleFa: e.role.fa,
         roleEn: e.role.en,
         departmentFa: e.department.fa,
         departmentEn: e.department.en,
+        departmentId: e.departmentId ? (deptIdMap.get(e.departmentId) ?? null) : null,
         email: e.email,
+        phone: e.phone ?? null,
         status: e.status,
+        customRoleId: e.customRoleId ? (customRoleIdMap.get(e.customRoleId) ?? null) : null,
+        customPermissions: e.customPermissions ?? [],
+        compensationPlanId: e.compensationPlanId
+          ? (compPlanIdMap.get(e.compensationPlanId) ?? null)
+          : null,
+        compensationType: e.compensationType,
+        commissionTierMode: e.commissionTierMode,
+        baseSalaryCents: toCents(e.baseSalaryUsd),
+        flatCommissionBps: Math.round(e.flatCommissionPercent * 100),
+        commissionTiers: e.commissionTiers ?? [],
+        monthlySalesCents: toCents(e.monthlySalesVolumeUsd),
+        annualLeaveQuotaDays: e.annualLeaveQuotaDays ?? 26,
         joinedAt: new Date(e.joinedAt),
-      })),
-    );
+      });
+    }
+
+    for (const dept of seed.hrDepartments) {
+      await tx.insert(hrDepartments).values({
+        id: deptIdMap.get(dept.id)!,
+        workspaceId,
+        code: dept.code,
+        nameFa: dept.name.fa,
+        nameEn: dept.name.en,
+        managerEmployeeId: dept.managerEmployeeId
+          ? (empIdMap.get(dept.managerEmployeeId) ?? null)
+          : null,
+        description: dept.description ?? null,
+        createdAt: new Date(dept.createdAt),
+      });
+    }
+
+    for (const lr of seed.hrLeaveRequests) {
+      const mappedEmpId = empIdMap.get(lr.employeeId);
+      if (!mappedEmpId) continue;
+      await tx.insert(hrLeaveRequests).values({
+        id: uid('lvr'),
+        workspaceId,
+        employeeId: mappedEmpId,
+        leaveType: lr.leaveType,
+        durationUnit: lr.durationUnit,
+        startDate: new Date(lr.startDate),
+        endDate: new Date(lr.endDate),
+        startTime: lr.startTime ?? null,
+        endTime: lr.endTime ?? null,
+        hoursCount: lr.hoursCount ? Math.round(lr.hoursCount) : null,
+        reason: lr.reason,
+        status: lr.status,
+        reviewedByName: lr.reviewedByName ?? null,
+        reviewedAt: lr.reviewedAt ? new Date(lr.reviewedAt) : null,
+        createdAt: new Date(lr.createdAt),
+      });
+    }
+
+    for (const adv of seed.hrSalaryAdvances) {
+      const mappedEmpId = empIdMap.get(adv.employeeId);
+      if (!mappedEmpId) continue;
+      await tx.insert(hrSalaryAdvances).values({
+        id: uid('adv'),
+        workspaceId,
+        number: adv.number,
+        employeeId: mappedEmpId,
+        amountCents: toCents(adv.amountUsd),
+        reason: adv.reason,
+        repaymentMonth: adv.repaymentMonth ?? null,
+        status: adv.status,
+        reviewedByName: adv.reviewedByName ?? null,
+        reviewedAt: adv.reviewedAt ? new Date(adv.reviewedAt) : null,
+        paidAt: adv.paidAt ? new Date(adv.paidAt) : null,
+        journalEntryId: null,
+        createdAt: new Date(adv.createdAt),
+      });
+    }
+
+    for (const ps of seed.hrPayslips) {
+      const mappedEmpId = empIdMap.get(ps.employeeId);
+      if (!mappedEmpId) continue;
+      await tx.insert(hrPayslips).values({
+        id: uid('pay_hr'),
+        workspaceId,
+        number: ps.number,
+        employeeId: mappedEmpId,
+        periodLabel: ps.periodLabel,
+        baseSalaryCents: toCents(ps.baseSalaryUsd),
+        salesVolumeCents: toCents(ps.salesVolumeUsd),
+        commissionCents: toCents(ps.commissionUsd),
+        bonusCents: toCents(ps.bonusUsd),
+        advanceDeductionCents: toCents(ps.advanceDeductionUsd),
+        otherDeductionCents: toCents(ps.otherDeductionUsd),
+        netPayableCents: toCents(ps.netPayableUsd),
+        status: ps.status,
+        notes: ps.notes ?? null,
+        journalEntryId: null,
+        issuedByName: ps.issuedByName ?? null,
+        issuedAt: new Date(ps.issuedAt),
+        paidAt: ps.paidAt ? new Date(ps.paidAt) : null,
+        createdAt: new Date(ps.createdAt),
+      });
+    }
 
     await tx.insert(campaigns).values(
       seed.campaigns.map((c) => ({
@@ -904,10 +1060,13 @@ export async function getWorkspaceState(
     dealRows,
     noteRows,
     categoryRows,
-    catRows,
-    variantRows,
+    catInitialRows,
+    catLowStockRows,
+    catalogAggRows,
+    variantCountRows,
+    categoryCountRows,
     warehouseRows,
-    whStockRows,
+    warehouseAggRows,
     movementRows,
     poRows,
     billRows,
@@ -930,8 +1089,13 @@ export async function getWorkspaceState(
     activityRows,
     autoRows,
     workflowRunRows,
-    empRows,
+    empRowsInitial,
+    deptRowsInitial,
+    customRoleRowsInitial,
+    compPlanRowsInitial,
     leaveRows,
+    advanceRows,
+    payslipRowsInitial,
     campRows,
     leadFormRows,
   ] = await Promise.all([
@@ -968,19 +1132,61 @@ export async function getWorkspaceState(
     db
       .select()
       .from(catalogItems)
-      .where(eq(catalogItems.workspaceId, workspaceId)),
+      .where(eq(catalogItems.workspaceId, workspaceId))
+      .orderBy(asc(catalogItems.sku))
+      .limit(100),
     db
       .select()
+      .from(catalogItems)
+      .where(
+        and(
+          eq(catalogItems.workspaceId, workspaceId),
+          eq(catalogItems.trackInventory, true),
+          sql`(${catalogItems.stockOnHand} - ${catalogItems.stockReserved}) <= ${catalogItems.reorderPoint}`,
+        ),
+      )
+      .orderBy(asc(catalogItems.sku))
+      .limit(50),
+    db
+      .select({
+        totalCount: sql<number>`count(*)::int`,
+        physicalCount: sql<number>`count(*) filter (where ${catalogItems.itemType} = 'PHYSICAL_PRODUCT')::int`,
+        serviceCount: sql<number>`count(*) filter (where ${catalogItems.itemType} != 'PHYSICAL_PRODUCT')::int`,
+        availableUnits: sql<number>`coalesce(sum(greatest(0, ${catalogItems.stockOnHand} - ${catalogItems.stockReserved})) filter (where ${catalogItems.itemType} = 'PHYSICAL_PRODUCT'), 0)::int`,
+        reservedUnits: sql<number>`coalesce(sum(${catalogItems.stockReserved}) filter (where ${catalogItems.itemType} = 'PHYSICAL_PRODUCT'), 0)::int`,
+        totalCostCents: sql<number>`coalesce(sum(${catalogItems.stockOnHand}::bigint * coalesce(${catalogItems.costPriceCents}, 0)::bigint) filter (where ${catalogItems.itemType} = 'PHYSICAL_PRODUCT'), 0)::bigint`,
+        lowStockCount: sql<number>`count(*) filter (where ${catalogItems.trackInventory} = true and (${catalogItems.stockOnHand} - ${catalogItems.stockReserved}) <= ${catalogItems.reorderPoint})::int`,
+      })
+      .from(catalogItems)
+      .where(eq(catalogItems.workspaceId, workspaceId)),
+    db
+      .select({ totalVariants: count() })
       .from(productVariants)
       .where(eq(productVariants.workspaceId, workspaceId)),
+    db
+      .select({
+        categoryId: catalogItems.categoryId,
+        itemCount: sql<number>`count(*)::int`,
+      })
+      .from(catalogItems)
+      .where(eq(catalogItems.workspaceId, workspaceId))
+      .groupBy(catalogItems.categoryId),
     db
       .select()
       .from(warehouses)
       .where(eq(warehouses.workspaceId, workspaceId)),
     db
-      .select()
+      .select({
+        warehouseId: warehouseStocks.warehouseId,
+        skuCount: sql<number>`count(distinct case when ${warehouseStocks.quantityOnHand} > 0 then ${warehouseStocks.catalogItemId} else null end)::int`,
+        totalUnits: sql<number>`coalesce(sum(${warehouseStocks.quantityOnHand}), 0)::int`,
+        totalReserved: sql<number>`coalesce(sum(${warehouseStocks.quantityReserved}), 0)::int`,
+        totalCostCents: sql<number>`coalesce(sum(${warehouseStocks.quantityOnHand}::bigint * coalesce(${catalogItems.costPriceCents}, 0)::bigint), 0)::bigint`,
+      })
       .from(warehouseStocks)
-      .where(eq(warehouseStocks.workspaceId, workspaceId)),
+      .leftJoin(catalogItems, eq(warehouseStocks.catalogItemId, catalogItems.id))
+      .where(eq(warehouseStocks.workspaceId, workspaceId))
+      .groupBy(warehouseStocks.warehouseId),
     db
       .select()
       .from(stockMovements)
@@ -1092,9 +1298,34 @@ export async function getWorkspaceState(
     db.select().from(employees).where(eq(employees.workspaceId, workspaceId)),
     db
       .select()
+      .from(hrDepartments)
+      .where(eq(hrDepartments.workspaceId, workspaceId))
+      .orderBy(asc(hrDepartments.code)),
+    db
+      .select()
+      .from(hrCustomRoles)
+      .where(eq(hrCustomRoles.workspaceId, workspaceId))
+      .orderBy(asc(hrCustomRoles.createdAt)),
+    db
+      .select()
+      .from(hrCompensationPlans)
+      .where(eq(hrCompensationPlans.workspaceId, workspaceId))
+      .orderBy(asc(hrCompensationPlans.createdAt)),
+    db
+      .select()
       .from(hrLeaveRequests)
       .where(eq(hrLeaveRequests.workspaceId, workspaceId))
       .orderBy(desc(hrLeaveRequests.createdAt)),
+    db
+      .select()
+      .from(hrSalaryAdvances)
+      .where(eq(hrSalaryAdvances.workspaceId, workspaceId))
+      .orderBy(desc(hrSalaryAdvances.createdAt)),
+    db
+      .select()
+      .from(hrPayslips)
+      .where(eq(hrPayslips.workspaceId, workspaceId))
+      .orderBy(desc(hrPayslips.issuedAt)),
     db.select().from(campaigns).where(eq(campaigns.workspaceId, workspaceId)),
     db
       .select()
@@ -1107,6 +1338,63 @@ export async function getWorkspaceState(
   if (!ws) {
     throw new Error('Workspace not found.');
   }
+
+  // Merge initial 100 catalog rows + any low-stock rows beyond the first 100
+  const catRowMap = new Map<string, (typeof catInitialRows)[number]>();
+  for (const r of catInitialRows) catRowMap.set(r.id, r);
+  for (const r of catLowStockRows) {
+    if (!catRowMap.has(r.id)) catRowMap.set(r.id, r);
+  }
+  const catRows = Array.from(catRowMap.values());
+  const hydratedCatIds = catRows.map((c) => c.id);
+
+  // Scoped batch fetch of productVariants and warehouseStocks only for hydrated catalog items
+  const [variantRows, whStockRows] =
+    hydratedCatIds.length > 0
+      ? await Promise.all([
+          db
+            .select()
+            .from(productVariants)
+            .where(
+              and(
+                eq(productVariants.workspaceId, workspaceId),
+                inArray(productVariants.catalogItemId, hydratedCatIds),
+              ),
+            )
+            .orderBy(asc(productVariants.sku)),
+          db
+            .select()
+            .from(warehouseStocks)
+            .where(
+              and(
+                eq(warehouseStocks.workspaceId, workspaceId),
+                inArray(warehouseStocks.catalogItemId, hydratedCatIds),
+              ),
+            ),
+        ])
+      : [[], []];
+
+  const categoryCountMap = new Map<string, number>();
+  for (const row of categoryCountRows) {
+    if (row.categoryId) {
+      categoryCountMap.set(row.categoryId, Number(row.itemCount) || 0);
+    }
+  }
+
+  const catAgg = catalogAggRows[0];
+  const totalVariantsCount = Number(variantCountRows[0]?.totalVariants ?? 0);
+  const whAggMap = new Map(
+    warehouseAggRows.map((row) => [
+      row.warehouseId,
+      {
+        warehouseId: row.warehouseId,
+        skuCount: Number(row.skuCount) || 0,
+        totalUnits: Number(row.totalUnits) || 0,
+        totalReserved: Number(row.totalReserved) || 0,
+        totalCostValueUsd: fromCents(Number(row.totalCostCents) || 0),
+      },
+    ]),
+  );
 
   let accountRows = accountRowsInitial;
   const existingCodes = new Set(accountRows.map((a) => a.code));
@@ -1134,6 +1422,121 @@ export async function getWorkspaceState(
       .where(eq(ledgerAccounts.workspaceId, workspaceId));
   }
   accountRows.sort((a, b) => a.code.localeCompare(b.code));
+
+  let deptRows = deptRowsInitial;
+  let customRoleRows = customRoleRowsInitial;
+  let compPlanRows = compPlanRowsInitial;
+
+  if (
+    empRowsInitial.length > 0 &&
+    deptRows.length === 0 &&
+    customRoleRows.length === 0 &&
+    compPlanRows.length === 0
+  ) {
+    const seedDefaults = createInitialWorkspaceState();
+    await db
+      .insert(hrDepartments)
+      .values(
+        seedDefaults.hrDepartments.map((d, idx) => ({
+          id: uid('dept'),
+          workspaceId,
+          code: d.code,
+          nameFa: d.name.fa,
+          nameEn: d.name.en,
+          managerEmployeeId: empRowsInitial[idx]?.id ?? null,
+          description: d.description ?? null,
+        })),
+      )
+      .onConflictDoNothing();
+    await db
+      .insert(hrCustomRoles)
+      .values(
+        seedDefaults.hrCustomRoles.map((cr) => ({
+          id: uid('crole'),
+          workspaceId,
+          nameFa: cr.name.fa,
+          nameEn: cr.name.en,
+          description: cr.description ?? null,
+          permissions: cr.permissions,
+        })),
+      )
+      .onConflictDoNothing();
+    await db
+      .insert(hrCompensationPlans)
+      .values(
+        seedDefaults.hrCompensationPlans.map((cp) => ({
+          id: uid('cplan'),
+          workspaceId,
+          nameFa: cp.name.fa,
+          nameEn: cp.name.en,
+          modelType: cp.modelType,
+          tierMode: cp.tierMode,
+          defaultBaseSalaryCents: toCents(cp.defaultBaseSalaryUsd),
+          flatCommissionBps: Math.round(cp.flatCommissionPercent * 100),
+          tiers: cp.tiers,
+        })),
+      )
+      .onConflictDoNothing();
+
+    [deptRows, customRoleRows, compPlanRows] = await Promise.all([
+      db
+        .select()
+        .from(hrDepartments)
+        .where(eq(hrDepartments.workspaceId, workspaceId))
+        .orderBy(asc(hrDepartments.code)),
+      db
+        .select()
+        .from(hrCustomRoles)
+        .where(eq(hrCustomRoles.workspaceId, workspaceId))
+        .orderBy(asc(hrCustomRoles.createdAt)),
+      db
+        .select()
+        .from(hrCompensationPlans)
+        .where(eq(hrCompensationPlans.workspaceId, workspaceId))
+        .orderBy(asc(hrCompensationPlans.createdAt)),
+    ]);
+  }
+
+  let payslipRows = payslipRowsInitial;
+  if (empRowsInitial.length > 0 && payslipRows.length === 0) {
+    const seedDefaults = createInitialWorkspaceState();
+    const backfilledPayslips = seedDefaults.hrPayslips
+      .map((ps, idx) => {
+        const targetEmp = empRowsInitial[idx] ?? empRowsInitial[0];
+        if (!targetEmp) return null;
+        return {
+          id: uid('pay_hr'),
+          workspaceId,
+          number: ps.number,
+          employeeId: targetEmp.id,
+          periodLabel: ps.periodLabel,
+          baseSalaryCents: toCents(ps.baseSalaryUsd),
+          salesVolumeCents: toCents(ps.salesVolumeUsd),
+          commissionCents: toCents(ps.commissionUsd),
+          bonusCents: toCents(ps.bonusUsd),
+          advanceDeductionCents: toCents(ps.advanceDeductionUsd),
+          otherDeductionCents: toCents(ps.otherDeductionUsd),
+          netPayableCents: toCents(ps.netPayableUsd),
+          status: ps.status,
+          notes: ps.notes ?? null,
+          journalEntryId: null,
+          issuedByName: ps.issuedByName ?? null,
+          issuedAt: new Date(ps.issuedAt),
+          paidAt: ps.paidAt ? new Date(ps.paidAt) : null,
+          createdAt: new Date(ps.createdAt),
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    if (backfilledPayslips.length > 0) {
+      await db.insert(hrPayslips).values(backfilledPayslips).onConflictDoNothing();
+      payslipRows = await db
+        .select()
+        .from(hrPayslips)
+        .where(eq(hrPayslips.workspaceId, workspaceId))
+        .orderBy(desc(hrPayslips.issuedAt));
+    }
+  }
 
   const enabledMap = new Map<string, boolean>(
     modRows.map((m) => [m.moduleId, m.enabled]),
@@ -1165,6 +1568,16 @@ export async function getWorkspaceState(
         sidebarOrder: [],
         labelOverrides: {},
       };
+
+  const mappedWhStocks = whStockRows.map((s) => ({
+    id: s.id,
+    warehouseId: s.warehouseId,
+    catalogItemId: s.catalogItemId,
+    variantId: s.variantId ?? undefined,
+    quantityOnHand: s.quantityOnHand,
+    quantityReserved: s.quantityReserved,
+    updatedAt: s.updatedAt.toISOString(),
+  }));
 
   return {
     config: {
@@ -1243,6 +1656,7 @@ export async function getWorkspaceState(
       name: { fa: cat.nameFa, en: cat.nameEn },
       slug: cat.slug,
       parentId: cat.parentId ?? undefined,
+      itemCount: categoryCountMap.get(cat.id) ?? 0,
       createdAt: cat.createdAt.toISOString(),
     })),
     warehouses: warehouseRows.map((w) => ({
@@ -1255,30 +1669,32 @@ export async function getWorkspaceState(
       status: w.status as 'active' | 'inactive',
       createdAt: w.createdAt.toISOString(),
     })),
-    warehouseStocks: whStockRows.map((s) => ({
-      id: s.id,
-      warehouseId: s.warehouseId,
-      catalogItemId: s.catalogItemId,
-      variantId: s.variantId ?? undefined,
-      quantityOnHand: s.quantityOnHand,
-      quantityReserved: s.quantityReserved,
-      updatedAt: s.updatedAt.toISOString(),
-    })),
-    stockMovements: movementRows.map((m) => ({
-      id: m.id,
-      number: m.number,
-      movementType: m.movementType as StockMovementType,
-      catalogItemId: m.catalogItemId,
-      variantId: m.variantId ?? undefined,
-      fromWarehouseId: m.fromWarehouseId ?? undefined,
-      toWarehouseId: m.toWarehouseId ?? undefined,
-      quantity: m.quantity,
-      referenceType: m.referenceType ?? undefined,
-      referenceId: m.referenceId ?? undefined,
-      note: m.note ?? undefined,
-      createdByName: m.createdByName,
-      createdAt: m.createdAt.toISOString(),
-    })),
+    warehouseStocks: mappedWhStocks,
+    stockMovements: movementRows.map((m) => {
+      const cat = catRowMap.get(m.catalogItemId);
+      const variant = m.variantId
+        ? variantRows.find((v) => v.id === m.variantId)
+        : undefined;
+      return {
+        id: m.id,
+        number: m.number,
+        movementType: m.movementType as StockMovementType,
+        catalogItemId: m.catalogItemId,
+        itemSku: cat?.sku,
+        itemName: cat ? { fa: cat.nameFa, en: cat.nameEn } : undefined,
+        variantId: m.variantId ?? undefined,
+        variantSku: variant?.sku,
+        variantName: variant ? { fa: variant.nameFa, en: variant.nameEn } : undefined,
+        fromWarehouseId: m.fromWarehouseId ?? undefined,
+        toWarehouseId: m.toWarehouseId ?? undefined,
+        quantity: m.quantity,
+        referenceType: m.referenceType ?? undefined,
+        referenceId: m.referenceId ?? undefined,
+        note: m.note ?? undefined,
+        createdByName: m.createdByName,
+        createdAt: m.createdAt.toISOString(),
+      };
+    }),
     purchaseOrders: poRows.map((po) => ({
       id: po.id,
       number: po.number,
@@ -1348,6 +1764,9 @@ export async function getWorkspaceState(
           stockReserved: v.stockReserved,
           createdAt: v.createdAt.toISOString(),
         }));
+      const itemWarehouseStocks = mappedWhStocks.filter(
+        (s) => s.catalogItemId === c.id,
+      );
       return {
         id: c.id,
         sku: c.sku,
@@ -1365,8 +1784,29 @@ export async function getWorkspaceState(
         imageUrl: c.imageUrl ?? undefined,
         projectTemplateTasks: c.projectTemplateTasks ?? undefined,
         variants: itemVariants,
+        warehouseStocks: itemWarehouseStocks,
       };
     }),
+    catalogMetrics: {
+      totalCatalogCount: Number(catAgg?.totalCount ?? 0),
+      physicalItemsCount: Number(catAgg?.physicalCount ?? 0),
+      serviceItemsCount: Number(catAgg?.serviceCount ?? 0),
+      totalVariantsCount,
+      availableUnits: Number(catAgg?.availableUnits ?? 0),
+      reservedUnits: Number(catAgg?.reservedUnits ?? 0),
+      totalCostValueUsd: fromCents(Number(catAgg?.totalCostCents ?? 0)),
+      lowStockCount: Number(catAgg?.lowStockCount ?? 0),
+      warehouses: warehouseRows.map(
+        (w) =>
+          whAggMap.get(w.id) ?? {
+            warehouseId: w.id,
+            skuCount: 0,
+            totalUnits: 0,
+            totalReserved: 0,
+            totalCostValueUsd: 0,
+          },
+      ),
+    },
     orders: orderRows.map((o) => ({
       id: o.id,
       number: o.number,
@@ -1615,26 +2055,111 @@ export async function getWorkspaceState(
       durationMs: wfr.durationMs,
       createdAt: wfr.createdAt.toISOString(),
     })),
-    employees: empRows.map((e) => ({
+    employees: empRowsInitial.map((e, idx) => ({
       id: e.id,
+      employeeCode: e.employeeCode || `EMP-${101 + idx}`,
       name: { fa: e.nameFa, en: e.nameEn },
       role: { fa: e.roleFa, en: e.roleEn },
       department: { fa: e.departmentFa, en: e.departmentEn },
+      departmentId: e.departmentId ?? undefined,
       email: e.email,
+      phone: e.phone ?? undefined,
       status: e.status as 'active' | 'on_leave' | 'inactive',
+      customRoleId: e.customRoleId ?? undefined,
+      customPermissions: Array.isArray(e.customPermissions)
+        ? (e.customPermissions as PermissionKey[])
+        : [],
+      compensationPlanId: e.compensationPlanId ?? undefined,
+      compensationType: ((e.compensationType || 'fixed') as CompensationModelType),
+      commissionTierMode: ((e.commissionTierMode || 'marginal') as CommissionTierMode),
+      baseSalaryUsd:
+        (e.baseSalaryCents ?? 0) > 0
+          ? fromCents(e.baseSalaryCents)
+          : e.compensationType === 'commission_only'
+            ? 0
+            : 2200,
+      flatCommissionPercent: Number(((e.flatCommissionBps ?? 0) / 100).toFixed(2)),
+      commissionTiers: Array.isArray(e.commissionTiers) ? e.commissionTiers : [],
+      monthlySalesVolumeUsd: fromCents(e.monthlySalesCents ?? 0),
+      annualLeaveQuotaDays: e.annualLeaveQuotaDays ?? 26,
       joinedAt: e.joinedAt.toISOString(),
+    })),
+    hrDepartments: deptRows.map((d) => ({
+      id: d.id,
+      code: d.code,
+      name: { fa: d.nameFa, en: d.nameEn },
+      managerEmployeeId: d.managerEmployeeId ?? undefined,
+      description: d.description ?? undefined,
+      createdAt: d.createdAt.toISOString(),
+    })),
+    hrCustomRoles: customRoleRows.map((cr) => ({
+      id: cr.id,
+      name: { fa: cr.nameFa, en: cr.nameEn },
+      description: cr.description ?? undefined,
+      permissions: Array.isArray(cr.permissions)
+        ? (cr.permissions as PermissionKey[])
+        : [],
+      createdAt: cr.createdAt.toISOString(),
+    })),
+    hrCompensationPlans: compPlanRows.map((cp) => ({
+      id: cp.id,
+      name: { fa: cp.nameFa, en: cp.nameEn },
+      modelType: (cp.modelType || 'fixed_plus_commission') as CompensationModelType,
+      tierMode: (cp.tierMode || 'marginal') as CommissionTierMode,
+      defaultBaseSalaryUsd: fromCents(cp.defaultBaseSalaryCents ?? 0),
+      flatCommissionPercent: Number(((cp.flatCommissionBps ?? 0) / 100).toFixed(2)),
+      tiers: Array.isArray(cp.tiers) ? cp.tiers : [],
+      createdAt: cp.createdAt.toISOString(),
     })),
     hrLeaveRequests: leaveRows.map((lr) => ({
       id: lr.id,
       employeeId: lr.employeeId,
       leaveType: lr.leaveType as LeaveType,
+      durationUnit: ((lr.durationUnit || 'daily') as LeaveDurationUnit),
       startDate: lr.startDate.toISOString(),
       endDate: lr.endDate.toISOString(),
+      startTime: lr.startTime ?? undefined,
+      endTime: lr.endTime ?? undefined,
+      hoursCount: lr.hoursCount ?? undefined,
       reason: lr.reason,
       status: lr.status as LeaveStatus,
       reviewedByName: lr.reviewedByName ?? undefined,
       reviewedAt: lr.reviewedAt ? lr.reviewedAt.toISOString() : undefined,
       createdAt: lr.createdAt.toISOString(),
+    })),
+    hrSalaryAdvances: advanceRows.map((adv) => ({
+      id: adv.id,
+      number: adv.number,
+      employeeId: adv.employeeId,
+      amountUsd: fromCents(adv.amountCents ?? 0),
+      reason: adv.reason,
+      repaymentMonth: adv.repaymentMonth ?? undefined,
+      status: (adv.status || 'pending') as SalaryAdvanceStatus,
+      reviewedByName: adv.reviewedByName ?? undefined,
+      reviewedAt: adv.reviewedAt ? adv.reviewedAt.toISOString() : undefined,
+      paidAt: adv.paidAt ? adv.paidAt.toISOString() : undefined,
+      journalEntryId: adv.journalEntryId ?? undefined,
+      createdAt: adv.createdAt.toISOString(),
+    })),
+    hrPayslips: payslipRows.map((ps) => ({
+      id: ps.id,
+      number: ps.number,
+      employeeId: ps.employeeId,
+      periodLabel: ps.periodLabel,
+      baseSalaryUsd: fromCents(ps.baseSalaryCents ?? 0),
+      salesVolumeUsd: fromCents(ps.salesVolumeCents ?? 0),
+      commissionUsd: fromCents(ps.commissionCents ?? 0),
+      bonusUsd: fromCents(ps.bonusCents ?? 0),
+      advanceDeductionUsd: fromCents(ps.advanceDeductionCents ?? 0),
+      otherDeductionUsd: fromCents(ps.otherDeductionCents ?? 0),
+      netPayableUsd: fromCents(ps.netPayableCents ?? 0),
+      status: (ps.status || 'issued') as PayslipStatus,
+      notes: ps.notes ?? undefined,
+      journalEntryId: ps.journalEntryId ?? undefined,
+      issuedByName: ps.issuedByName ?? undefined,
+      issuedAt: ps.issuedAt.toISOString(),
+      paidAt: ps.paidAt ? ps.paidAt.toISOString() : undefined,
+      createdAt: ps.createdAt.toISOString(),
     })),
     campaigns: campRows.map((c) => ({
       id: c.id,

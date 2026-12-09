@@ -36,9 +36,11 @@ export function OverviewView({
     (p) => p.status === 'active',
   ).length;
 
-  const lowStockCount = state.catalog.filter(
-    (c) => c.trackInventory && c.stockOnHand - c.stockReserved <= c.reorderPoint,
-  ).length;
+  const lowStockCount =
+    state.catalogMetrics?.lowStockCount ??
+    state.catalog.filter(
+      (c) => c.trackInventory && c.stockOnHand - c.stockReserved <= c.reorderPoint,
+    ).length;
 
   const draftOrder = state.orders.find((o) => o.status === 'draft');
 
