@@ -1794,6 +1794,21 @@ export async function getWorkspaceState(
                 en: c.storeDescriptionEn ?? c.storeDescriptionFa ?? '',
               }
             : undefined,
+        storeSlug: c.storeSlug ?? undefined,
+        seoTitle:
+          c.seoTitleFa || c.seoTitleEn
+            ? {
+                fa: c.seoTitleFa ?? c.seoTitleEn ?? '',
+                en: c.seoTitleEn ?? c.seoTitleFa ?? '',
+              }
+            : undefined,
+        seoDescription:
+          c.seoDescriptionFa || c.seoDescriptionEn
+            ? {
+                fa: c.seoDescriptionFa ?? c.seoDescriptionEn ?? '',
+                en: c.seoDescriptionEn ?? c.seoDescriptionFa ?? '',
+              }
+            : undefined,
         projectTemplateTasks: c.projectTemplateTasks ?? undefined,
         variants: itemVariants,
         warehouseStocks: itemWarehouseStocks,

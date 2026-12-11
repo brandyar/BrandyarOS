@@ -47,6 +47,7 @@ import type {
 import { DatePicker } from '../ui/DatePicker';
 import { PaginationBar } from '../ui/PaginationBar';
 import { SearchableSelect } from '../ui/SearchableSelect';
+import { VariantMatrixModal } from '../inventory/VariantMatrixModal';
 import type { InventoryTab } from '../../lib/navigation';
 
 type ManualMovementType = Exclude<StockMovementType, 'po_receipt' | 'sales_issue'>;
@@ -94,6 +95,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
     deleteCategory,
     createProductVariant,
     deleteProductVariant,
+    syncProductVariantMatrix,
     createWarehouse,
     recordStockMovement,
     createPurchaseOrder,
@@ -460,7 +462,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
     }
   };
 
-  // --- Modal 4: Product Variants Manager ---
+  // --- Modal 4: Product Variants Matrix Manager ---
   const [variantItemId, setVariantItemId] = useState<string | null>(null);
   const variantItem = useMemo(
     () =>
@@ -471,56 +473,10 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
         : null,
     [variantItemId, catalogQuery.items, state.catalog],
   );
-  const [varSku, setVarSku] = useState('');
-  const [varBarcode, setVarBarcode] = useState('');
-  const [varName, setVarName] = useState('');
-  const [varAttrsText, setVarAttrsText] = useState('');
-  const [varPriceDeltaInput, setVarPriceDeltaInput] = useState('0');
-  const [varCostInput, setVarCostInput] = useState('');
-  const [varInitialStock, setVarInitialStock] = useState('0');
-  const [varWhId, setVarWhId] = useState(defaultWarehouseId);
-  const [varBusy, setVarBusy] = useState(false);
 
   const openVariantModal = (item: CatalogItem) => {
     clearActionError();
     setVariantItemId(item.id);
-    setVarSku(`${item.sku}-V1`);
-    setVarBarcode('');
-    setVarName('');
-    setVarAttrsText('');
-    setVarPriceDeltaInput('0');
-    setVarCostInput(usdToCurrencyDisplayNumber(item.costPriceUsd ?? 0, currency));
-    setVarInitialStock('0');
-    setVarWhId(defaultWarehouseId);
-  };
-
-  const handleAddVariant = async (e: FormEvent) => {
-    e.preventDefault();
-    const trimmedVar = varName.trim();
-    if (!variantItem || !varSku.trim() || !trimmedVar) return;
-    setVarBusy(true);
-    const ok = await createProductVariant(variantItem.id, {
-      sku: varSku.trim().toUpperCase(),
-      barcode: varBarcode.trim() || undefined,
-      nameFa: trimmedVar,
-      nameEn: trimmedVar,
-      attributes: parseAttributesInput(varAttrsText),
-      priceDeltaUsd: currencyInputToUsd(Number(varPriceDeltaInput) || 0, currency),
-      costPriceUsd: currencyInputToUsd(Math.max(0, Number(varCostInput) || 0), currency),
-      stockOnHand: variantItem.trackInventory
-        ? Math.max(0, Math.floor(Number(varInitialStock) || 0))
-        : 0,
-      warehouseId: varWhId || undefined,
-    });
-    setVarBusy(false);
-    if (ok) {
-      setVarSku(`${variantItem.sku}-V${(variantItem.variants?.length ?? 0) + 2}`);
-      setVarBarcode('');
-      setVarName('');
-      setVarAttrsText('');
-      setVarPriceDeltaInput('0');
-      setVarInitialStock('0');
-    }
   };
 
   // --- Modal 5: New Warehouse ---
@@ -1973,197 +1929,20 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
         </div>
       )}
 
-      {/* ==================== MODAL: PRODUCT VARIANTS MANAGER ==================== */}
+      {/* ==================== MODAL: PRODUCT VARIANTS MATRIX MANAGER ==================== */}
       {variantItem && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 overflow-y-auto"
-          onClick={() => setVariantItemId(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6"
-          >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <div>
-                <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f] flex items-center gap-2">
-                  <Boxes className="w-4 h-4 text-[#0071e3]" />
-                  <span>{t(locale, 'invVariantsManagerTitle')}</span>
-                </h3>
-                <div className="text-[12px] text-[#6e6e73]">
-                  <span className="font-mono">{variantItem.sku}</span> · {pickText(variantItem.name, locale)}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setVariantItemId(null)}
-                aria-label={t(locale, 'close')}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="max-h-56 overflow-y-auto divide-y divide-[#f5f5f7]">
-              {(variantItem.variants?.length ?? 0) === 0 ? (
-                <div className="py-5 text-center text-[13px] text-[#86868b]">
-                  {t(locale, 'invNoVariantsYet')}
-                </div>
-              ) : (
-                variantItem.variants?.map((v) => {
-                  const attrText = Object.entries(v.attributes)
-                    .map(([k, val]) => `${k}: ${val}`)
-                    .join(' · ');
-                  return (
-                    <div key={v.id} className="py-3 flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-[13.5px] font-medium text-[#1d1d1f]">
-                          {pickText(v.name, locale)}
-                        </div>
-                        <div className="text-[11.5px] text-[#6e6e73] font-mono truncate">
-                          {v.sku}
-                          {v.barcode && ` · ${v.barcode}`}
-                          {attrText && ` · ${attrText}`}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-4 shrink-0">
-                        <div className="text-end tabular-nums text-[12.5px]">
-                          <div className="font-semibold text-[#1d1d1f]">
-                            {formatMoney(variantItem.unitPriceUsd + v.priceDeltaUsd, currency, locale)}
-                          </div>
-                          {variantItem.trackInventory && (
-                            <div className="text-[11.5px] text-[#6e6e73]">
-                              {t(locale, 'onHand')}: {formatNumber(v.stockOnHand, locale)}
-                            </div>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => deleteProductVariant(variantItem.id, v.id)}
-                          aria-label={t(locale, 'remove')}
-                          className="p-1.5 text-[#86868b] hover:text-rose-600 transition-colors"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            <form onSubmit={handleAddVariant} className="pt-4 border-t border-[#e5e5ea] space-y-3">
-              <div className="text-[12.5px] font-semibold text-[#1d1d1f]">
-                {t(locale, 'invAddVariantTitle')}
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input
-                  required
-                  minLength={2}
-                  maxLength={40}
-                  pattern="[A-Za-z0-9_-]+"
-                  value={varSku}
-                  onChange={(e) => setVarSku(e.target.value)}
-                  placeholder={t(locale, 'catalogSkuLabel')}
-                  dir="ltr"
-                  className={`${PILL_INPUT} font-mono`}
-                />
-                <input
-                  value={varBarcode}
-                  onChange={(e) => setVarBarcode(e.target.value)}
-                  placeholder={t(locale, 'invBarcodeLabel')}
-                  dir="ltr"
-                  className={`${PILL_INPUT} font-mono`}
-                />
-              </div>
-              <div>
-                <input
-                  required
-                  value={varName}
-                  onChange={(e) => setVarName(e.target.value)}
-                  placeholder={t(locale, 'invVariantNamePh')}
-                  className={PILL_INPUT}
-                />
-              </div>
-              <input
-                value={varAttrsText}
-                onChange={(e) => setVarAttrsText(e.target.value)}
-                placeholder={t(locale, 'invVariantAttrsPh')}
-                className={PILL_INPUT}
-              />
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div>
-                  <label className="block text-[11px] text-[#6e6e73] mb-1">
-                    {t(locale, 'invCostPriceLabel')} ({currency})
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step="any"
-                    value={varCostInput}
-                    onChange={(e) => setVarCostInput(e.target.value)}
-                    dir="ltr"
-                    className={`${PILL_INPUT} tabular-nums`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-[#6e6e73] mb-1">
-                    {t(locale, 'invPriceDeltaLabel')} ({currency})
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    value={varPriceDeltaInput}
-                    onChange={(e) => setVarPriceDeltaInput(e.target.value)}
-                    dir="ltr"
-                    className={`${PILL_INPUT} tabular-nums`}
-                  />
-                </div>
-                {variantItem.trackInventory && (
-                  <>
-                    <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
-                        {t(locale, 'catalogInitialStockLabel')}
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={varInitialStock}
-                        onChange={(e) => setVarInitialStock(e.target.value)}
-                        dir="ltr"
-                        className={`${PILL_INPUT} tabular-nums`}
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
-                        {t(locale, 'invTargetWarehouseLabel')}
-                      </label>
-                      <select
-                        value={varWhId}
-                        onChange={(e) => setVarWhId(e.target.value)}
-                        className={PILL_SELECT}
-                      >
-                        {state.warehouses.map((wh) => (
-                          <option key={wh.id} value={wh.id}>
-                            {wh.code}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </>
-                )}
-              </div>
-              <div className="flex justify-end pt-1">
-                <button
-                  type="submit"
-                  disabled={varBusy || !varSku.trim() || !varName.trim()}
-                  className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full"
-                >
-                  {varBusy ? t(locale, 'savingEllipsis') : t(locale, 'invAddVariantBtn')}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <VariantMatrixModal
+          item={variantItem}
+          warehouses={state.warehouses}
+          defaultWarehouseId={defaultWarehouseId}
+          locale={locale}
+          currency={currency}
+          actionError={actionError}
+          onClose={() => setVariantItemId(null)}
+          onSaveMatrix={(payload) => syncProductVariantMatrix(variantItem.id, payload)}
+          onAddSingleVariant={(payload) => createProductVariant(variantItem.id, payload)}
+          onDeleteVariant={(variantId) => deleteProductVariant(variantItem.id, variantId)}
+        />
       )}
 
       {/* ==================== MODAL: NEW WAREHOUSE ==================== */}

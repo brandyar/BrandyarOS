@@ -10,11 +10,14 @@ import { db, getPool } from './src/db/index.ts';
 import { ensureDatabaseSchema } from './src/db/ensureSchema.ts';
 import { users } from './src/db/schema.ts';
 import {
+  clearSessionCookie,
   createSession,
+  getOrCreateDeviceId,
   hashPassword,
   requireAuth,
   requirePlatformAdmin,
   revokeSession,
+  setSessionCookies,
   verifyPassword,
   type AuthenticatedRequest,
 } from './src/server/auth.ts';
@@ -54,23 +57,35 @@ import {
   type WorkspaceRole,
 } from './src/server/rbac.ts';
 import {
+  buildStorefrontSeoPayload,
+  generateStorefrontRobotsTxt,
+  generateStorefrontSitemapXml,
+  injectSeoIntoHtml,
+} from './src/server/storefrontSeo.ts';
+import {
   acceptPublicPortalQuote,
   applyStoreThemeRecord,
   checkoutPublicStorefront,
   completePublicSandboxTransaction,
+  createStoreBlogPostRecord,
   createStorePageRecord,
+  deleteStoreBlogPostRecord,
   deleteStorePageRecord,
+  deleteStoreProductReviewRecord,
   getPublicCustomerPortalByToken,
   getPublicSandboxTransaction,
   getPublicStorefrontBySlug,
   getWebsiteStudioOverview,
   handlePublicPaymentCallback,
   issueCustomerPortalTokenRecord,
+  moderateStoreProductReviewRecord,
   resolveStorefrontByHost,
   revokeCustomerPortalTokenRecord,
   saveStorePageSections,
+  submitPublicProductReview,
   submitPublicStoreInquiry,
   updateCatalogStorefrontItem,
+  updateStoreBlogPostRecord,
   updateStoreConfigRecord,
   updateStoreShippingMethodsRecord,
   upsertStorePaymentGatewayRecord,
@@ -204,6 +219,7 @@ import {
   receivePurchaseOrderTransactional,
   recordStockMovementTransactional,
   recordVendorBillPaymentTransactional,
+  syncProductVariantMatrixRecord,
   updateCatalogItemRecord,
   updatePurchaseOrderStatusRecord,
 } from './src/server/procurementService.ts';
@@ -529,6 +545,31 @@ const createProductVariantSchema = z.object({
   costPriceUsd: z.number().finite().min(0).max(100_000_000).optional(),
   stockOnHand: z.number().int().min(0).max(1_000_000).optional(),
   warehouseId: z.string().trim().max(80).optional(),
+});
+
+const syncProductVariantMatrixSchema = z.object({
+  warehouseId: z.string().trim().max(80).optional(),
+  deleteRemoved: z.boolean().optional(),
+  variants: z
+    .array(
+      z.object({
+        id: z.string().trim().max(80).optional(),
+        sku: z
+          .string()
+          .trim()
+          .min(2)
+          .max(40)
+          .regex(/^[A-Za-z0-9_-]+$/),
+        barcode: z.string().trim().max(80).optional(),
+        nameFa: z.string().trim().min(1).max(160),
+        nameEn: z.string().trim().min(1).max(160),
+        attributes: z.record(z.string(), z.string()).default({}),
+        priceDeltaUsd: z.number().finite().min(-100_000_000).max(100_000_000).default(0),
+        costPriceUsd: z.number().finite().min(0).max(100_000_000).default(0),
+        stockOnHand: z.number().int().min(0).max(1_000_000).optional(),
+      }),
+    )
+    .max(150),
 });
 
 const createWarehouseSchema = z.object({
@@ -1015,10 +1056,13 @@ async function startServer() {
         ipAddress: getClientIp(req),
       });
 
+      const deviceId = getOrCreateDeviceId(req);
       const token = await createSession(userId, workspaceId, {
         userAgent: getUserAgent(req),
         ipAddress: getClientIp(req),
+        deviceId,
       });
+      setSessionCookies(req, res, token, deviceId);
       const [state, userWorkspaces] = await Promise.all([
         getWorkspaceState(workspaceId),
         getUserWorkspaces(userId),
@@ -1076,10 +1120,13 @@ async function startServer() {
       }
 
       const initialWs = userWorkspaces[0];
+      const deviceId = getOrCreateDeviceId(req);
       const token = await createSession(user.id, initialWs.id, {
         userAgent: getUserAgent(req),
         ipAddress: getClientIp(req),
+        deviceId,
       });
+      setSessionCookies(req, res, token, deviceId);
       const state = await getWorkspaceState(initialWs.id);
 
       await recordAuditLog({
@@ -1132,18 +1179,49 @@ async function startServer() {
     }
 
     try {
+      const deviceId = getOrCreateDeviceId(req);
       const result = await acceptInviteToken({
         token: parsed.data.token,
         fullName: parsed.data.fullName,
         password: parsed.data.password,
         userAgent: getUserAgent(req),
         ipAddress: getClientIp(req),
+        deviceId,
       });
+      setSessionCookies(req, res, result.token, deviceId);
       res.json(result);
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : 'Unable to accept invitation.';
       res.status(400).json({ error: msg });
+    }
+  });
+
+  app.get('/api/auth/session', requireAuth, async (req: AuthenticatedRequest, res) => {
+    try {
+      const auth = req.auth!;
+      const [state, userWorkspaces] = await Promise.all([
+        getWorkspaceState(auth.workspaceId),
+        getUserWorkspaces(auth.userId),
+      ]);
+      const deviceId = auth.deviceId || getOrCreateDeviceId(req);
+      setSessionCookies(req, res, auth.rawToken, deviceId);
+      res.json({
+        token: auth.rawToken,
+        user: {
+          id: auth.userId,
+          email: auth.email,
+          fullName: auth.fullName,
+          role: auth.role,
+          permissions: auth.permissions,
+          isPlatformAdmin: auth.isPlatformAdmin,
+        },
+        workspaces: userWorkspaces,
+        state,
+      });
+    } catch (err) {
+      console.error('Session hydrate error:', err);
+      res.status(500).json({ error: 'Unable to restore session.' });
     }
   });
 
@@ -1283,6 +1361,84 @@ async function startServer() {
       const msg =
         err instanceof Error ? err.message : 'Unable to submit storefront inquiry.';
       res.status(400).json({ error: msg });
+    }
+  });
+
+  app.post('/api/public/store/:slug/reviews', inviteRateLimit, async (req, res) => {
+    const parsed = z
+      .object({
+        catalogItemId: z.string().trim().min(1).max(80),
+        authorName: z.string().trim().min(2).max(120),
+        authorEmail: z.string().trim().email().max(180).optional().or(z.literal('')),
+        rating: z.number().int().min(1).max(5),
+        title: z.string().trim().max(140).optional(),
+        comment: z.string().trim().min(3).max(1500),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Please complete your name, rating (1-5), and review comment.' });
+      return;
+    }
+    try {
+      const result = await submitPublicProductReview(String(req.params.slug), {
+        ...parsed.data,
+        authorEmail: parsed.data.authorEmail || undefined,
+      });
+      res.status(201).json(result);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Unable to submit product review.';
+      res.status(400).json({ error: msg });
+    }
+  });
+
+  app.get('/sitemap.xml', async (req, res) => {
+    try {
+      const rawHost =
+        (typeof req.headers['x-forwarded-host'] === 'string'
+          ? req.headers['x-forwarded-host'].split(',')[0]
+          : undefined) || req.headers.host;
+      const explicitSlug =
+        typeof req.query.store === 'string' ? req.query.store : undefined;
+      const xml = await generateStorefrontSitemapXml({
+        explicitSlug,
+        rawHost,
+        protocol: req.protocol,
+        forwardedProto:
+          typeof req.headers['x-forwarded-proto'] === 'string'
+            ? req.headers['x-forwarded-proto']
+            : undefined,
+      });
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.send(xml);
+    } catch {
+      res.status(500).type('text/plain').send('Unable to generate sitemap.');
+    }
+  });
+
+  app.get('/robots.txt', async (req, res) => {
+    try {
+      const rawHost =
+        (typeof req.headers['x-forwarded-host'] === 'string'
+          ? req.headers['x-forwarded-host'].split(',')[0]
+          : undefined) || req.headers.host;
+      const explicitSlug =
+        typeof req.query.store === 'string' ? req.query.store : undefined;
+      const txt = await generateStorefrontRobotsTxt({
+        explicitSlug,
+        rawHost,
+        protocol: req.protocol,
+        forwardedProto:
+          typeof req.headers['x-forwarded-proto'] === 'string'
+            ? req.headers['x-forwarded-proto']
+            : undefined,
+      });
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.send(txt);
+    } catch {
+      res.status(200).type('text/plain').send('User-agent: *\nAllow: /\nDisallow: /api/\n');
     }
   });
 
@@ -1456,6 +1612,7 @@ async function startServer() {
           ipAddress: getClientIp(req),
         });
       }
+      clearSessionCookie(req, res);
       res.json({ ok: true });
     } catch (err) {
       console.error('Logout error:', err);
@@ -1518,8 +1675,13 @@ async function startServer() {
     requireAuth,
     async (req: AuthenticatedRequest, res) => {
       try {
-        const activeSessions = await listUserActiveSessions(req.auth!);
-        res.json({ sessions: activeSessions });
+        const page = Number(req.query.page ?? 1);
+        const pageSize = Number(req.query.pageSize ?? 6);
+        const result = await listUserActiveSessions(req.auth!, {
+          page: Number.isFinite(page) ? page : 1,
+          pageSize: Number.isFinite(pageSize) ? pageSize : 6,
+        });
+        res.json(result);
       } catch (err) {
         console.error('List sessions error:', err);
         res.status(500).json({ error: 'Failed to load active sessions.' });
@@ -1532,11 +1694,20 @@ async function startServer() {
     requireAuth,
     async (req: AuthenticatedRequest, res) => {
       try {
+        const page = Number(req.query.page ?? 1);
+        const pageSize = Number(req.query.pageSize ?? 6);
         const result = await revokeUserSessionById(
           req.auth!,
           String(req.params.sessionId),
           getClientIp(req),
+          {
+            page: Number.isFinite(page) ? page : 1,
+            pageSize: Number.isFinite(pageSize) ? pageSize : 6,
+          },
         );
+        if (result.revokedCurrent) {
+          clearSessionCookie(req, res);
+        }
         res.json(result);
       } catch (err) {
         const msg =
@@ -2908,6 +3079,32 @@ async function startServer() {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to delete product variant.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.put(
+    '/api/workspace/catalog/:itemId/variants/matrix',
+    requireAuth,
+    requirePermission('inventory:write'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = syncProductVariantMatrixSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid product variant matrix payload.' });
+        return;
+      }
+      try {
+        const state = await syncProductVariantMatrixRecord(
+          req.auth!,
+          String(req.params.itemId),
+          parsed.data,
+          getClientIp(req),
+        );
+        res.json({ state });
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to save variant matrix.';
         res.status(400).json({ error: msg });
       }
     },
@@ -5412,7 +5609,13 @@ async function startServer() {
   );
 
   // --- Milestone 3.6: Online Storefront, Modular Page Builder & Customer Portal ---
-  const storeThemeIdSchema = z.enum(['minimal_apple', 'modern_retail', 'b2b_catalog']);
+  const storeThemeIdSchema = z.enum([
+    'minimal_apple',
+    'modern_retail',
+    'b2b_catalog',
+    'luxury_atelier',
+    'organic_artisan',
+  ]);
   const storeButtonStyleSchema = z.enum(['pill', 'rounded', 'sharp']);
   const storeConfigPatchSchema = z.object({
     slug: z.string().trim().min(2).max(60).optional(),
@@ -5436,6 +5639,8 @@ async function startServer() {
     seoTitleEn: z.string().trim().max(160).optional(),
     seoDescriptionFa: z.string().trim().max(320).optional(),
     seoDescriptionEn: z.string().trim().max(320).optional(),
+    seoOgImageUrl: z.string().trim().max(600).nullable().optional(),
+    robotsDisallow: z.boolean().optional(),
     enableCod: z.boolean().optional(),
     enableOnlineQuoteAccept: z.boolean().optional(),
   });
@@ -5452,6 +5657,7 @@ async function startServer() {
       'faq',
       'rich_text',
       'lead_form',
+      'blog_posts',
     ]),
     visible: z.boolean(),
     settings: z.record(z.string(), z.unknown()).default({}),
@@ -5666,6 +5872,10 @@ async function startServer() {
           slug: z.string().trim().min(2).max(60).optional(),
           published: z.boolean().optional(),
           showInNav: z.boolean().optional(),
+          seoTitleFa: z.string().trim().max(160).optional(),
+          seoTitleEn: z.string().trim().max(160).optional(),
+          seoDescriptionFa: z.string().trim().max(320).optional(),
+          seoDescriptionEn: z.string().trim().max(320).optional(),
           sections: z.array(storeSectionBlockSchema).max(24),
         })
         .safeParse(req.body);
@@ -5709,6 +5919,143 @@ async function startServer() {
     },
   );
 
+  // --- Phase 3.6.3: Store Blog Articles & Product Reviews Moderation ---
+  const blogPostInputSchema = z.object({
+    titleFa: z.string().trim().min(1).max(180),
+    titleEn: z.string().trim().min(1).max(180),
+    slug: z.string().trim().min(2).max(80),
+    excerptFa: z.string().trim().max(400).optional(),
+    excerptEn: z.string().trim().max(400).optional(),
+    bodyFa: z.string().trim().max(25_000).optional(),
+    bodyEn: z.string().trim().max(25_000).optional(),
+    coverImageUrl: z.string().trim().max(600).nullable().optional(),
+    categoryFa: z.string().trim().max(80).optional(),
+    categoryEn: z.string().trim().max(80).optional(),
+    authorName: z.string().trim().max(120).optional(),
+    published: z.boolean().optional(),
+    seoTitleFa: z.string().trim().max(160).optional(),
+    seoTitleEn: z.string().trim().max(160).optional(),
+    seoDescriptionFa: z.string().trim().max(320).optional(),
+    seoDescriptionEn: z.string().trim().max(320).optional(),
+  });
+
+  app.post(
+    '/api/workspace/website/blog',
+    requireAuth,
+    requireAnyPermission('settings:manage', 'sales:write', 'crm:write'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = blogPostInputSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid blog article payload.' });
+        return;
+      }
+      try {
+        const overview = await createStoreBlogPostRecord(
+          req.auth!,
+          parsed.data,
+          getClientIp(req),
+        );
+        res.status(201).json(overview);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to create article.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.put(
+    '/api/workspace/website/blog/:postId',
+    requireAuth,
+    requireAnyPermission('settings:manage', 'sales:write', 'crm:write'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = blogPostInputSchema.partial().safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid blog article update payload.' });
+        return;
+      }
+      try {
+        const overview = await updateStoreBlogPostRecord(
+          req.auth!,
+          String(req.params.postId),
+          parsed.data,
+          getClientIp(req),
+        );
+        res.json(overview);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to update article.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.delete(
+    '/api/workspace/website/blog/:postId',
+    requireAuth,
+    requireAnyPermission('settings:manage', 'sales:write', 'crm:write'),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const overview = await deleteStoreBlogPostRecord(
+          req.auth!,
+          String(req.params.postId),
+          getClientIp(req),
+        );
+        res.json(overview);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to delete article.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.patch(
+    '/api/workspace/website/reviews/:reviewId',
+    requireAuth,
+    requireAnyPermission('settings:manage', 'sales:write', 'crm:write'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = z
+        .object({
+          status: z.enum(['pending', 'approved', 'rejected']).optional(),
+          replyText: z.string().trim().max(1000).nullable().optional(),
+        })
+        .safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid review moderation payload.' });
+        return;
+      }
+      try {
+        const overview = await moderateStoreProductReviewRecord(
+          req.auth!,
+          String(req.params.reviewId),
+          parsed.data,
+          getClientIp(req),
+        );
+        res.json(overview);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to update review.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.delete(
+    '/api/workspace/website/reviews/:reviewId',
+    requireAuth,
+    requireAnyPermission('settings:manage', 'sales:write', 'crm:write'),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const overview = await deleteStoreProductReviewRecord(
+          req.auth!,
+          String(req.params.reviewId),
+          getClientIp(req),
+        );
+        res.json(overview);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to delete review.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
   app.patch(
     '/api/workspace/website/catalog/:itemId',
     requireAuth,
@@ -5721,6 +6068,11 @@ async function startServer() {
           compareAtPriceUsd: z.number().min(0).max(10_000_000).nullable().optional(),
           storeDescriptionFa: z.string().trim().max(2000).nullable().optional(),
           storeDescriptionEn: z.string().trim().max(2000).nullable().optional(),
+          storeSlug: z.string().trim().max(80).nullable().optional(),
+          seoTitleFa: z.string().trim().max(160).nullable().optional(),
+          seoTitleEn: z.string().trim().max(160).nullable().optional(),
+          seoDescriptionFa: z.string().trim().max(320).nullable().optional(),
+          seoDescriptionEn: z.string().trim().max(320).nullable().optional(),
           imageUrl: z.string().trim().max(600).nullable().optional(),
         })
         .safeParse(req.body);
@@ -6195,25 +6547,83 @@ async function startServer() {
     },
   );
 
-  // --- Frontend Serving (Vite Middleware in Dev / Static Dist in Prod) ---
+  // --- Frontend Serving (Vite Middleware in Dev / Static Dist in Prod) + Dynamic Storefront SEO Injection ---
+  const tryInjectStorefrontSeo = async (
+    req: express.Request,
+    rawHtml: string,
+  ): Promise<string> => {
+    try {
+      const explicitSlug =
+        typeof req.query.store === 'string' ? req.query.store : undefined;
+      const pageSlug =
+        typeof req.query.page === 'string' ? req.query.page : undefined;
+      const postSlug =
+        typeof req.query.post === 'string' ? req.query.post : undefined;
+      const productSlug =
+        typeof req.query.product === 'string' ? req.query.product : undefined;
+      const rawHost =
+        (typeof req.headers['x-forwarded-host'] === 'string'
+          ? req.headers['x-forwarded-host'].split(',')[0]
+          : undefined) || req.headers.host;
+
+      const seoPayload = await buildStorefrontSeoPayload({
+        explicitSlug,
+        pageSlug,
+        postSlug,
+        productSlug,
+        rawHost,
+        protocol: req.protocol,
+        forwardedProto:
+          typeof req.headers['x-forwarded-proto'] === 'string'
+            ? req.headers['x-forwarded-proto']
+            : undefined,
+      });
+      if (!seoPayload) return rawHtml;
+      return injectSeoIntoHtml(rawHtml, seoPayload);
+    } catch {
+      return rawHtml;
+    }
+  };
+
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
+    app.get('/', async (req, res, next) => {
+      if (!req.query.store && !process.env.STOREFRONT_BASE_DOMAIN) {
+        next();
+        return;
+      }
+      try {
+        const indexPath = path.resolve(__dirname, 'index.html');
+        let html = fs.readFileSync(indexPath, 'utf-8');
+        html = await vite.transformIndexHtml(req.originalUrl, html);
+        html = await tryInjectStorefrontSeo(req, html);
+        res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(html);
+      } catch (e) {
+        next(e);
+      }
+    });
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (req, res, next) => {
+    app.use(express.static(distDir, { index: false }));
+    app.get('*', async (req, res, next) => {
       if (req.path.startsWith('/api/')) {
         next();
         return;
       }
       const indexFile = path.join(distDir, 'index.html');
       if (fs.existsSync(indexFile)) {
-        res.sendFile(indexFile);
+        try {
+          const baseHtml = fs.readFileSync(indexFile, 'utf-8');
+          const html = await tryInjectStorefrontSeo(req, baseHtml);
+          res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).send(html);
+        } catch {
+          res.sendFile(indexFile);
+        }
       } else {
         res.status(404).send('Build output not found.');
       }

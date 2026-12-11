@@ -604,6 +604,314 @@ export async function deleteProductVariantRecord(
   return getWorkspaceState(workspaceId);
 }
 
+export interface SyncProductVariantMatrixEntry {
+  id?: string;
+  sku: string;
+  barcode?: string;
+  nameFa: string;
+  nameEn: string;
+  attributes: Record<string, string>;
+  priceDeltaUsd: number;
+  costPriceUsd: number;
+  stockOnHand?: number;
+}
+
+export async function syncProductVariantMatrixRecord(
+  auth: AuthContext,
+  catalogItemId: string,
+  input: {
+    warehouseId?: string;
+    deleteRemoved?: boolean;
+    variants: SyncProductVariantMatrixEntry[];
+  },
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  const workspaceId = auth.workspaceId;
+
+  await db.transaction(async (tx) => {
+    await assertModuleActive(tx, workspaceId, 'inventory');
+
+    const [item] = await tx
+      .select()
+      .from(catalogItems)
+      .where(
+        and(
+          eq(catalogItems.workspaceId, workspaceId),
+          eq(catalogItems.id, catalogItemId),
+        ),
+      )
+      .limit(1);
+    if (!item) throw new Error('Catalog item not found.');
+
+    const existingVariants = await tx
+      .select()
+      .from(productVariants)
+      .where(
+        and(
+          eq(productVariants.workspaceId, workspaceId),
+          eq(productVariants.catalogItemId, catalogItemId),
+        ),
+      );
+    const existingById = new Map(existingVariants.map((v) => [v.id, v]));
+
+    // Validate unique SKUs inside the submitted matrix
+    const seenSkus = new Set<string>();
+    const normalizedEntries = input.variants.map((entry) => {
+      const cleanSku = entry.sku.trim().toUpperCase();
+      if (seenSkus.has(cleanSku)) {
+        throw new Error(`Duplicate variant SKU in matrix: ${cleanSku}`);
+      }
+      seenSkus.add(cleanSku);
+
+      const cleanAttrs: Record<string, string> = {};
+      for (const [rawKey, rawVal] of Object.entries(entry.attributes ?? {})) {
+        const k = rawKey.trim().slice(0, 60);
+        const v = String(rawVal ?? '').trim().slice(0, 80);
+        if (k && v && Object.keys(cleanAttrs).length < 5) {
+          cleanAttrs[k] = v;
+        }
+      }
+
+      return {
+        ...entry,
+        id: entry.id && existingById.has(entry.id) ? entry.id : undefined,
+        sku: cleanSku,
+        barcode: entry.barcode?.trim() || null,
+        nameFa: entry.nameFa.trim(),
+        nameEn: entry.nameEn.trim() || entry.nameFa.trim(),
+        attributes: cleanAttrs,
+      };
+    });
+
+    // Determine which existing variants will be deleted (if deleteRemoved is enabled)
+    const keptExistingIds = new Set(
+      normalizedEntries.map((e) => e.id).filter((id): id is string => Boolean(id)),
+    );
+    const removedIds = input.deleteRemoved
+      ? existingVariants.filter((v) => !keptExistingIds.has(v.id)).map((v) => v.id)
+      : [];
+
+    // Check SKU collisions against all other variants in this workspace
+    const allWsVariants = await tx
+      .select({ id: productVariants.id, sku: productVariants.sku })
+      .from(productVariants)
+      .where(eq(productVariants.workspaceId, workspaceId));
+
+    const removedIdSet = new Set(removedIds);
+    for (const entry of normalizedEntries) {
+      const clash = allWsVariants.find(
+        (v) =>
+          v.sku === entry.sku &&
+          v.id !== entry.id &&
+          !removedIdSet.has(v.id),
+      );
+      if (clash) {
+        throw new Error(`A variant with SKU ${entry.sku} already exists.`);
+      }
+    }
+
+    // Remove deleted matrix cells first so their SKUs are freed
+    for (const delId of removedIds) {
+      await tx
+        .delete(warehouseStocks)
+        .where(
+          and(
+            eq(warehouseStocks.workspaceId, workspaceId),
+            eq(warehouseStocks.variantKey, delId),
+          ),
+        );
+      await tx
+        .delete(productVariants)
+        .where(
+          and(
+            eq(productVariants.workspaceId, workspaceId),
+            eq(productVariants.id, delId),
+          ),
+        );
+    }
+
+    // Resolve target warehouse once if inventory tracking is enabled
+    let targetWhId: string | null = null;
+    if (item.trackInventory) {
+      const requestedWh = input.warehouseId?.trim();
+      if (requestedWh) {
+        const [wh] = await tx
+          .select({ id: warehouses.id })
+          .from(warehouses)
+          .where(
+            and(
+              eq(warehouses.workspaceId, workspaceId),
+              eq(warehouses.id, requestedWh),
+            ),
+          )
+          .limit(1);
+        if (!wh) throw new Error('Warehouse not found.');
+        targetWhId = wh.id;
+      } else {
+        targetWhId = await ensureDefaultWarehouseTx(tx, workspaceId);
+      }
+    }
+
+    const [{ totalMov }] = await tx
+      .select({ totalMov: sql<number>`count(*)::int` })
+      .from(stockMovements)
+      .where(eq(stockMovements.workspaceId, workspaceId));
+    let movSeq = Number(totalMov);
+
+    // Temporarily release SKUs for existing variants whose SKU is being renamed to avoid swap collisions
+    for (const entry of normalizedEntries) {
+      if (!entry.id) continue;
+      const existing = existingById.get(entry.id)!;
+      if (existing.sku !== entry.sku) {
+        await tx
+          .update(productVariants)
+          .set({ sku: `TMP_${entry.id}` })
+          .where(eq(productVariants.id, entry.id));
+      }
+    }
+
+    for (const entry of normalizedEntries) {
+      const priceDeltaCents = toSignedCents(entry.priceDeltaUsd ?? 0);
+      const costPriceCents = toCents(
+        entry.costPriceUsd ?? item.costPriceCents / 100,
+      );
+
+      if (entry.id) {
+        const existing = existingById.get(entry.id)!;
+        const nextStock =
+          item.trackInventory && entry.stockOnHand !== undefined
+            ? Math.max(0, Math.floor(entry.stockOnHand))
+            : existing.stockOnHand;
+        const deltaStock = item.trackInventory ? nextStock - existing.stockOnHand : 0;
+
+        await tx
+          .update(productVariants)
+          .set({
+            sku: entry.sku,
+            barcode: entry.barcode,
+            nameFa: entry.nameFa,
+            nameEn: entry.nameEn,
+            attributes: entry.attributes,
+            priceDeltaCents,
+            costPriceCents,
+            stockOnHand: nextStock,
+          })
+          .where(
+            and(
+              eq(productVariants.workspaceId, workspaceId),
+              eq(productVariants.id, entry.id),
+            ),
+          );
+
+        if (item.trackInventory && targetWhId && deltaStock !== 0) {
+          await upsertWarehouseStockDeltaTx(tx, {
+            workspaceId,
+            warehouseId: targetWhId,
+            catalogItemId,
+            variantId: entry.id,
+            deltaOnHand: deltaStock,
+          });
+          movSeq += 1;
+          await tx.insert(stockMovements).values({
+            id: uid('smv'),
+            workspaceId,
+            number: `MOV-${new Date().getFullYear()}-${String(101 + movSeq).padStart(4, '0')}`,
+            movementType: 'adjustment',
+            catalogItemId,
+            variantId: entry.id,
+            toWarehouseId: deltaStock > 0 ? targetWhId : null,
+            fromWarehouseId: deltaStock < 0 ? targetWhId : null,
+            quantity: Math.abs(deltaStock),
+            referenceType: 'variant_matrix',
+            referenceId: entry.id,
+            note: `Variant matrix stock update (${entry.sku})`,
+            createdByName: auth.fullName,
+          });
+        }
+      } else {
+        const variantId = uid('var');
+        const initialQty = item.trackInventory
+          ? Math.max(0, Math.floor(entry.stockOnHand ?? 0))
+          : 0;
+
+        await tx.insert(productVariants).values({
+          id: variantId,
+          workspaceId,
+          catalogItemId,
+          sku: entry.sku,
+          barcode: entry.barcode,
+          nameFa: entry.nameFa,
+          nameEn: entry.nameEn,
+          attributes: entry.attributes,
+          priceDeltaCents,
+          costPriceCents,
+          stockOnHand: initialQty,
+          stockReserved: 0,
+        });
+
+        if (item.trackInventory && targetWhId && initialQty > 0) {
+          await upsertWarehouseStockDeltaTx(tx, {
+            workspaceId,
+            warehouseId: targetWhId,
+            catalogItemId,
+            variantId,
+            deltaOnHand: initialQty,
+          });
+          movSeq += 1;
+          await tx.insert(stockMovements).values({
+            id: uid('smv'),
+            workspaceId,
+            number: `MOV-${new Date().getFullYear()}-${String(101 + movSeq).padStart(4, '0')}`,
+            movementType: 'receipt',
+            catalogItemId,
+            variantId,
+            toWarehouseId: targetWhId,
+            quantity: initialQty,
+            referenceType: 'variant_matrix',
+            referenceId: variantId,
+            note: `Variant matrix initial stock (${entry.sku})`,
+            createdByName: auth.fullName,
+          });
+        }
+      }
+    }
+
+    const remaining = await tx
+      .select({ id: productVariants.id })
+      .from(productVariants)
+      .where(
+        and(
+          eq(productVariants.workspaceId, workspaceId),
+          eq(productVariants.catalogItemId, catalogItemId),
+        ),
+      );
+
+    await tx
+      .update(catalogItems)
+      .set({ hasVariants: remaining.length > 0 })
+      .where(eq(catalogItems.id, catalogItemId));
+
+    if (item.trackInventory) {
+      await syncCatalogOnHandTx(tx, workspaceId, catalogItemId, 0);
+    }
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'catalog.variant_matrix.synced',
+    entityType: 'catalog_item',
+    entityId: catalogItemId,
+    afterJson: { count: input.variants.length, deleteRemoved: Boolean(input.deleteRemoved) },
+    ipAddress,
+  });
+
+  return getWorkspaceState(workspaceId);
+}
+
 export async function createWarehouseRecord(
   auth: AuthContext,
   input: {

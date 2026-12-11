@@ -22,7 +22,8 @@ export interface StoreThemePreset {
   cardRadiusClass: string;
   heroLayout: 'split' | 'editorial' | 'compact';
   productCardLayout: 'minimal' | 'retail' | 'b2b';
-  defaultHeroImageKey: 'minimal' | 'retail' | 'b2b';
+  defaultHeroImageKey: 'minimal' | 'retail' | 'b2b' | 'atelier' | 'artisan';
+  isDark?: boolean;
 }
 
 export const STORE_THEMES: Record<StoreThemeId, StoreThemePreset> = {
@@ -83,12 +84,53 @@ export const STORE_THEMES: Record<StoreThemeId, StoreThemePreset> = {
     productCardLayout: 'b2b',
     defaultHeroImageKey: 'b2b',
   },
+  luxury_atelier: {
+    id: 'luxury_atelier',
+    nameFa: 'آتلیه و لوکس (تیره)',
+    nameEn: 'Luxury Atelier',
+    descFa: 'پس‌زمینه مشکی آبسیدین با اکسنت طلایی گرم برای برندهای فشن، چرم، جواهر، دکوراسیون و کالاهای لوکس.',
+    descEn: 'Obsidian dark canvas with warm brass accents tailored for fashion, fine leather, jewelry, and design studios.',
+    defaultAccent: '#c9a24b',
+    defaultButtonStyle: 'sharp',
+    canvasBg: '#0d0d0f',
+    surfaceBg: '#16161a',
+    subtleSurfaceBg: '#1d1d22',
+    textPrimary: '#f5f5f7',
+    textMuted: '#a1a1aa',
+    borderColor: '#2a2a32',
+    cardRadiusClass: 'rounded-[12px]',
+    heroLayout: 'editorial',
+    productCardLayout: 'retail',
+    defaultHeroImageKey: 'atelier',
+    isDark: true,
+  },
+  organic_artisan: {
+    id: 'organic_artisan',
+    nameFa: 'ارگانیک و دست‌ساز',
+    nameEn: 'Artisan & Organic',
+    descFa: 'پالت گرم کتان و سبز زیتونی با حس طبیعی و صمیمی مناسب قهوه تخصصی، سرامیک، سلامت و محصولات هنری.',
+    descEn: 'Warm linen and botanical sage palette crafted for specialty coffee, ceramics, wellness, and artisan brands.',
+    defaultAccent: '#2f6f4e',
+    defaultButtonStyle: 'pill',
+    canvasBg: '#f6f3ec',
+    surfaceBg: '#ffffff',
+    subtleSurfaceBg: '#ede8dc',
+    textPrimary: '#24211c',
+    textMuted: '#686054',
+    borderColor: '#dfd8c8',
+    cardRadiusClass: 'rounded-[22px]',
+    heroLayout: 'split',
+    productCardLayout: 'minimal',
+    defaultHeroImageKey: 'artisan',
+  },
 };
 
 export const STORE_THEME_LIST: StoreThemePreset[] = [
   STORE_THEMES.minimal_apple,
   STORE_THEMES.modern_retail,
   STORE_THEMES.b2b_catalog,
+  STORE_THEMES.luxury_atelier,
+  STORE_THEMES.organic_artisan,
 ];
 
 export interface SectionBlockDefinition {
@@ -271,12 +313,27 @@ export const SECTION_BLOCK_REGISTRY: Record<StoreSectionType, SectionBlockDefini
       submitLabelEn: 'Submit Inquiry',
     }),
   },
+  blog_posts: {
+    type: 'blog_posts',
+    labelFa: 'مقالات و مجله برند',
+    labelEn: 'Journal & Articles',
+    descFa: 'نمایش آخرین مقالات منتشرشده فروشگاه با خوانشگر اختصاصی و سئو کامل برای جذب ترافیک ارگانیک.',
+    descEn: 'Showcase published brand articles with built-in reader view and structured BlogPosting SEO.',
+    createDefaultSettings: (brandFa, brandEn) => ({
+      titleFa: `مجله و راهنمای خرید ${brandFa}`,
+      titleEn: `${brandEn} Journal & Guides`,
+      subtitleFa: 'جدیدترین مقالات تخصصی، راهنمای انتخاب محصول و اخبار برند.',
+      subtitleEn: 'Product guides, behind-the-scenes stories, and brand updates.',
+      maxItems: 3,
+    }),
+  },
 };
 
 export const SECTION_BLOCK_LIST: SectionBlockDefinition[] = [
   SECTION_BLOCK_REGISTRY.hero,
   SECTION_BLOCK_REGISTRY.categories,
   SECTION_BLOCK_REGISTRY.featured_products,
+  SECTION_BLOCK_REGISTRY.blog_posts,
   SECTION_BLOCK_REGISTRY.trust_badges,
   SECTION_BLOCK_REGISTRY.promo_strip,
   SECTION_BLOCK_REGISTRY.testimonials,

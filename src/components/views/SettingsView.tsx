@@ -4,6 +4,8 @@ import {
   ArrowUp,
   Bot,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Download,
   Edit3,
@@ -234,6 +236,10 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
   }, [uiConfig]);
 
   const [activeSessions, setActiveSessions] = useState<ActiveSessionSummary[]>([]);
+  const [sessionsPage, setSessionsPage] = useState(1);
+  const [sessionsTotal, setSessionsTotal] = useState(0);
+  const [sessionsTotalPages, setSessionsTotalPages] = useState(1);
+  const SESSIONS_PAGE_SIZE = 6;
   const [sessionsLoading, setSessionsLoading] = useState(false);
   const [sessionsError, setSessionsError] = useState<string | null>(null);
   const [sessionBusyId, setSessionBusyId] = useState<string | null>(null);
@@ -346,8 +352,13 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
     if (tab === 'security') {
       setSessionsLoading(true);
       setSessionsError(null);
-      fetchActiveSessions()
-        .then((rows) => setActiveSessions(rows))
+      fetchActiveSessions(sessionsPage, SESSIONS_PAGE_SIZE)
+        .then((res) => {
+          setActiveSessions(res.sessions);
+          setSessionsTotal(res.total);
+          setSessionsPage(res.page);
+          setSessionsTotalPages(res.totalPages);
+        })
         .catch((err) =>
           setSessionsError(
             err instanceof Error ? err.message : 'Unable to load active sessions.',
@@ -378,6 +389,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
     }
   }, [
     tab,
+    sessionsPage,
     state.config.id,
     canManageSettings,
     fetchGovernance,
@@ -525,8 +537,11 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
     setSessionBusyId(sessionId);
     setSessionsError(null);
     try {
-      const remaining = await revokeSessionById(sessionId);
-      setActiveSessions(remaining);
+      const res = await revokeSessionById(sessionId, sessionsPage, SESSIONS_PAGE_SIZE);
+      setActiveSessions(res.sessions);
+      setSessionsTotal(res.total);
+      setSessionsPage(res.page);
+      setSessionsTotalPages(res.totalPages);
     } catch (err) {
       setSessionsError(
         err instanceof Error ? err.message : 'Failed to revoke session.',
@@ -540,8 +555,11 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
     setRevokingOthers(true);
     setSessionsError(null);
     try {
-      const remaining = await revokeOtherSessions();
-      setActiveSessions(remaining);
+      const res = await revokeOtherSessions();
+      setActiveSessions(res.sessions);
+      setSessionsTotal(res.total);
+      setSessionsPage(res.page);
+      setSessionsTotalPages(res.totalPages);
     } catch (err) {
       setSessionsError(
         err instanceof Error ? err.message : 'Failed to revoke other sessions.',
@@ -567,12 +585,15 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
 
     setPwBusy(true);
     try {
-      const updatedSessions = await changePassword({
+      const res = await changePassword({
         currentPassword,
         newPassword,
         revokeOtherSessions: revokeOthersOnPwChange,
       });
-      setActiveSessions(updatedSessions);
+      setActiveSessions(res.sessions);
+      setSessionsTotal(res.total);
+      setSessionsPage(res.page);
+      setSessionsTotalPages(res.totalPages);
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
@@ -1604,11 +1625,12 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                   <span>{t(locale, 'activeSessionsTitle')}</span>
                 </h3>
                 <p className="text-[12.5px] text-[#6e6e73] mt-0.5 tabular-nums">
-                  {activeSessions.length} {t(locale, 'activeSessionsCountLabel')} ({user?.email ?? ''})
+                  {formatNumber(sessionsTotal || activeSessions.length, locale)}{' '}
+                  {t(locale, 'activeSessionsCountLabel')} ({user?.email ?? ''})
                 </p>
               </div>
 
-              {activeSessions.length > 1 && (
+              {(sessionsTotal > 1 || activeSessions.length > 1) && (
                 <button
                   type="button"
                   disabled={revokingOthers}
@@ -1640,58 +1662,93 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                 {t(locale, 'noSessionsFound')}
               </div>
             ) : (
-              <div className="divide-y divide-[#f5f5f7]">
-                {activeSessions.map((s) => (
-                  <div
-                    key={s.id}
-                    className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                  >
-                    <div className="space-y-1 min-w-0">
-                      <div className="text-[14px] font-medium text-[#1d1d1f] flex flex-wrap items-center gap-2">
-                        <span>{s.deviceLabel}</span>
-                        {s.isCurrent && (
-                          <>
-                            <span aria-hidden="true" className="text-[#86868b]">
-                              ·
-                            </span>
-                            <span className="text-[12.5px] font-semibold text-[#0066cc]">
-                              {t(locale, 'currentDeviceLabel')}
-                            </span>
-                          </>
-                        )}
-                      </div>
-                      <div className="text-[12px] text-[#6e6e73] flex flex-wrap items-center gap-2 tabular-nums">
-                        <span className="font-mono" dir="ltr">
-                          IP: {s.ipAddress}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>
-                          {t(locale, 'lastSeenPrefix')}{' '}
-                          {formatDate(s.lastSeenAt, calendar, locale, true)}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>
-                          {t(locale, 'expiresPrefix')}{' '}
-                          {formatDate(s.expiresAt, calendar, locale)}
-                        </span>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={sessionBusyId === s.id}
-                      onClick={() => void handleRevokeSession(s.id)}
-                      className="px-3.5 py-1.5 text-[12px] font-medium text-rose-700 bg-[#f5f5f7] rounded-full hover:bg-rose-50 disabled:opacity-60 whitespace-nowrap self-start sm:self-auto"
+              <>
+                <div className="divide-y divide-[#f5f5f7]">
+                  {activeSessions.map((s) => (
+                    <div
+                      key={s.id}
+                      className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
-                      {sessionBusyId === s.id
-                        ? t(locale, 'revokingEllipsis')
-                        : s.isCurrent
-                          ? t(locale, 'signOutThisDeviceBtn')
-                          : t(locale, 'revokeSessionBtn')}
-                    </button>
+                      <div className="space-y-1 min-w-0">
+                        <div className="text-[14px] font-medium text-[#1d1d1f] flex flex-wrap items-center gap-2">
+                          <span>{s.deviceLabel}</span>
+                          {s.isCurrent && (
+                            <>
+                              <span aria-hidden="true" className="text-[#86868b]">
+                                ·
+                              </span>
+                              <span className="text-[12.5px] font-semibold text-[#0066cc]">
+                                {t(locale, 'currentDeviceLabel')}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                        <div className="text-[12px] text-[#6e6e73] flex flex-wrap items-center gap-2 tabular-nums">
+                          <span className="font-mono" dir="ltr">
+                            IP: {s.ipAddress}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            {t(locale, 'lastSeenPrefix')}{' '}
+                            {formatDate(s.lastSeenAt, calendar, locale, true)}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            {t(locale, 'expiresPrefix')}{' '}
+                            {formatDate(s.expiresAt, calendar, locale)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={sessionBusyId === s.id}
+                        onClick={() => void handleRevokeSession(s.id)}
+                        className="px-3.5 py-1.5 text-[12px] font-medium text-rose-700 bg-[#f5f5f7] rounded-full hover:bg-rose-50 disabled:opacity-60 whitespace-nowrap self-start sm:self-auto"
+                      >
+                        {sessionBusyId === s.id
+                          ? t(locale, 'revokingEllipsis')
+                          : s.isCurrent
+                            ? t(locale, 'signOutThisDeviceBtn')
+                            : t(locale, 'revokeSessionBtn')}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {sessionsTotalPages > 1 && (
+                  <div className="px-6 py-3.5 border-t border-[#f5f5f7] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-[#6e6e73]">
+                    <span className="tabular-nums">
+                      {t(locale, 'pageLabel')} {formatNumber(sessionsPage, locale)}{' '}
+                      {t(locale, 'ofLabel')} {formatNumber(sessionsTotalPages, locale)} ·{' '}
+                      {formatNumber(sessionsTotal, locale)}{' '}
+                      {t(locale, 'activeSessionsCountLabel')}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={sessionsLoading || sessionsPage <= 1}
+                        onClick={() => setSessionsPage((p) => Math.max(1, p - 1))}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#d2d2d7] bg-white text-[#1d1d1f] font-medium hover:bg-[#f5f5f7] disabled:opacity-45"
+                      >
+                        <ChevronRight className="w-3.5 h-3.5 ltr:rotate-180" />
+                        <span>{t(locale, 'prevPage')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={sessionsLoading || sessionsPage >= sessionsTotalPages}
+                        onClick={() =>
+                          setSessionsPage((p) => Math.min(sessionsTotalPages, p + 1))
+                        }
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#d2d2d7] bg-white text-[#1d1d1f] font-medium hover:bg-[#f5f5f7] disabled:opacity-45"
+                      >
+                        <span>{t(locale, 'nextPage')}</span>
+                        <ChevronLeft className="w-3.5 h-3.5 ltr:rotate-180" />
+                      </button>
+                    </div>
                   </div>
-                ))}
-              </div>
+                )}
+              </>
             )}
           </div>
         </div>

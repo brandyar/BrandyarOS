@@ -375,6 +375,9 @@ export interface CatalogItem {
   isFeatured?: boolean;
   compareAtPriceUsd?: number;
   storeDescription?: BilingualText;
+  storeSlug?: string;
+  seoTitle?: BilingualText;
+  seoDescription?: BilingualText;
   projectTemplateTasks?: BilingualText[];
   variants?: ProductVariant[];
   warehouseStocks?: WarehouseStock[];
@@ -964,7 +967,12 @@ export interface CreateApiKeyResult {
 
 // --- Online Storefront, Modular Website Builder & Customer Portal (Phase 3.6) ---
 
-export type StoreThemeId = 'minimal_apple' | 'modern_retail' | 'b2b_catalog';
+export type StoreThemeId =
+  | 'minimal_apple'
+  | 'modern_retail'
+  | 'b2b_catalog'
+  | 'luxury_atelier'
+  | 'organic_artisan';
 export type StoreButtonStyle = 'pill' | 'rounded' | 'sharp';
 export type StoreSectionType =
   | 'hero'
@@ -975,7 +983,8 @@ export type StoreSectionType =
   | 'testimonials'
   | 'faq'
   | 'rich_text'
-  | 'lead_form';
+  | 'lead_form'
+  | 'blog_posts';
 
 export interface StoreSectionBlock {
   id: string;
@@ -1065,6 +1074,8 @@ export interface StoreConfig {
   contactAddress: BilingualText;
   seoTitle: BilingualText;
   seoDescription: BilingualText;
+  seoOgImageUrl?: string;
+  robotsDisallow: boolean;
   shippingMethods: StoreShippingMethod[];
   enableCod: boolean;
   enableOnlineQuoteAccept: boolean;
@@ -1079,8 +1090,49 @@ export interface StorePage {
   published: boolean;
   showInNav: boolean;
   sortOrder: number;
+  seoTitle?: BilingualText;
+  seoDescription?: BilingualText;
   sections: StoreSectionBlock[];
   updatedAt: string;
+}
+
+export interface StoreBlogPost {
+  id: string;
+  slug: string;
+  title: BilingualText;
+  excerpt: BilingualText;
+  body: BilingualText;
+  coverImageUrl?: string;
+  category: BilingualText;
+  authorName: string;
+  published: boolean;
+  publishedAt?: string;
+  seoTitle?: BilingualText;
+  seoDescription?: BilingualText;
+  updatedAt: string;
+  createdAt: string;
+}
+
+export interface StoreProductReview {
+  id: string;
+  catalogItemId: string;
+  productName?: BilingualText;
+  productSku?: string;
+  authorName: string;
+  authorEmail?: string;
+  rating: number;
+  title: string;
+  comment: string;
+  verifiedPurchase: boolean;
+  status: 'pending' | 'approved' | 'rejected';
+  replyText?: string;
+  repliedAt?: string;
+  createdAt: string;
+}
+
+export interface ProductReviewSummary {
+  averageRating: number;
+  reviewCount: number;
 }
 
 export interface CustomerPortalTokenSummary {
@@ -1102,6 +1154,8 @@ export interface CustomerPortalTokenSummary {
 export interface WebsiteStudioOverview {
   storeConfig: StoreConfig;
   pages: StorePage[];
+  blogPosts: StoreBlogPost[];
+  reviews: StoreProductReview[];
   portalTokens: CustomerPortalTokenSummary[];
   paymentGateways: StorePaymentGatewayConfig[];
   recentTransactions: StorePaymentTransactionSummary[];
@@ -1112,11 +1166,17 @@ export interface WebsiteStudioOverview {
     subdomainUrl: string | null;
     customDomainTargetHost: string | null;
   };
+  seoEndpoints: {
+    sitemapPath: string;
+    robotsPath: string;
+  };
   stats: {
     publishedProducts: number;
     featuredProducts: number;
     activePortalLinks: number;
     storefrontOrders: number;
+    publishedPosts: number;
+    pendingReviews: number;
   };
 }
 
@@ -1129,11 +1189,16 @@ export interface PublicStorefrontProduct {
   unitPriceUsd: number;
   compareAtPriceUsd?: number;
   storeDescription?: BilingualText;
+  storeSlug?: string;
+  seoTitle?: BilingualText;
+  seoDescription?: BilingualText;
   imageUrl?: string;
   isFeatured: boolean;
   trackInventory: boolean;
   availableStock: number;
   hasVariants: boolean;
+  averageRating?: number;
+  reviewCount?: number;
   variants: Array<{
     id: string;
     sku: string;
@@ -1148,6 +1213,8 @@ export interface PublicStorefrontPayload {
   store: StoreConfig;
   homePage: StorePage;
   pages: StorePage[];
+  blogPosts: StoreBlogPost[];
+  reviews: StoreProductReview[];
   leadForms: PublicStoreLeadForm[];
   shippingMethods: StoreShippingMethod[];
   paymentMethods: PublicPaymentMethod[];

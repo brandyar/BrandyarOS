@@ -3,14 +3,18 @@ import { AlertCircle, ArrowLeft, CheckCircle2, Loader2, X } from 'lucide-react';
 import {
   apiCheckoutPublicStorefront,
   apiGetPublicStorefront,
+  apiSubmitPublicProductReview,
   apiSubmitPublicStoreInquiry,
 } from '../lib/api';
+import { pickText } from '../lib/format';
 import { t } from '../lib/i18n';
 import type { Locale, PublicStorefrontPayload } from '../types/os';
 import {
+  getProductRouteKey,
   StorefrontRenderer,
   type StorefrontCheckoutPayload,
   type StorefrontInquiryPayload,
+  type StorefrontReviewPayload,
 } from './storefront/StorefrontRenderer';
 
 interface PublicStorefrontScreenProps {
@@ -37,6 +41,20 @@ export function PublicStorefrontScreen({
       return new URLSearchParams(window.location.search).get('page')?.trim() || 'home';
     } catch {
       return 'home';
+    }
+  });
+  const [activePostSlug, setActivePostSlug] = useState<string | null>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('post')?.trim() || null;
+    } catch {
+      return null;
+    }
+  });
+  const [activeProductSlug, setActiveProductSlug] = useState<string | null>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('product')?.trim() || null;
+    } catch {
+      return null;
     }
   });
   const [paymentBanner, setPaymentBanner] = useState<'paid' | 'failed' | null>(() => {
@@ -86,14 +104,96 @@ export function PublicStorefrontScreen({
     return matched ?? data.homePage;
   }, [data, activePageSlug]);
 
+  // Keep browser tab title synchronized with active product / article / page / store
+  useEffect(() => {
+    if (!data) return;
+    const brandName = pickText(data.store.brandName, locale);
+    const brandTitle =
+      (data.store.seoTitle ? pickText(data.store.seoTitle, locale) : '') || brandName;
+    if (activeProductSlug) {
+      const normalized = activeProductSlug.trim().toLowerCase();
+      const prod = data.products.find(
+        (p) =>
+          (p.storeSlug && p.storeSlug.trim().toLowerCase() === normalized) ||
+          getProductRouteKey(p).toLowerCase() === normalized ||
+          p.sku.trim().toLowerCase() === normalized ||
+          p.id === activeProductSlug,
+      );
+      if (prod) {
+        const prodTitle =
+          (prod.seoTitle ? pickText(prod.seoTitle, locale) : '') ||
+          pickText(prod.name, locale);
+        document.title = `${prodTitle} | ${brandName}`;
+        return;
+      }
+    }
+    if (activePostSlug) {
+      const post = data.blogPosts.find((p) => p.slug === activePostSlug);
+      if (post) {
+        const postTitle =
+          (post.seoTitle ? pickText(post.seoTitle, locale) : '') ||
+          pickText(post.title, locale);
+        document.title = `${postTitle} | ${brandName}`;
+        return;
+      }
+    }
+    if (activePage && !activePage.isHome) {
+      const pageTitle =
+        (activePage.seoTitle ? pickText(activePage.seoTitle, locale) : '') ||
+        pickText(activePage.title, locale);
+      document.title = `${pageTitle} | ${brandName}`;
+      return;
+    }
+    document.title = brandTitle;
+  }, [data, activePage, activePostSlug, activeProductSlug, locale]);
+
   const handleSelectPage = (nextSlug: string) => {
     setActivePageSlug(nextSlug);
+    setActivePostSlug(null);
+    setActiveProductSlug(null);
     try {
       const url = new URL(window.location.href);
+      url.searchParams.delete('post');
+      url.searchParams.delete('product');
       if (nextSlug === 'home') {
         url.searchParams.delete('page');
       } else {
         url.searchParams.set('page', nextSlug);
+      }
+      window.history.replaceState(null, '', url.pathname + url.search);
+    } catch {
+      // ignore
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSelectPost = (nextPostSlug: string | null) => {
+    setActivePostSlug(nextPostSlug);
+    if (nextPostSlug) setActiveProductSlug(null);
+    try {
+      const url = new URL(window.location.href);
+      if (nextPostSlug) {
+        url.searchParams.delete('product');
+        url.searchParams.set('post', nextPostSlug);
+      } else {
+        url.searchParams.delete('post');
+      }
+      window.history.replaceState(null, '', url.pathname + url.search);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSelectProduct = (nextProductSlug: string | null) => {
+    setActiveProductSlug(nextProductSlug);
+    if (nextProductSlug) setActivePostSlug(null);
+    try {
+      const url = new URL(window.location.href);
+      if (nextProductSlug) {
+        url.searchParams.delete('post');
+        url.searchParams.set('product', nextProductSlug);
+      } else {
+        url.searchParams.delete('product');
       }
       window.history.replaceState(null, '', url.pathname + url.search);
     } catch {
@@ -112,6 +212,10 @@ export function PublicStorefrontScreen({
 
   const handleLeadInquiry = async (payload: StorefrontInquiryPayload) => {
     await apiSubmitPublicStoreInquiry(slug, payload);
+  };
+
+  const handleSubmitProductReview = async (payload: StorefrontReviewPayload) => {
+    await apiSubmitPublicProductReview(slug, payload);
   };
 
   const handleOpenPaymentUrl = (url: string) => {
@@ -216,6 +320,12 @@ export function PublicStorefrontScreen({
         leadForms={data.leadForms}
         shippingMethods={data.shippingMethods}
         paymentMethods={data.paymentMethods}
+        blogPosts={data.blogPosts}
+        reviews={data.reviews}
+        activePostSlug={activePostSlug}
+        onSelectPost={handleSelectPost}
+        activeProductSlug={activeProductSlug}
+        onSelectProduct={handleSelectProduct}
         categories={data.categories}
         products={data.products}
         locale={locale}
@@ -223,6 +333,7 @@ export function PublicStorefrontScreen({
         onLocaleChange={setLocale}
         onCheckout={handleCheckout}
         onSubmitLeadInquiry={handleLeadInquiry}
+        onSubmitProductReview={handleSubmitProductReview}
         onOpenPortalToken={onOpenPortalToken}
         onOpenPaymentUrl={handleOpenPaymentUrl}
       />

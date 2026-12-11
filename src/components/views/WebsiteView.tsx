@@ -2,7 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  BookOpen,
   Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   CreditCard,
   Edit3,
@@ -15,6 +19,7 @@ import {
   LayoutTemplate,
   Link2,
   Loader2,
+  MessageSquare,
   Monitor,
   Package,
   Palette,
@@ -29,20 +34,28 @@ import {
   Trash2,
   Truck,
   X,
+  XCircle,
 } from 'lucide-react';
+import heroArtisanImg from '../../assets/images/store_hero_artisan_1796821882323.jpg';
+import heroAtelierImg from '../../assets/images/store_hero_atelier_1796821871391.jpg';
 import heroB2bImg from '../../assets/images/store_hero_b2b_1796811814377.jpg';
 import heroMinimalImg from '../../assets/images/store_hero_minimal_1796811813965.jpg';
 import heroRetailImg from '../../assets/images/store_hero_retail_1796811814252.jpg';
 import {
   apiApplyStoreTheme,
+  apiCreateStoreBlogPost,
   apiCreateStorePage,
+  apiDeleteStoreBlogPost,
   apiDeleteStorePage,
+  apiDeleteStoreReview,
   apiGetWebsiteOverview,
   apiIssueCustomerPortalToken,
+  apiModerateStoreReview,
   apiRevokeCustomerPortalToken,
   apiSaveStorePage,
   apiSaveStorePaymentGateway,
   apiSaveStoreShippingMethods,
+  apiUpdateStoreBlogPost,
   apiUpdateStoreCatalogItem,
   apiUpdateStoreConfig,
   apiVerifyStoreDomain,
@@ -62,6 +75,7 @@ import type {
   PaymentGatewayProvider,
   PublicPaymentMethod,
   PublicStorefrontProduct,
+  StoreBlogPost,
   StoreButtonStyle,
   StoreConfig,
   StorePage,
@@ -71,13 +85,18 @@ import type {
   StoreThemeId,
   WebsiteStudioOverview,
 } from '../../types/os';
-import { StorefrontRenderer } from '../storefront/StorefrontRenderer';
+import {
+  getProductRouteKey,
+  StorefrontRenderer,
+} from '../storefront/StorefrontRenderer';
 import { SearchableSelect } from '../ui/SearchableSelect';
 
 const THEME_PREVIEW_IMG: Record<StoreThemeId, string> = {
   minimal_apple: heroMinimalImg,
   modern_retail: heroRetailImg,
   b2b_catalog: heroB2bImg,
+  luxury_atelier: heroAtelierImg,
+  organic_artisan: heroArtisanImg,
 };
 
 const ACCENT_SWATCHES = [
@@ -140,6 +159,14 @@ export function WebsiteView({
   const [enableCod, setEnableCod] = useState(true);
   const [enableOnlineQuoteAccept, setEnableOnlineQuoteAccept] = useState(true);
 
+  // Store-wide Technical SEO draft state
+  const [seoTitleFa, setSeoTitleFa] = useState('');
+  const [seoTitleEn, setSeoTitleEn] = useState('');
+  const [seoDescriptionFa, setSeoDescriptionFa] = useState('');
+  const [seoDescriptionEn, setSeoDescriptionEn] = useState('');
+  const [seoOgImageUrl, setSeoOgImageUrl] = useState('');
+  const [robotsDisallow, setRobotsDisallow] = useState(false);
+
   // Multi-Page Builder draft state
   const [activePageId, setActivePageId] = useState<string>('');
   const [pageTitleFa, setPageTitleFa] = useState('');
@@ -147,10 +174,39 @@ export function WebsiteView({
   const [pageSlug, setPageSlug] = useState('home');
   const [pageShowInNav, setPageShowInNav] = useState(true);
   const [pagePublished, setPagePublished] = useState(true);
+  const [pageSeoOpen, setPageSeoOpen] = useState(false);
+  const [pageSeoTitleFa, setPageSeoTitleFa] = useState('');
+  const [pageSeoTitleEn, setPageSeoTitleEn] = useState('');
+  const [pageSeoDescFa, setPageSeoDescFa] = useState('');
+  const [pageSeoDescEn, setPageSeoDescEn] = useState('');
   const [draftSections, setDraftSections] = useState<StoreSectionBlock[]>([]);
   const [selectedSectionId, setSelectedSectionId] = useState<string | null>(null);
   const [previewViewport, setPreviewViewport] = useState<'desktop' | 'mobile'>('desktop');
   const [addBlockOpen, setAddBlockOpen] = useState(false);
+
+  // Blog Articles modal state
+  const [blogModalOpen, setBlogModalOpen] = useState(false);
+  const [editingPost, setEditingPost] = useState<StoreBlogPost | null>(null);
+  const [postTitleFa, setPostTitleFa] = useState('');
+  const [postTitleEn, setPostTitleEn] = useState('');
+  const [postSlug, setPostSlug] = useState('');
+  const [postCategoryFa, setPostCategoryFa] = useState('');
+  const [postCategoryEn, setPostCategoryEn] = useState('');
+  const [postExcerptFa, setPostExcerptFa] = useState('');
+  const [postExcerptEn, setPostExcerptEn] = useState('');
+  const [postBodyFa, setPostBodyFa] = useState('');
+  const [postBodyEn, setPostBodyEn] = useState('');
+  const [postCoverImageUrl, setPostCoverImageUrl] = useState('');
+  const [postAuthorName, setPostAuthorName] = useState('');
+  const [postPublished, setPostPublished] = useState(true);
+  const [postSeoTitleFa, setPostSeoTitleFa] = useState('');
+  const [postSeoTitleEn, setPostSeoTitleEn] = useState('');
+  const [postSeoDescFa, setPostSeoDescFa] = useState('');
+  const [postSeoDescEn, setPostSeoDescEn] = useState('');
+
+  // Reviews moderation state
+  const [reviewFilter, setReviewFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
+  const [reviewReplyDrafts, setReviewReplyDrafts] = useState<Record<string, string>>({});
 
   // Create Page modal state
   const [createPageOpen, setCreatePageOpen] = useState(false);
@@ -210,6 +266,18 @@ export function WebsiteView({
   const [itemDescFa, setItemDescFa] = useState('');
   const [itemDescEn, setItemDescEn] = useState('');
   const [itemImageUrl, setItemImageUrl] = useState('');
+  const [itemStoreSlug, setItemStoreSlug] = useState('');
+  const [itemSeoTitleFa, setItemSeoTitleFa] = useState('');
+  const [itemSeoTitleEn, setItemSeoTitleEn] = useState('');
+  const [itemSeoDescFa, setItemSeoDescFa] = useState('');
+  const [itemSeoDescEn, setItemSeoDescEn] = useState('');
+
+  // Quick Per-Page SEO modal state (from SEO tab)
+  const [editingPageSeo, setEditingPageSeo] = useState<StorePage | null>(null);
+  const [editPageSeoTitleFa, setEditPageSeoTitleFa] = useState('');
+  const [editPageSeoTitleEn, setEditPageSeoTitleEn] = useState('');
+  const [editPageSeoDescFa, setEditPageSeoDescFa] = useState('');
+  const [editPageSeoDescEn, setEditPageSeoDescEn] = useState('');
 
   // Portal tab state
   const [portalPartyId, setPortalPartyId] = useState('');
@@ -228,6 +296,10 @@ export function WebsiteView({
     setPageSlug(page.slug);
     setPageShowInNav(page.showInNav !== false);
     setPagePublished(page.published !== false);
+    setPageSeoTitleFa(page.seoTitle?.fa ?? '');
+    setPageSeoTitleEn(page.seoTitle?.en ?? '');
+    setPageSeoDescFa(page.seoDescription?.fa ?? '');
+    setPageSeoDescEn(page.seoDescription?.en ?? '');
     setDraftSections(page.sections);
     setSelectedSectionId(page.sections[0]?.id ?? null);
   };
@@ -253,7 +325,23 @@ export function WebsiteView({
     setContactAddressEn(c.contactAddress.en);
     setEnableCod(c.enableCod);
     setEnableOnlineQuoteAccept(c.enableOnlineQuoteAccept);
+    setSeoTitleFa(c.seoTitle?.fa ?? '');
+    setSeoTitleEn(c.seoTitle?.en ?? '');
+    setSeoDescriptionFa(c.seoDescription?.fa ?? '');
+    setSeoDescriptionEn(c.seoDescription?.en ?? '');
+    setSeoOgImageUrl(c.seoOgImageUrl ?? '');
+    setRobotsDisallow(Boolean(c.robotsDisallow));
     setDraftShipping(c.shippingMethods ?? []);
+
+    setReviewReplyDrafts((prev) => {
+      const next = { ...prev };
+      for (const rev of data.reviews ?? []) {
+        if (next[rev.id] === undefined) {
+          next[rev.id] = rev.replyText ?? '';
+        }
+      }
+      return next;
+    });
 
     setGatewayDrafts((prev) => {
       const next = { ...prev };
@@ -282,6 +370,10 @@ export function WebsiteView({
       setPageSlug(targetPage.slug);
       setPageShowInNav(targetPage.showInNav !== false);
       setPagePublished(targetPage.published !== false);
+      setPageSeoTitleFa(targetPage.seoTitle?.fa ?? '');
+      setPageSeoTitleEn(targetPage.seoTitle?.en ?? '');
+      setPageSeoDescFa(targetPage.seoDescription?.fa ?? '');
+      setPageSeoDescEn(targetPage.seoDescription?.en ?? '');
       setDraftSections(targetPage.sections);
       setSelectedSectionId((prev) =>
         prev && targetPage.sections.some((s) => s.id === prev)
@@ -385,12 +477,15 @@ export function WebsiteView({
       return {
         id: item.id,
         sku: item.sku,
+        storeSlug: item.storeSlug,
         categoryId: item.categoryId,
         name: item.name,
         itemType: item.itemType,
         unitPriceUsd: item.unitPriceUsd,
         compareAtPriceUsd: item.compareAtPriceUsd,
         storeDescription: item.storeDescription,
+        seoTitle: item.seoTitle,
+        seoDescription: item.seoDescription,
         imageUrl: item.imageUrl,
         isFeatured: Boolean(item.isFeatured),
         trackInventory: Boolean(item.trackInventory),
@@ -447,8 +542,6 @@ export function WebsiteView({
     setErrorMsg(null);
     try {
       const fresh = await apiUpdateStoreConfig(authToken, {
-        slug,
-        enabled,
         brandNameFa,
         brandNameEn,
         taglineFa,
@@ -462,13 +555,85 @@ export function WebsiteView({
         contactEmail: contactEmail.trim() || null,
         contactAddressFa,
         contactAddressEn,
+      });
+      hydrateFromOverview(fresh);
+      showToast(t(locale, 'webConfigSaved'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to save storefront config.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveStoreAddress = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken || !canEdit) return;
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const fresh = await apiUpdateStoreConfig(authToken, {
+        slug,
+        enabled,
+      });
+      hydrateFromOverview(fresh);
+      showToast(t(locale, 'webConfigSaved'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to save store address.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveCheckoutPrefs = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken || !canEdit) return;
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const fresh = await apiUpdateStoreConfig(authToken, {
         enableCod,
         enableOnlineQuoteAccept,
       });
       hydrateFromOverview(fresh);
       showToast(t(locale, 'webConfigSaved'));
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save storefront config.');
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to save checkout settings.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openEditPageSeoModal = (pg: StorePage) => {
+    setEditingPageSeo(pg);
+    setEditPageSeoTitleFa(pg.seoTitle?.fa ?? '');
+    setEditPageSeoTitleEn(pg.seoTitle?.en ?? '');
+    setEditPageSeoDescFa(pg.seoDescription?.fa ?? '');
+    setEditPageSeoDescEn(pg.seoDescription?.en ?? '');
+  };
+
+  const handleSaveQuickPageSeo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken || !canEdit || !editingPageSeo) return;
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const fresh = await apiSaveStorePage(authToken, editingPageSeo.id, {
+        titleFa: editingPageSeo.title.fa,
+        titleEn: editingPageSeo.title.en,
+        slug: editingPageSeo.isHome ? undefined : editingPageSeo.slug,
+        showInNav: editingPageSeo.showInNav,
+        published: editingPageSeo.published,
+        seoTitleFa: editPageSeoTitleFa.trim(),
+        seoTitleEn: editPageSeoTitleEn.trim(),
+        seoDescriptionFa: editPageSeoDescFa.trim(),
+        seoDescriptionEn: editPageSeoDescEn.trim(),
+        sections: editingPageSeo.sections,
+      });
+      hydrateFromOverview(fresh);
+      setEditingPageSeo(null);
+      showToast(t(locale, 'webSeoSaved'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to save page SEO.');
     } finally {
       setSaving(false);
     }
@@ -505,6 +670,10 @@ export function WebsiteView({
         slug: currentPage.isHome ? undefined : pageSlug.trim() || currentPage.slug,
         showInNav: pageShowInNav,
         published: currentPage.isHome ? true : pagePublished,
+        seoTitleFa: pageSeoTitleFa.trim(),
+        seoTitleEn: pageSeoTitleEn.trim(),
+        seoDescriptionFa: pageSeoDescFa.trim(),
+        seoDescriptionEn: pageSeoDescEn.trim(),
         sections: draftSections,
       });
       hydrateFromOverview(fresh, currentPage.id);
@@ -513,6 +682,147 @@ export function WebsiteView({
       setErrorMsg(err instanceof Error ? err.message : 'Failed to save page layout.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSaveSeoSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken || !canEdit) return;
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const fresh = await apiUpdateStoreConfig(authToken, {
+        seoTitleFa: seoTitleFa.trim(),
+        seoTitleEn: seoTitleEn.trim(),
+        seoDescriptionFa: seoDescriptionFa.trim(),
+        seoDescriptionEn: seoDescriptionEn.trim(),
+        seoOgImageUrl: seoOgImageUrl.trim() || null,
+        robotsDisallow,
+      });
+      hydrateFromOverview(fresh);
+      showToast(t(locale, 'webSeoSaved'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to save SEO settings.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openCreateBlogModal = () => {
+    setEditingPost(null);
+    setPostTitleFa('');
+    setPostTitleEn('');
+    setPostSlug('');
+    setPostCategoryFa('مجله فروشگاه');
+    setPostCategoryEn('Journal');
+    setPostExcerptFa('');
+    setPostExcerptEn('');
+    setPostBodyFa('');
+    setPostBodyEn('');
+    setPostCoverImageUrl('');
+    setPostAuthorName(brandNameFa || brandNameEn || '');
+    setPostPublished(true);
+    setPostSeoTitleFa('');
+    setPostSeoTitleEn('');
+    setPostSeoDescFa('');
+    setPostSeoDescEn('');
+    setBlogModalOpen(true);
+  };
+
+  const openEditBlogModal = (post: StoreBlogPost) => {
+    setEditingPost(post);
+    setPostTitleFa(post.title.fa);
+    setPostTitleEn(post.title.en);
+    setPostSlug(post.slug);
+    setPostCategoryFa(post.category.fa);
+    setPostCategoryEn(post.category.en);
+    setPostExcerptFa(post.excerpt.fa);
+    setPostExcerptEn(post.excerpt.en);
+    setPostBodyFa(post.body.fa);
+    setPostBodyEn(post.body.en);
+    setPostCoverImageUrl(post.coverImageUrl ?? '');
+    setPostAuthorName(post.authorName);
+    setPostPublished(post.published);
+    setPostSeoTitleFa(post.seoTitle?.fa ?? '');
+    setPostSeoTitleEn(post.seoTitle?.en ?? '');
+    setPostSeoDescFa(post.seoDescription?.fa ?? '');
+    setPostSeoDescEn(post.seoDescription?.en ?? '');
+    setBlogModalOpen(true);
+  };
+
+  const handleSaveBlogPost = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken || !canEdit) return;
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const payload = {
+        titleFa: postTitleFa.trim() || postTitleEn.trim(),
+        titleEn: postTitleEn.trim() || postTitleFa.trim(),
+        slug: postSlug.trim(),
+        categoryFa: postCategoryFa.trim() || 'مجله',
+        categoryEn: postCategoryEn.trim() || 'Journal',
+        excerptFa: postExcerptFa.trim(),
+        excerptEn: postExcerptEn.trim(),
+        bodyFa: postBodyFa.trim(),
+        bodyEn: postBodyEn.trim(),
+        coverImageUrl: postCoverImageUrl.trim() || null,
+        authorName: postAuthorName.trim() || brandNameFa || 'Admin',
+        published: postPublished,
+        seoTitleFa: postSeoTitleFa.trim(),
+        seoTitleEn: postSeoTitleEn.trim(),
+        seoDescriptionFa: postSeoDescFa.trim(),
+        seoDescriptionEn: postSeoDescEn.trim(),
+      };
+      const fresh = editingPost
+        ? await apiUpdateStoreBlogPost(authToken, editingPost.id, payload)
+        : await apiCreateStoreBlogPost(authToken, payload);
+      hydrateFromOverview(fresh);
+      setBlogModalOpen(false);
+      showToast(t(locale, 'webPostSaved'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to save article.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteBlogPost = async (postId: string) => {
+    if (!authToken || !canEdit) return;
+    setErrorMsg(null);
+    try {
+      const fresh = await apiDeleteStoreBlogPost(authToken, postId);
+      hydrateFromOverview(fresh);
+      showToast(t(locale, 'webPostDeleted'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to delete article.');
+    }
+  };
+
+  const handleModerateReview = async (
+    reviewId: string,
+    patch: { status?: 'pending' | 'approved' | 'rejected'; replyText?: string | null },
+  ) => {
+    if (!authToken || !canEdit) return;
+    setErrorMsg(null);
+    try {
+      const fresh = await apiModerateStoreReview(authToken, reviewId, patch);
+      hydrateFromOverview(fresh);
+      showToast(t(locale, 'webReviewUpdated'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to update review.');
+    }
+  };
+
+  const handleDeleteReview = async (reviewId: string) => {
+    if (!authToken || !canEdit) return;
+    setErrorMsg(null);
+    try {
+      const fresh = await apiDeleteStoreReview(authToken, reviewId);
+      hydrateFromOverview(fresh);
+      showToast(t(locale, 'webReviewDeleted'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to delete review.');
     }
   };
 
@@ -776,6 +1086,11 @@ export function WebsiteView({
     setItemDescFa(item.storeDescription?.fa ?? '');
     setItemDescEn(item.storeDescription?.en ?? '');
     setItemImageUrl(item.imageUrl ?? '');
+    setItemStoreSlug(item.storeSlug ?? '');
+    setItemSeoTitleFa(item.seoTitle?.fa ?? '');
+    setItemSeoTitleEn(item.seoTitle?.en ?? '');
+    setItemSeoDescFa(item.seoDescription?.fa ?? '');
+    setItemSeoDescEn(item.seoDescription?.en ?? '');
   };
 
   const handleSaveItemDetails = async (e: React.FormEvent) => {
@@ -795,6 +1110,11 @@ export function WebsiteView({
         storeDescriptionFa: itemDescFa.trim() || null,
         storeDescriptionEn: itemDescEn.trim() || null,
         imageUrl: itemImageUrl.trim() || null,
+        storeSlug: itemStoreSlug.trim() || null,
+        seoTitleFa: itemSeoTitleFa.trim() || null,
+        seoTitleEn: itemSeoTitleEn.trim() || null,
+        seoDescriptionFa: itemSeoDescFa.trim() || null,
+        seoDescriptionEn: itemSeoDescEn.trim() || null,
       });
       setOverview(res.overview);
       applyWorkspaceState(res.state);
@@ -911,6 +1231,10 @@ export function WebsiteView({
     { id: 'theme', label: t(locale, 'webTabTheme'), icon: Palette },
     { id: 'builder', label: t(locale, 'webTabBuilder'), icon: LayoutTemplate },
     { id: 'catalog', label: t(locale, 'webTabCatalog'), icon: Package },
+    { id: 'blog', label: t(locale, 'webTabBlog'), icon: BookOpen },
+    { id: 'reviews', label: t(locale, 'webTabReviews'), icon: MessageSquare },
+    { id: 'seo', label: t(locale, 'webTabSeo'), icon: Search },
+    { id: 'domains', label: t(locale, 'webTabDomains'), icon: Globe },
     { id: 'commerce', label: t(locale, 'webTabCommerce'), icon: CreditCard },
     { id: 'portal', label: t(locale, 'webTabPortal'), icon: KeyRound },
   ];
@@ -1104,55 +1428,22 @@ export function WebsiteView({
             </div>
           </div>
 
-          {/* Store Identity, URL, Colors & Checkout Preferences */}
+          {/* Brand Identity, Colors & Contact Details */}
           <form
             onSubmit={handleSaveConfig}
             className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-6"
           >
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f0f0f3] pb-4">
-              <div>
-                <h2 className="text-[16px] font-semibold">
-                  {t(locale, 'webStoreIdentityTitle')}
-                </h2>
-                <p className="text-[12px] text-[#6e6e73] mt-0.5">
-                  {t(locale, 'webStoreIdentityDesc')}
-                </p>
-              </div>
-              <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={enabled}
-                  onChange={(e) => setEnabled(e.target.checked)}
-                  disabled={!canEdit}
-                  className="w-4 h-4 accent-[#0071e3]"
-                />
-                <span className="text-[13px] font-medium">
-                  {t(locale, 'webStorePublishedToggle')}
-                </span>
-              </label>
+            <div className="border-b border-[#f0f0f3] pb-4">
+              <h2 className="text-[16px] font-semibold">
+                {t(locale, 'webStoreIdentityTitle')}
+              </h2>
+              <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                {t(locale, 'webStoreIdentityDesc')}
+              </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
-                  {t(locale, 'webStoreSlugLabel')}
-                </label>
-                <div className="flex items-center gap-2">
-                  <span className="text-[12px] font-mono text-[#6e6e73]" dir="ltr">
-                    /?store=
-                  </span>
-                  <input
-                    type="text"
-                    dir="ltr"
-                    value={slug}
-                    onChange={(e) => setSlug(e.target.value)}
-                    disabled={!canEdit}
-                    className="flex-1 h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] font-mono outline-none focus:border-[#0071e3]"
-                  />
-                </div>
-              </div>
-
-              <div>
+              <div className="md:col-span-2">
                 <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
                   {t(locale, 'webLogoUrlLabel')}
                 </label>
@@ -1369,32 +1660,6 @@ export function WebsiteView({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-6 pt-2 border-t border-[#f0f0f3]">
-              <label className="inline-flex items-center gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={enableCod}
-                  onChange={(e) => setEnableCod(e.target.checked)}
-                  disabled={!canEdit}
-                  className="w-4 h-4 accent-[#0071e3]"
-                />
-                <span className="text-[13px]">{t(locale, 'webEnableCodToggle')}</span>
-              </label>
-
-              <label className="inline-flex items-center gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={enableOnlineQuoteAccept}
-                  onChange={(e) => setEnableOnlineQuoteAccept(e.target.checked)}
-                  disabled={!canEdit}
-                  className="w-4 h-4 accent-[#0071e3]"
-                />
-                <span className="text-[13px]">
-                  {t(locale, 'webEnableQuoteAcceptToggle')}
-                </span>
-              </label>
-            </div>
-
             {canEdit && (
               <div className="flex justify-end pt-2">
                 <button
@@ -1547,6 +1812,78 @@ export function WebsiteView({
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>{t(locale, 'webDeletePageConfirm')}</span>
                       </button>
+                    )}
+                  </div>
+
+                  {/* Collapsible Per-Page SEO Metadata */}
+                  <div className="pt-2 border-t border-[#f0f0f3]">
+                    <button
+                      type="button"
+                      onClick={() => setPageSeoOpen((v) => !v)}
+                      className="w-full flex items-center justify-between text-[11px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                    >
+                      <span>{t(locale, 'webPageSeoToggle')}</span>
+                      {pageSeoOpen ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                    {pageSeoOpen && (
+                      <div className="mt-2.5 space-y-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[10px] text-[#6e6e73] mb-0.5">
+                              {t(locale, 'webSeoTitleFa')}
+                            </label>
+                            <input
+                              type="text"
+                              value={pageSeoTitleFa}
+                              onChange={(e) => setPageSeoTitleFa(e.target.value)}
+                              disabled={!canEdit}
+                              className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[11px]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] text-[#6e6e73] mb-0.5">
+                              {t(locale, 'webSeoTitleEn')}
+                            </label>
+                            <input
+                              type="text"
+                              dir="ltr"
+                              value={pageSeoTitleEn}
+                              onChange={(e) => setPageSeoTitleEn(e.target.value)}
+                              disabled={!canEdit}
+                              className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[11px]"
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-[#6e6e73] mb-0.5">
+                            {t(locale, 'webSeoDescFa')}
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={pageSeoDescFa}
+                            onChange={(e) => setPageSeoDescFa(e.target.value)}
+                            disabled={!canEdit}
+                            className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[11px] resize-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-[#6e6e73] mb-0.5">
+                            {t(locale, 'webSeoDescEn')}
+                          </label>
+                          <textarea
+                            rows={2}
+                            dir="ltr"
+                            value={pageSeoDescEn}
+                            onChange={(e) => setPageSeoDescEn(e.target.value)}
+                            disabled={!canEdit}
+                            className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[11px] resize-none"
+                          />
+                        </div>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -1957,6 +2294,48 @@ export function WebsiteView({
                         </div>
                       </div>
                     )}
+
+                    {selectedSection.type === 'blog_posts' && (
+                      <div className="space-y-3 pt-1">
+                        <div>
+                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            {t(locale, 'webFieldSubtitleFa')}
+                          </label>
+                          <input
+                            type="text"
+                            value={String(selectedSection.settings.subtitleFa ?? '')}
+                            onChange={(e) =>
+                              updateSectionSetting(
+                                selectedSection.id,
+                                'subtitleFa',
+                                e.target.value,
+                              )
+                            }
+                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            {t(locale, 'quantity')}
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={12}
+                            dir="ltr"
+                            value={Number(selectedSection.settings.maxItems ?? 3)}
+                            onChange={(e) =>
+                              updateSectionSetting(
+                                selectedSection.id,
+                                'maxItems',
+                                Math.max(1, Math.min(12, Number(e.target.value) || 3)),
+                              )
+                            }
+                            className="w-28 h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] tabular-nums"
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -2021,6 +2400,8 @@ export function WebsiteView({
                   leadForms={overview.leadForms}
                   shippingMethods={draftShipping.filter((m) => m.enabled)}
                   paymentMethods={previewPaymentMethods}
+                  blogPosts={(overview.blogPosts ?? []).filter((p) => p.published)}
+                  reviews={(overview.reviews ?? []).filter((r) => r.status === 'approved')}
                   categories={previewCategories}
                   products={previewProducts}
                   locale={locale}
@@ -2165,15 +2546,28 @@ export function WebsiteView({
                         </button>
                       </td>
                       <td className="py-3.5 px-4 text-end">
-                        <button
-                          type="button"
-                          disabled={!canEdit}
-                          onClick={() => openEditItemModal(item)}
-                          className="h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px] font-medium inline-flex items-center gap-1.5 hover:bg-[#f5f5f7]"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>{t(locale, 'edit')}</span>
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          {isPub && (
+                            <a
+                              href={`/?store=${encodeURIComponent(overview.storeConfig.slug)}&product=${encodeURIComponent(getProductRouteKey(item))}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              title={t(locale, 'storeViewProductPage')}
+                              className="h-8 w-8 rounded-full border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#f5f5f7]"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            disabled={!canEdit}
+                            onClick={() => openEditItemModal(item)}
+                            className="h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px] font-medium inline-flex items-center gap-1.5 hover:bg-[#f5f5f7]"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>{t(locale, 'edit')}</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -2185,11 +2579,744 @@ export function WebsiteView({
       )}
 
       {/* ===================================================================== */}
-      {/* TAB 4: DOMAINS, SHIPPING RULES & PAYMENT GATEWAYS                     */}
+      {/* TAB 6: TECHNICAL SEO, PAGE-BY-PAGE SEO & PRODUCT-BY-PRODUCT SEO       */}
       {/* ===================================================================== */}
-      {activeTab === 'commerce' && (
+      {activeTab === 'seo' && (
         <div className="space-y-6">
-          {/* Card 1: Subdomains & White-Label Custom Domain */}
+          {/* Card 1: Technical SEO & Search Indexing */}
+          <form
+            onSubmit={handleSaveSeoSettings}
+            className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-5"
+          >
+            <div>
+              <h2 className="text-[16px] font-semibold flex items-center gap-2">
+                <Globe className="w-4 h-4 text-[#0071e3]" />
+                <span>{t(locale, 'webSeoSectionTitle')}</span>
+              </h2>
+              <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                {t(locale, 'webSeoSectionDesc')}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'webSeoTitleFa')}
+                </label>
+                <input
+                  type="text"
+                  value={seoTitleFa}
+                  onChange={(e) => setSeoTitleFa(e.target.value)}
+                  disabled={!canEdit}
+                  placeholder={brandNameFa}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'webSeoTitleEn')}
+                </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={seoTitleEn}
+                  onChange={(e) => setSeoTitleEn(e.target.value)}
+                  disabled={!canEdit}
+                  placeholder={brandNameEn}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <span>{t(locale, 'webSeoDescFa')}</span>
+                  <span className="text-[11px] tabular-nums">{seoDescriptionFa.length}</span>
+                </div>
+                <textarea
+                  rows={2}
+                  value={seoDescriptionFa}
+                  onChange={(e) => setSeoDescriptionFa(e.target.value)}
+                  disabled={!canEdit}
+                  placeholder={taglineFa}
+                  className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] resize-none"
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <span>{t(locale, 'webSeoDescEn')}</span>
+                  <span className="text-[11px] tabular-nums">{seoDescriptionEn.length}</span>
+                </div>
+                <textarea
+                  rows={2}
+                  dir="ltr"
+                  value={seoDescriptionEn}
+                  onChange={(e) => setSeoDescriptionEn(e.target.value)}
+                  disabled={!canEdit}
+                  placeholder={taglineEn}
+                  className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] resize-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'webSeoOgImageLabel')}
+                </label>
+                <input
+                  type="url"
+                  dir="ltr"
+                  placeholder="https://..."
+                  value={seoOgImageUrl}
+                  onChange={(e) => setSeoOgImageUrl(e.target.value)}
+                  disabled={!canEdit}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                />
+              </div>
+              <div className="flex items-center pt-5">
+                <label className="inline-flex items-center gap-2.5 text-[13px] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={robotsDisallow}
+                    onChange={(e) => setRobotsDisallow(e.target.checked)}
+                    disabled={!canEdit}
+                    className="w-4 h-4 accent-[#0071e3]"
+                  />
+                  <span>{t(locale, 'webSeoRobotsDisallowLabel')}</span>
+                </label>
+              </div>
+            </div>
+
+            {/* Live Google SERP Preview */}
+            <div className="p-4 rounded-[16px] bg-[#fbfbfd] border border-[#e5e5ea] space-y-1.5">
+              <div className="text-[11px] font-medium text-[#6e6e73]">
+                {t(locale, 'webSeoSerpPreview')}
+              </div>
+              <div className="text-[12px] text-[#202124] font-mono truncate" dir="ltr">
+                {overview.storeConfig.customDomainVerified && overview.storeConfig.customDomain
+                  ? `https://${overview.storeConfig.customDomain}`
+                  : overview.domainInfo.subdomainUrl || storePublicUrl}
+              </div>
+              <div className="text-[17px] font-medium text-[#1a0dab] truncate">
+                {(locale === 'fa' ? seoTitleFa || brandNameFa : seoTitleEn || brandNameEn) ||
+                  brandNameFa}
+              </div>
+              <p className="text-[13px] text-[#4d5156] line-clamp-2 leading-relaxed">
+                {(locale === 'fa'
+                  ? seoDescriptionFa || taglineFa
+                  : seoDescriptionEn || taglineEn) || taglineFa}
+              </p>
+            </div>
+
+            {/* Sitemap & Robots Endpoints */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="p-3.5 rounded-[14px] bg-[#f5f5f7] border border-[#e5e5ea] flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-medium text-[#6e6e73]">
+                    {t(locale, 'webSeoSitemapLabel')}
+                  </div>
+                  <div className="text-[12px] font-mono truncate text-[#1d1d1f]" dir="ltr">
+                    {overview.seoEndpoints.sitemapPath}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyToClipboard(
+                        `${window.location.origin}${overview.seoEndpoints.sitemapPath}`,
+                        'seo-sitemap',
+                      )
+                    }
+                    className="h-8 px-3 rounded-full bg-white border border-[#d2d2d7] text-[11px] font-medium inline-flex items-center gap-1"
+                  >
+                    {copiedKey === 'seo-sitemap' ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5 text-[#6e6e73]" />
+                    )}
+                    <span>{copiedKey === 'seo-sitemap' ? t(locale, 'copied') : t(locale, 'copyLink')}</span>
+                  </button>
+                  <a
+                    href={overview.seoEndpoints.sitemapPath}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="h-8 w-8 rounded-full bg-white border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#fafafa]"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-[14px] bg-[#f5f5f7] border border-[#e5e5ea] flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-medium text-[#6e6e73]">
+                    {t(locale, 'webSeoRobotsLabel')}
+                  </div>
+                  <div className="text-[12px] font-mono truncate text-[#1d1d1f]" dir="ltr">
+                    {overview.seoEndpoints.robotsPath}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyToClipboard(
+                        `${window.location.origin}${overview.seoEndpoints.robotsPath}`,
+                        'seo-robots',
+                      )
+                    }
+                    className="h-8 px-3 rounded-full bg-white border border-[#d2d2d7] text-[11px] font-medium inline-flex items-center gap-1"
+                  >
+                    {copiedKey === 'seo-robots' ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5 text-[#6e6e73]" />
+                    )}
+                    <span>{copiedKey === 'seo-robots' ? t(locale, 'copied') : t(locale, 'copyLink')}</span>
+                  </button>
+                  <a
+                    href={overview.seoEndpoints.robotsPath}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="h-8 w-8 rounded-full bg-white border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#fafafa]"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            {canEdit && (
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="h-10 px-6 rounded-full bg-[#0071e3] text-white text-[13px] font-medium inline-flex items-center gap-2 hover:bg-[#0077ed] disabled:opacity-50"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{saving ? t(locale, 'saving') : t(locale, 'saveChanges')}</span>
+                </button>
+              </div>
+            )}
+          </form>
+
+          {/* Card 2: Page-by-Page SEO */}
+          <div className="bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden">
+            <div className="p-5 border-b border-[#f0f0f3]">
+              <h2 className="text-[16px] font-semibold flex items-center gap-2">
+                <FileText className="w-4 h-4 text-[#0071e3]" />
+                <span>{t(locale, 'webSeoPagesListTitle')}</span>
+              </h2>
+              <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                {t(locale, 'webSeoPagesListDesc')}
+              </p>
+            </div>
+            <div className="divide-y divide-[#f0f0f3]">
+              {overview.pages.map((pg) => {
+                const hasCustomSeo = Boolean(
+                  pg.seoTitle?.fa?.trim() ||
+                    pg.seoTitle?.en?.trim() ||
+                    pg.seoDescription?.fa?.trim() ||
+                    pg.seoDescription?.en?.trim(),
+                );
+                return (
+                  <div
+                    key={pg.id}
+                    className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#fafafa]"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[14px] font-semibold text-[#1d1d1f]">
+                          {pickText(pg.title, locale)}
+                        </span>
+                        <span
+                          className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full border ${
+                            hasCustomSeo
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-[#f5f5f7] text-[#6e6e73] border-[#e5e5ea]'
+                          }`}
+                        >
+                          {hasCustomSeo
+                            ? t(locale, 'webSeoConfigured')
+                            : t(locale, 'webSeoAutoFallback')}
+                        </span>
+                      </div>
+                      <div className="text-[12px] text-[#6e6e73] mt-1 flex flex-wrap items-center gap-2">
+                        <span className="font-mono" dir="ltr">
+                          {pg.isHome ? '/' : `?page=${pg.slug}`}
+                        </span>
+                        {pg.seoTitle && pickText(pg.seoTitle, locale) && (
+                          <>
+                            <span>·</span>
+                            <span className="truncate max-w-md">
+                              {pickText(pg.seoTitle, locale)}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => openEditPageSeoModal(pg)}
+                        className="h-8 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] font-medium inline-flex items-center gap-1.5 hover:bg-[#f5f5f7] shrink-0 self-start sm:self-center"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>{t(locale, 'edit')}</span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Card 3: Product-by-Product SEO */}
+          <div className="bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden">
+            <div className="p-5 border-b border-[#f0f0f3]">
+              <h2 className="text-[16px] font-semibold flex items-center gap-2">
+                <Package className="w-4 h-4 text-[#0071e3]" />
+                <span>{t(locale, 'webSeoProductsListTitle')}</span>
+              </h2>
+              <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                {t(locale, 'webSeoProductsListDesc')}
+              </p>
+            </div>
+            <div className="divide-y divide-[#f0f0f3]">
+              {state.catalog
+                .filter((c) => c.isPublished !== false)
+                .map((item) => {
+                  const hasCustomSeo = Boolean(
+                    item.storeSlug?.trim() ||
+                      item.seoTitle?.fa?.trim() ||
+                      item.seoTitle?.en?.trim() ||
+                      item.seoDescription?.fa?.trim() ||
+                      item.seoDescription?.en?.trim(),
+                  );
+                  const routeKey = getProductRouteKey(item);
+                  return (
+                    <div
+                      key={item.id}
+                      className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#fafafa]"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[14px] font-semibold text-[#1d1d1f]">
+                            {pickText(item.name, locale)}
+                          </span>
+                          <span
+                            className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full border ${
+                              hasCustomSeo
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-[#f5f5f7] text-[#6e6e73] border-[#e5e5ea]'
+                            }`}
+                          >
+                            {hasCustomSeo
+                              ? t(locale, 'webSeoConfigured')
+                              : t(locale, 'webSeoAutoFallback')}
+                          </span>
+                        </div>
+                        <div className="text-[12px] text-[#6e6e73] mt-1 flex flex-wrap items-center gap-2">
+                          <span className="font-mono" dir="ltr">
+                            ?product={routeKey}
+                          </span>
+                          {item.seoTitle && pickText(item.seoTitle, locale) && (
+                            <>
+                              <span>·</span>
+                              <span className="truncate max-w-md">
+                                {pickText(item.seoTitle, locale)}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <a
+                          href={`/?store=${encodeURIComponent(overview.storeConfig.slug)}&product=${encodeURIComponent(routeKey)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={t(locale, 'storeViewProductPage')}
+                          className="h-8 w-8 rounded-full border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#f5f5f7]"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => openEditItemModal(item)}
+                            className="h-8 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] font-medium inline-flex items-center gap-1.5 hover:bg-[#f5f5f7]"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>{t(locale, 'edit')}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* TAB 4: STORE JOURNAL & BLOG ARTICLES                                  */}
+      {/* ===================================================================== */}
+      {activeTab === 'blog' && (
+        <div className="space-y-6">
+          <div className="bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden">
+            <div className="p-5 border-b border-[#f0f0f3] flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-[16px] font-semibold flex items-center gap-2">
+                  <BookOpen className="w-4 h-4 text-[#0071e3]" />
+                  <span>{t(locale, 'webBlogSectionTitle')}</span>
+                </h2>
+                <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                  {t(locale, 'webBlogSectionDesc')}
+                </p>
+              </div>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={openCreateBlogModal}
+                  className="h-9 px-4 rounded-full bg-[#1d1d1f] text-white text-[12px] font-medium inline-flex items-center gap-1.5 hover:bg-black"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{t(locale, 'webNewPostBtn')}</span>
+                </button>
+              )}
+            </div>
+
+            {(overview.blogPosts ?? []).length === 0 ? (
+              <div className="py-12 text-center text-[13px] text-[#6e6e73]">
+                {t(locale, 'webNoPostsYet')}
+              </div>
+            ) : (
+              <div className="divide-y divide-[#f0f0f3]">
+                {overview.blogPosts.map((post) => (
+                  <div
+                    key={post.id}
+                    className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#fafafa]"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[14px] font-semibold text-[#1d1d1f]">
+                          {pickText(post.title, locale)}
+                        </span>
+                        <span
+                          className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full border ${
+                            post.published
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-[#f5f5f7] text-[#6e6e73] border-[#e5e5ea]'
+                          }`}
+                        >
+                          {post.published
+                            ? t(locale, 'webPublishedYes')
+                            : t(locale, 'webPublishedNo')}
+                        </span>
+                      </div>
+                      <div className="text-[12px] text-[#6e6e73] mt-1 flex flex-wrap items-center gap-2">
+                        <span>{pickText(post.category, locale)}</span>
+                        <span>·</span>
+                        <span className="font-mono" dir="ltr">
+                          ?post={post.slug}
+                        </span>
+                        {post.publishedAt && (
+                          <>
+                            <span>·</span>
+                            <span>{formatDate(post.publishedAt, calendar, locale)}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <a
+                        href={`/?store=${encodeURIComponent(overview.storeConfig.slug)}&post=${encodeURIComponent(post.slug)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px] font-medium inline-flex items-center gap-1 hover:bg-[#f5f5f7]"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                      {canEdit && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openEditBlogModal(post)}
+                            className="h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px] font-medium inline-flex items-center gap-1 hover:bg-[#f5f5f7]"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>{t(locale, 'edit')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteBlogPost(post.id)}
+                            className="h-8 w-8 rounded-full border border-rose-200 text-rose-600 flex items-center justify-center hover:bg-rose-50"
+                            title={t(locale, 'delete')}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* TAB 5: CUSTOMER PRODUCT REVIEWS MODERATION                            */}
+      {/* ===================================================================== */}
+      {activeTab === 'reviews' && (
+        <div className="space-y-6">
+          <div className="bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden">
+            <div className="p-5 border-b border-[#f0f0f3] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-[16px] font-semibold flex items-center gap-2">
+                  <MessageSquare className="w-4 h-4 text-[#0071e3]" />
+                  <span>{t(locale, 'webReviewsSectionTitle')}</span>
+                </h2>
+                <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                  {t(locale, 'webReviewsSectionDesc')}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {(['all', 'pending', 'approved', 'rejected'] as const).map((statusKey) => (
+                  <button
+                    key={statusKey}
+                    type="button"
+                    onClick={() => setReviewFilter(statusKey)}
+                    className={`h-8 px-3 rounded-full text-[12px] font-medium transition-colors ${
+                      reviewFilter === statusKey
+                        ? 'bg-[#1d1d1f] text-white'
+                        : 'bg-[#f5f5f7] text-[#1d1d1f] hover:bg-[#e8e8ed]'
+                    }`}
+                  >
+                    {statusKey === 'all'
+                      ? t(locale, 'all')
+                      : statusKey === 'pending'
+                        ? t(locale, 'webReviewStatusPending')
+                        : statusKey === 'approved'
+                          ? t(locale, 'webReviewStatusApproved')
+                          : t(locale, 'webReviewStatusRejected')}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {(() => {
+              const filteredReviews = (overview.reviews ?? []).filter(
+                (r) => reviewFilter === 'all' || r.status === reviewFilter,
+              );
+              if (filteredReviews.length === 0) {
+                return (
+                  <div className="py-12 text-center text-[13px] text-[#6e6e73]">
+                    {t(locale, 'webNoReviewsYet')}
+                  </div>
+                );
+              }
+              return (
+                <div className="divide-y divide-[#f0f0f3]">
+                  {filteredReviews.map((rev) => (
+                    <div key={rev.id} className="p-5 space-y-3">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[14px] font-semibold text-[#1d1d1f]">
+                              {rev.authorName}
+                            </span>
+                            {rev.verifiedPurchase && (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>{t(locale, 'webReviewVerifiedBadge')}</span>
+                              </span>
+                            )}
+                            <span
+                              className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full border ${
+                                rev.status === 'approved'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : rev.status === 'rejected'
+                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                              }`}
+                            >
+                              {rev.status === 'approved'
+                                ? t(locale, 'webReviewStatusApproved')
+                                : rev.status === 'rejected'
+                                  ? t(locale, 'webReviewStatusRejected')
+                                  : t(locale, 'webReviewStatusPending')}
+                            </span>
+                          </div>
+                          <div className="text-[12px] text-[#6e6e73] flex flex-wrap items-center gap-2">
+                            {rev.productName && (
+                              <span className="font-medium text-[#1d1d1f]">
+                                {pickText(rev.productName, locale)}
+                              </span>
+                            )}
+                            {rev.productSku && (
+                              <span className="font-mono">{rev.productSku}</span>
+                            )}
+                            <span>·</span>
+                            <span>{formatDate(rev.createdAt, calendar, locale)}</span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-0.5 text-amber-500">
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <Star
+                              key={star}
+                              className={`w-4 h-4 ${
+                                star <= rev.rating ? 'fill-current' : 'text-[#d2d2d7]'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+
+                      {rev.title && (
+                        <div className="text-[13px] font-semibold text-[#1d1d1f]">
+                          {rev.title}
+                        </div>
+                      )}
+                      <p className="text-[13px] text-[#424245] leading-relaxed whitespace-pre-line">
+                        {rev.comment}
+                      </p>
+
+                      {canEdit && (
+                        <div className="pt-2 flex flex-col lg:flex-row lg:items-center gap-2.5">
+                          <div className="flex-1 flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={reviewReplyDrafts[rev.id] ?? rev.replyText ?? ''}
+                              onChange={(e) =>
+                                setReviewReplyDrafts((prev) => ({
+                                  ...prev,
+                                  [rev.id]: e.target.value,
+                                }))
+                              }
+                              placeholder={t(locale, 'webReviewReplyPlaceholder')}
+                              className="flex-1 h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] outline-none focus:border-[#0071e3]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleModerateReview(rev.id, {
+                                  replyText:
+                                    (reviewReplyDrafts[rev.id] ?? '').trim() || null,
+                                })
+                              }
+                              className="h-9 px-3.5 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[12px] font-medium shrink-0"
+                            >
+                              {t(locale, 'webReviewSaveReplyBtn')}
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {rev.status !== 'approved' && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleModerateReview(rev.id, { status: 'approved' })
+                                }
+                                className="h-9 px-3.5 rounded-full bg-emerald-600 text-white text-[12px] font-medium inline-flex items-center gap-1 hover:bg-emerald-700"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>{t(locale, 'webReviewApproveBtn')}</span>
+                              </button>
+                            )}
+                            {rev.status !== 'rejected' && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleModerateReview(rev.id, { status: 'rejected' })
+                                }
+                                className="h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] font-medium inline-flex items-center gap-1 hover:bg-[#f5f5f7]"
+                              >
+                                <XCircle className="w-3.5 h-3.5" />
+                                <span>{t(locale, 'webReviewRejectBtn')}</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteReview(rev.id)}
+                              className="h-9 w-9 rounded-full border border-rose-200 text-rose-600 flex items-center justify-center hover:bg-rose-50"
+                              title={t(locale, 'delete')}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* TAB 7: STORE ADDRESS, SUBDOMAIN & WHITE-LABEL CUSTOM DOMAIN           */}
+      {/* ===================================================================== */}
+      {activeTab === 'domains' && (
+        <div className="space-y-6">
+          {/* Card 1: Store Status & Public URL Slug */}
+          <form
+            onSubmit={handleSaveStoreAddress}
+            className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-[16px] font-semibold">
+                  {t(locale, 'webStoreSlugLabel')}
+                </h2>
+                <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                  {t(locale, 'webDomainSectionDesc')}
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={enabled}
+                  onChange={(e) => setEnabled(e.target.checked)}
+                  disabled={!canEdit}
+                  className="w-4 h-4 accent-[#0071e3]"
+                />
+                <span className="text-[13px] font-medium">
+                  {t(locale, 'webStorePublishedToggle')}
+                </span>
+              </label>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+              <div className="flex items-center gap-2 flex-1">
+                <span className="text-[12px] font-mono text-[#6e6e73]" dir="ltr">
+                  /?store=
+                </span>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={slug}
+                  onChange={(e) => setSlug(e.target.value)}
+                  disabled={!canEdit}
+                  className="flex-1 h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] font-mono outline-none focus:border-[#0071e3]"
+                />
+              </div>
+              {canEdit && (
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="h-10 px-5 rounded-full bg-[#0071e3] text-white text-[13px] font-medium inline-flex items-center justify-center gap-2 hover:bg-[#0077ed] disabled:opacity-50 shrink-0"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{saving ? t(locale, 'saving') : t(locale, 'saveChanges')}</span>
+                </button>
+              )}
+            </div>
+          </form>
+
+          {/* Card 2: Subdomains & White-Label Custom Domain */}
           <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-5">
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -2370,6 +3497,60 @@ export function WebsiteView({
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* TAB 8: CHECKOUT PREFERENCES, SHIPPING RULES & PAYMENT GATEWAYS        */}
+      {/* ===================================================================== */}
+      {activeTab === 'commerce' && (
+        <div className="space-y-6">
+          {/* Card 1: Checkout & Online Quote Rules */}
+          <form
+            onSubmit={handleSaveCheckoutPrefs}
+            className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-4"
+          >
+            <h2 className="text-[16px] font-semibold">
+              {t(locale, 'webCheckoutPrefsTitle')}
+            </h2>
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-4">
+              <label className="inline-flex items-center gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={enableCod}
+                  onChange={(e) => setEnableCod(e.target.checked)}
+                  disabled={!canEdit}
+                  className="w-4 h-4 accent-[#0071e3]"
+                />
+                <span className="text-[13px]">{t(locale, 'webEnableCodToggle')}</span>
+              </label>
+
+              <label className="inline-flex items-center gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={enableOnlineQuoteAccept}
+                  onChange={(e) => setEnableOnlineQuoteAccept(e.target.checked)}
+                  disabled={!canEdit}
+                  className="w-4 h-4 accent-[#0071e3]"
+                />
+                <span className="text-[13px]">
+                  {t(locale, 'webEnableQuoteAcceptToggle')}
+                </span>
+              </label>
+            </div>
+            {canEdit && (
+              <div className="flex justify-end pt-1">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="h-10 px-6 rounded-full bg-[#0071e3] text-white text-[13px] font-medium inline-flex items-center gap-2 hover:bg-[#0077ed] disabled:opacity-50"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{saving ? t(locale, 'saving') : t(locale, 'saveChanges')}</span>
+                </button>
+              </div>
+            )}
+          </form>
 
           {/* Card 2: Shipping Methods & Delivery Rules */}
           <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-4">
@@ -3036,14 +4217,14 @@ export function WebsiteView({
         </div>
       )}
 
-      {/* Edit Catalog Storefront Details Modal */}
+      {/* Edit Catalog Storefront Details & Per-Product SEO Modal */}
       {editingItem && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={handleSaveItemDetails}
-            className="w-full max-w-lg bg-white rounded-[24px] border border-[#e5e5ea] p-6 shadow-2xl space-y-4"
+            className="w-full max-w-2xl max-h-[90vh] bg-white rounded-[24px] border border-[#e5e5ea] shadow-2xl flex flex-col overflow-hidden"
           >
-            <div className="flex items-start justify-between gap-3">
+            <div className="px-6 py-4 border-b border-[#f0f0f3] flex items-start justify-between gap-3 shrink-0">
               <div>
                 <h3 className="text-[17px] font-semibold">
                   {pickText(editingItem.name, locale)}
@@ -3061,65 +4242,271 @@ export function WebsiteView({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    {t(locale, 'webCompareAtPriceLabel')}
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    dir="ltr"
+                    value={itemComparePrice}
+                    onChange={(e) => setItemComparePrice(e.target.value)}
+                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    {t(locale, 'webProductImageUrl')}
+                  </label>
+                  <input
+                    type="url"
+                    dir="ltr"
+                    placeholder="https://..."
+                    value={itemImageUrl}
+                    onChange={(e) => setItemImageUrl(e.target.value)}
+                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                  />
+                </div>
+              </div>
+
               <div>
                 <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
-                  {t(locale, 'webCompareAtPriceLabel')}
+                  {t(locale, 'webProductDescFa')}
+                </label>
+                <textarea
+                  rows={3}
+                  value={itemDescFa}
+                  onChange={(e) => setItemDescFa(e.target.value)}
+                  className="w-full p-3.5 rounded-[18px] border border-[#d2d2d7] text-[13px] resize-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                  {t(locale, 'webProductDescEn')}
+                </label>
+                <textarea
+                  rows={2}
+                  dir="ltr"
+                  value={itemDescEn}
+                  onChange={(e) => setItemDescEn(e.target.value)}
+                  className="w-full p-3.5 rounded-[18px] border border-[#d2d2d7] text-[13px] resize-none"
+                />
+              </div>
+
+              {/* Per-Product URL Slug & SEO Section */}
+              <div className="pt-4 border-t border-[#f0f0f3] space-y-3">
+                <div className="text-[13px] font-semibold text-[#1d1d1f]">
+                  {t(locale, 'webProductSeoTitle')}
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-[#6e6e73] mb-1">
+                    {t(locale, 'webProductSlugLabel')}
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-mono text-[#6e6e73]" dir="ltr">
+                      ?product=
+                    </span>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      placeholder={getProductRouteKey({
+                        id: editingItem.id,
+                        sku: editingItem.sku,
+                      })}
+                      value={itemStoreSlug}
+                      onChange={(e) => setItemStoreSlug(e.target.value)}
+                      className="flex-1 h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] text-[#6e6e73] mb-1">
+                      {t(locale, 'webSeoTitleFa')}
+                    </label>
+                    <input
+                      type="text"
+                      placeholder={editingItem.name.fa}
+                      value={itemSeoTitleFa}
+                      onChange={(e) => setItemSeoTitleFa(e.target.value)}
+                      className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-[#6e6e73] mb-1">
+                      {t(locale, 'webSeoTitleEn')}
+                    </label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      placeholder={editingItem.name.en}
+                      value={itemSeoTitleEn}
+                      onChange={(e) => setItemSeoTitleEn(e.target.value)}
+                      className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between text-[11px] text-[#6e6e73] mb-1">
+                      <span>{t(locale, 'webSeoDescFa')}</span>
+                      <span className="tabular-nums">{itemSeoDescFa.length}</span>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={itemSeoDescFa}
+                      onChange={(e) => setItemSeoDescFa(e.target.value)}
+                      className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between text-[11px] text-[#6e6e73] mb-1">
+                      <span>{t(locale, 'webSeoDescEn')}</span>
+                      <span className="tabular-nums">{itemSeoDescEn.length}</span>
+                    </div>
+                    <textarea
+                      rows={2}
+                      dir="ltr"
+                      value={itemSeoDescEn}
+                      onChange={(e) => setItemSeoDescEn(e.target.value)}
+                      className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Product Google SERP Preview */}
+                <div className="p-3.5 rounded-[14px] bg-[#fbfbfd] border border-[#e5e5ea] space-y-1">
+                  <div className="text-[10px] font-medium text-[#6e6e73]">
+                    {t(locale, 'webSeoSerpPreview')}
+                  </div>
+                  <div className="text-[11px] text-[#202124] font-mono truncate" dir="ltr">
+                    {overview.storeConfig.customDomainVerified &&
+                    overview.storeConfig.customDomain
+                      ? `https://${overview.storeConfig.customDomain}/?product=${itemStoreSlug.trim() || getProductRouteKey({ id: editingItem.id, sku: editingItem.sku })}`
+                      : `${storePublicUrl}&product=${itemStoreSlug.trim() || getProductRouteKey({ id: editingItem.id, sku: editingItem.sku })}`}
+                  </div>
+                  <div className="text-[15px] font-medium text-[#1a0dab] truncate">
+                    {(locale === 'fa'
+                      ? itemSeoTitleFa || editingItem.name.fa
+                      : itemSeoTitleEn || editingItem.name.en) || editingItem.name.fa}{' '}
+                    | {brandNameFa || brandNameEn}
+                  </div>
+                  <p className="text-[12px] text-[#4d5156] line-clamp-2 leading-relaxed">
+                    {(locale === 'fa'
+                      ? itemSeoDescFa || itemDescFa
+                      : itemSeoDescEn || itemDescEn) || taglineFa}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="px-6 py-4 border-t border-[#f0f0f3] flex items-center justify-end gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setEditingItem(null)}
+                className="h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+              >
+                {t(locale, 'cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="h-10 px-5 rounded-full bg-[#0071e3] text-white text-[13px] font-medium"
+              >
+                {saving ? t(locale, 'saving') : t(locale, 'saveChanges')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Quick Per-Page SEO Modal */}
+      {editingPageSeo && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveQuickPageSeo}
+            className="w-full max-w-lg bg-white rounded-[24px] border border-[#e5e5ea] p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-[16px] font-semibold">
+                  {t(locale, 'webPageSeoToggle')}: {pickText(editingPageSeo.title, locale)}
+                </h3>
+                <p className="text-[12px] font-mono text-[#6e6e73]" dir="ltr">
+                  {editingPageSeo.isHome ? '/' : `?page=${editingPageSeo.slug}`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingPageSeo(null)}
+                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[#f5f5f7]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                  {t(locale, 'webSeoTitleFa')}
                 </label>
                 <input
-                  type="number"
-                  step="any"
-                  min="0"
-                  dir="ltr"
-                  value={itemComparePrice}
-                  onChange={(e) => setItemComparePrice(e.target.value)}
+                  type="text"
+                  placeholder={editingPageSeo.title.fa}
+                  value={editPageSeoTitleFa}
+                  onChange={(e) => setEditPageSeoTitleFa(e.target.value)}
                   className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
                 />
               </div>
               <div>
                 <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
-                  {t(locale, 'webProductImageUrl')}
+                  {t(locale, 'webSeoTitleEn')}
                 </label>
                 <input
-                  type="url"
+                  type="text"
                   dir="ltr"
-                  placeholder="https://..."
-                  value={itemImageUrl}
-                  onChange={(e) => setItemImageUrl(e.target.value)}
+                  placeholder={editingPageSeo.title.en}
+                  value={editPageSeoTitleEn}
+                  onChange={(e) => setEditPageSeoTitleEn(e.target.value)}
                   className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
                 />
               </div>
-            </div>
-
-            <div>
-              <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
-                {t(locale, 'webProductDescFa')}
-              </label>
-              <textarea
-                rows={3}
-                value={itemDescFa}
-                onChange={(e) => setItemDescFa(e.target.value)}
-                className="w-full p-3.5 rounded-[18px] border border-[#d2d2d7] text-[13px] resize-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
-                {t(locale, 'webProductDescEn')}
-              </label>
-              <textarea
-                rows={2}
-                dir="ltr"
-                value={itemDescEn}
-                onChange={(e) => setItemDescEn(e.target.value)}
-                className="w-full p-3.5 rounded-[18px] border border-[#d2d2d7] text-[13px] resize-none"
-              />
+              <div>
+                <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1">
+                  <span>{t(locale, 'webSeoDescFa')}</span>
+                  <span className="tabular-nums">{editPageSeoDescFa.length}</span>
+                </div>
+                <textarea
+                  rows={2}
+                  value={editPageSeoDescFa}
+                  onChange={(e) => setEditPageSeoDescFa(e.target.value)}
+                  className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none"
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1">
+                  <span>{t(locale, 'webSeoDescEn')}</span>
+                  <span className="tabular-nums">{editPageSeoDescEn.length}</span>
+                </div>
+                <textarea
+                  rows={2}
+                  dir="ltr"
+                  value={editPageSeoDescEn}
+                  onChange={(e) => setEditPageSeoDescEn(e.target.value)}
+                  className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none"
+                />
+              </div>
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setEditingItem(null)}
+                onClick={() => setEditingPageSeo(null)}
                 className="h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
               >
                 {t(locale, 'cancel')}
@@ -3239,6 +4626,255 @@ export function WebsiteView({
                 className="h-10 px-5 rounded-full bg-[#0071e3] text-white text-[13px] font-medium"
               >
                 {saving ? t(locale, 'saving') : t(locale, 'webNewPageBtn')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Create / Edit Blog Article Modal */}
+      {blogModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveBlogPost}
+            className="w-full max-w-2xl max-h-[90vh] bg-white rounded-[24px] border border-[#e5e5ea] shadow-2xl flex flex-col overflow-hidden"
+          >
+            <div className="px-6 py-4 border-b border-[#f0f0f3] flex items-center justify-between gap-2 shrink-0">
+              <h3 className="text-[16px] font-semibold">
+                {editingPost
+                  ? t(locale, 'webEditPostTitle')
+                  : t(locale, 'webCreatePostTitle')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setBlogModalOpen(false)}
+                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[#f5f5f7]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    {t(locale, 'webPostTitleFa')} *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={postTitleFa}
+                    onChange={(e) => setPostTitleFa(e.target.value)}
+                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    {t(locale, 'webPostTitleEn')}
+                  </label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={postTitleEn}
+                    onChange={(e) => setPostTitleEn(e.target.value)}
+                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    {t(locale, 'webPostSlugLabel')} *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    dir="ltr"
+                    placeholder="spring-buying-guide"
+                    value={postSlug}
+                    onChange={(e) => setPostSlug(e.target.value)}
+                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    {t(locale, 'webPostAuthorLabel')}
+                  </label>
+                  <input
+                    type="text"
+                    value={postAuthorName}
+                    onChange={(e) => setPostAuthorName(e.target.value)}
+                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    {t(locale, 'webPostCategoryFa')}
+                  </label>
+                  <input
+                    type="text"
+                    value={postCategoryFa}
+                    onChange={(e) => setPostCategoryFa(e.target.value)}
+                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    {t(locale, 'webPostCategoryEn')}
+                  </label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={postCategoryEn}
+                    onChange={(e) => setPostCategoryEn(e.target.value)}
+                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                  {t(locale, 'webPostCoverUrl')}
+                </label>
+                <input
+                  type="url"
+                  dir="ltr"
+                  placeholder="https://..."
+                  value={postCoverImageUrl}
+                  onChange={(e) => setPostCoverImageUrl(e.target.value)}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    {t(locale, 'webPostExcerptFa')}
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={postExcerptFa}
+                    onChange={(e) => setPostExcerptFa(e.target.value)}
+                    className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    {t(locale, 'webPostExcerptEn')}
+                  </label>
+                  <textarea
+                    rows={2}
+                    dir="ltr"
+                    value={postExcerptEn}
+                    onChange={(e) => setPostExcerptEn(e.target.value)}
+                    className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                  {t(locale, 'webPostBodyFa')}
+                </label>
+                <textarea
+                  rows={5}
+                  value={postBodyFa}
+                  onChange={(e) => setPostBodyFa(e.target.value)}
+                  className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] resize-y"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                  {t(locale, 'webPostBodyEn')}
+                </label>
+                <textarea
+                  rows={4}
+                  dir="ltr"
+                  value={postBodyEn}
+                  onChange={(e) => setPostBodyEn(e.target.value)}
+                  className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] resize-y"
+                />
+              </div>
+
+              {/* Per-Article SEO Overrides */}
+              <div className="pt-3 border-t border-[#f0f0f3] space-y-3">
+                <div className="text-[12px] font-semibold text-[#1d1d1f]">
+                  {t(locale, 'webPageSeoToggle')}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] text-[#6e6e73] mb-1">
+                      {t(locale, 'webSeoTitleFa')}
+                    </label>
+                    <input
+                      type="text"
+                      value={postSeoTitleFa}
+                      onChange={(e) => setPostSeoTitleFa(e.target.value)}
+                      className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-[#6e6e73] mb-1">
+                      {t(locale, 'webSeoTitleEn')}
+                    </label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={postSeoTitleEn}
+                      onChange={(e) => setPostSeoTitleEn(e.target.value)}
+                      className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-[#6e6e73] mb-1">
+                      {t(locale, 'webSeoDescFa')}
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={postSeoDescFa}
+                      onChange={(e) => setPostSeoDescFa(e.target.value)}
+                      className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-[#6e6e73] mb-1">
+                      {t(locale, 'webSeoDescEn')}
+                    </label>
+                    <textarea
+                      rows={2}
+                      dir="ltr"
+                      value={postSeoDescEn}
+                      onChange={(e) => setPostSeoDescEn(e.target.value)}
+                      className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-[13px] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={postPublished}
+                  onChange={(e) => setPostPublished(e.target.checked)}
+                  className="accent-[#0071e3]"
+                />
+                <span>{t(locale, 'webPostPublishedToggle')}</span>
+              </label>
+            </div>
+
+            <div className="px-6 py-4 border-t border-[#f0f0f3] flex items-center justify-end gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setBlogModalOpen(false)}
+                className="h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+              >
+                {t(locale, 'cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="h-10 px-5 rounded-full bg-[#0071e3] text-white text-[13px] font-medium"
+              >
+                {saving ? t(locale, 'saving') : t(locale, 'saveChanges')}
               </button>
             </div>
           </form>

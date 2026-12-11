@@ -18,10 +18,12 @@ import {
   productCategories,
   productVariants,
   salesOrders,
+  storeBlogPosts,
   storeConfigs,
   storePages,
   storePaymentGateways,
   storePaymentTransactions,
+  storeProductReviews,
   warehouses,
   workspaceFiles,
   workspaceModules,
@@ -58,11 +60,13 @@ import type {
   PublicStorefrontProduct,
   PublicStoreLeadForm,
   QuoteStatus,
+  StoreBlogPost,
   StoreButtonStyle,
   StoreConfig,
   StorePage,
   StorePaymentGatewayConfig,
   StorePaymentTransactionSummary,
+  StoreProductReview,
   StoreSectionBlock,
   StoreSectionType,
   StoreShippingMethod,
@@ -216,6 +220,13 @@ async function isWebsiteModuleEnabled(workspaceId: string): Promise<boolean> {
 }
 
 function mapStoreConfig(row: typeof storeConfigs.$inferSelect): StoreConfig {
+  const validThemes: StoreThemeId[] = [
+    'minimal_apple',
+    'modern_retail',
+    'b2b_catalog',
+    'luxury_atelier',
+    'organic_artisan',
+  ];
   return {
     id: row.id,
     slug: row.slug,
@@ -223,7 +234,7 @@ function mapStoreConfig(row: typeof storeConfigs.$inferSelect): StoreConfig {
     customDomainVerified: Boolean(row.customDomainVerified),
     domainVerificationToken: row.domainVerificationToken ?? undefined,
     enabled: row.enabled,
-    themeId: (['minimal_apple', 'modern_retail', 'b2b_catalog'].includes(row.themeId)
+    themeId: (validThemes.includes(row.themeId as StoreThemeId)
       ? row.themeId
       : 'minimal_apple') as StoreThemeId,
     brandName: { fa: row.brandNameFa, en: row.brandNameEn },
@@ -239,6 +250,8 @@ function mapStoreConfig(row: typeof storeConfigs.$inferSelect): StoreConfig {
     contactAddress: { fa: row.contactAddressFa, en: row.contactAddressEn },
     seoTitle: { fa: row.seoTitleFa, en: row.seoTitleEn },
     seoDescription: { fa: row.seoDescriptionFa, en: row.seoDescriptionEn },
+    seoOgImageUrl: row.seoOgImageUrl ?? undefined,
+    robotsDisallow: Boolean(row.robotsDisallow),
     shippingMethods: mapShippingMethods(row.shippingMethods),
     enableCod: row.enableCod,
     enableOnlineQuoteAccept: row.enableOnlineQuoteAccept,
@@ -265,8 +278,53 @@ function mapStorePage(row: typeof storePages.$inferSelect): StorePage {
     published: row.published,
     showInNav: Boolean(row.showInNav),
     sortOrder: Number(row.sortOrder ?? 0),
+    seoTitle: { fa: row.seoTitleFa ?? '', en: row.seoTitleEn ?? '' },
+    seoDescription: { fa: row.seoDescriptionFa ?? '', en: row.seoDescriptionEn ?? '' },
     sections,
     updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function mapBlogPost(row: typeof storeBlogPosts.$inferSelect): StoreBlogPost {
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: { fa: row.titleFa, en: row.titleEn },
+    excerpt: { fa: row.excerptFa, en: row.excerptEn },
+    body: { fa: row.bodyFa, en: row.bodyEn },
+    coverImageUrl: row.coverImageUrl ?? undefined,
+    category: { fa: row.categoryFa, en: row.categoryEn },
+    authorName: row.authorName,
+    published: row.published,
+    publishedAt: row.publishedAt?.toISOString(),
+    seoTitle: { fa: row.seoTitleFa, en: row.seoTitleEn },
+    seoDescription: { fa: row.seoDescriptionFa, en: row.seoDescriptionEn },
+    updatedAt: row.updatedAt.toISOString(),
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+function mapProductReview(
+  row: typeof storeProductReviews.$inferSelect,
+  productMeta?: { nameFa: string; nameEn: string; sku: string },
+): StoreProductReview {
+  return {
+    id: row.id,
+    catalogItemId: row.catalogItemId,
+    productName: productMeta
+      ? { fa: productMeta.nameFa, en: productMeta.nameEn }
+      : undefined,
+    productSku: productMeta?.sku,
+    authorName: row.authorName,
+    authorEmail: row.authorEmail ?? undefined,
+    rating: row.rating,
+    title: row.title,
+    comment: row.comment,
+    verifiedPurchase: Boolean(row.verifiedPurchase),
+    status: row.status as StoreProductReview['status'],
+    replyText: row.replyText ?? undefined,
+    repliedAt: row.repliedAt?.toISOString(),
+    createdAt: row.createdAt.toISOString(),
   };
 }
 
@@ -490,6 +548,9 @@ export async function getWebsiteStudioOverview(
     gatewayRows,
     txRows,
     leadFormRows,
+    blogRows,
+    reviewRows,
+    catalogMiniRows,
   ] = await Promise.all([
     db
       .select()
@@ -555,9 +616,31 @@ export async function getWebsiteStudioOverview(
       )
       .orderBy(desc(marketingLeadForms.createdAt))
       .limit(50),
+    db
+      .select()
+      .from(storeBlogPosts)
+      .where(eq(storeBlogPosts.workspaceId, auth.workspaceId))
+      .orderBy(desc(storeBlogPosts.createdAt))
+      .limit(100),
+    db
+      .select()
+      .from(storeProductReviews)
+      .where(eq(storeProductReviews.workspaceId, auth.workspaceId))
+      .orderBy(desc(storeProductReviews.createdAt))
+      .limit(150),
+    db
+      .select({
+        id: catalogItems.id,
+        sku: catalogItems.sku,
+        nameFa: catalogItems.nameFa,
+        nameEn: catalogItems.nameEn,
+      })
+      .from(catalogItems)
+      .where(eq(catalogItems.workspaceId, auth.workspaceId)),
   ]);
 
   const partyMap = new Map(partyRows.map((p) => [p.id, p]));
+  const catalogMiniMap = new Map(catalogMiniRows.map((c) => [c.id, c]));
   const now = Date.now();
 
   const portalTokens: CustomerPortalTokenSummary[] = tokenRows.map((tok) => {
@@ -608,9 +691,16 @@ export async function getWebsiteStudioOverview(
     description: lf.description ?? undefined,
   }));
 
+  const blogPosts = blogRows.map(mapBlogPost);
+  const reviews = reviewRows.map((r) =>
+    mapProductReview(r, catalogMiniMap.get(r.catalogItemId)),
+  );
+
   return {
     storeConfig: mapStoreConfig(configRow),
     pages: pageRows.map(mapStorePage),
+    blogPosts,
+    reviews,
     portalTokens,
     paymentGateways: gatewayRows.map(mapPaymentGateway),
     recentTransactions,
@@ -623,11 +713,17 @@ export async function getWebsiteStudioOverview(
         : null,
       customDomainTargetHost: domainCfg.targetHost,
     },
+    seoEndpoints: {
+      sitemapPath: `/sitemap.xml?store=${encodeURIComponent(configRow.slug)}`,
+      robotsPath: `/robots.txt?store=${encodeURIComponent(configRow.slug)}`,
+    },
     stats: {
       publishedProducts: Number(catStatsRows[0]?.publishedCount ?? 0),
       featuredProducts: Number(catStatsRows[0]?.featuredCount ?? 0),
       activePortalLinks,
       storefrontOrders: Number(webOrderCountRows[0]?.cnt ?? 0),
+      publishedPosts: blogPosts.filter((p) => p.published).length,
+      pendingReviews: reviews.filter((r) => r.status === 'pending').length,
     },
   };
 }
@@ -656,6 +752,8 @@ export async function updateStoreConfigRecord(
     seoTitleEn?: string;
     seoDescriptionFa?: string;
     seoDescriptionEn?: string;
+    seoOgImageUrl?: string | null;
+    robotsDisallow?: boolean;
     enableCod?: boolean;
     enableOnlineQuoteAccept?: boolean;
   },
@@ -774,6 +872,11 @@ export async function updateStoreConfigRecord(
         input.seoDescriptionEn !== undefined
           ? input.seoDescriptionEn.trim()
           : configRow.seoDescriptionEn,
+      seoOgImageUrl:
+        input.seoOgImageUrl === undefined
+          ? configRow.seoOgImageUrl
+          : sanitizeSafeUrl(input.seoOgImageUrl) ?? null,
+      robotsDisallow: input.robotsDisallow ?? configRow.robotsDisallow,
       enableCod: input.enableCod ?? configRow.enableCod,
       enableOnlineQuoteAccept:
         input.enableOnlineQuoteAccept ?? configRow.enableOnlineQuoteAccept,
@@ -1106,6 +1209,10 @@ export async function saveStorePageSections(
     slug?: string;
     published?: boolean;
     showInNav?: boolean;
+    seoTitleFa?: string;
+    seoTitleEn?: string;
+    seoDescriptionFa?: string;
+    seoDescriptionEn?: string;
     sections: StoreSectionBlock[];
   },
   ipAddress?: string,
@@ -1153,6 +1260,18 @@ export async function saveStorePageSections(
       titleEn: input.titleEn?.trim() || existing.titleEn,
       published: existing.isHome ? true : (input.published ?? existing.published),
       showInNav: existing.isHome ? true : (input.showInNav ?? existing.showInNav),
+      seoTitleFa:
+        input.seoTitleFa !== undefined ? input.seoTitleFa.trim() : existing.seoTitleFa,
+      seoTitleEn:
+        input.seoTitleEn !== undefined ? input.seoTitleEn.trim() : existing.seoTitleEn,
+      seoDescriptionFa:
+        input.seoDescriptionFa !== undefined
+          ? input.seoDescriptionFa.trim()
+          : existing.seoDescriptionFa,
+      seoDescriptionEn:
+        input.seoDescriptionEn !== undefined
+          ? input.seoDescriptionEn.trim()
+          : existing.seoDescriptionEn,
       sections: sanitized,
       updatedAt: new Date(),
     })
@@ -1210,6 +1329,339 @@ export async function deleteStorePageRecord(
   return getWebsiteStudioOverview(auth);
 }
 
+// =============================================================================
+// BLOG / ARTICLES CRUD & CUSTOMER REVIEWS MODERATION (Phase 3.6.3)
+// =============================================================================
+
+export async function createStoreBlogPostRecord(
+  auth: AuthContext,
+  input: {
+    titleFa: string;
+    titleEn: string;
+    slug: string;
+    excerptFa?: string;
+    excerptEn?: string;
+    bodyFa?: string;
+    bodyEn?: string;
+    coverImageUrl?: string | null;
+    categoryFa?: string;
+    categoryEn?: string;
+    authorName?: string;
+    published?: boolean;
+    seoTitleFa?: string;
+    seoTitleEn?: string;
+    seoDescriptionFa?: string;
+    seoDescriptionEn?: string;
+  },
+  ipAddress?: string,
+): Promise<WebsiteStudioOverview> {
+  await ensureStoreBootstrapped(auth.workspaceId);
+
+  const cleanedSlug = normalizeSlug(input.slug || input.titleEn || input.titleFa);
+  if (cleanedSlug.length < 2) {
+    throw new Error('Article slug must contain at least 2 alphanumeric characters.');
+  }
+
+  const collision = await db
+    .select({ id: storeBlogPosts.id })
+    .from(storeBlogPosts)
+    .where(
+      and(
+        eq(storeBlogPosts.workspaceId, auth.workspaceId),
+        eq(storeBlogPosts.slug, cleanedSlug),
+      ),
+    )
+    .limit(1);
+  if (collision.length > 0) {
+    throw new Error('An article with this slug already exists.');
+  }
+
+  const id = uid('post');
+  const isPublished = input.published !== false;
+  await db.insert(storeBlogPosts).values({
+    id,
+    workspaceId: auth.workspaceId,
+    slug: cleanedSlug,
+    titleFa: input.titleFa.trim() || input.titleEn.trim(),
+    titleEn: input.titleEn.trim() || input.titleFa.trim(),
+    excerptFa: (input.excerptFa ?? '').trim(),
+    excerptEn: (input.excerptEn ?? '').trim(),
+    bodyFa: (input.bodyFa ?? '').trim(),
+    bodyEn: (input.bodyEn ?? '').trim(),
+    coverImageUrl: sanitizeSafeUrl(input.coverImageUrl) ?? null,
+    categoryFa: (input.categoryFa ?? '').trim(),
+    categoryEn: (input.categoryEn ?? '').trim(),
+    authorName: (input.authorName ?? auth.fullName).trim(),
+    published: isPublished,
+    publishedAt: isPublished ? new Date() : null,
+    seoTitleFa: (input.seoTitleFa ?? '').trim(),
+    seoTitleEn: (input.seoTitleEn ?? '').trim(),
+    seoDescriptionFa: (input.seoDescriptionFa ?? '').trim(),
+    seoDescriptionEn: (input.seoDescriptionEn ?? '').trim(),
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'website.blog.created',
+    entityType: 'store_blog_post',
+    entityId: id,
+    afterJson: { slug: cleanedSlug, published: isPublished },
+    ipAddress,
+  });
+
+  return getWebsiteStudioOverview(auth);
+}
+
+export async function updateStoreBlogPostRecord(
+  auth: AuthContext,
+  postId: string,
+  input: {
+    titleFa?: string;
+    titleEn?: string;
+    slug?: string;
+    excerptFa?: string;
+    excerptEn?: string;
+    bodyFa?: string;
+    bodyEn?: string;
+    coverImageUrl?: string | null;
+    categoryFa?: string;
+    categoryEn?: string;
+    authorName?: string;
+    published?: boolean;
+    seoTitleFa?: string;
+    seoTitleEn?: string;
+    seoDescriptionFa?: string;
+    seoDescriptionEn?: string;
+  },
+  ipAddress?: string,
+): Promise<WebsiteStudioOverview> {
+  const [existing] = await db
+    .select()
+    .from(storeBlogPosts)
+    .where(
+      and(
+        eq(storeBlogPosts.workspaceId, auth.workspaceId),
+        eq(storeBlogPosts.id, postId),
+      ),
+    )
+    .limit(1);
+  if (!existing) {
+    throw new Error('Article not found.');
+  }
+
+  let nextSlug = existing.slug;
+  if (input.slug !== undefined) {
+    const cleaned = normalizeSlug(input.slug);
+    if (cleaned.length < 2) {
+      throw new Error('Invalid article slug.');
+    }
+    if (cleaned !== existing.slug) {
+      const collision = await db
+        .select({ id: storeBlogPosts.id })
+        .from(storeBlogPosts)
+        .where(
+          and(
+            eq(storeBlogPosts.workspaceId, auth.workspaceId),
+            eq(storeBlogPosts.slug, cleaned),
+          ),
+        )
+        .limit(1);
+      if (collision.length > 0) {
+        throw new Error('An article with this slug already exists.');
+      }
+      nextSlug = cleaned;
+    }
+  }
+
+  const nextPublished = input.published ?? existing.published;
+  await db
+    .update(storeBlogPosts)
+    .set({
+      slug: nextSlug,
+      titleFa: input.titleFa?.trim() || existing.titleFa,
+      titleEn: input.titleEn?.trim() || existing.titleEn,
+      excerptFa: input.excerptFa !== undefined ? input.excerptFa.trim() : existing.excerptFa,
+      excerptEn: input.excerptEn !== undefined ? input.excerptEn.trim() : existing.excerptEn,
+      bodyFa: input.bodyFa !== undefined ? input.bodyFa.trim() : existing.bodyFa,
+      bodyEn: input.bodyEn !== undefined ? input.bodyEn.trim() : existing.bodyEn,
+      coverImageUrl:
+        input.coverImageUrl === undefined
+          ? existing.coverImageUrl
+          : sanitizeSafeUrl(input.coverImageUrl) ?? null,
+      categoryFa:
+        input.categoryFa !== undefined ? input.categoryFa.trim() : existing.categoryFa,
+      categoryEn:
+        input.categoryEn !== undefined ? input.categoryEn.trim() : existing.categoryEn,
+      authorName:
+        input.authorName !== undefined ? input.authorName.trim() : existing.authorName,
+      published: nextPublished,
+      publishedAt:
+        nextPublished && !existing.publishedAt ? new Date() : existing.publishedAt,
+      seoTitleFa:
+        input.seoTitleFa !== undefined ? input.seoTitleFa.trim() : existing.seoTitleFa,
+      seoTitleEn:
+        input.seoTitleEn !== undefined ? input.seoTitleEn.trim() : existing.seoTitleEn,
+      seoDescriptionFa:
+        input.seoDescriptionFa !== undefined
+          ? input.seoDescriptionFa.trim()
+          : existing.seoDescriptionFa,
+      seoDescriptionEn:
+        input.seoDescriptionEn !== undefined
+          ? input.seoDescriptionEn.trim()
+          : existing.seoDescriptionEn,
+      updatedAt: new Date(),
+    })
+    .where(eq(storeBlogPosts.id, existing.id));
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'website.blog.updated',
+    entityType: 'store_blog_post',
+    entityId: existing.id,
+    afterJson: { slug: nextSlug, published: nextPublished },
+    ipAddress,
+  });
+
+  return getWebsiteStudioOverview(auth);
+}
+
+export async function deleteStoreBlogPostRecord(
+  auth: AuthContext,
+  postId: string,
+  ipAddress?: string,
+): Promise<WebsiteStudioOverview> {
+  const [existing] = await db
+    .select()
+    .from(storeBlogPosts)
+    .where(
+      and(
+        eq(storeBlogPosts.workspaceId, auth.workspaceId),
+        eq(storeBlogPosts.id, postId),
+      ),
+    )
+    .limit(1);
+  if (!existing) {
+    throw new Error('Article not found.');
+  }
+
+  await db.delete(storeBlogPosts).where(eq(storeBlogPosts.id, existing.id));
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'website.blog.deleted',
+    entityType: 'store_blog_post',
+    entityId: existing.id,
+    afterJson: { slug: existing.slug },
+    ipAddress,
+  });
+
+  return getWebsiteStudioOverview(auth);
+}
+
+export async function moderateStoreProductReviewRecord(
+  auth: AuthContext,
+  reviewId: string,
+  input: {
+    status?: 'pending' | 'approved' | 'rejected';
+    replyText?: string | null;
+  },
+  ipAddress?: string,
+): Promise<WebsiteStudioOverview> {
+  const [existing] = await db
+    .select()
+    .from(storeProductReviews)
+    .where(
+      and(
+        eq(storeProductReviews.workspaceId, auth.workspaceId),
+        eq(storeProductReviews.id, reviewId),
+      ),
+    )
+    .limit(1);
+  if (!existing) {
+    throw new Error('Product review not found.');
+  }
+
+  const nextReply =
+    input.replyText === undefined
+      ? existing.replyText
+      : input.replyText?.trim() || null;
+
+  await db
+    .update(storeProductReviews)
+    .set({
+      status: input.status ?? existing.status,
+      replyText: nextReply,
+      repliedAt: nextReply ? new Date() : null,
+    })
+    .where(eq(storeProductReviews.id, existing.id));
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'website.review.moderated',
+    entityType: 'store_product_review',
+    entityId: existing.id,
+    afterJson: {
+      status: input.status ?? existing.status,
+      hasReply: Boolean(nextReply),
+    },
+    ipAddress,
+  });
+
+  return getWebsiteStudioOverview(auth);
+}
+
+export async function deleteStoreProductReviewRecord(
+  auth: AuthContext,
+  reviewId: string,
+  ipAddress?: string,
+): Promise<WebsiteStudioOverview> {
+  const [existing] = await db
+    .select()
+    .from(storeProductReviews)
+    .where(
+      and(
+        eq(storeProductReviews.workspaceId, auth.workspaceId),
+        eq(storeProductReviews.id, reviewId),
+      ),
+    )
+    .limit(1);
+  if (!existing) {
+    throw new Error('Product review not found.');
+  }
+
+  await db.delete(storeProductReviews).where(eq(storeProductReviews.id, existing.id));
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'website.review.deleted',
+    entityType: 'store_product_review',
+    entityId: existing.id,
+    ipAddress,
+  });
+
+  return getWebsiteStudioOverview(auth);
+}
+
 export async function updateCatalogStorefrontItem(
   auth: AuthContext,
   itemId: string,
@@ -1219,6 +1671,11 @@ export async function updateCatalogStorefrontItem(
     compareAtPriceUsd?: number | null;
     storeDescriptionFa?: string | null;
     storeDescriptionEn?: string | null;
+    storeSlug?: string | null;
+    seoTitleFa?: string | null;
+    seoTitleEn?: string | null;
+    seoDescriptionFa?: string | null;
+    seoDescriptionEn?: string | null;
     imageUrl?: string | null;
   },
   ipAddress?: string,
@@ -1233,6 +1690,19 @@ export async function updateCatalogStorefrontItem(
   if (!item) {
     throw new Error('Catalog item not found.');
   }
+
+  const normalizedSlug =
+    input.storeSlug === undefined
+      ? item.storeSlug
+      : input.storeSlug?.trim()
+        ? input.storeSlug
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9-]+/g, '-')
+            .replace(/-+/g, '-')
+            .replace(/^-|-$/g, '')
+            .slice(0, 80) || null
+        : null;
 
   await db
     .update(catalogItems)
@@ -1253,6 +1723,23 @@ export async function updateCatalogStorefrontItem(
         input.storeDescriptionEn === undefined
           ? item.storeDescriptionEn
           : input.storeDescriptionEn?.trim() || null,
+      storeSlug: normalizedSlug,
+      seoTitleFa:
+        input.seoTitleFa === undefined
+          ? item.seoTitleFa
+          : input.seoTitleFa?.trim() || null,
+      seoTitleEn:
+        input.seoTitleEn === undefined
+          ? item.seoTitleEn
+          : input.seoTitleEn?.trim() || null,
+      seoDescriptionFa:
+        input.seoDescriptionFa === undefined
+          ? item.seoDescriptionFa
+          : input.seoDescriptionFa?.trim() || null,
+      seoDescriptionEn:
+        input.seoDescriptionEn === undefined
+          ? item.seoDescriptionEn
+          : input.seoDescriptionEn?.trim() || null,
       imageUrl:
         input.imageUrl === undefined
           ? item.imageUrl
@@ -1490,63 +1977,86 @@ export async function getPublicStorefrontBySlug(
     configRow.workspaceId,
   );
 
-  const [pageRows, catRows, itemRows, gatewayRows, leadFormRows] = await Promise.all([
-    db
-      .select()
-      .from(storePages)
-      .where(
-        and(
-          eq(storePages.workspaceId, configRow.workspaceId),
-          eq(storePages.published, true),
+  const [pageRows, catRows, itemRows, gatewayRows, leadFormRows, blogRows, approvedReviewRows] =
+    await Promise.all([
+      db
+        .select()
+        .from(storePages)
+        .where(
+          and(
+            eq(storePages.workspaceId, configRow.workspaceId),
+            eq(storePages.published, true),
+          ),
+        )
+        .orderBy(desc(storePages.isHome), asc(storePages.sortOrder), asc(storePages.createdAt)),
+      db
+        .select()
+        .from(productCategories)
+        .where(eq(productCategories.workspaceId, configRow.workspaceId))
+        .orderBy(asc(productCategories.nameEn)),
+      db
+        .select()
+        .from(catalogItems)
+        .where(
+          and(
+            eq(catalogItems.workspaceId, configRow.workspaceId),
+            eq(catalogItems.isPublished, true),
+          ),
+        )
+        .orderBy(desc(catalogItems.isFeatured), asc(catalogItems.sku))
+        .limit(200),
+      db
+        .select({
+          id: storePaymentGateways.id,
+          provider: storePaymentGateways.provider,
+          labelFa: storePaymentGateways.labelFa,
+          labelEn: storePaymentGateways.labelEn,
+          sandbox: storePaymentGateways.sandbox,
+        })
+        .from(storePaymentGateways)
+        .where(
+          and(
+            eq(storePaymentGateways.workspaceId, configRow.workspaceId),
+            eq(storePaymentGateways.enabled, true),
+          ),
         ),
-      )
-      .orderBy(desc(storePages.isHome), asc(storePages.sortOrder), asc(storePages.createdAt)),
-    db
-      .select()
-      .from(productCategories)
-      .where(eq(productCategories.workspaceId, configRow.workspaceId))
-      .orderBy(asc(productCategories.nameEn)),
-    db
-      .select()
-      .from(catalogItems)
-      .where(
-        and(
-          eq(catalogItems.workspaceId, configRow.workspaceId),
-          eq(catalogItems.isPublished, true),
+      db
+        .select({
+          slug: marketingLeadForms.slug,
+          titleFa: marketingLeadForms.titleFa,
+          titleEn: marketingLeadForms.titleEn,
+          description: marketingLeadForms.description,
+        })
+        .from(marketingLeadForms)
+        .where(
+          and(
+            eq(marketingLeadForms.workspaceId, configRow.workspaceId),
+            eq(marketingLeadForms.active, true),
+          ),
         ),
-      )
-      .orderBy(desc(catalogItems.isFeatured), asc(catalogItems.sku))
-      .limit(200),
-    db
-      .select({
-        id: storePaymentGateways.id,
-        provider: storePaymentGateways.provider,
-        labelFa: storePaymentGateways.labelFa,
-        labelEn: storePaymentGateways.labelEn,
-        sandbox: storePaymentGateways.sandbox,
-      })
-      .from(storePaymentGateways)
-      .where(
-        and(
-          eq(storePaymentGateways.workspaceId, configRow.workspaceId),
-          eq(storePaymentGateways.enabled, true),
-        ),
-      ),
-    db
-      .select({
-        slug: marketingLeadForms.slug,
-        titleFa: marketingLeadForms.titleFa,
-        titleEn: marketingLeadForms.titleEn,
-        description: marketingLeadForms.description,
-      })
-      .from(marketingLeadForms)
-      .where(
-        and(
-          eq(marketingLeadForms.workspaceId, configRow.workspaceId),
-          eq(marketingLeadForms.active, true),
-        ),
-      ),
-  ]);
+      db
+        .select()
+        .from(storeBlogPosts)
+        .where(
+          and(
+            eq(storeBlogPosts.workspaceId, configRow.workspaceId),
+            eq(storeBlogPosts.published, true),
+          ),
+        )
+        .orderBy(desc(storeBlogPosts.publishedAt), desc(storeBlogPosts.createdAt))
+        .limit(50),
+      db
+        .select()
+        .from(storeProductReviews)
+        .where(
+          and(
+            eq(storeProductReviews.workspaceId, configRow.workspaceId),
+            eq(storeProductReviews.status, 'approved'),
+          ),
+        )
+        .orderBy(desc(storeProductReviews.createdAt))
+        .limit(300),
+    ]);
 
   const itemIds = itemRows.map((i) => i.id);
   const variantRows =
@@ -1569,6 +2079,14 @@ export async function getPublicStorefrontBySlug(
     variantsByItem.set(v.catalogItemId, list);
   }
 
+  const ratingStatsByItem = new Map<string, { sum: number; count: number }>();
+  for (const rev of approvedReviewRows) {
+    const curr = ratingStatsByItem.get(rev.catalogItemId) ?? { sum: 0, count: 0 };
+    curr.sum += rev.rating;
+    curr.count += 1;
+    ratingStatsByItem.set(rev.catalogItemId, curr);
+  }
+
   const categoryCountMap = new Map<string, number>();
   const products: PublicStorefrontProduct[] = itemRows.map((item) => {
     if (item.categoryId) {
@@ -1578,6 +2096,7 @@ export async function getPublicStorefrontBySlug(
       );
     }
     const itemVars = variantsByItem.get(item.id) ?? [];
+    const rStats = ratingStatsByItem.get(item.id);
     return {
       id: item.id,
       sku: item.sku,
@@ -1595,6 +2114,21 @@ export async function getPublicStorefrontBySlug(
               en: item.storeDescriptionEn ?? item.storeDescriptionFa ?? '',
             }
           : undefined,
+      storeSlug: item.storeSlug ?? undefined,
+      seoTitle:
+        item.seoTitleFa || item.seoTitleEn
+          ? {
+              fa: item.seoTitleFa ?? item.seoTitleEn ?? '',
+              en: item.seoTitleEn ?? item.seoTitleFa ?? '',
+            }
+          : undefined,
+      seoDescription:
+        item.seoDescriptionFa || item.seoDescriptionEn
+          ? {
+              fa: item.seoDescriptionFa ?? item.seoDescriptionEn ?? '',
+              en: item.seoDescriptionEn ?? item.seoDescriptionFa ?? '',
+            }
+          : undefined,
       imageUrl: sanitizeSafeUrl(item.imageUrl),
       isFeatured: item.isFeatured,
       trackInventory: item.trackInventory,
@@ -1602,6 +2136,11 @@ export async function getPublicStorefrontBySlug(
         ? Math.max(0, item.stockOnHand - item.stockReserved)
         : 9999,
       hasVariants: itemVars.length > 0,
+      averageRating:
+        rStats && rStats.count > 0
+          ? Number((rStats.sum / rStats.count).toFixed(1))
+          : undefined,
+      reviewCount: rStats?.count ?? 0,
       variants: itemVars.map((v) => ({
         id: v.id,
         sku: v.sku,
@@ -1641,6 +2180,12 @@ export async function getPublicStorefrontBySlug(
     store: mappedConfig,
     homePage: mapStorePage(homePageRow),
     pages: pageRows.map(mapStorePage),
+    blogPosts: blogRows.map(mapBlogPost),
+    reviews: approvedReviewRows.map((r) => ({
+      ...mapProductReview(r),
+      // Never expose customer emails publicly on storefront
+      authorEmail: undefined,
+    })),
     leadForms: leadFormRows.map((lf) => ({
       slug: lf.slug,
       title: { fa: lf.titleFa, en: lf.titleEn },
@@ -1664,6 +2209,107 @@ export async function getPublicStorefrontBySlug(
       .filter((c) => c.productCount > 0),
     products,
   };
+}
+
+export async function submitPublicProductReview(
+  slug: string,
+  input: {
+    catalogItemId: string;
+    authorName: string;
+    authorEmail?: string;
+    rating: number;
+    title?: string;
+    comment: string;
+  },
+): Promise<{ ok: boolean; reviewId: string; verifiedPurchase: boolean }> {
+  const cleanedSlug = normalizeSlug(slug);
+  const [configRow] = await db
+    .select()
+    .from(storeConfigs)
+    .where(eq(storeConfigs.slug, cleanedSlug))
+    .limit(1);
+
+  if (!configRow || !configRow.enabled) {
+    throw new Error('Storefront not found or currently offline.');
+  }
+  if (!(await isWebsiteModuleEnabled(configRow.workspaceId))) {
+    throw new Error('Storefront not found or currently offline.');
+  }
+
+  const [item] = await db
+    .select({ id: catalogItems.id, nameFa: catalogItems.nameFa, nameEn: catalogItems.nameEn })
+    .from(catalogItems)
+    .where(
+      and(
+        eq(catalogItems.workspaceId, configRow.workspaceId),
+        eq(catalogItems.id, input.catalogItemId),
+        eq(catalogItems.isPublished, true),
+      ),
+    )
+    .limit(1);
+  if (!item) {
+    throw new Error('Product not found in this storefront.');
+  }
+
+  let verifiedPurchase = false;
+  const emailNorm = input.authorEmail?.trim().toLowerCase() || '';
+  if (emailNorm) {
+    const matchedParties = await db
+      .select({ id: parties.id })
+      .from(parties)
+      .where(
+        and(
+          eq(parties.workspaceId, configRow.workspaceId),
+          sql`lower(${parties.email}) = ${emailNorm}`,
+        ),
+      )
+      .limit(5);
+    if (matchedParties.length > 0) {
+      const partyIds = matchedParties.map((p) => p.id);
+      const [orderMatch] = await db
+        .select({ id: salesOrders.id })
+        .from(salesOrders)
+        .where(
+          and(
+            eq(salesOrders.workspaceId, configRow.workspaceId),
+            inArray(salesOrders.partyId, partyIds),
+          ),
+        )
+        .limit(1);
+      if (orderMatch) {
+        verifiedPurchase = true;
+      }
+    }
+  }
+
+  const reviewId = uid('rev');
+  const clampedRating = Math.min(5, Math.max(1, Math.round(input.rating)));
+  await db.insert(storeProductReviews).values({
+    id: reviewId,
+    workspaceId: configRow.workspaceId,
+    catalogItemId: item.id,
+    authorName: input.authorName.trim(),
+    authorEmail: emailNorm || null,
+    rating: clampedRating,
+    title: (input.title ?? '').trim(),
+    comment: input.comment.trim(),
+    verifiedPurchase,
+    status: 'pending',
+  });
+
+  await notifyWorkspaceMembers({
+    workspaceId: configRow.workspaceId,
+    actorName: input.authorName.trim(),
+    category: 'sales',
+    titleFa: `دیدگاه جدید (${clampedRating} ستاره) برای ${item.nameFa}`,
+    titleEn: `New ${clampedRating}-star review for ${item.nameEn}`,
+    bodyFa: `${input.authorName.trim()}: ${input.comment.trim().slice(0, 120)}`,
+    bodyEn: `${input.authorName.trim()}: ${input.comment.trim().slice(0, 120)}`,
+    linkSection: 'website',
+    linkEntityId: reviewId,
+  });
+
+  return { ok: true, reviewId, verifiedPurchase };
 }
 
 export async function submitPublicStoreInquiry(

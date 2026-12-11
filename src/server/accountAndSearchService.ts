@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, ilike, ne, or } from 'drizzle-orm';
+import { and, desc, eq, gt, ilike, lte, ne, or } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   catalogItems,
@@ -56,10 +56,28 @@ export interface ActiveSessionSummary {
   isCurrent: boolean;
 }
 
+export interface PaginatedActiveSessions {
+  sessions: ActiveSessionSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
 export async function listUserActiveSessions(
   auth: AuthContext,
-): Promise<ActiveSessionSummary[]> {
+  opts?: { page?: number; pageSize?: number },
+): Promise<PaginatedActiveSessions> {
   const now = new Date();
+
+  // Clean up expired sessions for this user so historical rows never bloat the list
+  await db
+    .delete(sessions)
+    .where(and(eq(sessions.userId, auth.userId), lte(sessions.expiresAt, now)));
+
+  const pageSize = Math.min(50, Math.max(1, Math.floor(opts?.pageSize ?? 6)));
+  const requestedPage = Math.max(1, Math.floor(opts?.page ?? 1));
+
   const rows = await db
     .select({
       id: sessions.id,
@@ -73,21 +91,42 @@ export async function listUserActiveSessions(
     .where(and(eq(sessions.userId, auth.userId), gt(sessions.expiresAt, now)))
     .orderBy(desc(sessions.lastSeenAt));
 
-  return rows.map((r) => ({
-    id: r.id,
-    deviceLabel: parseDeviceLabel(r.userAgent),
-    ipAddress: r.ipAddress ?? '—',
-    createdAt: r.createdAt.toISOString(),
-    lastSeenAt: r.lastSeenAt.toISOString(),
-    expiresAt: r.expiresAt.toISOString(),
-    isCurrent: r.id === auth.sessionId,
-  }));
+  // Always show the current device at the very top of page 1
+  const mapped: ActiveSessionSummary[] = rows
+    .map((r) => ({
+      id: r.id,
+      deviceLabel: parseDeviceLabel(r.userAgent),
+      ipAddress: r.ipAddress ?? '—',
+      createdAt: r.createdAt.toISOString(),
+      lastSeenAt: r.lastSeenAt.toISOString(),
+      expiresAt: r.expiresAt.toISOString(),
+      isCurrent: r.id === auth.sessionId,
+    }))
+    .sort((a, b) => {
+      if (a.isCurrent && !b.isCurrent) return -1;
+      if (!a.isCurrent && b.isCurrent) return 1;
+      return b.lastSeenAt.localeCompare(a.lastSeenAt);
+    });
+
+  const total = mapped.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(requestedPage, totalPages);
+  const start = (page - 1) * pageSize;
+
+  return {
+    sessions: mapped.slice(start, start + pageSize),
+    total,
+    page,
+    pageSize,
+    totalPages,
+  };
 }
 
 export async function revokeUserSessionById(
   auth: AuthContext,
   targetSessionId: string,
   ipAddress?: string | null,
+  pagination?: { page?: number; pageSize?: number },
 ) {
   const [target] = await db
     .select({ id: sessions.id })
@@ -119,9 +158,9 @@ export async function revokeUserSessionById(
     ipAddress,
   });
 
-  const remaining = await listUserActiveSessions(auth);
+  const remaining = await listUserActiveSessions(auth, pagination);
   return {
-    sessions: remaining,
+    ...remaining,
     revokedCurrent: targetSessionId === auth.sessionId,
   };
 }
@@ -148,8 +187,7 @@ export async function revokeOtherUserSessions(
     ipAddress,
   });
 
-  const remaining = await listUserActiveSessions(auth);
-  return { sessions: remaining };
+  return listUserActiveSessions(auth, { page: 1 });
 }
 
 export async function changeUserPassword(
@@ -206,8 +244,7 @@ export async function changeUserPassword(
     ipAddress,
   });
 
-  const activeSessions = await listUserActiveSessions(auth);
-  return { sessions: activeSessions };
+  return listUserActiveSessions(auth, { page: 1 });
 }
 
 export interface GlobalSearchResult {

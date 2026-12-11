@@ -18,6 +18,7 @@ import {
   type NotificationsPaginatedResponse,
   type PaginatedResource,
   type PaginatedResponse,
+  type PaginatedSessionsResponse,
   type PasswordResetLinkResult,
   type PlatformOverview,
   type PlatformReadinessReport,
@@ -380,6 +381,7 @@ interface CreateRecurringInvoiceInput {
 
 interface WorkspaceContextValue {
   authenticated: boolean;
+  sessionRestoring: boolean;
   user: AuthUser | null;
   workspaces: WorkspaceSummary[];
   publicPlatformConfig: PublicPlatformConfig | null;
@@ -469,14 +471,21 @@ interface WorkspaceContextValue {
     },
   ) => Promise<PlatformLanguage[]>;
   deletePlatformLanguage: (code: string) => Promise<PlatformLanguage[]>;
-  fetchActiveSessions: () => Promise<ActiveSessionSummary[]>;
-  revokeSessionById: (sessionId: string) => Promise<ActiveSessionSummary[]>;
-  revokeOtherSessions: () => Promise<ActiveSessionSummary[]>;
+  fetchActiveSessions: (
+    page?: number,
+    pageSize?: number,
+  ) => Promise<PaginatedSessionsResponse>;
+  revokeSessionById: (
+    sessionId: string,
+    page?: number,
+    pageSize?: number,
+  ) => Promise<PaginatedSessionsResponse>;
+  revokeOtherSessions: () => Promise<PaginatedSessionsResponse>;
   changePassword: (input: {
     currentPassword: string;
     newPassword: string;
     revokeOtherSessions: boolean;
-  }) => Promise<ActiveSessionSummary[]>;
+  }) => Promise<PaginatedSessionsResponse>;
   searchGlobal: (query: string) => Promise<GlobalSearchResult[]>;
   stateVersion: number;
   queryRecords: <T>(
@@ -552,6 +561,24 @@ interface WorkspaceContextValue {
   deleteCategory: (categoryId: string) => Promise<boolean>;
   createProductVariant: (itemId: string, input: CreateProductVariantInput) => Promise<boolean>;
   deleteProductVariant: (itemId: string, variantId: string) => Promise<boolean>;
+  syncProductVariantMatrix: (
+    itemId: string,
+    input: {
+      warehouseId?: string;
+      deleteRemoved?: boolean;
+      variants: Array<{
+        id?: string;
+        sku: string;
+        barcode?: string;
+        nameFa: string;
+        nameEn: string;
+        attributes: Record<string, string>;
+        priceDeltaUsd: number;
+        costPriceUsd: number;
+        stockOnHand?: number;
+      }>;
+    },
+  ) => Promise<boolean>;
   createWarehouse: (input: CreateWarehouseInput) => Promise<boolean>;
   recordStockMovement: (input: RecordStockMovementInput) => Promise<boolean>;
   createPurchaseOrder: (input: CreatePurchaseOrderInput) => Promise<boolean>;
@@ -946,6 +973,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
+  const [sessionRestoring, setSessionRestoring] = useState(true);
   const [actionError, setActionError] = useState<string | null>(null);
   const [lastCascade, setLastCascade] = useState<CascadeNotice | null>(null);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
@@ -981,6 +1009,28 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         }
       })
       .catch(() => undefined);
+
+    // Restore authenticated session automatically from HttpOnly cookie on page reload
+    let active = true;
+    apiRequest<AuthResponse>('/api/auth/session')
+      .then((res) => {
+        if (!active) return;
+        setToken(res.token);
+        setUser(res.user);
+        setWorkspaces(res.workspaces);
+        setState(res.state);
+        setStateVersion((v) => v + 1);
+      })
+      .catch(() => {
+        // No active session cookie — stay logged out cleanly
+      })
+      .finally(() => {
+        if (active) setSessionRestoring(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const refreshUnreadCount = useCallback(async () => {
@@ -1023,7 +1073,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const runMutation = async (
     path: string,
-    method: 'POST' | 'PATCH' | 'DELETE',
+    method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
     body?: unknown,
   ): Promise<boolean> => {
     if (!token) return false;
@@ -1403,21 +1453,34 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     return res.languages;
   };
 
-  const fetchActiveSessions = useCallback(async () => {
-    if (!token) throw new Error('Not authenticated.');
-    const res = await apiRequest<{ sessions: ActiveSessionSummary[] }>(
-      '/api/account/sessions',
-      { token },
-    );
-    return res.sessions;
-  }, [token]);
+  const fetchActiveSessions = useCallback(
+    async (page = 1, pageSize = 6) => {
+      if (!token) throw new Error('Not authenticated.');
+      const qs = new URLSearchParams({
+        page: String(page),
+        pageSize: String(pageSize),
+      });
+      return apiRequest<PaginatedSessionsResponse>(
+        `/api/account/sessions?${qs.toString()}`,
+        { token },
+      );
+    },
+    [token],
+  );
 
-  const revokeSessionById = async (sessionId: string) => {
+  const revokeSessionById = async (
+    sessionId: string,
+    page = 1,
+    pageSize = 6,
+  ) => {
     if (!token) throw new Error('Not authenticated.');
-    const res = await apiRequest<{
-      sessions: ActiveSessionSummary[];
-      revokedCurrent: boolean;
-    }>(`/api/account/sessions/${sessionId}`, {
+    const qs = new URLSearchParams({
+      page: String(page),
+      pageSize: String(pageSize),
+    });
+    const res = await apiRequest<
+      PaginatedSessionsResponse & { revokedCurrent: boolean }
+    >(`/api/account/sessions/${encodeURIComponent(sessionId)}?${qs.toString()}`, {
       method: 'DELETE',
       token,
     });
@@ -1427,18 +1490,23 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setWorkspaces([]);
       setLastCascade(null);
       setActionError(null);
-      return [];
+      return { sessions: [], total: 0, page: 1, pageSize, totalPages: 1 };
     }
-    return res.sessions;
+    return {
+      sessions: res.sessions,
+      total: res.total,
+      page: res.page,
+      pageSize: res.pageSize,
+      totalPages: res.totalPages,
+    };
   };
 
   const revokeOtherSessions = async () => {
     if (!token) throw new Error('Not authenticated.');
-    const res = await apiRequest<{ sessions: ActiveSessionSummary[] }>(
+    return apiRequest<PaginatedSessionsResponse>(
       '/api/account/sessions/revoke-others',
       { method: 'POST', token },
     );
-    return res.sessions;
   };
 
   const changePassword = async (input: {
@@ -1447,11 +1515,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     revokeOtherSessions: boolean;
   }) => {
     if (!token) throw new Error('Not authenticated.');
-    const res = await apiRequest<{ sessions: ActiveSessionSummary[] }>(
+    return apiRequest<PaginatedSessionsResponse>(
       '/api/account/change-password',
       { method: 'POST', token, body: input },
     );
-    return res.sessions;
   };
 
   const searchGlobal = useCallback(
@@ -1710,6 +1777,27 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const deleteProductVariant = (itemId: string, variantId: string) => {
     return runMutation(`/api/workspace/catalog/${itemId}/variants/${variantId}`, 'DELETE');
+  };
+
+  const syncProductVariantMatrix = (
+    itemId: string,
+    input: {
+      warehouseId?: string;
+      deleteRemoved?: boolean;
+      variants: Array<{
+        id?: string;
+        sku: string;
+        barcode?: string;
+        nameFa: string;
+        nameEn: string;
+        attributes: Record<string, string>;
+        priceDeltaUsd: number;
+        costPriceUsd: number;
+        stockOnHand?: number;
+      }>;
+    },
+  ) => {
+    return runMutation(`/api/workspace/catalog/${itemId}/variants/matrix`, 'PUT', input);
   };
 
   const createWarehouse = (input: CreateWarehouseInput) => {
@@ -2649,6 +2737,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     <WorkspaceContext.Provider
       value={{
         authenticated: Boolean(token && user),
+        sessionRestoring,
         user,
         workspaces,
         publicPlatformConfig,
@@ -2735,6 +2824,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         deleteCategory,
         createProductVariant,
         deleteProductVariant,
+        syncProductVariantMatrix,
         createWarehouse,
         recordStockMovement,
         createPurchaseOrder,

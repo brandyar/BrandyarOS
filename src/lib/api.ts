@@ -201,6 +201,14 @@ export interface ActiveSessionSummary {
   isCurrent: boolean;
 }
 
+export interface PaginatedSessionsResponse {
+  sessions: ActiveSessionSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
 export interface GlobalSearchResult {
   id: string;
   kind:
@@ -278,6 +286,7 @@ export async function apiRequest<T>(
 ): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'X-Requested-With': 'BrandYar-OS',
   };
   if (options.token) {
     headers.Authorization = `Bearer ${options.token}`;
@@ -286,6 +295,7 @@ export async function apiRequest<T>(
   const res = await fetch(path, {
     method: options.method ?? 'GET',
     headers,
+    credentials: 'include',
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     signal: options.signal,
   });
@@ -308,8 +318,10 @@ export async function apiFetchBlob(
 ): Promise<{ blob: Blob; contentType: string; filename?: string }> {
   const res = await fetch(path, {
     method: 'GET',
+    credentials: 'include',
     headers: {
       Authorization: `Bearer ${token}`,
+      'X-Requested-With': 'BrandYar-OS',
     },
   });
   if (!res.ok) {
@@ -360,6 +372,8 @@ export function apiUpdateStoreConfig(
     seoTitleEn: string;
     seoDescriptionFa: string;
     seoDescriptionEn: string;
+    seoOgImageUrl: string | null;
+    robotsDisallow: boolean;
     enableCod: boolean;
     enableOnlineQuoteAccept: boolean;
   }>,
@@ -451,6 +465,10 @@ export function apiSaveStorePage(
     slug?: string;
     published?: boolean;
     showInNav?: boolean;
+    seoTitleFa?: string;
+    seoTitleEn?: string;
+    seoDescriptionFa?: string;
+    seoDescriptionEn?: string;
     sections: import('../types/os').StoreSectionBlock[];
   },
 ) {
@@ -467,6 +485,89 @@ export function apiDeleteStorePage(token: string, pageId: string) {
   );
 }
 
+export function apiCreateStoreBlogPost(
+  token: string,
+  payload: {
+    titleFa: string;
+    titleEn: string;
+    slug: string;
+    excerptFa?: string;
+    excerptEn?: string;
+    bodyFa?: string;
+    bodyEn?: string;
+    coverImageUrl?: string | null;
+    categoryFa?: string;
+    categoryEn?: string;
+    authorName?: string;
+    published?: boolean;
+    seoTitleFa?: string;
+    seoTitleEn?: string;
+    seoDescriptionFa?: string;
+    seoDescriptionEn?: string;
+  },
+) {
+  return apiRequest<import('../types/os').WebsiteStudioOverview>(
+    '/api/workspace/website/blog',
+    { method: 'POST', token, body: payload },
+  );
+}
+
+export function apiUpdateStoreBlogPost(
+  token: string,
+  postId: string,
+  payload: Partial<{
+    titleFa: string;
+    titleEn: string;
+    slug: string;
+    excerptFa: string;
+    excerptEn: string;
+    bodyFa: string;
+    bodyEn: string;
+    coverImageUrl: string | null;
+    categoryFa: string;
+    categoryEn: string;
+    authorName: string;
+    published: boolean;
+    seoTitleFa: string;
+    seoTitleEn: string;
+    seoDescriptionFa: string;
+    seoDescriptionEn: string;
+  }>,
+) {
+  return apiRequest<import('../types/os').WebsiteStudioOverview>(
+    `/api/workspace/website/blog/${encodeURIComponent(postId)}`,
+    { method: 'PUT', token, body: payload },
+  );
+}
+
+export function apiDeleteStoreBlogPost(token: string, postId: string) {
+  return apiRequest<import('../types/os').WebsiteStudioOverview>(
+    `/api/workspace/website/blog/${encodeURIComponent(postId)}`,
+    { method: 'DELETE', token },
+  );
+}
+
+export function apiModerateStoreReview(
+  token: string,
+  reviewId: string,
+  payload: {
+    status?: 'pending' | 'approved' | 'rejected';
+    replyText?: string | null;
+  },
+) {
+  return apiRequest<import('../types/os').WebsiteStudioOverview>(
+    `/api/workspace/website/reviews/${encodeURIComponent(reviewId)}`,
+    { method: 'PATCH', token, body: payload },
+  );
+}
+
+export function apiDeleteStoreReview(token: string, reviewId: string) {
+  return apiRequest<import('../types/os').WebsiteStudioOverview>(
+    `/api/workspace/website/reviews/${encodeURIComponent(reviewId)}`,
+    { method: 'DELETE', token },
+  );
+}
+
 export function apiUpdateStoreCatalogItem(
   token: string,
   itemId: string,
@@ -476,6 +577,11 @@ export function apiUpdateStoreCatalogItem(
     compareAtPriceUsd?: number | null;
     storeDescriptionFa?: string | null;
     storeDescriptionEn?: string | null;
+    storeSlug?: string | null;
+    seoTitleFa?: string | null;
+    seoTitleEn?: string | null;
+    seoDescriptionFa?: string | null;
+    seoDescriptionEn?: string | null;
     imageUrl?: string | null;
   },
 ) {
@@ -538,6 +644,23 @@ export function apiSubmitPublicStoreInquiry(
 ) {
   return apiRequest<{ ok: boolean }>(
     `/api/public/store/${encodeURIComponent(slug)}/inquiry`,
+    { method: 'POST', body: payload },
+  );
+}
+
+export function apiSubmitPublicProductReview(
+  slug: string,
+  payload: {
+    catalogItemId: string;
+    authorName: string;
+    authorEmail?: string;
+    rating: number;
+    title?: string;
+    comment: string;
+  },
+) {
+  return apiRequest<{ ok: boolean; reviewId: string; verifiedPurchase: boolean }>(
+    `/api/public/store/${encodeURIComponent(slug)}/reviews`,
     { method: 'POST', body: payload },
   );
 }

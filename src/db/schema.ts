@@ -114,6 +114,7 @@ export const sessions = pgTable(
       onDelete: 'set null',
     }),
     tokenHash: text('token_hash').notNull().unique(),
+    deviceId: text('device_id'),
     userAgent: text('user_agent'),
     ipAddress: text('ip_address'),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true })
@@ -122,7 +123,10 @@ export const sessions = pgTable(
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [index('idx_sessions_user').on(table.userId)],
+  (table) => [
+    index('idx_sessions_user').on(table.userId),
+    index('idx_sessions_user_device').on(table.userId, table.deviceId),
+  ],
 );
 
 export const memberships = pgTable(
@@ -377,6 +381,11 @@ export const catalogItems = pgTable(
     compareAtPriceCents: bigint('compare_at_price_cents', { mode: 'number' }),
     storeDescriptionFa: text('store_description_fa'),
     storeDescriptionEn: text('store_description_en'),
+    storeSlug: text('store_slug'),
+    seoTitleFa: text('seo_title_fa'),
+    seoTitleEn: text('seo_title_en'),
+    seoDescriptionFa: text('seo_description_fa'),
+    seoDescriptionEn: text('seo_description_en'),
     projectTemplateTasks: jsonb('project_template_tasks').$type<
       StoredBilingualText[] | null
     >(),
@@ -1601,6 +1610,8 @@ export const storeConfigs = pgTable(
     seoTitleEn: text('seo_title_en').notNull().default(''),
     seoDescriptionFa: text('seo_description_fa').notNull().default(''),
     seoDescriptionEn: text('seo_description_en').notNull().default(''),
+    seoOgImageUrl: text('seo_og_image_url'),
+    robotsDisallow: boolean('robots_disallow').notNull().default(false),
     shippingMethods: jsonb('shipping_methods')
       .$type<StoredShippingMethod[]>()
       .notNull()
@@ -1631,6 +1642,10 @@ export const storePages = pgTable(
     published: boolean('published').notNull().default(true),
     showInNav: boolean('show_in_nav').notNull().default(true),
     sortOrder: integer('sort_order').notNull().default(0),
+    seoTitleFa: text('seo_title_fa').notNull().default(''),
+    seoTitleEn: text('seo_title_en').notNull().default(''),
+    seoDescriptionFa: text('seo_description_fa').notNull().default(''),
+    seoDescriptionEn: text('seo_description_en').notNull().default(''),
     sections: jsonb('sections').$type<StoredSectionBlock[]>().notNull().default([]),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -1638,6 +1653,70 @@ export const storePages = pgTable(
   (table) => [
     index('idx_store_pages_ws').on(table.workspaceId),
     uniqueIndex('uq_store_pages_ws_slug').on(table.workspaceId, table.slug),
+  ],
+);
+
+export const storeProductReviews = pgTable(
+  'store_product_reviews',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    catalogItemId: text('catalog_item_id')
+      .notNull()
+      .references(() => catalogItems.id, { onDelete: 'cascade' }),
+    authorName: text('author_name').notNull(),
+    authorEmail: text('author_email'),
+    rating: integer('rating').notNull(),
+    title: text('title').notNull().default(''),
+    comment: text('comment').notNull(),
+    verifiedPurchase: boolean('verified_purchase').notNull().default(false),
+    status: text('status').notNull().default('pending'), // 'pending' | 'approved' | 'rejected'
+    replyText: text('reply_text'),
+    repliedAt: timestamp('replied_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_store_reviews_ws').on(table.workspaceId),
+    index('idx_store_reviews_item_status').on(
+      table.workspaceId,
+      table.catalogItemId,
+      table.status,
+    ),
+  ],
+);
+
+export const storeBlogPosts = pgTable(
+  'store_blog_posts',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    slug: text('slug').notNull(),
+    titleFa: text('title_fa').notNull(),
+    titleEn: text('title_en').notNull(),
+    excerptFa: text('excerpt_fa').notNull().default(''),
+    excerptEn: text('excerpt_en').notNull().default(''),
+    bodyFa: text('body_fa').notNull().default(''),
+    bodyEn: text('body_en').notNull().default(''),
+    coverImageUrl: text('cover_image_url'),
+    categoryFa: text('category_fa').notNull().default(''),
+    categoryEn: text('category_en').notNull().default(''),
+    authorName: text('author_name').notNull().default(''),
+    published: boolean('published').notNull().default(true),
+    publishedAt: timestamp('published_at', { withTimezone: true }),
+    seoTitleFa: text('seo_title_fa').notNull().default(''),
+    seoTitleEn: text('seo_title_en').notNull().default(''),
+    seoDescriptionFa: text('seo_description_fa').notNull().default(''),
+    seoDescriptionEn: text('seo_description_en').notNull().default(''),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_store_blog_ws').on(table.workspaceId),
+    uniqueIndex('uq_store_blog_ws_slug').on(table.workspaceId, table.slug),
   ],
 );
 

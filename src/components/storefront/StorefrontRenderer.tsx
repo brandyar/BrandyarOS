@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
+  Calendar,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -11,19 +13,25 @@ import {
   Globe,
   Mail,
   MapPin,
+  MessageSquare,
   Minus,
   Package,
   Phone,
   Plus,
   Search,
   Send,
+  Share2,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
+  Star,
   Trash2,
   Truck,
+  User,
   X,
 } from 'lucide-react';
+import heroArtisanImg from '../../assets/images/store_hero_artisan_1796821882323.jpg';
+import heroAtelierImg from '../../assets/images/store_hero_atelier_1796821871391.jpg';
 import heroB2bImg from '../../assets/images/store_hero_b2b_1796811814377.jpg';
 import heroMinimalImg from '../../assets/images/store_hero_minimal_1796811813965.jpg';
 import heroRetailImg from '../../assets/images/store_hero_retail_1796811814252.jpg';
@@ -34,6 +42,7 @@ import {
   sanitizeSafeUrl,
   STORE_THEMES,
 } from '../../lib/storefrontThemes';
+import { VariantMatrixSelector } from './VariantMatrixSelector';
 import type {
   CurrencyCode,
   Locale,
@@ -42,16 +51,23 @@ import type {
   PublicStoreCheckoutResult,
   PublicStorefrontProduct,
   PublicStoreLeadForm,
+  StoreBlogPost,
   StoreConfig,
   StorePage,
+  StoreProductReview,
   StoreSectionBlock,
   StoreShippingMethod,
 } from '../../types/os';
 
-const HERO_IMAGE_BY_KEY: Record<'minimal' | 'retail' | 'b2b', string> = {
+const HERO_IMAGE_BY_KEY: Record<
+  'minimal' | 'retail' | 'b2b' | 'atelier' | 'artisan',
+  string
+> = {
   minimal: heroMinimalImg,
   retail: heroRetailImg,
   b2b: heroB2bImg,
+  atelier: heroAtelierImg,
+  artisan: heroArtisanImg,
 };
 
 interface CartEntry {
@@ -90,6 +106,15 @@ export interface StorefrontInquiryPayload {
   notes?: string;
 }
 
+export interface StorefrontReviewPayload {
+  catalogItemId: string;
+  authorName: string;
+  authorEmail?: string;
+  rating: number;
+  title?: string;
+  comment: string;
+}
+
 interface StorefrontRendererProps {
   store: StoreConfig;
   sections: StoreSectionBlock[];
@@ -99,6 +124,12 @@ interface StorefrontRendererProps {
   leadForms?: PublicStoreLeadForm[];
   shippingMethods?: StoreShippingMethod[];
   paymentMethods?: PublicPaymentMethod[];
+  blogPosts?: StoreBlogPost[];
+  reviews?: StoreProductReview[];
+  activePostSlug?: string | null;
+  onSelectPost?: (slug: string | null) => void;
+  activeProductSlug?: string | null;
+  onSelectProduct?: (slug: string | null) => void;
   categories: Array<{
     id: string;
     name: { fa: string; en: string };
@@ -112,6 +143,7 @@ interface StorefrontRendererProps {
   onLocaleChange?: (next: Locale) => void;
   onCheckout?: (payload: StorefrontCheckoutPayload) => Promise<PublicStoreCheckoutResult>;
   onSubmitLeadInquiry?: (payload: StorefrontInquiryPayload) => Promise<void>;
+  onSubmitProductReview?: (payload: StorefrontReviewPayload) => Promise<void>;
   onOpenPortalToken?: (token: string) => void;
   onOpenPaymentUrl?: (url: string) => void;
 }
@@ -133,6 +165,22 @@ function pickSettingText(
   return en || fa || fallback;
 }
 
+export function getProductRouteKey(product: {
+  id: string;
+  sku: string;
+  storeSlug?: string | null;
+}): string {
+  const custom = product.storeSlug?.trim().toLowerCase();
+  if (custom) return custom;
+  const fromSku = product.sku
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+  return fromSku || product.id;
+}
+
 export function StorefrontRenderer({
   store,
   sections,
@@ -142,6 +190,12 @@ export function StorefrontRenderer({
   leadForms = [],
   shippingMethods = [],
   paymentMethods = [],
+  blogPosts = [],
+  reviews = [],
+  activePostSlug,
+  onSelectPost,
+  activeProductSlug,
+  onSelectProduct,
   categories,
   products,
   locale,
@@ -150,6 +204,7 @@ export function StorefrontRenderer({
   onLocaleChange,
   onCheckout,
   onSubmitLeadInquiry,
+  onSubmitProductReview,
   onOpenPortalToken,
   onOpenPaymentUrl,
 }: StorefrontRendererProps) {
@@ -167,6 +222,140 @@ export function StorefrontRenderer({
     useState<PublicStorefrontProduct | null>(null);
   const [selectedVariantId, setSelectedVariantId] = useState<string>('');
   const [openFaqIndex, setOpenFaqIndex] = useState<Record<string, number | null>>({});
+
+  // Dedicated Product Detail Page + Reviews state
+  const [localProductSlug, setLocalProductSlug] = useState<string | null>(null);
+  const effectiveProductSlug =
+    activeProductSlug !== undefined ? activeProductSlug : localProductSlug;
+  const activeProduct = useMemo(() => {
+    if (!effectiveProductSlug) return null;
+    const normalized = effectiveProductSlug.trim().toLowerCase();
+    return (
+      products.find(
+        (p) =>
+          (p.storeSlug && p.storeSlug.trim().toLowerCase() === normalized) ||
+          getProductRouteKey(p).toLowerCase() === normalized ||
+          p.sku.trim().toLowerCase() === normalized ||
+          p.id === effectiveProductSlug,
+      ) ?? null
+    );
+  }, [products, effectiveProductSlug]);
+
+  const handleSelectProduct = (slug: string | null) => {
+    if (onSelectProduct) {
+      onSelectProduct(slug);
+    } else {
+      setLocalProductSlug(slug);
+    }
+  };
+
+  const [detailVariantId, setDetailVariantId] = useState<string>('');
+  const [detailQty, setDetailQty] = useState<number>(1);
+  const [copiedProductLink, setCopiedProductLink] = useState(false);
+  const [reviewRating, setReviewRating] = useState<number>(5);
+  const [reviewAuthorName, setReviewAuthorName] = useState('');
+  const [reviewAuthorEmail, setReviewAuthorEmail] = useState('');
+  const [reviewTitle, setReviewTitle] = useState('');
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewSubmitted, setReviewSubmitted] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+
+  // Sync product page controls whenever active product changes
+  useEffect(() => {
+    if (!activeProduct) return;
+    if (activeProduct.hasVariants && activeProduct.variants.length > 0) {
+      const firstAvail =
+        activeProduct.variants.find(
+          (v) => !activeProduct.trackInventory || v.availableStock > 0,
+        ) ?? activeProduct.variants[0];
+      setDetailVariantId(firstAvail?.id ?? '');
+    } else {
+      setDetailVariantId('');
+    }
+    setDetailQty(1);
+    setCopiedProductLink(false);
+    setReviewRating(5);
+    setReviewTitle('');
+    setReviewComment('');
+    setReviewSubmitted(false);
+    setReviewError(null);
+  }, [activeProduct?.id]);
+
+  // Blog Article Reader state
+  const [localPostSlug, setLocalPostSlug] = useState<string | null>(null);
+  const effectivePostSlug =
+    activePostSlug !== undefined ? activePostSlug : localPostSlug;
+  const activePost = useMemo(
+    () =>
+      effectivePostSlug
+        ? blogPosts.find((p) => p.slug === effectivePostSlug) ?? null
+        : null,
+    [blogPosts, effectivePostSlug],
+  );
+  const handleSelectPost = (slug: string | null) => {
+    if (onSelectPost) {
+      onSelectPost(slug);
+    } else {
+      setLocalPostSlug(slug);
+    }
+  };
+
+  const openProductPage = (product: PublicStorefrontProduct) => {
+    handleSelectProduct(getProductRouteKey(product));
+  };
+
+  const handleReviewSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeProduct) return;
+    if (!reviewAuthorName.trim() || !reviewComment.trim()) return;
+    setReviewError(null);
+
+    if (previewMode || !onSubmitProductReview) {
+      setReviewSubmitted(true);
+      setReviewTitle('');
+      setReviewComment('');
+      return;
+    }
+
+    setReviewSubmitting(true);
+    try {
+      await onSubmitProductReview({
+        catalogItemId: activeProduct.id,
+        authorName: reviewAuthorName.trim(),
+        authorEmail: reviewAuthorEmail.trim() || undefined,
+        rating: reviewRating,
+        title: reviewTitle.trim() || undefined,
+        comment: reviewComment.trim(),
+      });
+      setReviewSubmitted(true);
+      setReviewTitle('');
+      setReviewComment('');
+    } catch (err) {
+      setReviewError(
+        err instanceof Error ? err.message : t(locale, 'storeCheckoutError'),
+      );
+    } finally {
+      setReviewSubmitting(false);
+    }
+  };
+
+  const activeProductReviews = useMemo(() => {
+    if (!activeProduct) return [];
+    return reviews.filter((r) => r.catalogItemId === activeProduct.id);
+  }, [activeProduct, reviews]);
+
+  const relatedProducts = useMemo(() => {
+    if (!activeProduct) return [];
+    const others = products.filter((p) => p.id !== activeProduct.id);
+    const sameCat = others.filter(
+      (p) => activeProduct.categoryId && p.categoryId === activeProduct.categoryId,
+    );
+    const rest = others.filter(
+      (p) => !activeProduct.categoryId || p.categoryId !== activeProduct.categoryId,
+    );
+    return [...sameCat, ...rest].slice(0, 3);
+  }, [activeProduct, products]);
 
   // Embedded LeadFormBlock state per section ID
   const [leadDrafts, setLeadDrafts] = useState<
@@ -279,7 +468,9 @@ export function StorefrontRenderer({
   const addToCart = (
     product: PublicStorefrontProduct,
     variant?: PublicStorefrontProduct['variants'][number],
+    qty = 1,
   ) => {
+    const safeQty = Math.max(1, Math.floor(qty));
     const isTracked = product.trackInventory && product.itemType !== 'SERVICE';
     const maxStock = isTracked
       ? variant
@@ -293,7 +484,7 @@ export function StorefrontRenderer({
       const idx = prev.findIndex((e) => e.key === key);
       if (idx >= 0) {
         const current = prev[idx];
-        const nextQty = Math.min(current.qty + 1, maxStock);
+        const nextQty = Math.min(current.qty + safeQty, maxStock);
         return prev.map((e, i) => (i === idx ? { ...e, qty: nextQty } : e));
       }
       return [
@@ -310,7 +501,7 @@ export function StorefrontRenderer({
           unitPriceUsd: variant ? variant.priceUsd : product.unitPriceUsd,
           maxStock,
           trackInventory: isTracked,
-          qty: 1,
+          qty: Math.min(safeQty, maxStock),
         },
       ];
     });
@@ -462,7 +653,14 @@ export function StorefrontRenderer({
       >
         <div className="max-w-[1280px] h-full mx-auto px-3.5 @xl:px-6 @4xl:px-10 flex items-center justify-between gap-2.5 @2xl:gap-4">
           {/* Zone 1: Brand Identity */}
-          <div className="flex items-center gap-2.5 @xl:gap-3 min-w-0 flex-1 @3xl:flex-initial">
+          <button
+            type="button"
+            onClick={() => {
+              handleSelectProduct(null);
+              if (onSelectPage) onSelectPage('home');
+            }}
+            className="flex items-center gap-2.5 @xl:gap-3 min-w-0 flex-1 @3xl:flex-initial text-start hover:opacity-90 transition-opacity"
+          >
             {safeLogoUrl ? (
               <img
                 src={safeLogoUrl}
@@ -491,18 +689,23 @@ export function StorefrontRenderer({
                 </div>
               )}
             </div>
-          </div>
+          </button>
 
           {/* Zone 2: Multi-Page Nav Links OR Focused Search Input */}
           {navPages.length > 1 && onSelectPage ? (
             <nav className="hidden @2xl:flex items-center gap-6 overflow-x-auto">
               {navPages.map((pg) => {
-                const isCurrent = pg.slug === activePageSlug || (pg.isHome && activePageSlug === 'home');
+                const isCurrent =
+                  !activeProduct &&
+                  (pg.slug === activePageSlug || (pg.isHome && activePageSlug === 'home'));
                 return (
                   <button
                     key={pg.id}
                     type="button"
-                    onClick={() => onSelectPage(pg.slug)}
+                    onClick={() => {
+                      handleSelectProduct(null);
+                      onSelectPage(pg.slug);
+                    }}
                     className={`text-[13px] font-medium whitespace-nowrap shrink-0 pb-0.5 transition-colors border-b-2 ${
                       isCurrent ? 'opacity-100' : 'opacity-70 hover:opacity-100 border-transparent'
                     }`}
@@ -596,12 +799,17 @@ export function StorefrontRenderer({
           }}
         >
           {navPages.map((pg) => {
-            const isCurrent = pg.slug === activePageSlug || (pg.isHome && activePageSlug === 'home');
+            const isCurrent =
+              !activeProduct &&
+              (pg.slug === activePageSlug || (pg.isHome && activePageSlug === 'home'));
             return (
               <button
                 key={pg.id}
                 type="button"
-                onClick={() => onSelectPage(pg.slug)}
+                onClick={() => {
+                  handleSelectProduct(null);
+                  onSelectPage(pg.slug);
+                }}
                 className="text-[12px] font-medium whitespace-nowrap shrink-0 pb-0.5 border-b-2 transition-colors"
                 style={{
                   color: isCurrent ? theme.textPrimary : theme.textMuted,
@@ -615,9 +823,692 @@ export function StorefrontRenderer({
         </nav>
       )}
 
-      {/* Modular Section Blocks */}
+      {/* Dedicated Product Detail Page OR Modular Section Blocks */}
       <main className="flex-1">
-        {visibleSections.map((section) => {
+        {activeProduct ? (
+          (() => {
+            const BackArrow = isRtl ? ArrowRight : ArrowLeft;
+            const activeCategory = activeProduct.categoryId
+              ? categories.find((c) => c.id === activeProduct.categoryId) ?? null
+              : null;
+            const chosenVariant =
+              activeProduct.hasVariants && activeProduct.variants.length > 0
+                ? activeProduct.variants.find((v) => v.id === detailVariantId) ??
+                  activeProduct.variants[0]
+                : undefined;
+            const displayPriceUsd = chosenVariant
+              ? chosenVariant.priceUsd
+              : activeProduct.unitPriceUsd;
+            const displaySku = chosenVariant?.sku || activeProduct.sku;
+            const isTracked =
+              activeProduct.trackInventory && activeProduct.itemType !== 'SERVICE';
+            const availableStock = isTracked
+              ? chosenVariant
+                ? chosenVariant.availableStock
+                : activeProduct.availableStock
+              : 9999;
+            const outOfStock = isTracked && availableStock <= 0;
+            const safeImg = sanitizeSafeUrl(activeProduct.imageUrl);
+            const hasDiscount =
+              Boolean(activeProduct.compareAtPriceUsd) &&
+              (activeProduct.compareAtPriceUsd ?? 0) > displayPriceUsd;
+            const discountPct = hasDiscount
+              ? Math.round(
+                  (((activeProduct.compareAtPriceUsd ?? 0) - displayPriceUsd) /
+                    (activeProduct.compareAtPriceUsd ?? 1)) *
+                    100,
+                )
+              : 0;
+            const productCartKey = chosenVariant
+              ? `${activeProduct.id}::${chosenVariant.id}`
+              : activeProduct.id;
+            const added = justAddedKey === productCartKey;
+            const descText = activeProduct.storeDescription
+              ? pickText(activeProduct.storeDescription, locale)
+              : '';
+
+            return (
+              <div className="max-w-[1280px] mx-auto px-4 @xl:px-6 @4xl:px-10 py-6 @2xl:py-10 space-y-10 @2xl:space-y-12">
+                {/* Breadcrumb & Back Navigation */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectProduct(null)}
+                    className={`h-9 px-3.5 text-[12px] font-medium border inline-flex items-center gap-1.5 transition-opacity hover:opacity-80 ${btnRadius}`}
+                    style={{
+                      borderColor: theme.borderColor,
+                      backgroundColor: theme.surfaceBg,
+                      color: theme.textPrimary,
+                    }}
+                  >
+                    <BackArrow className="w-3.5 h-3.5" />
+                    <span>{t(locale, 'storeBackToCatalog')}</span>
+                  </button>
+
+                  <nav
+                    className="flex flex-wrap items-center gap-1.5 text-[12px]"
+                    style={{ color: theme.textMuted }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleSelectProduct(null);
+                        if (onSelectPage) onSelectPage('home');
+                      }}
+                      className="hover:underline"
+                    >
+                      {brandName}
+                    </button>
+                    <span>/</span>
+                    {activeCategory && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedCategoryId(activeCategory.id);
+                            handleSelectProduct(null);
+                          }}
+                          className="hover:underline"
+                        >
+                          {pickText(activeCategory.name, locale)}
+                        </button>
+                        <span>/</span>
+                      </>
+                    )}
+                    <span style={{ color: theme.textPrimary }} className="font-medium">
+                      {pickText(activeProduct.name, locale)}
+                    </span>
+                  </nav>
+                </div>
+
+                {/* Top 2-Column Product Showcase */}
+                <div className="grid grid-cols-1 @3xl:grid-cols-12 gap-6 @3xl:gap-10 items-start">
+                  {/* Product Gallery Frame */}
+                  <div className="@3xl:col-span-6">
+                    <div
+                      className={`aspect-[4/3] w-full overflow-hidden border relative flex items-center justify-center ${theme.cardRadiusClass}`}
+                      style={{
+                        backgroundColor: theme.subtleSurfaceBg,
+                        borderColor: theme.borderColor,
+                      }}
+                    >
+                      {safeImg ? (
+                        <img
+                          src={safeImg}
+                          alt={pickText(activeProduct.name, locale)}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center justify-center gap-3 p-10 text-center">
+                          <div
+                            className="w-16 h-16 rounded-2xl flex items-center justify-center"
+                            style={{
+                              backgroundColor: `${accent}18`,
+                              color: accent,
+                            }}
+                          >
+                            <Package className="w-8 h-8" />
+                          </div>
+                          <span
+                            className="text-[12px] font-mono"
+                            style={{ color: theme.textMuted }}
+                          >
+                            {displaySku}
+                          </span>
+                        </div>
+                      )}
+                      {activeProduct.isFeatured && (
+                        <span
+                          className="absolute top-3.5 start-3.5 px-3 py-1 rounded-full text-[11px] font-semibold text-white shadow-xs"
+                          style={{ backgroundColor: accent }}
+                        >
+                          {t(locale, 'storeFeaturedLabel')}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Product Info & Purchase Controls */}
+                  <div className="@3xl:col-span-6 space-y-5">
+                    <div className="space-y-2">
+                      <div
+                        className="flex flex-wrap items-center gap-2.5 text-[12px]"
+                        style={{ color: theme.textMuted }}
+                      >
+                        <span className="font-mono">{displaySku}</span>
+                        {activeCategory && (
+                          <>
+                            <span>·</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedCategoryId(activeCategory.id);
+                                handleSelectProduct(null);
+                              }}
+                              className="hover:underline font-medium"
+                              style={{ color: accent }}
+                            >
+                              {pickText(activeCategory.name, locale)}
+                            </button>
+                          </>
+                        )}
+                      </div>
+
+                      <h1 className="text-[22px] @xl:text-[30px] @4xl:text-[34px] font-semibold tracking-tight leading-[1.2]">
+                        {pickText(activeProduct.name, locale)}
+                      </h1>
+
+                      {activeProduct.reviewCount && activeProduct.reviewCount > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const el = document.getElementById('product-reviews-section');
+                            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          }}
+                          className="inline-flex items-center gap-1.5 text-[13px] font-medium tabular-nums hover:underline"
+                          style={{ color: '#f59e0b' }}
+                        >
+                          <Star className="w-4 h-4 fill-current" />
+                          <span>{(activeProduct.averageRating ?? 0).toFixed(1)}</span>
+                          <span style={{ color: theme.textMuted }}>
+                            ({activeProduct.reviewCount}{' '}
+                            {t(locale, 'storeReviewsCountLabel')})
+                          </span>
+                        </button>
+                      ) : null}
+                    </div>
+
+                    {/* Price & Stock Box */}
+                    <div
+                      className={`p-4 @xl:p-5 border space-y-2 ${theme.cardRadiusClass}`}
+                      style={{
+                        backgroundColor: theme.surfaceBg,
+                        borderColor: theme.borderColor,
+                      }}
+                    >
+                      <div className="flex flex-wrap items-baseline gap-3">
+                        <span className="text-[24px] @xl:text-[28px] font-semibold tabular-nums">
+                          {formatMoney(displayPriceUsd, currency, locale)}
+                        </span>
+                        {hasDiscount && activeProduct.compareAtPriceUsd && (
+                          <>
+                            <span
+                              className="text-[14px] line-through tabular-nums"
+                              style={{ color: theme.textMuted }}
+                            >
+                              {formatMoney(
+                                activeProduct.compareAtPriceUsd,
+                                currency,
+                                locale,
+                              )}
+                            </span>
+                            {discountPct > 0 && (
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/15 text-rose-500 tabular-nums">
+                                -{discountPct}%
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </div>
+                      <div
+                        className="text-[12px] font-medium tabular-nums"
+                        style={{
+                          color: outOfStock ? '#dc2626' : '#059669',
+                        }}
+                      >
+                        {isTracked
+                          ? outOfStock
+                            ? t(locale, 'storeOutOfStock')
+                            : `${t(locale, 'storeInStockCount')}: ${availableStock}`
+                          : t(locale, 'storeServiceAvailable')}
+                      </div>
+                    </div>
+
+                    {/* Variant Matrix Selector */}
+                    {activeProduct.hasVariants && activeProduct.variants.length > 0 && (
+                      <VariantMatrixSelector
+                        product={activeProduct}
+                        selectedVariantId={chosenVariant?.id ?? ''}
+                        onSelectVariant={(variantId) => {
+                          setDetailVariantId(variantId);
+                          setDetailQty(1);
+                        }}
+                        locale={locale}
+                        currency={currency}
+                        accent={accent}
+                        btnRadius={btnRadius}
+                        theme={theme}
+                      />
+                    )}
+
+                    {/* Quantity Stepper + Add to Cart + Share Link */}
+                    <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                      <div
+                        className={`h-11 flex items-center border shrink-0 ${btnRadius}`}
+                        style={{
+                          borderColor: theme.borderColor,
+                          backgroundColor: theme.surfaceBg,
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setDetailQty((q) => Math.max(1, q - 1))}
+                          disabled={outOfStock || detailQty <= 1}
+                          className="w-10 h-full flex items-center justify-center disabled:opacity-35"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="w-9 text-center text-[13px] font-semibold tabular-nums">
+                          {detailQty}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDetailQty((q) => Math.min(availableStock, q + 1))
+                          }
+                          disabled={outOfStock || detailQty >= availableStock}
+                          className="w-10 h-full flex items-center justify-center disabled:opacity-35"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={outOfStock}
+                        onClick={() => {
+                          addToCart(activeProduct, chosenVariant, detailQty);
+                        }}
+                        className={`flex-1 min-w-[180px] h-11 px-6 text-[14px] font-medium text-white inline-flex items-center justify-center gap-2 disabled:opacity-40 transition-opacity hover:opacity-90 ${btnRadius}`}
+                        style={{ backgroundColor: accent }}
+                      >
+                        {added ? (
+                          <>
+                            <Check className="w-4 h-4" />
+                            <span>{t(locale, 'storeAddedToCart')}</span>
+                          </>
+                        ) : (
+                          <>
+                            <ShoppingBag className="w-4 h-4" />
+                            <span>{t(locale, 'storeAddToCart')}</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!previewMode && navigator.clipboard) {
+                            navigator.clipboard
+                              .writeText(window.location.href)
+                              .catch(() => {});
+                          }
+                          setCopiedProductLink(true);
+                          window.setTimeout(() => setCopiedProductLink(false), 1800);
+                        }}
+                        className={`h-11 px-3.5 border inline-flex items-center gap-1.5 text-[12px] font-medium transition-opacity hover:opacity-80 shrink-0 ${btnRadius}`}
+                        style={{
+                          borderColor: theme.borderColor,
+                          backgroundColor: theme.surfaceBg,
+                          color: theme.textPrimary,
+                        }}
+                        title={t(locale, 'storeCopyProductLink')}
+                      >
+                        {copiedProductLink ? (
+                          <Check className="w-4 h-4 text-emerald-500" />
+                        ) : (
+                          <Share2 className="w-4 h-4" />
+                        )}
+                        <span className="hidden @xl:inline">
+                          {copiedProductLink
+                            ? t(locale, 'copied')
+                            : t(locale, 'storeCopyProductLink')}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Full Product Overview & Description */}
+                {descText && (
+                  <section
+                    className={`p-5 @2xl:p-7 border space-y-3 ${theme.cardRadiusClass}`}
+                    style={{
+                      backgroundColor: theme.surfaceBg,
+                      borderColor: theme.borderColor,
+                    }}
+                  >
+                    <h2 className="text-[17px] @xl:text-[19px] font-semibold tracking-tight">
+                      {t(locale, 'storeProductDescriptionHeading')}
+                    </h2>
+                    <p
+                      className="text-[14px] @xl:text-[15px] leading-8 whitespace-pre-line"
+                      style={{ color: theme.textMuted }}
+                    >
+                      {descText}
+                    </p>
+                  </section>
+                )}
+
+                {/* Customer Reviews & Ratings Section */}
+                <section
+                  id="product-reviews-section"
+                  className="pt-8 border-t space-y-6"
+                  style={{ borderColor: theme.borderColor }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-[19px] @xl:text-[22px] font-semibold tracking-tight">
+                      {t(locale, 'storeReviewsHeading')} ({activeProductReviews.length})
+                    </h2>
+                  </div>
+
+                  <div className="grid grid-cols-1 @3xl:grid-cols-12 gap-6 items-start">
+                    {/* Approved Reviews List */}
+                    <div className="@3xl:col-span-7 space-y-3">
+                      {activeProductReviews.length === 0 ? (
+                        <div
+                          className={`p-6 border text-[13px] ${theme.cardRadiusClass}`}
+                          style={{
+                            backgroundColor: theme.surfaceBg,
+                            borderColor: theme.borderColor,
+                            color: theme.textMuted,
+                          }}
+                        >
+                          {t(locale, 'storeReviewNoReviews')}
+                        </div>
+                      ) : (
+                        activeProductReviews.map((rev) => (
+                          <div
+                            key={rev.id}
+                            className={`p-4 @xl:p-5 border space-y-2 ${theme.cardRadiusClass}`}
+                            style={{
+                              backgroundColor: theme.surfaceBg,
+                              borderColor: theme.borderColor,
+                            }}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span className="text-[13px] font-semibold">
+                                  {rev.authorName}
+                                </span>
+                                {rev.verifiedPurchase && (
+                                  <span
+                                    className="inline-flex items-center gap-1 text-[11px] font-medium"
+                                    style={{ color: '#059669' }}
+                                  >
+                                    <CheckCircle2 className="w-3 h-3" />
+                                    <span>{t(locale, 'webReviewVerifiedBadge')}</span>
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-0.5 text-amber-500">
+                                {[1, 2, 3, 4, 5].map((star) => (
+                                  <Star
+                                    key={star}
+                                    className={`w-3.5 h-3.5 ${
+                                      star <= rev.rating ? 'fill-current' : 'opacity-25'
+                                    }`}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                            {rev.title && (
+                              <div className="text-[13px] font-semibold">{rev.title}</div>
+                            )}
+                            <p
+                              className="text-[13px] leading-relaxed whitespace-pre-line"
+                              style={{ color: theme.textMuted }}
+                            >
+                              {rev.comment}
+                            </p>
+                            {rev.replyText && (
+                              <div
+                                className="mt-2 p-3 rounded-[12px] border text-[12px]"
+                                style={{
+                                  backgroundColor: theme.subtleSurfaceBg,
+                                  borderColor: theme.borderColor,
+                                }}
+                              >
+                                <div
+                                  className="font-semibold mb-1"
+                                  style={{ color: accent }}
+                                >
+                                  {t(locale, 'storeReviewOwnerReply')}
+                                </div>
+                                <div style={{ color: theme.textMuted }}>
+                                  {rev.replyText}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        ))
+                      )}
+                    </div>
+
+                    {/* Write a Review Form */}
+                    <div
+                      className={`@3xl:col-span-5 p-5 border ${theme.cardRadiusClass}`}
+                      style={{
+                        backgroundColor: theme.surfaceBg,
+                        borderColor: theme.borderColor,
+                      }}
+                    >
+                      <h3 className="text-[15px] font-semibold mb-3.5">
+                        {t(locale, 'storeWriteReviewBtn')}
+                      </h3>
+                      {reviewSubmitted ? (
+                        <div className="p-4 rounded-[14px] bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 text-[13px] flex items-start gap-2.5">
+                          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                          <span>{t(locale, 'storeReviewSubmittedNotice')}</span>
+                        </div>
+                      ) : (
+                        <form onSubmit={handleReviewSubmit} className="space-y-3">
+                          {reviewError && (
+                            <div className="p-3 rounded-[12px] bg-rose-500/10 border border-rose-500/30 text-rose-500 text-[12px]">
+                              {reviewError}
+                            </div>
+                          )}
+
+                          <div>
+                            <label className="block text-[12px] font-medium mb-1.5">
+                              {t(locale, 'storeReviewRatingLabel')}
+                            </label>
+                            <div className="flex items-center gap-1.5">
+                              {[1, 2, 3, 4, 5].map((star) => (
+                                <button
+                                  key={star}
+                                  type="button"
+                                  onClick={() => setReviewRating(star)}
+                                  className="p-1 transition-transform hover:scale-110"
+                                  style={{
+                                    color:
+                                      star <= reviewRating ? '#f59e0b' : theme.textMuted,
+                                  }}
+                                >
+                                  <Star
+                                    className={`w-5 h-5 ${
+                                      star <= reviewRating ? 'fill-current' : ''
+                                    }`}
+                                  />
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-[12px] font-medium mb-1">
+                              {t(locale, 'storeCustomerName')} *
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={reviewAuthorName}
+                              onChange={(e) => setReviewAuthorName(e.target.value)}
+                              className={`w-full h-10 px-3.5 text-[13px] border outline-none ${btnRadius}`}
+                              style={{
+                                backgroundColor: theme.canvasBg,
+                                borderColor: theme.borderColor,
+                                color: theme.textPrimary,
+                              }}
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[12px] font-medium mb-1">
+                              {t(locale, 'storeCustomerEmail')}
+                            </label>
+                            <input
+                              type="email"
+                              dir="ltr"
+                              value={reviewAuthorEmail}
+                              onChange={(e) => setReviewAuthorEmail(e.target.value)}
+                              className={`w-full h-10 px-3.5 text-[13px] border outline-none ${btnRadius}`}
+                              style={{
+                                backgroundColor: theme.canvasBg,
+                                borderColor: theme.borderColor,
+                                color: theme.textPrimary,
+                              }}
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[12px] font-medium mb-1">
+                              {t(locale, 'storeReviewTitleLabel')}
+                            </label>
+                            <input
+                              type="text"
+                              value={reviewTitle}
+                              onChange={(e) => setReviewTitle(e.target.value)}
+                              className={`w-full h-10 px-3.5 text-[13px] border outline-none ${btnRadius}`}
+                              style={{
+                                backgroundColor: theme.canvasBg,
+                                borderColor: theme.borderColor,
+                                color: theme.textPrimary,
+                              }}
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[12px] font-medium mb-1">
+                              {t(locale, 'storeReviewCommentLabel')} *
+                            </label>
+                            <textarea
+                              rows={3}
+                              required
+                              value={reviewComment}
+                              onChange={(e) => setReviewComment(e.target.value)}
+                              className="w-full p-3 text-[13px] rounded-[14px] border outline-none resize-none"
+                              style={{
+                                backgroundColor: theme.canvasBg,
+                                borderColor: theme.borderColor,
+                                color: theme.textPrimary,
+                              }}
+                            />
+                          </div>
+
+                          <button
+                            type="submit"
+                            disabled={reviewSubmitting}
+                            className={`h-10 px-5 text-[13px] font-medium text-white inline-flex items-center gap-2 disabled:opacity-50 ${btnRadius}`}
+                            style={{ backgroundColor: accent }}
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            <span>
+                              {reviewSubmitting
+                                ? t(locale, 'saving')
+                                : t(locale, 'storeReviewSubmitBtn')}
+                            </span>
+                          </button>
+                        </form>
+                      )}
+                    </div>
+                  </div>
+                </section>
+
+                {/* Related Products Strip */}
+                {relatedProducts.length > 0 && (
+                  <section
+                    className="pt-8 border-t space-y-5"
+                    style={{ borderColor: theme.borderColor }}
+                  >
+                    <h2 className="text-[19px] @xl:text-[22px] font-semibold tracking-tight">
+                      {t(locale, 'storeRelatedProducts')}
+                    </h2>
+                    <div className="grid grid-cols-1 @xl:grid-cols-2 @4xl:grid-cols-3 gap-5">
+                      {relatedProducts.map((rel) => {
+                        const relImg = sanitizeSafeUrl(rel.imageUrl);
+                        return (
+                          <article
+                            key={rel.id}
+                            className={`group border overflow-hidden flex flex-col transition-all ${theme.cardRadiusClass}`}
+                            style={{
+                              backgroundColor: theme.surfaceBg,
+                              borderColor: theme.borderColor,
+                            }}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => openProductPage(rel)}
+                              className="aspect-[4/3] w-full overflow-hidden flex items-center justify-center"
+                              style={{ backgroundColor: theme.subtleSurfaceBg }}
+                            >
+                              {relImg ? (
+                                <img
+                                  src={relImg}
+                                  alt={pickText(rel.name, locale)}
+                                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                                />
+                              ) : (
+                                <Package
+                                  className="w-8 h-8 opacity-35"
+                                  style={{ color: theme.textMuted }}
+                                />
+                              )}
+                            </button>
+                            <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                              <div>
+                                <div
+                                  className="text-[11px] font-mono"
+                                  style={{ color: theme.textMuted }}
+                                >
+                                  {rel.sku}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => openProductPage(rel)}
+                                  className="text-start hover:underline block w-full"
+                                >
+                                  <h3 className="text-[15px] font-semibold mt-1 leading-snug">
+                                    {pickText(rel.name, locale)}
+                                  </h3>
+                                </button>
+                              </div>
+                              <div className="flex items-center justify-between gap-2 pt-1">
+                                <span className="text-[15px] font-semibold tabular-nums">
+                                  {formatMoney(rel.unitPriceUsd, currency, locale)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => openProductPage(rel)}
+                                  className="text-[12px] font-medium inline-flex items-center gap-1 hover:opacity-80"
+                                  style={{ color: accent }}
+                                >
+                                  <span>{t(locale, 'storeProductDetailsBtn')}</span>
+                                  <ForwardArrow className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+              </div>
+            );
+          })()
+        ) : (
+          visibleSections.map((section) => {
           const s = section.settings ?? {};
 
           // 1. HERO SECTION
@@ -1008,8 +1899,10 @@ export function StorefrontRenderer({
                             }}
                           >
                             <div className="flex gap-3">
-                              <div
-                                className="w-16 h-16 @xl:w-20 @xl:h-20 rounded-[8px] overflow-hidden shrink-0 border flex items-center justify-center"
+                              <button
+                                type="button"
+                                onClick={() => openProductPage(product)}
+                                className="w-16 h-16 @xl:w-20 @xl:h-20 rounded-[8px] overflow-hidden shrink-0 border flex items-center justify-center text-start"
                                 style={{
                                   backgroundColor: theme.subtleSurfaceBg,
                                   borderColor: theme.borderColor,
@@ -1027,18 +1920,40 @@ export function StorefrontRenderer({
                                     style={{ color: theme.textMuted }}
                                   />
                                 )}
-                              </div>
+                              </button>
                               <div className="min-w-0 flex-1">
-                                <div
-                                  className="text-[11px] font-mono tracking-tight truncate"
-                                  style={{ color: theme.textMuted }}
-                                >
-                                  {product.sku}
-                                  {product.isFeatured ? ` · ${t(locale, 'storeFeaturedLabel')}` : ''}
+                                <div className="flex items-center justify-between gap-2">
+                                  <div
+                                    className="text-[11px] font-mono tracking-tight truncate"
+                                    style={{ color: theme.textMuted }}
+                                  >
+                                    {product.sku}
+                                    {product.isFeatured ? ` · ${t(locale, 'storeFeaturedLabel')}` : ''}
+                                  </div>
+                                  {product.reviewCount && product.reviewCount > 0 ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => openProductPage(product)}
+                                      className="inline-flex items-center gap-1 text-[11px] font-medium tabular-nums shrink-0"
+                                      style={{ color: '#f59e0b' }}
+                                    >
+                                      <Star className="w-3 h-3 fill-current" />
+                                      <span>{(product.averageRating ?? 0).toFixed(1)}</span>
+                                      <span style={{ color: theme.textMuted }}>
+                                        ({product.reviewCount})
+                                      </span>
+                                    </button>
+                                  ) : null}
                                 </div>
-                                <h3 className="text-[14px] @xl:text-[15px] font-semibold mt-0.5 leading-snug break-words">
-                                  {pickText(product.name, locale)}
-                                </h3>
+                                <button
+                                  type="button"
+                                  onClick={() => openProductPage(product)}
+                                  className="text-start hover:underline"
+                                >
+                                  <h3 className="text-[14px] @xl:text-[15px] font-semibold mt-0.5 leading-snug break-words">
+                                    {pickText(product.name, locale)}
+                                  </h3>
+                                </button>
                                 {product.storeDescription && (
                                   <p
                                     className="text-[12px] mt-1 line-clamp-2"
@@ -1134,8 +2049,10 @@ export function StorefrontRenderer({
                               borderColor: theme.borderColor,
                             }}
                           >
-                            <div
-                              className="aspect-[4/3] w-full overflow-hidden relative flex items-center justify-center"
+                            <button
+                              type="button"
+                              onClick={() => openProductPage(product)}
+                              className="aspect-[4/3] w-full overflow-hidden relative flex items-center justify-center text-start"
                               style={{ backgroundColor: theme.subtleSurfaceBg }}
                             >
                               {safeImg ? (
@@ -1163,7 +2080,7 @@ export function StorefrontRenderer({
                                   </span>
                                 </div>
                               )}
-                            </div>
+                            </button>
 
                             <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                               <div>
@@ -1174,18 +2091,40 @@ export function StorefrontRenderer({
                                   >
                                     {product.sku}
                                   </span>
-                                  {product.isFeatured && (
-                                    <span
-                                      className="font-medium"
-                                      style={{ color: accent }}
-                                    >
-                                      {t(locale, 'storeFeaturedLabel')}
-                                    </span>
-                                  )}
+                                  <div className="flex items-center gap-2">
+                                    {product.reviewCount && product.reviewCount > 0 ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => openProductPage(product)}
+                                        className="inline-flex items-center gap-1 font-medium tabular-nums"
+                                        style={{ color: '#f59e0b' }}
+                                      >
+                                        <Star className="w-3 h-3 fill-current" />
+                                        <span>{(product.averageRating ?? 0).toFixed(1)}</span>
+                                        <span style={{ color: theme.textMuted }}>
+                                          ({product.reviewCount})
+                                        </span>
+                                      </button>
+                                    ) : null}
+                                    {product.isFeatured && (
+                                      <span
+                                        className="font-medium"
+                                        style={{ color: accent }}
+                                      >
+                                        {t(locale, 'storeFeaturedLabel')}
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
-                                <h3 className="text-[16px] font-semibold mt-1.5 leading-snug">
-                                  {pickText(product.name, locale)}
-                                </h3>
+                                <button
+                                  type="button"
+                                  onClick={() => openProductPage(product)}
+                                  className="text-start hover:underline block w-full"
+                                >
+                                  <h3 className="text-[16px] font-semibold mt-1.5 leading-snug">
+                                    {pickText(product.name, locale)}
+                                  </h3>
+                                </button>
                                 {product.storeDescription && (
                                   <p
                                     className="text-[13px] mt-1.5 leading-relaxed line-clamp-2"
@@ -1230,30 +2169,45 @@ export function StorefrontRenderer({
                                   </span>
                                 </div>
 
-                                <button
-                                  type="button"
-                                  disabled={outOfStock}
-                                  onClick={() => handleProductPrimaryAction(product)}
-                                  className={`w-full h-10 px-4 text-[13px] font-medium text-white flex items-center justify-center gap-2 disabled:opacity-40 transition-opacity hover:opacity-90 ${btnRadius}`}
-                                  style={{ backgroundColor: accent }}
-                                >
-                                  {added ? (
-                                    <>
-                                      <Check className="w-4 h-4" />
-                                      <span>{t(locale, 'storeAddedToCart')}</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <ShoppingBag className="w-4 h-4" />
-                                      <span>
-                                        {product.hasVariants &&
-                                        product.variants.length > 0
-                                          ? t(locale, 'storeSelectOptions')
-                                          : t(locale, 'storeAddToCart')}
-                                      </span>
-                                    </>
-                                  )}
-                                </button>
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={outOfStock}
+                                    onClick={() => handleProductPrimaryAction(product)}
+                                    className={`flex-1 h-10 px-4 text-[13px] font-medium text-white flex items-center justify-center gap-2 disabled:opacity-40 transition-opacity hover:opacity-90 ${btnRadius}`}
+                                    style={{ backgroundColor: accent }}
+                                  >
+                                    {added ? (
+                                      <>
+                                        <Check className="w-4 h-4" />
+                                        <span>{t(locale, 'storeAddedToCart')}</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <ShoppingBag className="w-4 h-4" />
+                                        <span>
+                                          {product.hasVariants &&
+                                          product.variants.length > 0
+                                            ? t(locale, 'storeSelectOptions')
+                                            : t(locale, 'storeAddToCart')}
+                                        </span>
+                                      </>
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openProductPage(product)}
+                                    className={`h-10 px-3 border flex items-center justify-center transition-colors hover:opacity-80 shrink-0 ${btnRadius}`}
+                                    style={{
+                                      borderColor: theme.borderColor,
+                                      backgroundColor: theme.subtleSurfaceBg,
+                                      color: theme.textPrimary,
+                                    }}
+                                    title={t(locale, 'storeProductDetailsBtn')}
+                                  >
+                                    <MessageSquare className="w-4 h-4" />
+                                  </button>
+                                </div>
                               </div>
                             </div>
                           </article>
@@ -1744,8 +2698,147 @@ export function StorefrontRenderer({
             );
           }
 
+          // 10. BLOG / JOURNAL ARTICLES
+          if (section.type === 'blog_posts') {
+            const title = pickSettingText(
+              s,
+              'title',
+              locale,
+              t(locale, 'webBlogSectionTitle'),
+            );
+            const subtitle = pickSettingText(s, 'subtitle', locale, '');
+            const maxItems =
+              typeof s.maxItems === 'number' && s.maxItems > 0 ? s.maxItems : 3;
+            const visiblePosts = blogPosts.slice(0, maxItems);
+            if (visiblePosts.length === 0 && !previewMode) return null;
+
+            return (
+              <section key={section.id} className="py-10 @2xl:py-14">
+                <div className="max-w-[1280px] mx-auto px-4 @xl:px-6 @4xl:px-10">
+                  <div className="mb-6 @2xl:mb-8">
+                    <h2 className="text-[20px] @xl:text-[26px] font-semibold tracking-tight">
+                      {title}
+                    </h2>
+                    {subtitle && (
+                      <p
+                        className="text-[13px] @xl:text-[14px] mt-1.5 max-w-2xl"
+                        style={{ color: theme.textMuted }}
+                      >
+                        {subtitle}
+                      </p>
+                    )}
+                  </div>
+
+                  {visiblePosts.length === 0 ? (
+                    <div
+                      className={`p-10 text-center border ${theme.cardRadiusClass}`}
+                      style={{
+                        backgroundColor: theme.surfaceBg,
+                        borderColor: theme.borderColor,
+                      }}
+                    >
+                      <BookOpen
+                        className="w-7 h-7 mx-auto mb-2.5 opacity-40"
+                        style={{ color: theme.textMuted }}
+                      />
+                      <p className="text-[13px]" style={{ color: theme.textMuted }}>
+                        {t(locale, 'storeBlogEmpty')}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 @xl:grid-cols-2 @4xl:grid-cols-3 gap-5 @2xl:gap-6">
+                      {visiblePosts.map((post) => {
+                        const cover = sanitizeSafeUrl(post.coverImageUrl);
+                        const postTitle = pickText(post.title, locale);
+                        const postCategory = pickText(post.category, locale);
+                        const postExcerpt = pickText(post.excerpt, locale);
+                        const dateStr = post.publishedAt
+                          ? new Date(post.publishedAt).toLocaleDateString(
+                              locale === 'fa' ? 'fa-IR' : 'en-US',
+                              { year: 'numeric', month: 'short', day: 'numeric' },
+                            )
+                          : '';
+
+                        return (
+                          <article
+                            key={post.id}
+                            className={`group border overflow-hidden flex flex-col transition-all ${theme.cardRadiusClass}`}
+                            style={{
+                              backgroundColor: theme.surfaceBg,
+                              borderColor: theme.borderColor,
+                            }}
+                          >
+                            {cover && (
+                              <button
+                                type="button"
+                                onClick={() => handleSelectPost(post.slug)}
+                                className="aspect-[16/10] w-full overflow-hidden block"
+                                style={{ backgroundColor: theme.subtleSurfaceBg }}
+                              >
+                                <img
+                                  src={cover}
+                                  alt={postTitle}
+                                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                                />
+                              </button>
+                            )}
+                            <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                              <div>
+                                <div
+                                  className="flex items-center justify-between gap-2 text-[11px]"
+                                  style={{ color: theme.textMuted }}
+                                >
+                                  <span
+                                    className="font-medium truncate"
+                                    style={{ color: accent }}
+                                  >
+                                    {postCategory}
+                                  </span>
+                                  {dateStr && (
+                                    <span className="shrink-0 tabular-nums">{dateStr}</span>
+                                  )}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectPost(post.slug)}
+                                  className="text-start hover:underline block w-full"
+                                >
+                                  <h3 className="text-[16px] font-semibold mt-1.5 leading-snug">
+                                    {postTitle}
+                                  </h3>
+                                </button>
+                                {postExcerpt && (
+                                  <p
+                                    className="text-[13px] mt-2 leading-relaxed line-clamp-3"
+                                    style={{ color: theme.textMuted }}
+                                  >
+                                    {postExcerpt}
+                                  </p>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleSelectPost(post.slug)}
+                                className="inline-flex items-center gap-1.5 text-[13px] font-medium self-start transition-opacity hover:opacity-80"
+                                style={{ color: accent }}
+                              >
+                                <span>{t(locale, 'storeBlogReadMore')}</span>
+                                <ForwardArrow className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </section>
+            );
+          }
+
           return null;
-        })}
+        })
+        )}
       </main>
 
       {/* Clean Minimal Footer */}
@@ -1829,49 +2922,18 @@ export function StorefrontRenderer({
               </button>
             </div>
 
-            <div className="space-y-2 max-h-[280px] overflow-y-auto">
-              {variantModalProduct.variants.map((variant) => {
-                const tracked =
-                  variantModalProduct.trackInventory &&
-                  variantModalProduct.itemType !== 'SERVICE';
-                const disabled = tracked && variant.availableStock <= 0;
-                const active = selectedVariantId === variant.id;
-                return (
-                  <button
-                    key={variant.id}
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => setSelectedVariantId(variant.id)}
-                    className={`w-full p-3.5 text-start border flex items-center justify-between gap-3 disabled:opacity-45 ${theme.cardRadiusClass}`}
-                    style={{
-                      borderColor: active ? accent : theme.borderColor,
-                      backgroundColor: active ? `${accent}0f` : theme.surfaceBg,
-                    }}
-                  >
-                    <div>
-                      <div className="text-[13px] font-semibold">
-                        {pickText(variant.name, locale)}
-                      </div>
-                      <div
-                        className="text-[11px] font-mono mt-0.5"
-                        style={{ color: theme.textMuted }}
-                      >
-                        {variant.sku}
-                        {tracked
-                          ? ` · ${
-                              disabled
-                                ? t(locale, 'storeOutOfStock')
-                                : `${variant.availableStock} ${t(locale, 'storeUnitsLeft')}`
-                            }`
-                          : ''}
-                      </div>
-                    </div>
-                    <div className="text-[14px] font-semibold tabular-nums">
-                      {formatMoney(variant.priceUsd, currency, locale)}
-                    </div>
-                  </button>
-                );
-              })}
+            <div className="max-h-[340px] overflow-y-auto pe-0.5">
+              <VariantMatrixSelector
+                product={variantModalProduct}
+                selectedVariantId={selectedVariantId}
+                onSelectVariant={setSelectedVariantId}
+                locale={locale}
+                currency={currency}
+                accent={accent}
+                btnRadius={btnRadius}
+                theme={theme}
+                compact
+              />
             </div>
 
             <div className="mt-5 flex items-center justify-end gap-2">
@@ -1885,6 +2947,16 @@ export function StorefrontRenderer({
               </button>
               <button
                 type="button"
+                disabled={(() => {
+                  const chosen = variantModalProduct.variants.find(
+                    (v) => v.id === selectedVariantId,
+                  );
+                  if (!chosen) return true;
+                  const tracked =
+                    variantModalProduct.trackInventory &&
+                    variantModalProduct.itemType !== 'SERVICE';
+                  return tracked && chosen.availableStock <= 0;
+                })()}
                 onClick={() => {
                   const chosen = variantModalProduct.variants.find(
                     (v) => v.id === selectedVariantId,
@@ -1894,7 +2966,7 @@ export function StorefrontRenderer({
                     setVariantModalProduct(null);
                   }
                 }}
-                className={`h-10 px-5 text-[13px] font-medium text-white ${btnRadius}`}
+                className={`h-10 px-5 text-[13px] font-medium text-white disabled:opacity-40 ${btnRadius}`}
                 style={{ backgroundColor: accent }}
               >
                 {t(locale, 'storeAddToCart')}
@@ -2420,6 +3492,106 @@ export function StorefrontRenderer({
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Blog Article Reader Modal */}
+      {activePost && (
+        <div
+          className={`${
+            previewMode ? 'absolute' : 'fixed'
+          } inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 @xl:p-6`}
+        >
+          <article
+            className="w-full max-w-3xl max-h-[90vh] rounded-[22px] border shadow-2xl flex flex-col overflow-hidden"
+            style={{
+              backgroundColor: theme.canvasBg,
+              borderColor: theme.borderColor,
+              color: theme.textPrimary,
+            }}
+          >
+            <div
+              className="px-5 @xl:px-6 py-4 border-b flex items-center justify-between gap-3 shrink-0"
+              style={{ borderColor: theme.borderColor }}
+            >
+              <div className="flex items-center gap-2 min-w-0 text-[12px]">
+                <BookOpen className="w-4 h-4 shrink-0" style={{ color: accent }} />
+                <span className="font-medium truncate" style={{ color: accent }}>
+                  {pickText(activePost.category, locale)}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleSelectPost(null)}
+                className={`h-8 px-3 rounded-full text-[12px] font-medium inline-flex items-center gap-1.5 border ${
+                  theme.isDark ? 'hover:bg-white/10' : 'hover:bg-black/5'
+                }`}
+                style={{ borderColor: theme.borderColor }}
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>{t(locale, 'storeBlogBackToStore')}</span>
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 @xl:p-8 space-y-5">
+              {sanitizeSafeUrl(activePost.coverImageUrl) && (
+                <div
+                  className={`aspect-[16/9] w-full overflow-hidden border ${theme.cardRadiusClass}`}
+                  style={{ borderColor: theme.borderColor }}
+                >
+                  <img
+                    src={sanitizeSafeUrl(activePost.coverImageUrl)}
+                    alt={pickText(activePost.title, locale)}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
+
+              <div>
+                <h1 className="text-[22px] @xl:text-[28px] font-semibold tracking-tight leading-snug">
+                  {pickText(activePost.title, locale)}
+                </h1>
+                <div
+                  className="mt-2.5 flex flex-wrap items-center gap-4 text-[12px]"
+                  style={{ color: theme.textMuted }}
+                >
+                  {activePost.authorName && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <User className="w-3.5 h-3.5" />
+                      <span>{activePost.authorName}</span>
+                    </span>
+                  )}
+                  {activePost.publishedAt && (
+                    <span className="inline-flex items-center gap-1.5 tabular-nums">
+                      <Calendar className="w-3.5 h-3.5" />
+                      <span>
+                        {new Date(activePost.publishedAt).toLocaleDateString(
+                          locale === 'fa' ? 'fa-IR' : 'en-US',
+                          { year: 'numeric', month: 'long', day: 'numeric' },
+                        )}
+                      </span>
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {pickText(activePost.excerpt, locale) && (
+                <p
+                  className="text-[15px] leading-relaxed font-medium"
+                  style={{ color: theme.textMuted }}
+                >
+                  {pickText(activePost.excerpt, locale)}
+                </p>
+              )}
+
+              <div
+                className="pt-4 border-t text-[14px] @xl:text-[15px] leading-8 whitespace-pre-line"
+                style={{ borderColor: theme.borderColor }}
+              >
+                {pickText(activePost.body, locale)}
+              </div>
+            </div>
+          </article>
         </div>
       )}
     </div>

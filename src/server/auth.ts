@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
-import { and, asc, eq, gt } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, lte } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   employees,
@@ -18,8 +18,110 @@ import {
 } from './rbac.ts';
 
 const FALLBACK_SESSION_KEY = crypto.randomBytes(32).toString('hex');
-const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
+const SESSION_TTL_DAYS = 30;
+const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * SESSION_TTL_DAYS; // 30 days sliding window
+const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * SESSION_TTL_DAYS;
+const DEVICE_COOKIE_MAX_AGE_SEC = 60 * 60 * 24 * 365;
+const SLIDING_RENEW_THRESHOLD_MS = 1000 * 60 * 60 * 24 * 25; // refresh if < 25 days left
+
+export const SESSION_COOKIE_NAME = 'brandyar_sid';
+export const DEVICE_COOKIE_NAME = 'brandyar_did';
+
 const VALID_PERMISSION_SET = new Set<string>(ALL_PERMISSIONS);
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+export function parseCookies(req: Request): Record<string, string> {
+  const header = req.headers.cookie;
+  if (!header) return {};
+  const result: Record<string, string> = {};
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (!key) continue;
+    try {
+      result[key] = decodeURIComponent(val);
+    } catch {
+      result[key] = val;
+    }
+  }
+  return result;
+}
+
+export function isHttpsRequest(req: Request): boolean {
+  if (req.secure) return true;
+  const proto = req.headers['x-forwarded-proto'];
+  if (typeof proto === 'string') {
+    return proto.split(',')[0].trim().toLowerCase() === 'https';
+  }
+  return false;
+}
+
+function formatHttpOnlyCookie(
+  name: string,
+  value: string,
+  maxAgeSeconds: number,
+  https: boolean,
+): string {
+  const base = `${name}=${encodeURIComponent(value)}; HttpOnly; Path=/; Max-Age=${maxAgeSeconds}`;
+  if (https) {
+    // Required for HTTPS cross-site iframe previews and production HTTPS
+    return `${base}; Secure; SameSite=None; Partitioned`;
+  }
+  return `${base}; SameSite=Lax`;
+}
+
+export function getOrCreateDeviceId(req: Request): string {
+  const cookies = parseCookies(req);
+  const existing = cookies[DEVICE_COOKIE_NAME];
+  if (existing && /^[a-zA-Z0-9_-]{12,64}$/.test(existing)) {
+    return existing;
+  }
+  return `dev_${crypto.randomBytes(12).toString('base64url')}`;
+}
+
+export function setSessionCookies(
+  req: Request,
+  res: Response,
+  rawToken: string,
+  deviceId: string,
+): void {
+  const https = isHttpsRequest(req);
+  res.append(
+    'Set-Cookie',
+    formatHttpOnlyCookie(SESSION_COOKIE_NAME, rawToken, SESSION_MAX_AGE_SEC, https),
+  );
+  res.append(
+    'Set-Cookie',
+    formatHttpOnlyCookie(DEVICE_COOKIE_NAME, deviceId, DEVICE_COOKIE_MAX_AGE_SEC, https),
+  );
+}
+
+export function clearSessionCookie(req: Request, res: Response): void {
+  const https = isHttpsRequest(req);
+  res.append('Set-Cookie', formatHttpOnlyCookie(SESSION_COOKIE_NAME, '', 0, https));
+}
+
+function isSameOriginForCsrf(req: Request): boolean {
+  // Custom header cannot be sent cross-origin without CORS preflight approval
+  const xrw = req.headers['x-requested-with'];
+  if (typeof xrw === 'string' && xrw.trim().length > 0) {
+    return true;
+  }
+  const origin = req.headers.origin;
+  const rawHost =
+    (typeof req.headers['x-forwarded-host'] === 'string'
+      ? req.headers['x-forwarded-host'].split(',')[0].trim()
+      : undefined) || req.headers.host;
+  if (!origin || !rawHost) return false;
+  try {
+    const parsed = new URL(origin);
+    return parsed.host.toLowerCase() === rawHost.toLowerCase();
+  } catch {
+    return false;
+  }
+}
 
 function sanitizePermissions(raw: unknown): PermissionKey[] {
   if (!Array.isArray(raw)) return [];
@@ -113,21 +215,83 @@ export function hashToken(rawToken: string): string {
 export async function createSession(
   userId: string,
   activeWorkspaceId?: string | null,
-  meta?: { userAgent?: string | null; ipAddress?: string | null },
+  meta?: {
+    userAgent?: string | null;
+    ipAddress?: string | null;
+    deviceId?: string | null;
+  },
 ): Promise<string> {
   const rawToken = crypto.randomBytes(32).toString('base64url');
   const tokenHash = hashToken(rawToken);
-  const id = `ses_${crypto.randomBytes(8).toString('hex')}`;
   const now = new Date();
   const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
+  const cleanUa = meta?.userAgent ? meta.userAgent.slice(0, 240) : null;
+  const cleanIp = meta?.ipAddress ? meta.ipAddress.slice(0, 80) : null;
+  const cleanDeviceId = meta?.deviceId ? meta.deviceId.slice(0, 80) : null;
 
+  // Prune already-expired sessions for this user to keep the sessions table clean
+  await db
+    .delete(sessions)
+    .where(and(eq(sessions.userId, userId), lte(sessions.expiresAt, now)));
+
+  // Look for existing active sessions belonging to this same device/browser
+  const activeRows = await db
+    .select({
+      id: sessions.id,
+      deviceId: sessions.deviceId,
+      userAgent: sessions.userAgent,
+    })
+    .from(sessions)
+    .where(and(eq(sessions.userId, userId), gt(sessions.expiresAt, now)))
+    .orderBy(desc(sessions.lastSeenAt));
+
+  let matchingRows = cleanDeviceId
+    ? activeRows.filter((row) => row.deviceId === cleanDeviceId)
+    : [];
+
+  // Fallback: match legacy rows without a deviceId that share the exact same User-Agent
+  if (matchingRows.length === 0 && cleanUa) {
+    matchingRows = activeRows.filter(
+      (row) => row.userAgent === cleanUa && (!row.deviceId || row.deviceId === cleanDeviceId),
+    );
+  }
+
+  if (matchingRows.length > 0) {
+    const primary = matchingRows[0];
+    const duplicateIds = matchingRows.slice(1).map((r) => r.id);
+
+    // Rotate the session token on the existing device record instead of creating a duplicate
+    await db
+      .update(sessions)
+      .set({
+        activeWorkspaceId: activeWorkspaceId ?? null,
+        tokenHash,
+        deviceId: cleanDeviceId ?? primary.deviceId,
+        userAgent: cleanUa,
+        ipAddress: cleanIp,
+        lastSeenAt: now,
+        expiresAt,
+      })
+      .where(eq(sessions.id, primary.id));
+
+    if (duplicateIds.length > 0) {
+      await db
+        .delete(sessions)
+        .where(and(eq(sessions.userId, userId), inArray(sessions.id, duplicateIds)));
+    }
+
+    return rawToken;
+  }
+
+  const id = `ses_${crypto.randomBytes(8).toString('hex')}`;
   await db.insert(sessions).values({
     id,
     userId,
     activeWorkspaceId: activeWorkspaceId ?? null,
     tokenHash,
-    userAgent: meta?.userAgent ? meta.userAgent.slice(0, 240) : null,
-    ipAddress: meta?.ipAddress ? meta.ipAddress.slice(0, 80) : null,
+    deviceId: cleanDeviceId,
+    userAgent: cleanUa,
+    ipAddress: cleanIp,
     lastSeenAt: now,
     expiresAt,
   });
@@ -140,9 +304,14 @@ export async function setSessionActiveWorkspace(
   workspaceId: string,
 ): Promise<void> {
   const tokenHash = hashToken(rawToken);
+  const now = new Date();
   await db
     .update(sessions)
-    .set({ activeWorkspaceId: workspaceId, lastSeenAt: new Date() })
+    .set({
+      activeWorkspaceId: workspaceId,
+      lastSeenAt: now,
+      expiresAt: new Date(now.getTime() + SESSION_TTL_MS),
+    })
     .where(eq(sessions.tokenHash, tokenHash));
 }
 
@@ -162,6 +331,7 @@ export interface AuthContext {
   role: WorkspaceRole;
   permissions: PermissionKey[];
   rawToken: string;
+  deviceId: string | null;
 }
 
 export interface AuthenticatedRequest extends Request {
@@ -173,16 +343,38 @@ export async function requireAuth(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
+  let rawToken: string | null = null;
+  let authSource: 'bearer' | 'cookie' | null = null;
+
   const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) {
+  if (header && header.startsWith('Bearer ')) {
+    const candidate = header.slice('Bearer '.length).trim();
+    if (candidate.length >= 20) {
+      rawToken = candidate;
+      authSource = 'bearer';
+    }
+  }
+
+  if (!rawToken) {
+    const cookies = parseCookies(req);
+    const cookieToken = cookies[SESSION_COOKIE_NAME]?.trim();
+    if (cookieToken && cookieToken.length >= 20) {
+      rawToken = cookieToken;
+      authSource = 'cookie';
+    }
+  }
+
+  if (!rawToken || !authSource) {
     res.status(401).json({ error: 'Authentication required.' });
     return;
   }
 
-  const rawToken = header.slice('Bearer '.length).trim();
-  if (!rawToken || rawToken.length < 20) {
-    res.status(401).json({ error: 'Invalid session token.' });
-    return;
+  // CSRF defense for cookie-authenticated state-changing requests
+  if (authSource === 'cookie' && MUTATING_METHODS.has(req.method.toUpperCase())) {
+    if (!isSameOriginForCsrf(req)) {
+      res.status(403).json({ error: 'Cross-site request blocked.' });
+      return;
+    }
   }
 
   try {
@@ -193,7 +385,9 @@ export async function requireAuth(
       .select({
         sessionId: sessions.id,
         activeWorkspaceId: sessions.activeWorkspaceId,
+        deviceId: sessions.deviceId,
         lastSeenAt: sessions.lastSeenAt,
+        expiresAt: sessions.expiresAt,
         userId: users.id,
         email: users.email,
         fullName: users.fullName,
@@ -207,6 +401,9 @@ export async function requireAuth(
 
     const sess = sessionRows[0];
     if (!sess) {
+      if (authSource === 'cookie') {
+        clearSessionCookie(req, res);
+      }
       res.status(401).json({ error: 'Session expired or invalid.' });
       return;
     }
@@ -245,15 +442,24 @@ export async function requireAuth(
 
     const needsWorkspaceHeal = sess.activeWorkspaceId !== activeMembership.workspaceId;
     const needsLastSeenBump = now.getTime() - sess.lastSeenAt.getTime() > 60_000;
+    const remainingMs = sess.expiresAt.getTime() - now.getTime();
+    const needsSlidingRenewal = remainingMs < SLIDING_RENEW_THRESHOLD_MS;
 
-    if (needsWorkspaceHeal || needsLastSeenBump) {
+    if (needsWorkspaceHeal || needsLastSeenBump || needsSlidingRenewal) {
+      const nextExpiresAt = new Date(now.getTime() + SESSION_TTL_MS);
       await db
         .update(sessions)
         .set({
           activeWorkspaceId: activeMembership.workspaceId,
           lastSeenAt: now,
+          expiresAt: nextExpiresAt,
         })
         .where(eq(sessions.id, sess.sessionId));
+
+      if (needsSlidingRenewal && authSource === 'cookie') {
+        const deviceId = sess.deviceId || getOrCreateDeviceId(req);
+        setSessionCookies(req, res, rawToken, deviceId);
+      }
     }
 
     const role = activeMembership.role as WorkspaceRole;
@@ -274,6 +480,7 @@ export async function requireAuth(
       role,
       permissions,
       rawToken,
+      deviceId: sess.deviceId ?? null,
     };
     next();
   } catch (err) {

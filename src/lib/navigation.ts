@@ -12,7 +12,16 @@ export type HrTab =
   | 'leaves'
   | 'advances';
 export type MarketingTab = 'campaigns' | 'leadForms';
-export type WebsiteTab = 'theme' | 'builder' | 'catalog' | 'commerce' | 'portal';
+export type WebsiteTab =
+  | 'theme'
+  | 'builder'
+  | 'catalog'
+  | 'blog'
+  | 'reviews'
+  | 'seo'
+  | 'domains'
+  | 'commerce'
+  | 'portal';
 export type AutomationTab = 'rules' | 'runs';
 export type FinanceTab =
   | 'invoices'
@@ -132,6 +141,10 @@ export function getSectionSubmenus(
         { id: 'theme', labelKey: 'webTabTheme' },
         { id: 'builder', labelKey: 'webTabBuilder' },
         { id: 'catalog', labelKey: 'webTabCatalog' },
+        { id: 'blog', labelKey: 'webTabBlog' },
+        { id: 'reviews', labelKey: 'webTabReviews' },
+        { id: 'seo', labelKey: 'webTabSeo' },
+        { id: 'domains', labelKey: 'webTabDomains' },
         { id: 'commerce', labelKey: 'webTabCommerce' },
         { id: 'portal', labelKey: 'webTabPortal' },
       ];

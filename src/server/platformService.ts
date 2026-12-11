@@ -747,6 +747,7 @@ export async function acceptInviteToken(input: {
   password: string;
   userAgent?: string | null;
   ipAddress?: string | null;
+  deviceId?: string | null;
 }) {
   const tokenHash = hashToken(input.token.trim());
   const now = new Date();
@@ -855,6 +856,7 @@ export async function acceptInviteToken(input: {
   const sessionToken = await createSession(userId, inv.workspaceId, {
     userAgent: input.userAgent,
     ipAddress: input.ipAddress,
+    deviceId: input.deviceId,
   });
   const [state, availableWorkspaces] = await Promise.all([
     getWorkspaceState(inv.workspaceId),

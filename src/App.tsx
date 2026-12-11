@@ -141,6 +141,7 @@ const SIDEBAR_COLLAPSED_STORAGE_KEY = 'brandyar_sidebar_collapsed';
 function BrandyarShell() {
   const {
     authenticated,
+    sessionRestoring,
     user,
     state,
     isModuleEnabled,
@@ -427,6 +428,9 @@ function BrandyarShell() {
   }
 
   if (!authenticated) {
+    if (sessionRestoring) {
+      return <ScreenLoadingFallback fullPage />;
+    }
     return (
       <Suspense fallback={<ScreenLoadingFallback fullPage />}>
         <AuthScreen />
