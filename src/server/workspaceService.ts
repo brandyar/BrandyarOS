@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
+import { isModuleAllowedInEdition } from './edition.ts';
 import {
   activities,
   automations,
@@ -1593,7 +1594,9 @@ export async function getWorkspaceState(
     },
     modules: MODULE_MANIFEST_DEFINITIONS.map((def) => ({
       ...def,
-      enabled: enabledMap.has(def.id) ? enabledMap.get(def.id)! : def.enabled,
+      enabled:
+        isModuleAllowedInEdition(def.id) &&
+        (enabledMap.has(def.id) ? enabledMap.get(def.id)! : def.enabled),
     })),
     parties: partyRows.map((p) => {
       const storedPhones = Array.isArray(p.phones) ? p.phones : [];

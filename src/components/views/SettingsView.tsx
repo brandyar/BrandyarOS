@@ -36,6 +36,7 @@ import {
 import type { SettingsTab } from '../../lib/navigation';
 import { PERMISSION_GROUPS } from '../../lib/permissions';
 import { useWorkspace } from '../../store/useWorkspaceStore';
+import { DesktopEditionPanel } from '../DesktopEditionPanel';
 import type {
   ApiKeySummary,
   BusinessMode,
@@ -633,6 +634,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
       )}
 
       {tab === 'general' && (
+        <div className="space-y-6">
         <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7] max-w-3xl">
           <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
@@ -852,6 +854,8 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
               workspace_id: {state.config.id} · role: {user?.role}
             </div>
           </div>
+        </div>
+        <DesktopEditionPanel />
         </div>
       )}
 

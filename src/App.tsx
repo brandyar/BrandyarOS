@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { CascadeBanner } from './components/CascadeBanner';
 import { CommandPalette } from './components/CommandPalette';
+import { DesktopUpdateBanner } from './components/DesktopUpdateBanner';
 import { Sidebar } from './components/Sidebar';
 import { TopBar, type QuickCreateTarget } from './components/TopBar';
 import { apiResolvePublicHost } from './lib/api';
@@ -524,6 +525,7 @@ function BrandyarShell() {
               </button>
             </div>
           )}
+          <DesktopUpdateBanner />
           <CascadeBanner />
 
           <Suspense fallback={<ScreenLoadingFallback />}>

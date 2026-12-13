@@ -29,8 +29,15 @@ const COUNTRY_PACKS: {
 ];
 
 export function ModulesView() {
-  const { state, toggleModule, setCountryPack } = useWorkspace();
+  const { state, publicPlatformConfig, toggleModule, setCountryPack } =
+    useWorkspace();
   const { locale, countryPack } = state.config;
+  const isFa = locale === 'fa';
+  const cloudOnlySet = new Set(
+    publicPlatformConfig?.isDesktop
+      ? (publicPlatformConfig.cloudOnlyModules ?? [])
+      : [],
+  );
 
   return (
     <div className="space-y-12">
@@ -51,11 +58,16 @@ export function ModulesView() {
               (m) => m.enabled && m.dependencies.includes(mod.id),
             );
             const lockedOn = mod.enabled && blockingDependents.length > 0;
+            const lockedCloudOnly = cloudOnlySet.has(mod.id);
 
             return (
               <div
                 key={mod.id}
-                className="bg-white border border-[#d2d2d7]/60 rounded-[20px] p-6 flex flex-col justify-between gap-5"
+                className={`bg-white border rounded-[20px] p-6 flex flex-col justify-between gap-5 ${
+                  lockedCloudOnly
+                    ? 'border-[#d2d2d7]/50 opacity-85'
+                    : 'border-[#d2d2d7]/60'
+                }`}
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-4">
@@ -70,17 +82,25 @@ export function ModulesView() {
 
                     <button
                       type="button"
-                      disabled={lockedOn}
+                      disabled={lockedOn || lockedCloudOnly}
                       onClick={() => toggleModule(mod.id)}
                       className={`px-4 py-1.5 text-[12.5px] font-medium rounded-full transition-all whitespace-nowrap shrink-0 active:scale-[0.98] ${
-                        lockedOn
-                          ? 'bg-[#f5f5f7] text-[#86868b] cursor-not-allowed'
-                          : mod.enabled
-                            ? 'bg-[#1d1d1f] text-white hover:bg-[#424245]'
-                            : 'bg-[#0071e3] text-white hover:bg-[#0077ed]'
+                        lockedCloudOnly
+                          ? 'bg-[#f5f5f7] text-[#6e6e73] border border-[#d2d2d7] cursor-not-allowed'
+                          : lockedOn
+                            ? 'bg-[#f5f5f7] text-[#86868b] cursor-not-allowed'
+                            : mod.enabled
+                              ? 'bg-[#1d1d1f] text-white hover:bg-[#424245]'
+                              : 'bg-[#0071e3] text-white hover:bg-[#0077ed]'
                       }`}
                     >
-                      {mod.enabled ? t(locale, 'enabled') : t(locale, 'disabled')}
+                      {lockedCloudOnly
+                        ? isFa
+                          ? 'ویژه کلود / پرو'
+                          : 'Cloud / Pro'
+                        : mod.enabled
+                          ? t(locale, 'enabled')
+                          : t(locale, 'disabled')}
                     </button>
                   </div>
 
@@ -90,6 +110,13 @@ export function ModulesView() {
                 </div>
 
                 <div className="pt-3.5 border-t border-[#f5f5f7] space-y-1 text-[11.5px] text-[#6e6e73]">
+                  {lockedCloudOnly && (
+                    <div className="text-[#424245] font-medium">
+                      {isFa
+                        ? 'این ماژول برای دامنه عمومی و فروشگاه اینترنتی نیاز به نسخه ابری (Cloud) دارد و در نسخه دسکتاپ آفلاین غیرفعال است.'
+                        : 'Requires Cloud / Server edition for public domain hosting and is disabled in Desktop offline mode.'}
+                    </div>
+                  )}
                   {lockedOn && (
                     <div className="text-amber-700 font-medium">
                       {t(locale, 'requiredBy')}:{' '}

@@ -32,6 +32,11 @@ export interface PublicPlatformConfig {
   allowPublicRegistration: boolean;
   inviteDeliveryMode: 'link_only' | 'smtp_optional';
   isFirstRunBootstrap: boolean;
+  edition?: 'cloud' | 'self_hosted' | 'desktop';
+  isDesktop?: boolean;
+  appVersion?: string;
+  maxSeats?: number | null;
+  cloudOnlyModules?: string[];
 }
 
 export interface AuthResponse {
@@ -728,4 +733,55 @@ export function apiAcceptPublicPortalQuote(portalToken: string, quoteId: string)
     { method: 'POST' },
   );
 }
+
+export interface SystemRuntimeInfo {
+  edition: 'cloud' | 'self_hosted' | 'desktop';
+  isDesktop: boolean;
+  appVersion: string;
+  dbDriver: 'postgres' | 'pglite';
+  dataDir: string | null;
+  port: number;
+  lanEnabled: boolean;
+  lanUrls: string[];
+  maxSeats: number | null;
+  activeUsers: number;
+  cloudOnlyModules: string[];
+  updater: {
+    endpoint: string;
+    channel: string;
+    autoCheck: boolean;
+  };
+}
+
+export interface DesktopUpdateCheckResult {
+  checkedAt: string;
+  currentVersion: string;
+  latestVersion: string;
+  updateAvailable: boolean;
+  notes?: string;
+  pubDate?: string | null;
+  platforms?: string[];
+  channel: string;
+  endpoint: string;
+  offline: boolean;
+  message?: string;
+}
+
+export function apiGetSystemRuntime() {
+  return apiRequest<SystemRuntimeInfo>('/api/system/runtime', {
+    method: 'GET',
+  });
+}
+
+export function apiCheckDesktopUpdate(token: string, currentVersion?: string) {
+  return apiRequest<DesktopUpdateCheckResult>(
+    '/api/workspace/desktop/check-update',
+    {
+      method: 'POST',
+      token,
+      body: currentVersion ? { currentVersion } : {},
+    },
+  );
+}
+
 

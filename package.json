@@ -1,18 +1,22 @@
 {
   "name": "react-example",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
+    "dev:desktop": "BRANDYAR_EDITION=desktop BRANDYAR_DB_DRIVER=pglite DEFAULT_APP_PORT=38420 tsx server.ts",
     "start": "node server.ts",
     "build": "vite build",
+    "build:desktop-sidecar": "node scripts/build-desktop-sidecar.mjs",
+    "build:desktop": "npm run build && npm run build:desktop-sidecar",
     "preview": "vite preview",
     "db:push": "drizzle-kit push",
-    "clean": "rm -rf dist server.js",
+    "clean": "rm -rf dist dist-desktop server.js",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/pg": "^8.23.1",

@@ -28,6 +28,13 @@ import {
   type WorkspaceRole,
 } from './rbac.ts';
 import { getWorkspaceState, seedWorkspaceData } from './workspaceService.ts';
+import {
+  CLOUD_ONLY_MODULES,
+  getAppVersion,
+  getDesktopMaxSeats,
+  getRuntimeEdition,
+  isDesktopEdition,
+} from './edition.ts';
 
 function uid(prefix: string): string {
   return `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
@@ -99,6 +106,11 @@ export async function getPublicPlatformConfig() {
       | 'link_only'
       | 'smtp_optional',
     isFirstRunBootstrap,
+    edition: getRuntimeEdition(),
+    isDesktop: isDesktopEdition(),
+    appVersion: getAppVersion(),
+    maxSeats: getDesktopMaxSeats(),
+    cloudOnlyModules: isDesktopEdition() ? [...CLOUD_ONLY_MODULES] : [],
   };
 }
 
@@ -468,6 +480,19 @@ export async function createWorkspaceInvitation(
     throw new Error('This user is already a member of the workspace.');
   }
 
+  const maxSeats = getDesktopMaxSeats();
+  if (maxSeats !== null) {
+    const activeUsers = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.status, 'active'));
+    if (activeUsers.length >= maxSeats) {
+      throw new Error(
+        `Desktop edition seat limit reached (${maxSeats} active users). Upgrade to Cloud / Server edition for unlimited seats.`,
+      );
+    }
+  }
+
   const rawToken = crypto.randomBytes(24).toString('base64url');
   const tokenHash = hashToken(rawToken);
   const tokenHint = rawToken.slice(0, 8);
@@ -794,6 +819,18 @@ export async function acceptInviteToken(input: {
     }
     if (input.password.length < 8) {
       throw new Error('Password must be at least 8 characters.');
+    }
+    const maxSeats = getDesktopMaxSeats();
+    if (maxSeats !== null) {
+      const activeUsers = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.status, 'active'));
+      if (activeUsers.length >= maxSeats) {
+        throw new Error(
+          `Desktop edition seat limit reached (${maxSeats} active users). Upgrade to Cloud / Server edition for unlimited seats.`,
+        );
+      }
     }
     userId = uid('usr');
     fullName = input.fullName.trim();

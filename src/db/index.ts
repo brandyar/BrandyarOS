@@ -1,10 +1,46 @@
 import 'dotenv/config';
+import fs from 'node:fs';
+import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
 import { Pool } from 'pg';
 import * as schema from './schema.ts';
+import {
+  getActiveDbDriver,
+  getPgliteDataDir,
+  type DatabaseDriver,
+} from '../server/edition.ts';
+
+type PgDbInstance = ReturnType<typeof drizzle<typeof schema>>;
+type DbInstance = PgDbInstance;
+
+export interface QueryResultLike<T = Record<string, unknown>> {
+  rows: T[];
+  rowCount: number | null;
+}
+
+export interface SqlClientLike {
+  query<T = Record<string, unknown>>(
+    text: string,
+    params?: unknown[],
+  ): Promise<QueryResultLike<T>>;
+  release(): void;
+}
+
+export interface SqlPoolLike {
+  query<T = Record<string, unknown>>(
+    text: string,
+    params?: unknown[],
+  ): Promise<QueryResultLike<T>>;
+  connect(): Promise<SqlClientLike>;
+  end(): Promise<void>;
+}
 
 declare global {
   var _brandyarPgPool: Pool | undefined;
+  var _brandyarPgliteClient: PGlite | undefined;
+  var _brandyarPglitePoolAdapter: SqlPoolLike | undefined;
+  var _brandyarDrizzleDb: DbInstance | undefined;
 }
 
 function resolveSslConfig(connectionString: string | undefined) {
@@ -21,7 +57,63 @@ function resolveSslConfig(connectionString: string | undefined) {
   return false;
 }
 
-export function getPool(): Pool {
+export function getDatabaseDriver(): DatabaseDriver {
+  return getActiveDbDriver();
+}
+
+export function isDatabaseConfigured(): boolean {
+  if (getActiveDbDriver() === 'pglite') return true;
+  return Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.trim().length > 0);
+}
+
+function getPgliteClient(): PGlite {
+  if (!global._brandyarPgliteClient) {
+    const dataDir = getPgliteDataDir();
+    fs.mkdirSync(dataDir, { recursive: true });
+    global._brandyarPgliteClient = new PGlite(dataDir);
+  }
+  return global._brandyarPgliteClient;
+}
+
+function getPglitePoolAdapter(): SqlPoolLike {
+  if (!global._brandyarPglitePoolAdapter) {
+    const client = getPgliteClient();
+    const runQuery = async <T = Record<string, unknown>>(
+      text: string,
+      params?: unknown[],
+    ): Promise<QueryResultLike<T>> => {
+      await client.waitReady;
+      const res = await client.query<T>(text, params);
+      return {
+        rows: res.rows,
+        rowCount: res.affectedRows ?? res.rows.length,
+      };
+    };
+
+    global._brandyarPglitePoolAdapter = {
+      query: runQuery,
+      async connect(): Promise<SqlClientLike> {
+        await client.waitReady;
+        return {
+          query: runQuery,
+          release() {
+            // Single embedded PGlite handle; no pool slot to release
+          },
+        };
+      },
+      async end(): Promise<void> {
+        await client.close();
+      },
+    };
+  }
+  return global._brandyarPglitePoolAdapter;
+}
+
+export function getPool(): SqlPoolLike {
+  if (getActiveDbDriver() === 'pglite') {
+    return getPglitePoolAdapter();
+  }
+
   if (!global._brandyarPgPool) {
     const connectionString = process.env.DATABASE_URL;
     if (!connectionString) {
@@ -40,7 +132,45 @@ export function getPool(): Pool {
       console.error('Idle PostgreSQL client error:', err.message);
     });
   }
-  return global._brandyarPgPool;
+  return global._brandyarPgPool as unknown as SqlPoolLike;
 }
 
-export const db = drizzle(getPool(), { schema });
+export async function closePool(): Promise<void> {
+  if (global._brandyarPgPool) {
+    const pool = global._brandyarPgPool;
+    global._brandyarPgPool = undefined;
+    global._brandyarDrizzleDb = undefined;
+    await pool.end();
+  }
+  if (global._brandyarPgliteClient) {
+    const client = global._brandyarPgliteClient;
+    global._brandyarPgliteClient = undefined;
+    global._brandyarPglitePoolAdapter = undefined;
+    global._brandyarDrizzleDb = undefined;
+    await client.close();
+  }
+}
+
+export function getDb(): DbInstance {
+  if (!global._brandyarDrizzleDb) {
+    if (getActiveDbDriver() === 'pglite') {
+      global._brandyarDrizzleDb = drizzlePglite(getPgliteClient(), {
+        schema,
+      }) as unknown as DbInstance;
+    } else {
+      global._brandyarDrizzleDb = drizzle(getPool() as unknown as Pool, {
+        schema,
+      });
+    }
+  }
+  return global._brandyarDrizzleDb;
+}
+
+// Lazy proxy so importing server modules never crashes before Express boots when DATABASE_URL is missing
+export const db: DbInstance = new Proxy({} as DbInstance, {
+  get(_target, prop, receiver) {
+    const instance = getDb();
+    const value = Reflect.get(instance as object, prop, receiver);
+    return typeof value === 'function' ? value.bind(instance) : value;
+  },
+});

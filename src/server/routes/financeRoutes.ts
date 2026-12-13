@@ -1,0 +1,652 @@
+import type express from 'express';
+import { z } from 'zod';
+import { requireAuth, type AuthenticatedRequest } from '../auth.ts';
+import { recordAuditLog } from '../platformService.ts';
+import { hasPermission, requirePermission } from '../rbac.ts';
+import { recordInvoicePaymentTransactional } from '../workspaceService.ts';
+import {
+  convertQuoteToInvoiceTransactional,
+  createExpenseRecord,
+  createLedgerAccountRecord,
+  createQuoteRecord,
+  createRecurringInvoiceRecord,
+  deleteExpenseRecord,
+  deleteRecurringInvoiceRecord,
+  issueCreditNoteTransactional,
+  recordPartialInvoicePaymentTransactional,
+  runDueRecurringInvoicesTransactional,
+  runRecurringInvoiceNowTransactional,
+  updateExpenseStatusTransactional,
+  updateQuoteStatusRecord,
+  updateRecurringInvoiceStatusRecord,
+} from '../financeService.ts';
+import {
+  createVendorBillRecord,
+  recordVendorBillPaymentTransactional,
+} from '../procurementService.ts';
+import { notifyWorkspaceMembers } from '../notificationsService.ts';
+import { dispatchWorkspaceWorkflowEvent } from '../growthAndOpsService.ts';
+import type { PaymentMethod, RecurringFrequency } from '../../types/os.ts';
+import { getClientIp } from './shared.ts';
+
+const createLedgerAccountSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(2)
+    .max(16)
+    .regex(/^[A-Za-z0-9_-]+$/),
+  nameFa: z.string().trim().min(2).max(140),
+  nameEn: z.string().trim().min(2).max(140),
+  type: z.enum(['asset', 'liability', 'equity', 'revenue', 'expense']),
+});
+
+const createQuoteSchema = z.object({
+  partyId: z.string().trim().min(1).max(80),
+  lines: z
+    .array(
+      z.object({
+        description: z.string().trim().min(1).max(240),
+        quantity: z.number().int().min(1).max(10000),
+        unitPriceUsd: z.number().finite().min(0.01).max(100_000_000),
+        itemId: z.string().trim().max(80).optional(),
+      }),
+    )
+    .min(1),
+  validUntil: z.string().max(64).optional(),
+  notes: z.string().max(1500).optional(),
+});
+
+const updateQuoteStatusSchema = z.object({
+  status: z.enum(['draft', 'sent', 'accepted', 'declined']),
+});
+
+const recordPartialPaymentSchema = z.object({
+  amountUsd: z.number().finite().positive().max(100_000_000),
+  method: z.enum(['bank_transfer', 'card', 'cash', 'check']).default('bank_transfer'),
+  reference: z.string().trim().max(120).optional(),
+  note: z.string().trim().max(500).optional(),
+});
+
+const createExpenseSchema = z.object({
+  vendorName: z.string().trim().min(2).max(140),
+  description: z.string().trim().min(2).max(500),
+  accountCode: z.string().trim().min(2).max(16),
+  projectId: z.string().trim().max(80).nullable().optional(),
+  amountUsd: z.number().finite().positive().max(100_000_000),
+  expenseDate: z.string().max(64).optional(),
+  receiptRef: z.string().trim().max(120).optional(),
+  approveImmediately: z.boolean().optional(),
+});
+
+const expenseDecisionSchema = z.object({
+  decision: z.enum(['approved', 'rejected']),
+});
+
+const issueCreditNoteSchema = z
+  .object({
+    fullCredit: z.boolean().optional(),
+    amountUsd: z.number().finite().positive().max(100_000_000).optional(),
+    reason: z.string().trim().min(2).max(500),
+  })
+  .refine((v) => v.fullCredit || (typeof v.amountUsd === 'number' && v.amountUsd > 0), {
+    message: 'Credit amount or full credit selection is required.',
+  });
+
+const createRecurringInvoiceSchema = z.object({
+  title: z.string().trim().min(2).max(160),
+  partyId: z.string().trim().min(1).max(80),
+  frequency: z.enum(['weekly', 'monthly', 'quarterly', 'annual']),
+  lines: z
+    .array(
+      z.object({
+        description: z.string().trim().min(1).max(240),
+        quantity: z.number().int().min(1).max(10000),
+        unitPriceUsd: z.number().finite().min(0.01).max(100_000_000),
+        itemId: z.string().trim().max(80).optional(),
+      }),
+    )
+    .min(1),
+  nextRunDate: z.string().max(64).optional(),
+  endDate: z.string().max(64).optional(),
+  notes: z.string().max(1500).optional(),
+});
+
+const updateRecurringStatusSchema = z.object({
+  status: z.enum(['active', 'paused']),
+});
+
+const createVendorBillSchema = z.object({
+  vendorId: z.string().trim().max(80).optional(),
+  purchaseOrderId: z.string().trim().max(80).optional(),
+  subtotalUsd: z.number().finite().min(0).max(100_000_000).optional(),
+  dueDate: z.string().max(64).optional(),
+  notes: z.string().max(1500).optional(),
+});
+
+const recordVendorBillPaymentSchema = z.object({
+  amountUsd: z.number().finite().positive().max(100_000_000),
+  method: z.enum(['bank_transfer', 'card', 'cash', 'check']).default('bank_transfer'),
+  reference: z.string().trim().max(120).optional(),
+  note: z.string().trim().max(400).optional(),
+});
+
+export function registerFinanceRoutes(app: express.Express) {
+  app.post(
+    '/api/workspace/invoices/:invoiceId/pay',
+    requireAuth,
+    requirePermission('finance:pay'),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const result = await recordInvoicePaymentTransactional(
+          req.auth!.workspaceId,
+          String(req.params.invoiceId),
+        );
+        await recordAuditLog({
+          organizationId: req.auth!.organizationId,
+          workspaceId: req.auth!.workspaceId,
+          actorUserId: req.auth!.userId,
+          actorEmail: req.auth!.email,
+          actorName: req.auth!.fullName,
+          action: 'finance.invoice.paid',
+          entityType: 'invoice',
+          entityId: String(req.params.invoiceId),
+          ipAddress: getClientIp(req),
+        });
+        void notifyWorkspaceMembers({
+          workspaceId: req.auth!.workspaceId,
+          actorUserId: req.auth!.userId,
+          actorName: req.auth!.fullName,
+          category: 'finance',
+          titleFa: 'فاکتور تسویه شد',
+          titleEn: 'Invoice settled',
+          bodyFa: `${req.auth!.fullName} پرداخت کامل فاکتور را در دفتر مالی ثبت کرد.`,
+          bodyEn: `${req.auth!.fullName} recorded full settlement for an invoice.`,
+          linkSection: 'finance',
+        }).catch(() => undefined);
+        void dispatchWorkspaceWorkflowEvent(
+          req.auth!.workspaceId,
+          'invoice.paid',
+          { invoiceId: String(req.params.invoiceId) },
+          req.auth!.fullName,
+        ).catch(() => undefined);
+        res.json(result);
+      } catch (err) {
+        console.error('Invoice payment error:', err);
+        res.status(500).json({ error: 'Failed to record invoice payment.' });
+      }
+    },
+  );
+
+  // --- Partial Payments, Quotes, Expenses, Chart of Accounts ---
+  app.post(
+    '/api/workspace/invoices/:invoiceId/payments',
+    requireAuth,
+    requirePermission('finance:pay'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = recordPartialPaymentSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid payment payload.' });
+        return;
+      }
+      try {
+        const result = await recordPartialInvoicePaymentTransactional(
+          req.auth!,
+          String(req.params.invoiceId),
+          parsed.data,
+          getClientIp(req),
+        );
+        void dispatchWorkspaceWorkflowEvent(
+          req.auth!.workspaceId,
+          'invoice.paid',
+          { invoiceId: String(req.params.invoiceId), amountUsd: parsed.data.amountUsd },
+          req.auth!.fullName,
+        ).catch(() => undefined);
+        res.status(201).json(result);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to record payment.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/finance/accounts',
+    requireAuth,
+    requirePermission('finance:pay'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = createLedgerAccountSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid account fields.' });
+        return;
+      }
+      try {
+        const state = await createLedgerAccountRecord(
+          req.auth!,
+          parsed.data,
+          getClientIp(req),
+        );
+        res.status(201).json({ state });
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to create account.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/finance/quotes',
+    requireAuth,
+    requirePermission('sales:write'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = createQuoteSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid quote fields.' });
+        return;
+      }
+      try {
+        const state = await createQuoteRecord(
+          req.auth!,
+          parsed.data,
+          getClientIp(req),
+        );
+        res.status(201).json({ state });
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to create quote.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.patch(
+    '/api/workspace/finance/quotes/:quoteId',
+    requireAuth,
+    requirePermission('sales:write'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = updateQuoteStatusSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid quote status.' });
+        return;
+      }
+      try {
+        const state = await updateQuoteStatusRecord(
+          req.auth!,
+          String(req.params.quoteId),
+          parsed.data.status,
+          getClientIp(req),
+        );
+        res.json({ state });
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to update quote.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/finance/quotes/:quoteId/convert',
+    requireAuth,
+    requirePermission('sales:confirm'),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const result = await convertQuoteToInvoiceTransactional(
+          req.auth!,
+          String(req.params.quoteId),
+          getClientIp(req),
+        );
+        res.status(201).json(result);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to convert quote.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/finance/expenses',
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      if (
+        !hasPermission(req.auth!.role, 'finance:pay') &&
+        !hasPermission(req.auth!.role, 'sales:confirm')
+      ) {
+        res.status(403).json({
+          error: 'Insufficient permissions: requires finance:pay.',
+        });
+        return;
+      }
+      const parsed = createExpenseSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid expense fields.' });
+        return;
+      }
+      try {
+        const result = await createExpenseRecord(
+          req.auth!,
+          parsed.data,
+          getClientIp(req),
+        );
+        res.status(201).json(result);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to record expense.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/finance/expenses/:expenseId/decision',
+    requireAuth,
+    requirePermission('finance:pay'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = expenseDecisionSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid expense decision.' });
+        return;
+      }
+      try {
+        const result = await updateExpenseStatusTransactional(
+          req.auth!,
+          String(req.params.expenseId),
+          parsed.data.decision,
+          getClientIp(req),
+        );
+        void notifyWorkspaceMembers({
+          workspaceId: req.auth!.workspaceId,
+          actorUserId: req.auth!.userId,
+          actorName: req.auth!.fullName,
+          category: 'finance',
+          titleFa:
+            parsed.data.decision === 'approved'
+              ? 'هزینه مالی تأیید شد'
+              : 'هزینه مالی رد شد',
+          titleEn:
+            parsed.data.decision === 'approved'
+              ? 'Expense approved'
+              : 'Expense rejected',
+          bodyFa: `${req.auth!.fullName} وضعیت درخواست هزینه را به «${parsed.data.decision === 'approved' ? 'تأیید شده' : 'رد شده'}» تغییر داد.`,
+          bodyEn: `${req.auth!.fullName} marked an expense as ${parsed.data.decision}.`,
+          linkSection: 'finance',
+        }).catch(() => undefined);
+        res.json(result);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to update expense.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.delete(
+    '/api/workspace/finance/expenses/:expenseId',
+    requireAuth,
+    requirePermission('finance:pay'),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const state = await deleteExpenseRecord(
+          req.auth!,
+          String(req.params.expenseId),
+        );
+        res.json({ state });
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to delete expense.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  // --- Credit Notes & Refunds, Recurring Invoices ---
+  app.post(
+    '/api/workspace/invoices/:invoiceId/credit-notes',
+    requireAuth,
+    requirePermission('finance:pay'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = issueCreditNoteSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid credit note payload.' });
+        return;
+      }
+      try {
+        const result = await issueCreditNoteTransactional(
+          req.auth!,
+          String(req.params.invoiceId),
+          parsed.data,
+          getClientIp(req),
+        );
+        void notifyWorkspaceMembers({
+          workspaceId: req.auth!.workspaceId,
+          actorUserId: req.auth!.userId,
+          actorName: req.auth!.fullName,
+          category: 'finance',
+          titleFa: 'اعلامیه بستانکار / بازپرداخت ثبت شد',
+          titleEn: 'Credit note issued',
+          bodyFa: `${req.auth!.fullName} اعلامیه بستانکار و سند برگشتی فاکتور را در دفتر کل ثبت کرد.`,
+          bodyEn: `${req.auth!.fullName} issued a credit note with a reversing ledger entry.`,
+          linkSection: 'finance',
+        }).catch(() => undefined);
+        res.status(201).json(result);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to issue credit note.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/finance/recurring',
+    requireAuth,
+    requirePermission('sales:write'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = createRecurringInvoiceSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid recurring invoice fields.' });
+        return;
+      }
+      try {
+        const state = await createRecurringInvoiceRecord(
+          req.auth!,
+          {
+            ...parsed.data,
+            frequency: parsed.data.frequency as RecurringFrequency,
+          },
+          getClientIp(req),
+        );
+        res.status(201).json({ state });
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Failed to create recurring invoice schedule.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.patch(
+    '/api/workspace/finance/recurring/:scheduleId',
+    requireAuth,
+    requirePermission('sales:write'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = updateRecurringStatusSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid recurring status.' });
+        return;
+      }
+      try {
+        const state = await updateRecurringInvoiceStatusRecord(
+          req.auth!,
+          String(req.params.scheduleId),
+          parsed.data.status,
+          getClientIp(req),
+        );
+        res.json({ state });
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Failed to update recurring schedule.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.delete(
+    '/api/workspace/finance/recurring/:scheduleId',
+    requireAuth,
+    requirePermission('sales:write'),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const state = await deleteRecurringInvoiceRecord(
+          req.auth!,
+          String(req.params.scheduleId),
+          getClientIp(req),
+        );
+        res.json({ state });
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Failed to delete recurring schedule.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/finance/recurring/run-due',
+    requireAuth,
+    requirePermission('sales:confirm'),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const result = await runDueRecurringInvoicesTransactional(
+          req.auth!,
+          getClientIp(req),
+        );
+        res.status(201).json(result);
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Failed to run due recurring invoices.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/finance/recurring/:scheduleId/run',
+    requireAuth,
+    requirePermission('sales:confirm'),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const result = await runRecurringInvoiceNowTransactional(
+          req.auth!,
+          String(req.params.scheduleId),
+          getClientIp(req),
+        );
+        res.status(201).json(result);
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Failed to generate recurring invoice.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  // --- Vendor Bills & Accounts Payable ---
+  app.post(
+    '/api/workspace/finance/vendor-bills',
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      if (
+        !hasPermission(req.auth!.role, 'finance:pay') &&
+        !hasPermission(req.auth!.role, 'inventory:write')
+      ) {
+        res.status(403).json({
+          error: 'Insufficient permissions: requires finance:pay or inventory:write.',
+        });
+        return;
+      }
+      const parsed = createVendorBillSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid vendor bill payload.' });
+        return;
+      }
+      try {
+        const result = await createVendorBillRecord(
+          req.auth!,
+          parsed.data,
+          getClientIp(req),
+        );
+        void notifyWorkspaceMembers({
+          workspaceId: req.auth!.workspaceId,
+          actorUserId: req.auth!.userId,
+          actorName: req.auth!.fullName,
+          category: 'finance',
+          titleFa: 'فاکتور خرید تأمین‌کننده ثبت شد',
+          titleEn: 'Vendor bill recorded',
+          bodyFa: `${req.auth!.fullName} یک فاکتور خرید و سند بدهی حساب‌های پرداختنی ثبت کرد.`,
+          bodyEn: `${req.auth!.fullName} recorded a vendor bill with an AP ledger posting.`,
+          linkSection: 'finance',
+        }).catch(() => undefined);
+        res.status(201).json(result);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to create vendor bill.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/finance/vendor-bills/:billId/payments',
+    requireAuth,
+    requirePermission('finance:pay'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = recordVendorBillPaymentSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid vendor bill payment payload.' });
+        return;
+      }
+      try {
+        const result = await recordVendorBillPaymentTransactional(
+          req.auth!,
+          String(req.params.billId),
+          {
+            ...parsed.data,
+            method: parsed.data.method as PaymentMethod,
+          },
+          getClientIp(req),
+        );
+        void notifyWorkspaceMembers({
+          workspaceId: req.auth!.workspaceId,
+          actorUserId: req.auth!.userId,
+          actorName: req.auth!.fullName,
+          category: 'finance',
+          titleFa: 'پرداخت بابت فاکتور خرید ثبت شد',
+          titleEn: 'Vendor bill payment recorded',
+          bodyFa: `${req.auth!.fullName} پرداخت حساب‌های پرداختنی را در دفتر کل ثبت کرد.`,
+          bodyEn: `${req.auth!.fullName} recorded a vendor bill AP payment.`,
+          linkSection: 'finance',
+        }).catch(() => undefined);
+        res.status(201).json(result);
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Failed to record vendor bill payment.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+}
