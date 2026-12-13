@@ -57,6 +57,13 @@ export function PublicStorefrontScreen({
       return null;
     }
   });
+  const [activeCategorySlug, setActiveCategorySlug] = useState<string | null>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('category')?.trim() || null;
+    } catch {
+      return null;
+    }
+  });
   const [paymentBanner, setPaymentBanner] = useState<'paid' | 'failed' | null>(() => {
     try {
       const s = new URLSearchParams(window.location.search).get('paymentStatus');
@@ -202,6 +209,21 @@ export function PublicStorefrontScreen({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleSelectCategory = (nextCategorySlug: string | null) => {
+    setActiveCategorySlug(nextCategorySlug);
+    try {
+      const url = new URL(window.location.href);
+      if (nextCategorySlug) {
+        url.searchParams.set('category', nextCategorySlug);
+      } else {
+        url.searchParams.delete('category');
+      }
+      window.history.replaceState(null, '', url.pathname + url.search);
+    } catch {
+      // ignore
+    }
+  };
+
   const handleCheckout = async (payload: StorefrontCheckoutPayload) => {
     const result = await apiCheckoutPublicStorefront(slug, payload);
     apiGetPublicStorefront(slug)
@@ -326,6 +348,8 @@ export function PublicStorefrontScreen({
         onSelectPost={handleSelectPost}
         activeProductSlug={activeProductSlug}
         onSelectProduct={handleSelectProduct}
+        activeCategorySlug={activeCategorySlug}
+        onSelectCategory={handleSelectCategory}
         categories={data.categories}
         products={data.products}
         locale={locale}

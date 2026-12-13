@@ -123,7 +123,8 @@ export function WebsiteView({
   onOpenPortalToken,
 }: WebsiteViewProps) {
   const { state, authToken, applyWorkspaceState, hasPermission } = useWorkspace();
-  const { locale, currency, calendar } = state.config;
+  const { locale, currency, calendar, countryPack } = state.config;
+  const isIranPack = countryPack === 'pack-ir-essentials';
   const canEdit =
     hasPermission('settings:manage') ||
     hasPermission('sales:write') ||
@@ -261,7 +262,9 @@ export function WebsiteView({
   // Catalog tab state
   const [catalogSearch, setCatalogSearch] = useState('');
   const [catalogFilter, setCatalogFilter] = useState<'all' | 'published' | 'draft'>('all');
+  const [catalogCategoryFilter, setCatalogCategoryFilter] = useState<string>('all');
   const [editingItem, setEditingItem] = useState<CatalogItem | null>(null);
+  const [itemCategoryId, setItemCategoryId] = useState('');
   const [itemComparePrice, setItemComparePrice] = useState('');
   const [itemDescFa, setItemDescFa] = useState('');
   const [itemDescEn, setItemDescEn] = useState('');
@@ -520,12 +523,25 @@ export function WebsiteView({
       .filter((c) => c.productCount > 0);
   }, [state.categories, previewProducts]);
 
+  const websiteCategoryMap = useMemo(
+    () => new Map((state.categories ?? []).map((c) => [c.id, c])),
+    [state.categories],
+  );
+
   const filteredCatalog = useMemo(() => {
     const q = catalogSearch.trim().toLowerCase();
     return state.catalog.filter((item) => {
       const pub = item.isPublished !== false;
       if (catalogFilter === 'published' && !pub) return false;
       if (catalogFilter === 'draft' && pub) return false;
+      if (catalogCategoryFilter === 'uncategorized' && item.categoryId) return false;
+      if (
+        catalogCategoryFilter !== 'all' &&
+        catalogCategoryFilter !== 'uncategorized' &&
+        item.categoryId !== catalogCategoryFilter
+      ) {
+        return false;
+      }
       if (!q) return true;
       return (
         item.sku.toLowerCase().includes(q) ||
@@ -533,7 +549,7 @@ export function WebsiteView({
         item.name.en.toLowerCase().includes(q)
       );
     });
-  }, [state.catalog, catalogSearch, catalogFilter]);
+  }, [state.catalog, catalogSearch, catalogFilter, catalogCategoryFilter]);
 
   const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -541,19 +557,21 @@ export function WebsiteView({
     setSaving(true);
     setErrorMsg(null);
     try {
+      const effectiveBrandEn = brandNameEn.trim() || brandNameFa.trim();
+      const effectiveBrandFa = isIranPack ? brandNameFa : effectiveBrandEn;
       const fresh = await apiUpdateStoreConfig(authToken, {
-        brandNameFa,
-        brandNameEn,
-        taglineFa,
+        brandNameFa: effectiveBrandFa,
+        brandNameEn: isIranPack ? brandNameEn : effectiveBrandEn,
+        taglineFa: isIranPack ? taglineFa : taglineEn,
         taglineEn,
         logoUrl: logoUrl.trim() || null,
         accentColor,
         buttonStyle,
-        announcementFa,
+        announcementFa: isIranPack ? announcementFa : announcementEn,
         announcementEn,
         contactPhone: contactPhone.trim() || null,
         contactEmail: contactEmail.trim() || null,
-        contactAddressFa,
+        contactAddressFa: isIranPack ? contactAddressFa : contactAddressEn,
         contactAddressEn,
       });
       hydrateFromOverview(fresh);
@@ -623,9 +641,9 @@ export function WebsiteView({
         slug: editingPageSeo.isHome ? undefined : editingPageSeo.slug,
         showInNav: editingPageSeo.showInNav,
         published: editingPageSeo.published,
-        seoTitleFa: editPageSeoTitleFa.trim(),
+        seoTitleFa: (isIranPack ? editPageSeoTitleFa : editPageSeoTitleEn).trim(),
         seoTitleEn: editPageSeoTitleEn.trim(),
-        seoDescriptionFa: editPageSeoDescFa.trim(),
+        seoDescriptionFa: (isIranPack ? editPageSeoDescFa : editPageSeoDescEn).trim(),
         seoDescriptionEn: editPageSeoDescEn.trim(),
         sections: editingPageSeo.sections,
       });
@@ -664,15 +682,19 @@ export function WebsiteView({
     setSaving(true);
     setErrorMsg(null);
     try {
+      const nextTitleEn = pageTitleEn.trim() || currentPage.title.en;
+      const nextTitleFa = isIranPack
+        ? pageTitleFa.trim() || currentPage.title.fa
+        : nextTitleEn;
       const fresh = await apiSaveStorePage(authToken, currentPage.id, {
-        titleFa: pageTitleFa.trim() || currentPage.title.fa,
-        titleEn: pageTitleEn.trim() || currentPage.title.en,
+        titleFa: nextTitleFa,
+        titleEn: nextTitleEn,
         slug: currentPage.isHome ? undefined : pageSlug.trim() || currentPage.slug,
         showInNav: pageShowInNav,
         published: currentPage.isHome ? true : pagePublished,
-        seoTitleFa: pageSeoTitleFa.trim(),
+        seoTitleFa: (isIranPack ? pageSeoTitleFa : pageSeoTitleEn).trim(),
         seoTitleEn: pageSeoTitleEn.trim(),
-        seoDescriptionFa: pageSeoDescFa.trim(),
+        seoDescriptionFa: (isIranPack ? pageSeoDescFa : pageSeoDescEn).trim(),
         seoDescriptionEn: pageSeoDescEn.trim(),
         sections: draftSections,
       });
@@ -692,9 +714,9 @@ export function WebsiteView({
     setErrorMsg(null);
     try {
       const fresh = await apiUpdateStoreConfig(authToken, {
-        seoTitleFa: seoTitleFa.trim(),
+        seoTitleFa: (isIranPack ? seoTitleFa : seoTitleEn).trim(),
         seoTitleEn: seoTitleEn.trim(),
-        seoDescriptionFa: seoDescriptionFa.trim(),
+        seoDescriptionFa: (isIranPack ? seoDescriptionFa : seoDescriptionEn).trim(),
         seoDescriptionEn: seoDescriptionEn.trim(),
         seoOgImageUrl: seoOgImageUrl.trim() || null,
         robotsDisallow,
@@ -713,14 +735,16 @@ export function WebsiteView({
     setPostTitleFa('');
     setPostTitleEn('');
     setPostSlug('');
-    setPostCategoryFa('مجله فروشگاه');
+    setPostCategoryFa(isIranPack ? 'مجله فروشگاه' : 'Journal');
     setPostCategoryEn('Journal');
     setPostExcerptFa('');
     setPostExcerptEn('');
     setPostBodyFa('');
     setPostBodyEn('');
     setPostCoverImageUrl('');
-    setPostAuthorName(brandNameFa || brandNameEn || '');
+    setPostAuthorName(
+      isIranPack ? brandNameFa || brandNameEn || '' : brandNameEn || brandNameFa || '',
+    );
     setPostPublished(true);
     setPostSeoTitleFa('');
     setPostSeoTitleEn('');
@@ -757,21 +781,28 @@ export function WebsiteView({
     setErrorMsg(null);
     try {
       const payload = {
-        titleFa: postTitleFa.trim() || postTitleEn.trim(),
+        titleFa: isIranPack
+          ? postTitleFa.trim() || postTitleEn.trim()
+          : postTitleEn.trim() || postTitleFa.trim(),
         titleEn: postTitleEn.trim() || postTitleFa.trim(),
         slug: postSlug.trim(),
-        categoryFa: postCategoryFa.trim() || 'مجله',
+        categoryFa: isIranPack
+          ? postCategoryFa.trim() || 'مجله'
+          : postCategoryEn.trim() || 'Journal',
         categoryEn: postCategoryEn.trim() || 'Journal',
-        excerptFa: postExcerptFa.trim(),
+        excerptFa: (isIranPack ? postExcerptFa : postExcerptEn).trim(),
         excerptEn: postExcerptEn.trim(),
-        bodyFa: postBodyFa.trim(),
+        bodyFa: (isIranPack ? postBodyFa : postBodyEn).trim(),
         bodyEn: postBodyEn.trim(),
         coverImageUrl: postCoverImageUrl.trim() || null,
-        authorName: postAuthorName.trim() || brandNameFa || 'Admin',
+        authorName:
+          postAuthorName.trim() ||
+          (isIranPack ? brandNameFa || brandNameEn : brandNameEn || brandNameFa) ||
+          'Admin',
         published: postPublished,
-        seoTitleFa: postSeoTitleFa.trim(),
+        seoTitleFa: (isIranPack ? postSeoTitleFa : postSeoTitleEn).trim(),
         seoTitleEn: postSeoTitleEn.trim(),
-        seoDescriptionFa: postSeoDescFa.trim(),
+        seoDescriptionFa: (isIranPack ? postSeoDescFa : postSeoDescEn).trim(),
         seoDescriptionEn: postSeoDescEn.trim(),
       };
       const fresh = editingPost
@@ -833,7 +864,9 @@ export function WebsiteView({
     setErrorMsg(null);
     try {
       const res = await apiCreateStorePage(authToken, {
-        titleFa: newPageTitleFa.trim() || newPageTitleEn.trim(),
+        titleFa: isIranPack
+          ? newPageTitleFa.trim() || newPageTitleEn.trim()
+          : newPageTitleEn.trim() || newPageTitleFa.trim(),
         titleEn: newPageTitleEn.trim() || newPageTitleFa.trim(),
         slug: newPageSlug.trim(),
         preset: newPagePreset,
@@ -982,8 +1015,10 @@ export function WebsiteView({
       const fresh = await apiSaveStorePaymentGateway(authToken, provider, {
         enabled: draft.enabled,
         sandbox: draft.sandbox,
-        labelFa: draft.labelFa.trim(),
-        labelEn: draft.labelEn.trim(),
+        labelFa: isIranPack
+          ? draft.labelFa.trim() || draft.labelEn.trim()
+          : draft.labelEn.trim() || draft.labelFa.trim(),
+        labelEn: draft.labelEn.trim() || draft.labelFa.trim(),
         merchantId: draft.merchantId.trim() ? draft.merchantId.trim() : undefined,
         secretKey: draft.secretKey.trim() ? draft.secretKey.trim() : undefined,
       });
@@ -1048,6 +1083,14 @@ export function WebsiteView({
     );
   };
 
+  const updateSectionSettings = (id: string, patch: Record<string, unknown>) => {
+    setDraftSections((prev) =>
+      prev.map((sec) =>
+        sec.id === id ? { ...sec, settings: { ...sec.settings, ...patch } } : sec,
+      ),
+    );
+  };
+
   const handleToggleItemPublished = async (item: CatalogItem) => {
     if (!authToken || !canEdit) return;
     setErrorMsg(null);
@@ -1078,6 +1121,7 @@ export function WebsiteView({
 
   const openEditItemModal = (item: CatalogItem) => {
     setEditingItem(item);
+    setItemCategoryId(item.categoryId ?? '');
     setItemComparePrice(
       item.compareAtPriceUsd && item.compareAtPriceUsd > 0
         ? String(item.compareAtPriceUsd)
@@ -1103,17 +1147,18 @@ export function WebsiteView({
         ? Number(itemComparePrice)
         : null;
       const res = await apiUpdateStoreCatalogItem(authToken, editingItem.id, {
+        categoryId: itemCategoryId || null,
         compareAtPriceUsd:
           parsedCompare !== null && Number.isFinite(parsedCompare) && parsedCompare > 0
             ? parsedCompare
             : null,
-        storeDescriptionFa: itemDescFa.trim() || null,
+        storeDescriptionFa: (isIranPack ? itemDescFa : itemDescEn).trim() || null,
         storeDescriptionEn: itemDescEn.trim() || null,
         imageUrl: itemImageUrl.trim() || null,
         storeSlug: itemStoreSlug.trim() || null,
-        seoTitleFa: itemSeoTitleFa.trim() || null,
+        seoTitleFa: (isIranPack ? itemSeoTitleFa : itemSeoTitleEn).trim() || null,
         seoTitleEn: itemSeoTitleEn.trim() || null,
-        seoDescriptionFa: itemSeoDescFa.trim() || null,
+        seoDescriptionFa: (isIranPack ? itemSeoDescFa : itemSeoDescEn).trim() || null,
         seoDescriptionEn: itemSeoDescEn.trim() || null,
       });
       setOverview(res.overview);
@@ -1458,83 +1503,135 @@ export function WebsiteView({
                 />
               </div>
 
-              <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
-                  {t(locale, 'webBrandNameFa')}
-                </label>
-                <input
-                  type="text"
-                  value={brandNameFa}
-                  onChange={(e) => setBrandNameFa(e.target.value)}
-                  disabled={!canEdit}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
-                />
-              </div>
-              <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
-                  {t(locale, 'webBrandNameEn')}
-                </label>
-                <input
-                  type="text"
-                  dir="ltr"
-                  value={brandNameEn}
-                  onChange={(e) => setBrandNameEn(e.target.value)}
-                  disabled={!canEdit}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
-                />
-              </div>
+              {isIranPack ? (
+                <>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                      {t(locale, 'webBrandNameFa')}
+                    </label>
+                    <input
+                      type="text"
+                      value={brandNameFa}
+                      onChange={(e) => setBrandNameFa(e.target.value)}
+                      disabled={!canEdit}
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                      {t(locale, 'webBrandNameEn')}
+                    </label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={brandNameEn}
+                      onChange={(e) => setBrandNameEn(e.target.value)}
+                      disabled={!canEdit}
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                    />
+                  </div>
 
-              <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
-                  {t(locale, 'webTaglineFa')}
-                </label>
-                <input
-                  type="text"
-                  value={taglineFa}
-                  onChange={(e) => setTaglineFa(e.target.value)}
-                  disabled={!canEdit}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
-                />
-              </div>
-              <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
-                  {t(locale, 'webTaglineEn')}
-                </label>
-                <input
-                  type="text"
-                  dir="ltr"
-                  value={taglineEn}
-                  onChange={(e) => setTaglineEn(e.target.value)}
-                  disabled={!canEdit}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
-                />
-              </div>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                      {t(locale, 'webTaglineFa')}
+                    </label>
+                    <input
+                      type="text"
+                      value={taglineFa}
+                      onChange={(e) => setTaglineFa(e.target.value)}
+                      disabled={!canEdit}
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                      {t(locale, 'webTaglineEn')}
+                    </label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={taglineEn}
+                      onChange={(e) => setTaglineEn(e.target.value)}
+                      disabled={!canEdit}
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                    />
+                  </div>
 
-              <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
-                  {t(locale, 'webAnnouncementFa')}
-                </label>
-                <input
-                  type="text"
-                  value={announcementFa}
-                  onChange={(e) => setAnnouncementFa(e.target.value)}
-                  disabled={!canEdit}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
-                />
-              </div>
-              <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
-                  {t(locale, 'webAnnouncementEn')}
-                </label>
-                <input
-                  type="text"
-                  dir="ltr"
-                  value={announcementEn}
-                  onChange={(e) => setAnnouncementEn(e.target.value)}
-                  disabled={!canEdit}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
-                />
-              </div>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                      {t(locale, 'webAnnouncementFa')}
+                    </label>
+                    <input
+                      type="text"
+                      value={announcementFa}
+                      onChange={(e) => setAnnouncementFa(e.target.value)}
+                      disabled={!canEdit}
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                      {t(locale, 'webAnnouncementEn')}
+                    </label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={announcementEn}
+                      onChange={(e) => setAnnouncementEn(e.target.value)}
+                      disabled={!canEdit}
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                      {t(locale, 'webBrandName')}
+                    </label>
+                    <input
+                      type="text"
+                      value={brandNameEn}
+                      onChange={(e) => {
+                        setBrandNameEn(e.target.value);
+                        setBrandNameFa(e.target.value);
+                      }}
+                      disabled={!canEdit}
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                      {t(locale, 'webTagline')}
+                    </label>
+                    <input
+                      type="text"
+                      value={taglineEn}
+                      onChange={(e) => {
+                        setTaglineEn(e.target.value);
+                        setTaglineFa(e.target.value);
+                      }}
+                      disabled={!canEdit}
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                      {t(locale, 'webAnnouncement')}
+                    </label>
+                    <input
+                      type="text"
+                      value={announcementEn}
+                      onChange={(e) => {
+                        setAnnouncementEn(e.target.value);
+                        setAnnouncementFa(e.target.value);
+                      }}
+                      disabled={!canEdit}
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                    />
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Accent Color & Button Geometry */}
@@ -1633,31 +1730,51 @@ export function WebsiteView({
                   className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
                 />
               </div>
-              <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
-                  {t(locale, 'webAddressFa')}
-                </label>
-                <input
-                  type="text"
-                  value={contactAddressFa}
-                  onChange={(e) => setContactAddressFa(e.target.value)}
-                  disabled={!canEdit}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
-                />
-              </div>
-              <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
-                  {t(locale, 'webAddressEn')}
-                </label>
-                <input
-                  type="text"
-                  dir="ltr"
-                  value={contactAddressEn}
-                  onChange={(e) => setContactAddressEn(e.target.value)}
-                  disabled={!canEdit}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
-                />
-              </div>
+              {isIranPack ? (
+                <>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                      {t(locale, 'webAddressFa')}
+                    </label>
+                    <input
+                      type="text"
+                      value={contactAddressFa}
+                      onChange={(e) => setContactAddressFa(e.target.value)}
+                      disabled={!canEdit}
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                      {t(locale, 'webAddressEn')}
+                    </label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={contactAddressEn}
+                      onChange={(e) => setContactAddressEn(e.target.value)}
+                      disabled={!canEdit}
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                    />
+                  </div>
+                </>
+              ) : (
+                <div className="md:col-span-2">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {t(locale, 'webAddress')}
+                  </label>
+                  <input
+                    type="text"
+                    value={contactAddressEn}
+                    onChange={(e) => {
+                      setContactAddressEn(e.target.value);
+                      setContactAddressFa(e.target.value);
+                    }}
+                    disabled={!canEdit}
+                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                  />
+                </div>
+              )}
             </div>
 
             {canEdit && (
@@ -1735,33 +1852,51 @@ export function WebsiteView({
 
               {activePage && (
                 <div className="pt-2.5 border-t border-[#f0f0f3] space-y-2.5">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
-                        {t(locale, 'webPageTitleFa')}
-                      </label>
-                      <input
-                        type="text"
-                        value={pageTitleFa}
-                        onChange={(e) => setPageTitleFa(e.target.value)}
-                        disabled={!canEdit}
-                        className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px]"
-                      />
+                  {isIranPack ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[11px] text-[#6e6e73] mb-1">
+                          {t(locale, 'webPageTitleFa')}
+                        </label>
+                        <input
+                          type="text"
+                          value={pageTitleFa}
+                          onChange={(e) => setPageTitleFa(e.target.value)}
+                          disabled={!canEdit}
+                          className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-[#6e6e73] mb-1">
+                          {t(locale, 'webPageTitleEn')}
+                        </label>
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={pageTitleEn}
+                          onChange={(e) => setPageTitleEn(e.target.value)}
+                          disabled={!canEdit}
+                          className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px]"
+                        />
+                      </div>
                     </div>
+                  ) : (
                     <div>
                       <label className="block text-[11px] text-[#6e6e73] mb-1">
-                        {t(locale, 'webPageTitleEn')}
+                        {t(locale, 'webPageTitle')}
                       </label>
                       <input
                         type="text"
-                        dir="ltr"
                         value={pageTitleEn}
-                        onChange={(e) => setPageTitleEn(e.target.value)}
+                        onChange={(e) => {
+                          setPageTitleEn(e.target.value);
+                          setPageTitleFa(e.target.value);
+                        }}
                         disabled={!canEdit}
                         className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px]"
                       />
                     </div>
-                  </div>
+                  )}
                   {!activePage.isHome && (
                     <div>
                       <label className="block text-[11px] text-[#6e6e73] mb-1">
@@ -1831,58 +1966,95 @@ export function WebsiteView({
                     </button>
                     {pageSeoOpen && (
                       <div className="mt-2.5 space-y-2">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <div>
-                            <label className="block text-[10px] text-[#6e6e73] mb-0.5">
-                              {t(locale, 'webSeoTitleFa')}
-                            </label>
-                            <input
-                              type="text"
-                              value={pageSeoTitleFa}
-                              onChange={(e) => setPageSeoTitleFa(e.target.value)}
-                              disabled={!canEdit}
-                              className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[11px]"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] text-[#6e6e73] mb-0.5">
-                              {t(locale, 'webSeoTitleEn')}
-                            </label>
-                            <input
-                              type="text"
-                              dir="ltr"
-                              value={pageSeoTitleEn}
-                              onChange={(e) => setPageSeoTitleEn(e.target.value)}
-                              disabled={!canEdit}
-                              className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[11px]"
-                            />
-                          </div>
-                        </div>
-                        <div>
-                          <label className="block text-[10px] text-[#6e6e73] mb-0.5">
-                            {t(locale, 'webSeoDescFa')}
-                          </label>
-                          <textarea
-                            rows={2}
-                            value={pageSeoDescFa}
-                            onChange={(e) => setPageSeoDescFa(e.target.value)}
-                            disabled={!canEdit}
-                            className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[11px] resize-none"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] text-[#6e6e73] mb-0.5">
-                            {t(locale, 'webSeoDescEn')}
-                          </label>
-                          <textarea
-                            rows={2}
-                            dir="ltr"
-                            value={pageSeoDescEn}
-                            onChange={(e) => setPageSeoDescEn(e.target.value)}
-                            disabled={!canEdit}
-                            className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[11px] resize-none"
-                          />
-                        </div>
+                        {isIranPack ? (
+                          <>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <div>
+                                <label className="block text-[10px] text-[#6e6e73] mb-0.5">
+                                  {t(locale, 'webSeoTitleFa')}
+                                </label>
+                                <input
+                                  type="text"
+                                  value={pageSeoTitleFa}
+                                  onChange={(e) => setPageSeoTitleFa(e.target.value)}
+                                  disabled={!canEdit}
+                                  className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[11px]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] text-[#6e6e73] mb-0.5">
+                                  {t(locale, 'webSeoTitleEn')}
+                                </label>
+                                <input
+                                  type="text"
+                                  dir="ltr"
+                                  value={pageSeoTitleEn}
+                                  onChange={(e) => setPageSeoTitleEn(e.target.value)}
+                                  disabled={!canEdit}
+                                  className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[11px]"
+                                />
+                              </div>
+                            </div>
+                            <div>
+                              <label className="block text-[10px] text-[#6e6e73] mb-0.5">
+                                {t(locale, 'webSeoDescFa')}
+                              </label>
+                              <textarea
+                                rows={2}
+                                value={pageSeoDescFa}
+                                onChange={(e) => setPageSeoDescFa(e.target.value)}
+                                disabled={!canEdit}
+                                className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[11px] resize-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] text-[#6e6e73] mb-0.5">
+                                {t(locale, 'webSeoDescEn')}
+                              </label>
+                              <textarea
+                                rows={2}
+                                dir="ltr"
+                                value={pageSeoDescEn}
+                                onChange={(e) => setPageSeoDescEn(e.target.value)}
+                                disabled={!canEdit}
+                                className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[11px] resize-none"
+                              />
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <div>
+                              <label className="block text-[10px] text-[#6e6e73] mb-0.5">
+                                {t(locale, 'webSeoTitle')}
+                              </label>
+                              <input
+                                type="text"
+                                value={pageSeoTitleEn}
+                                onChange={(e) => {
+                                  setPageSeoTitleEn(e.target.value);
+                                  setPageSeoTitleFa(e.target.value);
+                                }}
+                                disabled={!canEdit}
+                                className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[11px]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] text-[#6e6e73] mb-0.5">
+                                {t(locale, 'webSeoDesc')}
+                              </label>
+                              <textarea
+                                rows={2}
+                                value={pageSeoDescEn}
+                                onChange={(e) => {
+                                  setPageSeoDescEn(e.target.value);
+                                  setPageSeoDescFa(e.target.value);
+                                }}
+                                disabled={!canEdit}
+                                className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[11px] resize-none"
+                              />
+                            </div>
+                          </>
+                        )}
                       </div>
                     )}
                   </div>
@@ -2023,75 +2195,178 @@ export function WebsiteView({
 
                 {selectedSection.type === 'hero' && (
                   <div className="space-y-3">
-                    <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
-                        {t(locale, 'webFieldHeadlineFa')}
-                      </label>
-                      <input
-                        type="text"
-                        value={String(selectedSection.settings.headlineFa ?? '')}
-                        onChange={(e) =>
-                          updateSectionSetting(
-                            selectedSection.id,
-                            'headlineFa',
-                            e.target.value,
-                          )
-                        }
-                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
-                        {t(locale, 'webFieldHeadlineEn')}
-                      </label>
-                      <input
-                        type="text"
-                        dir="ltr"
-                        value={String(selectedSection.settings.headlineEn ?? '')}
-                        onChange={(e) =>
-                          updateSectionSetting(
-                            selectedSection.id,
-                            'headlineEn',
-                            e.target.value,
-                          )
-                        }
-                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
-                        {t(locale, 'webFieldSubtitleFa')}
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={String(selectedSection.settings.subtitleFa ?? '')}
-                        onChange={(e) =>
-                          updateSectionSetting(
-                            selectedSection.id,
-                            'subtitleFa',
-                            e.target.value,
-                          )
-                        }
-                        className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
-                        {t(locale, 'webFieldCtaFa')}
-                      </label>
-                      <input
-                        type="text"
-                        value={String(selectedSection.settings.ctaLabelFa ?? '')}
-                        onChange={(e) =>
-                          updateSectionSetting(
-                            selectedSection.id,
-                            'ctaLabelFa',
-                            e.target.value,
-                          )
-                        }
-                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
-                      />
-                    </div>
+                    {isIranPack ? (
+                      <>
+                        <div>
+                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            {t(locale, 'webFieldHeadlineFa')}
+                          </label>
+                          <input
+                            type="text"
+                            value={String(selectedSection.settings.headlineFa ?? '')}
+                            onChange={(e) =>
+                              updateSectionSetting(
+                                selectedSection.id,
+                                'headlineFa',
+                                e.target.value,
+                              )
+                            }
+                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            {t(locale, 'webFieldHeadlineEn')}
+                          </label>
+                          <input
+                            type="text"
+                            dir="ltr"
+                            value={String(selectedSection.settings.headlineEn ?? '')}
+                            onChange={(e) =>
+                              updateSectionSetting(
+                                selectedSection.id,
+                                'headlineEn',
+                                e.target.value,
+                              )
+                            }
+                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            {t(locale, 'webFieldSubtitleFa')}
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={String(selectedSection.settings.subtitleFa ?? '')}
+                            onChange={(e) =>
+                              updateSectionSetting(
+                                selectedSection.id,
+                                'subtitleFa',
+                                e.target.value,
+                              )
+                            }
+                            className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            {t(locale, 'webFieldSubtitleEn')}
+                          </label>
+                          <textarea
+                            rows={2}
+                            dir="ltr"
+                            value={String(selectedSection.settings.subtitleEn ?? '')}
+                            onChange={(e) =>
+                              updateSectionSetting(
+                                selectedSection.id,
+                                'subtitleEn',
+                                e.target.value,
+                              )
+                            }
+                            className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            {t(locale, 'webFieldCtaFa')}
+                          </label>
+                          <input
+                            type="text"
+                            value={String(selectedSection.settings.ctaLabelFa ?? '')}
+                            onChange={(e) =>
+                              updateSectionSetting(
+                                selectedSection.id,
+                                'ctaLabelFa',
+                                e.target.value,
+                              )
+                            }
+                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            {t(locale, 'webFieldCtaEn')}
+                          </label>
+                          <input
+                            type="text"
+                            dir="ltr"
+                            value={String(selectedSection.settings.ctaLabelEn ?? '')}
+                            onChange={(e) =>
+                              updateSectionSetting(
+                                selectedSection.id,
+                                'ctaLabelEn',
+                                e.target.value,
+                              )
+                            }
+                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                          />
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div>
+                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            {t(locale, 'webFieldHeadline')}
+                          </label>
+                          <input
+                            type="text"
+                            value={String(
+                              selectedSection.settings.headlineEn ??
+                                selectedSection.settings.headlineFa ??
+                                '',
+                            )}
+                            onChange={(e) =>
+                              updateSectionSettings(selectedSection.id, {
+                                headlineEn: e.target.value,
+                                headlineFa: e.target.value,
+                              })
+                            }
+                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            {t(locale, 'webFieldSubtitle')}
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={String(
+                              selectedSection.settings.subtitleEn ??
+                                selectedSection.settings.subtitleFa ??
+                                '',
+                            )}
+                            onChange={(e) =>
+                              updateSectionSettings(selectedSection.id, {
+                                subtitleEn: e.target.value,
+                                subtitleFa: e.target.value,
+                              })
+                            }
+                            className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            {t(locale, 'webFieldCta')}
+                          </label>
+                          <input
+                            type="text"
+                            value={String(
+                              selectedSection.settings.ctaLabelEn ??
+                                selectedSection.settings.ctaLabelFa ??
+                                '',
+                            )}
+                            onChange={(e) =>
+                              updateSectionSettings(selectedSection.id, {
+                                ctaLabelEn: e.target.value,
+                                ctaLabelFa: e.target.value,
+                              })
+                            }
+                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                          />
+                        </div>
+                      </>
+                    )}
                     <div>
                       <label className="block text-[11px] text-[#6e6e73] mb-1">
                         {t(locale, 'webFieldCustomHeroImg')}
@@ -2116,82 +2391,129 @@ export function WebsiteView({
 
                 {selectedSection.type !== 'hero' && (
                   <div className="space-y-3">
-                    <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
-                        {t(locale, 'webFieldTitleFa')}
-                      </label>
-                      <input
-                        type="text"
-                        value={String(selectedSection.settings.titleFa ?? '')}
-                        onChange={(e) =>
-                          updateSectionSetting(
-                            selectedSection.id,
-                            'titleFa',
-                            e.target.value,
-                          )
-                        }
-                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
-                        {t(locale, 'webFieldTitleEn')}
-                      </label>
-                      <input
-                        type="text"
-                        dir="ltr"
-                        value={String(selectedSection.settings.titleEn ?? '')}
-                        onChange={(e) =>
-                          updateSectionSetting(
-                            selectedSection.id,
-                            'titleEn',
-                            e.target.value,
-                          )
-                        }
-                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
-                      />
-                    </div>
-
-                    {(selectedSection.type === 'promo_strip' ||
-                      selectedSection.type === 'rich_text') && (
+                    {isIranPack ? (
                       <>
                         <div>
                           <label className="block text-[11px] text-[#6e6e73] mb-1">
-                            {t(locale, 'webFieldBodyFa')}
+                            {t(locale, 'webFieldTitleFa')}
                           </label>
-                          <textarea
-                            rows={3}
-                            value={String(selectedSection.settings.bodyFa ?? '')}
+                          <input
+                            type="text"
+                            value={String(selectedSection.settings.titleFa ?? '')}
                             onChange={(e) =>
                               updateSectionSetting(
                                 selectedSection.id,
-                                'bodyFa',
+                                'titleFa',
                                 e.target.value,
                               )
                             }
-                            className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
+                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
                           />
                         </div>
                         <div>
                           <label className="block text-[11px] text-[#6e6e73] mb-1">
-                            {t(locale, 'webFieldBodyEn')}
+                            {t(locale, 'webFieldTitleEn')}
                           </label>
-                          <textarea
-                            rows={2}
+                          <input
+                            type="text"
                             dir="ltr"
-                            value={String(selectedSection.settings.bodyEn ?? '')}
+                            value={String(selectedSection.settings.titleEn ?? '')}
                             onChange={(e) =>
                               updateSectionSetting(
                                 selectedSection.id,
-                                'bodyEn',
+                                'titleEn',
                                 e.target.value,
                               )
+                            }
+                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                          />
+                        </div>
+                      </>
+                    ) : (
+                      <div>
+                        <label className="block text-[11px] text-[#6e6e73] mb-1">
+                          {t(locale, 'webFieldTitle')}
+                        </label>
+                        <input
+                          type="text"
+                          value={String(
+                            selectedSection.settings.titleEn ??
+                              selectedSection.settings.titleFa ??
+                              '',
+                          )}
+                          onChange={(e) =>
+                            updateSectionSettings(selectedSection.id, {
+                              titleEn: e.target.value,
+                              titleFa: e.target.value,
+                            })
+                          }
+                          className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                        />
+                      </div>
+                    )}
+
+                    {(selectedSection.type === 'promo_strip' ||
+                      selectedSection.type === 'rich_text') &&
+                      (isIranPack ? (
+                        <>
+                          <div>
+                            <label className="block text-[11px] text-[#6e6e73] mb-1">
+                              {t(locale, 'webFieldBodyFa')}
+                            </label>
+                            <textarea
+                              rows={3}
+                              value={String(selectedSection.settings.bodyFa ?? '')}
+                              onChange={(e) =>
+                                updateSectionSetting(
+                                  selectedSection.id,
+                                  'bodyFa',
+                                  e.target.value,
+                                )
+                              }
+                              className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] text-[#6e6e73] mb-1">
+                              {t(locale, 'webFieldBodyEn')}
+                            </label>
+                            <textarea
+                              rows={2}
+                              dir="ltr"
+                              value={String(selectedSection.settings.bodyEn ?? '')}
+                              onChange={(e) =>
+                                updateSectionSetting(
+                                  selectedSection.id,
+                                  'bodyEn',
+                                  e.target.value,
+                                )
+                              }
+                              className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
+                            />
+                          </div>
+                        </>
+                      ) : (
+                        <div>
+                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            {t(locale, 'webFieldBody')}
+                          </label>
+                          <textarea
+                            rows={3}
+                            value={String(
+                              selectedSection.settings.bodyEn ??
+                                selectedSection.settings.bodyFa ??
+                                '',
+                            )}
+                            onChange={(e) =>
+                              updateSectionSettings(selectedSection.id, {
+                                bodyEn: e.target.value,
+                                bodyFa: e.target.value,
+                              })
                             }
                             className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
                           />
                         </div>
-                      </>
-                    )}
+                      ))}
 
                     {selectedSection.type === 'featured_products' && (
                       <label className="inline-flex items-center gap-2 text-[12px] cursor-pointer">
@@ -2238,82 +2560,190 @@ export function WebsiteView({
                             ))}
                           </select>
                         </div>
-                        <div>
-                          <label className="block text-[11px] text-[#6e6e73] mb-1">
-                            {t(locale, 'webFieldSubtitleFa')}
-                          </label>
-                          <textarea
-                            rows={2}
-                            value={String(selectedSection.settings.subtitleFa ?? '')}
-                            onChange={(e) =>
-                              updateSectionSetting(
-                                selectedSection.id,
-                                'subtitleFa',
-                                e.target.value,
-                              )
-                            }
-                            className="w-full p-2.5 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
-                          />
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <div>
-                            <label className="block text-[11px] text-[#6e6e73] mb-1">
-                              {t(locale, 'webLeadFormSubmitLabelFa')}
-                            </label>
-                            <input
-                              type="text"
-                              value={String(selectedSection.settings.submitLabelFa ?? '')}
-                              onChange={(e) =>
-                                updateSectionSetting(
-                                  selectedSection.id,
-                                  'submitLabelFa',
-                                  e.target.value,
-                                )
-                              }
-                              className="w-full h-9 px-3 rounded-full border border-[#d2d2d7] text-[12px]"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[11px] text-[#6e6e73] mb-1">
-                              {t(locale, 'webLeadFormSubmitLabelEn')}
-                            </label>
-                            <input
-                              type="text"
-                              dir="ltr"
-                              value={String(selectedSection.settings.submitLabelEn ?? '')}
-                              onChange={(e) =>
-                                updateSectionSetting(
-                                  selectedSection.id,
-                                  'submitLabelEn',
-                                  e.target.value,
-                                )
-                              }
-                              className="w-full h-9 px-3 rounded-full border border-[#d2d2d7] text-[12px]"
-                            />
-                          </div>
-                        </div>
+                        {isIranPack ? (
+                          <>
+                            <div>
+                              <label className="block text-[11px] text-[#6e6e73] mb-1">
+                                {t(locale, 'webFieldSubtitleFa')}
+                              </label>
+                              <textarea
+                                rows={2}
+                                value={String(selectedSection.settings.subtitleFa ?? '')}
+                                onChange={(e) =>
+                                  updateSectionSetting(
+                                    selectedSection.id,
+                                    'subtitleFa',
+                                    e.target.value,
+                                  )
+                                }
+                                className="w-full p-2.5 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] text-[#6e6e73] mb-1">
+                                {t(locale, 'webFieldSubtitleEn')}
+                              </label>
+                              <textarea
+                                rows={2}
+                                dir="ltr"
+                                value={String(selectedSection.settings.subtitleEn ?? '')}
+                                onChange={(e) =>
+                                  updateSectionSetting(
+                                    selectedSection.id,
+                                    'subtitleEn',
+                                    e.target.value,
+                                  )
+                                }
+                                className="w-full p-2.5 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
+                              />
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <div>
+                                <label className="block text-[11px] text-[#6e6e73] mb-1">
+                                  {t(locale, 'webLeadFormSubmitLabelFa')}
+                                </label>
+                                <input
+                                  type="text"
+                                  value={String(selectedSection.settings.submitLabelFa ?? '')}
+                                  onChange={(e) =>
+                                    updateSectionSetting(
+                                      selectedSection.id,
+                                      'submitLabelFa',
+                                      e.target.value,
+                                    )
+                                  }
+                                  className="w-full h-9 px-3 rounded-full border border-[#d2d2d7] text-[12px]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] text-[#6e6e73] mb-1">
+                                  {t(locale, 'webLeadFormSubmitLabelEn')}
+                                </label>
+                                <input
+                                  type="text"
+                                  dir="ltr"
+                                  value={String(selectedSection.settings.submitLabelEn ?? '')}
+                                  onChange={(e) =>
+                                    updateSectionSetting(
+                                      selectedSection.id,
+                                      'submitLabelEn',
+                                      e.target.value,
+                                    )
+                                  }
+                                  className="w-full h-9 px-3 rounded-full border border-[#d2d2d7] text-[12px]"
+                                />
+                              </div>
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <div>
+                              <label className="block text-[11px] text-[#6e6e73] mb-1">
+                                {t(locale, 'webFieldSubtitle')}
+                              </label>
+                              <textarea
+                                rows={2}
+                                value={String(
+                                  selectedSection.settings.subtitleEn ??
+                                    selectedSection.settings.subtitleFa ??
+                                    '',
+                                )}
+                                onChange={(e) =>
+                                  updateSectionSettings(selectedSection.id, {
+                                    subtitleEn: e.target.value,
+                                    subtitleFa: e.target.value,
+                                  })
+                                }
+                                className="w-full p-2.5 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] text-[#6e6e73] mb-1">
+                                {t(locale, 'webLeadFormSubmitLabel')}
+                              </label>
+                              <input
+                                type="text"
+                                value={String(
+                                  selectedSection.settings.submitLabelEn ??
+                                    selectedSection.settings.submitLabelFa ??
+                                    '',
+                                )}
+                                onChange={(e) =>
+                                  updateSectionSettings(selectedSection.id, {
+                                    submitLabelEn: e.target.value,
+                                    submitLabelFa: e.target.value,
+                                  })
+                                }
+                                className="w-full h-9 px-3 rounded-full border border-[#d2d2d7] text-[12px]"
+                              />
+                            </div>
+                          </>
+                        )}
                       </div>
                     )}
 
                     {selectedSection.type === 'blog_posts' && (
                       <div className="space-y-3 pt-1">
-                        <div>
-                          <label className="block text-[11px] text-[#6e6e73] mb-1">
-                            {t(locale, 'webFieldSubtitleFa')}
-                          </label>
-                          <input
-                            type="text"
-                            value={String(selectedSection.settings.subtitleFa ?? '')}
-                            onChange={(e) =>
-                              updateSectionSetting(
-                                selectedSection.id,
-                                'subtitleFa',
-                                e.target.value,
-                              )
-                            }
-                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
-                          />
-                        </div>
+                        {isIranPack ? (
+                          <>
+                            <div>
+                              <label className="block text-[11px] text-[#6e6e73] mb-1">
+                                {t(locale, 'webFieldSubtitleFa')}
+                              </label>
+                              <input
+                                type="text"
+                                value={String(selectedSection.settings.subtitleFa ?? '')}
+                                onChange={(e) =>
+                                  updateSectionSetting(
+                                    selectedSection.id,
+                                    'subtitleFa',
+                                    e.target.value,
+                                  )
+                                }
+                                className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] text-[#6e6e73] mb-1">
+                                {t(locale, 'webFieldSubtitleEn')}
+                              </label>
+                              <input
+                                type="text"
+                                dir="ltr"
+                                value={String(selectedSection.settings.subtitleEn ?? '')}
+                                onChange={(e) =>
+                                  updateSectionSetting(
+                                    selectedSection.id,
+                                    'subtitleEn',
+                                    e.target.value,
+                                  )
+                                }
+                                className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                              />
+                            </div>
+                          </>
+                        ) : (
+                          <div>
+                            <label className="block text-[11px] text-[#6e6e73] mb-1">
+                              {t(locale, 'webFieldSubtitle')}
+                            </label>
+                            <input
+                              type="text"
+                              value={String(
+                                selectedSection.settings.subtitleEn ??
+                                  selectedSection.settings.subtitleFa ??
+                                  '',
+                              )}
+                              onChange={(e) =>
+                                updateSectionSettings(selectedSection.id, {
+                                  subtitleEn: e.target.value,
+                                  subtitleFa: e.target.value,
+                                })
+                              }
+                              className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                            />
+                          </div>
+                        )}
                         <div>
                           <label className="block text-[11px] text-[#6e6e73] mb-1">
                             {t(locale, 'quantity')}
@@ -2419,8 +2849,12 @@ export function WebsiteView({
       {/* ===================================================================== */}
       {activeTab === 'catalog' && (
         <div className="bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden">
-          <div className="p-5 border-b border-[#f0f0f3] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-sm">
+          <div className="px-5 py-2.5 border-b border-[#f0f0f3] bg-[#0071e3]/[0.05] text-[12px] text-[#1d1d1f] flex items-center gap-2">
+            <Globe className="w-3.5 h-3.5 text-[#0071e3] shrink-0" />
+            <span>{t(locale, 'webCategoriesAutoSyncNote')}</span>
+          </div>
+          <div className="p-5 border-b border-[#f0f0f3] flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[200px] max-w-sm">
               <Search className="w-4 h-4 text-[#86868b] absolute top-1/2 -translate-y-1/2 start-3.5" />
               <input
                 type="search"
@@ -2430,28 +2864,45 @@ export function WebsiteView({
                 className="w-full h-10 ps-10 pe-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
               />
             </div>
-            <div className="flex items-center gap-1.5">
-              {(['all', 'published', 'draft'] as const).map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  onClick={() => setCatalogFilter(f)}
-                  className={`h-9 px-3.5 rounded-full text-[12px] font-medium transition-colors ${
-                    catalogFilter === f
-                      ? 'bg-[#1d1d1f] text-white'
-                      : 'bg-[#f5f5f7] text-[#1d1d1f] hover:bg-[#e8e8ed]'
-                  }`}
-                >
-                  {t(
-                    locale,
-                    f === 'all'
-                      ? 'all'
-                      : f === 'published'
-                        ? 'webFilterPublished'
-                        : 'webFilterHidden',
-                  )}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={catalogCategoryFilter}
+                onChange={(e) => setCatalogCategoryFilter(e.target.value)}
+                className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12px] text-[#1d1d1f] focus:border-[#0071e3] focus:outline-none"
+              >
+                <option value="all">{t(locale, 'invAllCategoriesOption')}</option>
+                <option value="uncategorized">
+                  {t(locale, 'invUncategorizedFilterOption')}
+                </option>
+                {(state.categories ?? []).map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {pickText(cat.name, locale)}
+                  </option>
+                ))}
+              </select>
+              <div className="flex items-center gap-1.5">
+                {(['all', 'published', 'draft'] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setCatalogFilter(f)}
+                    className={`h-9 px-3.5 rounded-full text-[12px] font-medium transition-colors ${
+                      catalogFilter === f
+                        ? 'bg-[#1d1d1f] text-white'
+                        : 'bg-[#f5f5f7] text-[#1d1d1f] hover:bg-[#e8e8ed]'
+                    }`}
+                  >
+                    {t(
+                      locale,
+                      f === 'all'
+                        ? 'all'
+                        : f === 'published'
+                          ? 'webFilterPublished'
+                          : 'webFilterHidden',
+                    )}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -2461,6 +2912,9 @@ export function WebsiteView({
                 <tr className="border-b border-[#f0f0f3] text-[#6e6e73] text-[12px]">
                   <th className="py-3 px-4 text-start font-medium">
                     {t(locale, 'webColProduct')}
+                  </th>
+                  <th className="py-3 px-4 text-start font-medium">
+                    {t(locale, 'invCategoryCol')}
                   </th>
                   <th className="py-3 px-4 text-start font-medium">
                     {t(locale, 'unitPrice')}
@@ -2482,6 +2936,9 @@ export function WebsiteView({
               <tbody className="divide-y divide-[#f0f0f3]">
                 {filteredCatalog.map((item) => {
                   const isPub = item.isPublished !== false;
+                  const cat = item.categoryId
+                    ? websiteCategoryMap.get(item.categoryId)
+                    : undefined;
                   const avail = Math.max(
                     0,
                     (item.stockOnHand ?? 0) - (item.stockReserved ?? 0),
@@ -2495,6 +2952,15 @@ export function WebsiteView({
                         <div className="text-[11px] font-mono text-[#6e6e73]">
                           {item.sku}
                         </div>
+                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        {cat ? (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#f5f5f7] text-[#1d1d1f] border border-[#e5e5ea]">
+                            {pickText(cat.name, locale)}
+                          </span>
+                        ) : (
+                          <span className="text-[12px] text-[#86868b]">—</span>
+                        )}
                       </td>
                       <td className="py-3.5 px-4 tabular-nums">
                         <div className="font-medium">
@@ -2562,10 +3028,11 @@ export function WebsiteView({
                             type="button"
                             disabled={!canEdit}
                             onClick={() => openEditItemModal(item)}
-                            className="h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px] font-medium inline-flex items-center gap-1.5 hover:bg-[#f5f5f7]"
+                            title={t(locale, 'edit')}
+                            aria-label={t(locale, 'edit')}
+                            className="h-8 w-8 rounded-full border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#f5f5f7]"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
-                            <span>{t(locale, 'edit')}</span>
                           </button>
                         </div>
                       </td>
@@ -2599,62 +3066,102 @@ export function WebsiteView({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
-                  {t(locale, 'webSeoTitleFa')}
-                </label>
-                <input
-                  type="text"
-                  value={seoTitleFa}
-                  onChange={(e) => setSeoTitleFa(e.target.value)}
-                  disabled={!canEdit}
-                  placeholder={brandNameFa}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
-                />
-              </div>
-              <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
-                  {t(locale, 'webSeoTitleEn')}
-                </label>
-                <input
-                  type="text"
-                  dir="ltr"
-                  value={seoTitleEn}
-                  onChange={(e) => setSeoTitleEn(e.target.value)}
-                  disabled={!canEdit}
-                  placeholder={brandNameEn}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
-                />
-              </div>
-              <div>
-                <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1.5">
-                  <span>{t(locale, 'webSeoDescFa')}</span>
-                  <span className="text-[11px] tabular-nums">{seoDescriptionFa.length}</span>
-                </div>
-                <textarea
-                  rows={2}
-                  value={seoDescriptionFa}
-                  onChange={(e) => setSeoDescriptionFa(e.target.value)}
-                  disabled={!canEdit}
-                  placeholder={taglineFa}
-                  className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] resize-none"
-                />
-              </div>
-              <div>
-                <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1.5">
-                  <span>{t(locale, 'webSeoDescEn')}</span>
-                  <span className="text-[11px] tabular-nums">{seoDescriptionEn.length}</span>
-                </div>
-                <textarea
-                  rows={2}
-                  dir="ltr"
-                  value={seoDescriptionEn}
-                  onChange={(e) => setSeoDescriptionEn(e.target.value)}
-                  disabled={!canEdit}
-                  placeholder={taglineEn}
-                  className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] resize-none"
-                />
-              </div>
+              {isIranPack ? (
+                <>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                      {t(locale, 'webSeoTitleFa')}
+                    </label>
+                    <input
+                      type="text"
+                      value={seoTitleFa}
+                      onChange={(e) => setSeoTitleFa(e.target.value)}
+                      disabled={!canEdit}
+                      placeholder={brandNameFa}
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                      {t(locale, 'webSeoTitleEn')}
+                    </label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={seoTitleEn}
+                      onChange={(e) => setSeoTitleEn(e.target.value)}
+                      disabled={!canEdit}
+                      placeholder={brandNameEn}
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                      <span>{t(locale, 'webSeoDescFa')}</span>
+                      <span className="text-[11px] tabular-nums">{seoDescriptionFa.length}</span>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={seoDescriptionFa}
+                      onChange={(e) => setSeoDescriptionFa(e.target.value)}
+                      disabled={!canEdit}
+                      placeholder={taglineFa}
+                      className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] resize-none"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                      <span>{t(locale, 'webSeoDescEn')}</span>
+                      <span className="text-[11px] tabular-nums">{seoDescriptionEn.length}</span>
+                    </div>
+                    <textarea
+                      rows={2}
+                      dir="ltr"
+                      value={seoDescriptionEn}
+                      onChange={(e) => setSeoDescriptionEn(e.target.value)}
+                      disabled={!canEdit}
+                      placeholder={taglineEn}
+                      className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] resize-none"
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="md:col-span-2">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                      {t(locale, 'webSeoTitle')}
+                    </label>
+                    <input
+                      type="text"
+                      value={seoTitleEn}
+                      onChange={(e) => {
+                        setSeoTitleEn(e.target.value);
+                        setSeoTitleFa(e.target.value);
+                      }}
+                      disabled={!canEdit}
+                      placeholder={brandNameEn || brandNameFa}
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                      <span>{t(locale, 'webSeoDesc')}</span>
+                      <span className="text-[11px] tabular-nums">{seoDescriptionEn.length}</span>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={seoDescriptionEn}
+                      onChange={(e) => {
+                        setSeoDescriptionEn(e.target.value);
+                        setSeoDescriptionFa(e.target.value);
+                      }}
+                      disabled={!canEdit}
+                      placeholder={taglineEn || taglineFa}
+                      className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] resize-none"
+                    />
+                  </div>
+                </>
+              )}
               <div>
                 <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
                   {t(locale, 'webSeoOgImageLabel')}
@@ -2694,13 +3201,17 @@ export function WebsiteView({
                   : overview.domainInfo.subdomainUrl || storePublicUrl}
               </div>
               <div className="text-[17px] font-medium text-[#1a0dab] truncate">
-                {(locale === 'fa' ? seoTitleFa || brandNameFa : seoTitleEn || brandNameEn) ||
-                  brandNameFa}
+                {isIranPack
+                  ? (locale === 'fa' ? seoTitleFa || brandNameFa : seoTitleEn || brandNameEn) ||
+                    brandNameFa
+                  : seoTitleEn || brandNameEn || brandNameFa}
               </div>
               <p className="text-[13px] text-[#4d5156] line-clamp-2 leading-relaxed">
-                {(locale === 'fa'
-                  ? seoDescriptionFa || taglineFa
-                  : seoDescriptionEn || taglineEn) || taglineFa}
+                {isIranPack
+                  ? (locale === 'fa'
+                      ? seoDescriptionFa || taglineFa
+                      : seoDescriptionEn || taglineEn) || taglineFa
+                  : seoDescriptionEn || taglineEn || taglineFa}
               </p>
             </div>
 
@@ -3582,36 +4093,62 @@ export function WebsiteView({
                   key={method.id || idx}
                   className="p-4 rounded-[16px] border border-[#e5e5ea] bg-[#fbfbfd] space-y-3"
                 >
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
-                    <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
-                        {t(locale, 'webShippingNameFa')}
-                      </label>
-                      <input
-                        type="text"
-                        value={method.nameFa}
-                        disabled={!canEdit}
-                        onChange={(e) =>
-                          handleUpdateShippingField(idx, { nameFa: e.target.value })
-                        }
-                        className="w-full h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
-                        {t(locale, 'webShippingNameEn')}
-                      </label>
-                      <input
-                        type="text"
-                        dir="ltr"
-                        value={method.nameEn}
-                        disabled={!canEdit}
-                        onChange={(e) =>
-                          handleUpdateShippingField(idx, { nameEn: e.target.value })
-                        }
-                        className="w-full h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px]"
-                      />
-                    </div>
+                  <div
+                    className={`grid grid-cols-1 sm:grid-cols-2 ${
+                      isIranPack ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
+                    } gap-3 items-end`}
+                  >
+                    {isIranPack ? (
+                      <>
+                        <div>
+                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            {t(locale, 'webShippingNameFa')}
+                          </label>
+                          <input
+                            type="text"
+                            value={method.nameFa}
+                            disabled={!canEdit}
+                            onChange={(e) =>
+                              handleUpdateShippingField(idx, { nameFa: e.target.value })
+                            }
+                            className="w-full h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            {t(locale, 'webShippingNameEn')}
+                          </label>
+                          <input
+                            type="text"
+                            dir="ltr"
+                            value={method.nameEn}
+                            disabled={!canEdit}
+                            onChange={(e) =>
+                              handleUpdateShippingField(idx, { nameEn: e.target.value })
+                            }
+                            className="w-full h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px]"
+                          />
+                        </div>
+                      </>
+                    ) : (
+                      <div>
+                        <label className="block text-[11px] text-[#6e6e73] mb-1">
+                          {t(locale, 'webShippingName')}
+                        </label>
+                        <input
+                          type="text"
+                          value={method.nameEn}
+                          disabled={!canEdit}
+                          onChange={(e) =>
+                            handleUpdateShippingField(idx, {
+                              nameEn: e.target.value,
+                              nameFa: e.target.value,
+                            })
+                          }
+                          className="w-full h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px]"
+                        />
+                      </div>
+                    )}
                     <div>
                       <label className="block text-[11px] text-[#6e6e73] mb-1">
                         {t(locale, 'webShippingFeeLabel')}
@@ -3784,48 +4321,74 @@ export function WebsiteView({
                           <span>{t(locale, 'webGatewaySandboxToggle')}</span>
                         </label>
 
-                        <div>
-                          <label className="block text-[11px] text-[#6e6e73] mb-1">
-                            {t(locale, 'webShippingNameFa')}
-                          </label>
-                          <input
-                            type="text"
-                            value={draft.labelFa}
-                            disabled={!canManageGateways}
-                            onChange={(e) =>
-                              setGatewayDrafts((prev) => ({
-                                ...prev,
-                                [provider]: {
-                                  ...prev[provider],
-                                  labelFa: e.target.value,
-                                },
-                              }))
-                            }
-                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] bg-white text-[12px]"
-                          />
-                        </div>
+                        {isIranPack ? (
+                          <>
+                            <div>
+                              <label className="block text-[11px] text-[#6e6e73] mb-1">
+                                {t(locale, 'webShippingNameFa')}
+                              </label>
+                              <input
+                                type="text"
+                                value={draft.labelFa}
+                                disabled={!canManageGateways}
+                                onChange={(e) =>
+                                  setGatewayDrafts((prev) => ({
+                                    ...prev,
+                                    [provider]: {
+                                      ...prev[provider],
+                                      labelFa: e.target.value,
+                                    },
+                                  }))
+                                }
+                                className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] bg-white text-[12px]"
+                              />
+                            </div>
 
-                        <div>
-                          <label className="block text-[11px] text-[#6e6e73] mb-1">
-                            {t(locale, 'webShippingNameEn')}
-                          </label>
-                          <input
-                            type="text"
-                            dir="ltr"
-                            value={draft.labelEn}
-                            disabled={!canManageGateways}
-                            onChange={(e) =>
-                              setGatewayDrafts((prev) => ({
-                                ...prev,
-                                [provider]: {
-                                  ...prev[provider],
-                                  labelEn: e.target.value,
-                                },
-                              }))
-                            }
-                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] bg-white text-[12px]"
-                          />
-                        </div>
+                            <div>
+                              <label className="block text-[11px] text-[#6e6e73] mb-1">
+                                {t(locale, 'webShippingNameEn')}
+                              </label>
+                              <input
+                                type="text"
+                                dir="ltr"
+                                value={draft.labelEn}
+                                disabled={!canManageGateways}
+                                onChange={(e) =>
+                                  setGatewayDrafts((prev) => ({
+                                    ...prev,
+                                    [provider]: {
+                                      ...prev[provider],
+                                      labelEn: e.target.value,
+                                    },
+                                  }))
+                                }
+                                className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] bg-white text-[12px]"
+                              />
+                            </div>
+                          </>
+                        ) : (
+                          <div>
+                            <label className="block text-[11px] text-[#6e6e73] mb-1">
+                              {t(locale, 'webGatewayLabel')}
+                            </label>
+                            <input
+                              type="text"
+                              value={draft.labelEn}
+                              disabled={!canManageGateways}
+                              onChange={(e) =>
+                                setGatewayDrafts((prev) => ({
+                                  ...prev,
+                                  [provider]: {
+                                    ...prev[provider],
+                                    labelEn: e.target.value,
+                                    labelFa: e.target.value,
+                                  },
+                                }))
+                              }
+                              className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] bg-white text-[12px]"
+                            />
+                          </div>
+                        )}
 
                         <div>
                           <div className="flex items-center justify-between text-[11px] text-[#6e6e73] mb-1">
@@ -4243,6 +4806,24 @@ export function WebsiteView({
             </div>
 
             <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                  {t(locale, 'invCategoryCol')}
+                </label>
+                <select
+                  value={itemCategoryId}
+                  onChange={(e) => setItemCategoryId(e.target.value)}
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] bg-white text-[13px] outline-none focus:border-[#0071e3]"
+                >
+                  <option value="">{t(locale, 'invNoCategoryOption')}</option>
+                  {(state.categories ?? []).map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {pickText(cat.name, locale)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
@@ -4273,30 +4854,49 @@ export function WebsiteView({
                 </div>
               </div>
 
-              <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
-                  {t(locale, 'webProductDescFa')}
-                </label>
-                <textarea
-                  rows={3}
-                  value={itemDescFa}
-                  onChange={(e) => setItemDescFa(e.target.value)}
-                  className="w-full p-3.5 rounded-[18px] border border-[#d2d2d7] text-[13px] resize-none"
-                />
-              </div>
+              {isIranPack ? (
+                <>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                      {t(locale, 'webProductDescFa')}
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={itemDescFa}
+                      onChange={(e) => setItemDescFa(e.target.value)}
+                      className="w-full p-3.5 rounded-[18px] border border-[#d2d2d7] text-[13px] resize-none"
+                    />
+                  </div>
 
-              <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
-                  {t(locale, 'webProductDescEn')}
-                </label>
-                <textarea
-                  rows={2}
-                  dir="ltr"
-                  value={itemDescEn}
-                  onChange={(e) => setItemDescEn(e.target.value)}
-                  className="w-full p-3.5 rounded-[18px] border border-[#d2d2d7] text-[13px] resize-none"
-                />
-              </div>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                      {t(locale, 'webProductDescEn')}
+                    </label>
+                    <textarea
+                      rows={2}
+                      dir="ltr"
+                      value={itemDescEn}
+                      onChange={(e) => setItemDescEn(e.target.value)}
+                      className="w-full p-3.5 rounded-[18px] border border-[#d2d2d7] text-[13px] resize-none"
+                    />
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    {t(locale, 'webProductDesc')}
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={itemDescEn}
+                    onChange={(e) => {
+                      setItemDescEn(e.target.value);
+                      setItemDescFa(e.target.value);
+                    }}
+                    className="w-full p-3.5 rounded-[18px] border border-[#d2d2d7] text-[13px] resize-none"
+                  />
+                </div>
+              )}
 
               {/* Per-Product URL Slug & SEO Section */}
               <div className="pt-4 border-t border-[#f0f0f3] space-y-3">
@@ -4326,58 +4926,93 @@ export function WebsiteView({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] text-[#6e6e73] mb-1">
-                      {t(locale, 'webSeoTitleFa')}
-                    </label>
-                    <input
-                      type="text"
-                      placeholder={editingItem.name.fa}
-                      value={itemSeoTitleFa}
-                      onChange={(e) => setItemSeoTitleFa(e.target.value)}
-                      className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-[#6e6e73] mb-1">
-                      {t(locale, 'webSeoTitleEn')}
-                    </label>
-                    <input
-                      type="text"
-                      dir="ltr"
-                      placeholder={editingItem.name.en}
-                      value={itemSeoTitleEn}
-                      onChange={(e) => setItemSeoTitleEn(e.target.value)}
-                      className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
-                    />
-                  </div>
-                  <div>
-                    <div className="flex items-center justify-between text-[11px] text-[#6e6e73] mb-1">
-                      <span>{t(locale, 'webSeoDescFa')}</span>
-                      <span className="tabular-nums">{itemSeoDescFa.length}</span>
+                {isIranPack ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webSeoTitleFa')}
+                      </label>
+                      <input
+                        type="text"
+                        placeholder={editingItem.name.fa}
+                        value={itemSeoTitleFa}
+                        onChange={(e) => setItemSeoTitleFa(e.target.value)}
+                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                      />
                     </div>
-                    <textarea
-                      rows={2}
-                      value={itemSeoDescFa}
-                      onChange={(e) => setItemSeoDescFa(e.target.value)}
-                      className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none"
-                    />
-                  </div>
-                  <div>
-                    <div className="flex items-center justify-between text-[11px] text-[#6e6e73] mb-1">
-                      <span>{t(locale, 'webSeoDescEn')}</span>
-                      <span className="tabular-nums">{itemSeoDescEn.length}</span>
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webSeoTitleEn')}
+                      </label>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        placeholder={editingItem.name.en}
+                        value={itemSeoTitleEn}
+                        onChange={(e) => setItemSeoTitleEn(e.target.value)}
+                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                      />
                     </div>
-                    <textarea
-                      rows={2}
-                      dir="ltr"
-                      value={itemSeoDescEn}
-                      onChange={(e) => setItemSeoDescEn(e.target.value)}
-                      className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none"
-                    />
+                    <div>
+                      <div className="flex items-center justify-between text-[11px] text-[#6e6e73] mb-1">
+                        <span>{t(locale, 'webSeoDescFa')}</span>
+                        <span className="tabular-nums">{itemSeoDescFa.length}</span>
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={itemSeoDescFa}
+                        onChange={(e) => setItemSeoDescFa(e.target.value)}
+                        className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none"
+                      />
+                    </div>
+                    <div>
+                      <div className="flex items-center justify-between text-[11px] text-[#6e6e73] mb-1">
+                        <span>{t(locale, 'webSeoDescEn')}</span>
+                        <span className="tabular-nums">{itemSeoDescEn.length}</span>
+                      </div>
+                      <textarea
+                        rows={2}
+                        dir="ltr"
+                        value={itemSeoDescEn}
+                        onChange={(e) => setItemSeoDescEn(e.target.value)}
+                        className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none"
+                      />
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webSeoTitle')}
+                      </label>
+                      <input
+                        type="text"
+                        placeholder={pickText(editingItem.name, locale)}
+                        value={itemSeoTitleEn}
+                        onChange={(e) => {
+                          setItemSeoTitleEn(e.target.value);
+                          setItemSeoTitleFa(e.target.value);
+                        }}
+                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                      />
+                    </div>
+                    <div>
+                      <div className="flex items-center justify-between text-[11px] text-[#6e6e73] mb-1">
+                        <span>{t(locale, 'webSeoDesc')}</span>
+                        <span className="tabular-nums">{itemSeoDescEn.length}</span>
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={itemSeoDescEn}
+                        onChange={(e) => {
+                          setItemSeoDescEn(e.target.value);
+                          setItemSeoDescFa(e.target.value);
+                        }}
+                        className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none"
+                      />
+                    </div>
+                  </div>
+                )}
 
                 {/* Product Google SERP Preview */}
                 <div className="p-3.5 rounded-[14px] bg-[#fbfbfd] border border-[#e5e5ea] space-y-1">
@@ -4391,15 +5026,19 @@ export function WebsiteView({
                       : `${storePublicUrl}&product=${itemStoreSlug.trim() || getProductRouteKey({ id: editingItem.id, sku: editingItem.sku })}`}
                   </div>
                   <div className="text-[15px] font-medium text-[#1a0dab] truncate">
-                    {(locale === 'fa'
-                      ? itemSeoTitleFa || editingItem.name.fa
-                      : itemSeoTitleEn || editingItem.name.en) || editingItem.name.fa}{' '}
-                    | {brandNameFa || brandNameEn}
+                    {isIranPack
+                      ? (locale === 'fa'
+                          ? itemSeoTitleFa || editingItem.name.fa
+                          : itemSeoTitleEn || editingItem.name.en) || editingItem.name.fa
+                      : itemSeoTitleEn || pickText(editingItem.name, locale)}{' '}
+                    | {isIranPack ? brandNameFa || brandNameEn : brandNameEn || brandNameFa}
                   </div>
                   <p className="text-[12px] text-[#4d5156] line-clamp-2 leading-relaxed">
-                    {(locale === 'fa'
-                      ? itemSeoDescFa || itemDescFa
-                      : itemSeoDescEn || itemDescEn) || taglineFa}
+                    {isIranPack
+                      ? (locale === 'fa'
+                          ? itemSeoDescFa || itemDescFa
+                          : itemSeoDescEn || itemDescEn) || taglineFa
+                      : itemSeoDescEn || itemDescEn || taglineEn}
                   </p>
                 </div>
               </div>
@@ -4451,56 +5090,93 @@ export function WebsiteView({
             </div>
 
             <div className="space-y-3">
-              <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
-                  {t(locale, 'webSeoTitleFa')}
-                </label>
-                <input
-                  type="text"
-                  placeholder={editingPageSeo.title.fa}
-                  value={editPageSeoTitleFa}
-                  onChange={(e) => setEditPageSeoTitleFa(e.target.value)}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
-                />
-              </div>
-              <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
-                  {t(locale, 'webSeoTitleEn')}
-                </label>
-                <input
-                  type="text"
-                  dir="ltr"
-                  placeholder={editingPageSeo.title.en}
-                  value={editPageSeoTitleEn}
-                  onChange={(e) => setEditPageSeoTitleEn(e.target.value)}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
-                />
-              </div>
-              <div>
-                <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1">
-                  <span>{t(locale, 'webSeoDescFa')}</span>
-                  <span className="tabular-nums">{editPageSeoDescFa.length}</span>
-                </div>
-                <textarea
-                  rows={2}
-                  value={editPageSeoDescFa}
-                  onChange={(e) => setEditPageSeoDescFa(e.target.value)}
-                  className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none"
-                />
-              </div>
-              <div>
-                <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1">
-                  <span>{t(locale, 'webSeoDescEn')}</span>
-                  <span className="tabular-nums">{editPageSeoDescEn.length}</span>
-                </div>
-                <textarea
-                  rows={2}
-                  dir="ltr"
-                  value={editPageSeoDescEn}
-                  onChange={(e) => setEditPageSeoDescEn(e.target.value)}
-                  className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none"
-                />
-              </div>
+              {isIranPack ? (
+                <>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                      {t(locale, 'webSeoTitleFa')}
+                    </label>
+                    <input
+                      type="text"
+                      placeholder={editingPageSeo.title.fa}
+                      value={editPageSeoTitleFa}
+                      onChange={(e) => setEditPageSeoTitleFa(e.target.value)}
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                      {t(locale, 'webSeoTitleEn')}
+                    </label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      placeholder={editingPageSeo.title.en}
+                      value={editPageSeoTitleEn}
+                      onChange={(e) => setEditPageSeoTitleEn(e.target.value)}
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1">
+                      <span>{t(locale, 'webSeoDescFa')}</span>
+                      <span className="tabular-nums">{editPageSeoDescFa.length}</span>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={editPageSeoDescFa}
+                      onChange={(e) => setEditPageSeoDescFa(e.target.value)}
+                      className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1">
+                      <span>{t(locale, 'webSeoDescEn')}</span>
+                      <span className="tabular-nums">{editPageSeoDescEn.length}</span>
+                    </div>
+                    <textarea
+                      rows={2}
+                      dir="ltr"
+                      value={editPageSeoDescEn}
+                      onChange={(e) => setEditPageSeoDescEn(e.target.value)}
+                      className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none"
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                      {t(locale, 'webSeoTitle')}
+                    </label>
+                    <input
+                      type="text"
+                      placeholder={pickText(editingPageSeo.title, locale)}
+                      value={editPageSeoTitleEn}
+                      onChange={(e) => {
+                        setEditPageSeoTitleEn(e.target.value);
+                        setEditPageSeoTitleFa(e.target.value);
+                      }}
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1">
+                      <span>{t(locale, 'webSeoDesc')}</span>
+                      <span className="tabular-nums">{editPageSeoDescEn.length}</span>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={editPageSeoDescEn}
+                      onChange={(e) => {
+                        setEditPageSeoDescEn(e.target.value);
+                        setEditPageSeoDescFa(e.target.value);
+                      }}
+                      className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none"
+                    />
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2">
@@ -4544,30 +5220,50 @@ export function WebsiteView({
             </div>
 
             <div className="space-y-3">
-              <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
-                  {t(locale, 'webPageTitleFa')} *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newPageTitleFa}
-                  onChange={(e) => setNewPageTitleFa(e.target.value)}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
-                />
-              </div>
-              <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
-                  {t(locale, 'webPageTitleEn')}
-                </label>
-                <input
-                  type="text"
-                  dir="ltr"
-                  value={newPageTitleEn}
-                  onChange={(e) => setNewPageTitleEn(e.target.value)}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
-                />
-              </div>
+              {isIranPack ? (
+                <>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                      {t(locale, 'webPageTitleFa')} *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={newPageTitleFa}
+                      onChange={(e) => setNewPageTitleFa(e.target.value)}
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                      {t(locale, 'webPageTitleEn')}
+                    </label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={newPageTitleEn}
+                      onChange={(e) => setNewPageTitleEn(e.target.value)}
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                    />
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    {t(locale, 'webPageTitle')} *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newPageTitleEn}
+                    onChange={(e) => {
+                      setNewPageTitleEn(e.target.value);
+                      setNewPageTitleFa(e.target.value);
+                    }}
+                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                  />
+                </div>
+              )}
               <div>
                 <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
                   {t(locale, 'webPageSlugLabel')} *
@@ -4656,30 +5352,50 @@ export function WebsiteView({
 
             <div className="flex-1 overflow-y-auto p-6 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
-                    {t(locale, 'webPostTitleFa')} *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={postTitleFa}
-                    onChange={(e) => setPostTitleFa(e.target.value)}
-                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
-                    {t(locale, 'webPostTitleEn')}
-                  </label>
-                  <input
-                    type="text"
-                    dir="ltr"
-                    value={postTitleEn}
-                    onChange={(e) => setPostTitleEn(e.target.value)}
-                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
-                  />
-                </div>
+                {isIranPack ? (
+                  <>
+                    <div>
+                      <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                        {t(locale, 'webPostTitleFa')} *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={postTitleFa}
+                        onChange={(e) => setPostTitleFa(e.target.value)}
+                        className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                        {t(locale, 'webPostTitleEn')}
+                      </label>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={postTitleEn}
+                        onChange={(e) => setPostTitleEn(e.target.value)}
+                        className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <div className="sm:col-span-2">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                      {t(locale, 'webPostTitle')} *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={postTitleEn}
+                      onChange={(e) => {
+                        setPostTitleEn(e.target.value);
+                        setPostTitleFa(e.target.value);
+                      }}
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                    />
+                  </div>
+                )}
                 <div>
                   <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
                     {t(locale, 'webPostSlugLabel')} *
@@ -4705,29 +5421,48 @@ export function WebsiteView({
                     className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
                   />
                 </div>
-                <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
-                    {t(locale, 'webPostCategoryFa')}
-                  </label>
-                  <input
-                    type="text"
-                    value={postCategoryFa}
-                    onChange={(e) => setPostCategoryFa(e.target.value)}
-                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
-                    {t(locale, 'webPostCategoryEn')}
-                  </label>
-                  <input
-                    type="text"
-                    dir="ltr"
-                    value={postCategoryEn}
-                    onChange={(e) => setPostCategoryEn(e.target.value)}
-                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
-                  />
-                </div>
+                {isIranPack ? (
+                  <>
+                    <div>
+                      <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                        {t(locale, 'webPostCategoryFa')}
+                      </label>
+                      <input
+                        type="text"
+                        value={postCategoryFa}
+                        onChange={(e) => setPostCategoryFa(e.target.value)}
+                        className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                        {t(locale, 'webPostCategoryEn')}
+                      </label>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={postCategoryEn}
+                        onChange={(e) => setPostCategoryEn(e.target.value)}
+                        className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <div className="sm:col-span-2">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                      {t(locale, 'webPostCategory')}
+                    </label>
+                    <input
+                      type="text"
+                      value={postCategoryEn}
+                      onChange={(e) => {
+                        setPostCategoryEn(e.target.value);
+                        setPostCategoryFa(e.target.value);
+                      }}
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                    />
+                  </div>
+                )}
               </div>
 
               <div>
@@ -4744,110 +5479,179 @@ export function WebsiteView({
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
-                    {t(locale, 'webPostExcerptFa')}
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={postExcerptFa}
-                    onChange={(e) => setPostExcerptFa(e.target.value)}
-                    className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
-                    {t(locale, 'webPostExcerptEn')}
-                  </label>
-                  <textarea
-                    rows={2}
-                    dir="ltr"
-                    value={postExcerptEn}
-                    onChange={(e) => setPostExcerptEn(e.target.value)}
-                    className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none"
-                  />
-                </div>
-              </div>
+              {isIranPack ? (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                        {t(locale, 'webPostExcerptFa')}
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={postExcerptFa}
+                        onChange={(e) => setPostExcerptFa(e.target.value)}
+                        className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                        {t(locale, 'webPostExcerptEn')}
+                      </label>
+                      <textarea
+                        rows={2}
+                        dir="ltr"
+                        value={postExcerptEn}
+                        onChange={(e) => setPostExcerptEn(e.target.value)}
+                        className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none"
+                      />
+                    </div>
+                  </div>
 
-              <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
-                  {t(locale, 'webPostBodyFa')}
-                </label>
-                <textarea
-                  rows={5}
-                  value={postBodyFa}
-                  onChange={(e) => setPostBodyFa(e.target.value)}
-                  className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] resize-y"
-                />
-              </div>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                      {t(locale, 'webPostBodyFa')}
+                    </label>
+                    <textarea
+                      rows={5}
+                      value={postBodyFa}
+                      onChange={(e) => setPostBodyFa(e.target.value)}
+                      className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] resize-y"
+                    />
+                  </div>
 
-              <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
-                  {t(locale, 'webPostBodyEn')}
-                </label>
-                <textarea
-                  rows={4}
-                  dir="ltr"
-                  value={postBodyEn}
-                  onChange={(e) => setPostBodyEn(e.target.value)}
-                  className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] resize-y"
-                />
-              </div>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                      {t(locale, 'webPostBodyEn')}
+                    </label>
+                    <textarea
+                      rows={4}
+                      dir="ltr"
+                      value={postBodyEn}
+                      onChange={(e) => setPostBodyEn(e.target.value)}
+                      className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] resize-y"
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                      {t(locale, 'webPostExcerpt')}
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={postExcerptEn}
+                      onChange={(e) => {
+                        setPostExcerptEn(e.target.value);
+                        setPostExcerptFa(e.target.value);
+                      }}
+                      className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                      {t(locale, 'webPostBody')}
+                    </label>
+                    <textarea
+                      rows={5}
+                      value={postBodyEn}
+                      onChange={(e) => {
+                        setPostBodyEn(e.target.value);
+                        setPostBodyFa(e.target.value);
+                      }}
+                      className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] resize-y"
+                    />
+                  </div>
+                </>
+              )}
 
               {/* Per-Article SEO Overrides */}
               <div className="pt-3 border-t border-[#f0f0f3] space-y-3">
                 <div className="text-[12px] font-semibold text-[#1d1d1f]">
                   {t(locale, 'webPageSeoToggle')}
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] text-[#6e6e73] mb-1">
-                      {t(locale, 'webSeoTitleFa')}
-                    </label>
-                    <input
-                      type="text"
-                      value={postSeoTitleFa}
-                      onChange={(e) => setPostSeoTitleFa(e.target.value)}
-                      className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
-                    />
+                {isIranPack ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webSeoTitleFa')}
+                      </label>
+                      <input
+                        type="text"
+                        value={postSeoTitleFa}
+                        onChange={(e) => setPostSeoTitleFa(e.target.value)}
+                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webSeoTitleEn')}
+                      </label>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={postSeoTitleEn}
+                        onChange={(e) => setPostSeoTitleEn(e.target.value)}
+                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webSeoDescFa')}
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={postSeoDescFa}
+                        onChange={(e) => setPostSeoDescFa(e.target.value)}
+                        className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webSeoDescEn')}
+                      </label>
+                      <textarea
+                        rows={2}
+                        dir="ltr"
+                        value={postSeoDescEn}
+                        onChange={(e) => setPostSeoDescEn(e.target.value)}
+                        className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none"
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-[11px] text-[#6e6e73] mb-1">
-                      {t(locale, 'webSeoTitleEn')}
-                    </label>
-                    <input
-                      type="text"
-                      dir="ltr"
-                      value={postSeoTitleEn}
-                      onChange={(e) => setPostSeoTitleEn(e.target.value)}
-                      className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
-                    />
+                ) : (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webSeoTitle')}
+                      </label>
+                      <input
+                        type="text"
+                        value={postSeoTitleEn}
+                        onChange={(e) => {
+                          setPostSeoTitleEn(e.target.value);
+                          setPostSeoTitleFa(e.target.value);
+                        }}
+                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        {t(locale, 'webSeoDesc')}
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={postSeoDescEn}
+                        onChange={(e) => {
+                          setPostSeoDescEn(e.target.value);
+                          setPostSeoDescFa(e.target.value);
+                        }}
+                        className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none"
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-[11px] text-[#6e6e73] mb-1">
-                      {t(locale, 'webSeoDescFa')}
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={postSeoDescFa}
-                      onChange={(e) => setPostSeoDescFa(e.target.value)}
-                      className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-[#6e6e73] mb-1">
-                      {t(locale, 'webSeoDescEn')}
-                    </label>
-                    <textarea
-                      rows={2}
-                      dir="ltr"
-                      value={postSeoDescEn}
-                      onChange={(e) => setPostSeoDescEn(e.target.value)}
-                      className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none"
-                    />
-                  </div>
-                </div>
+                )}
               </div>
 
               <label className="inline-flex items-center gap-2 text-[13px] cursor-pointer">

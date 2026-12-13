@@ -5,14 +5,21 @@ import {
   Boxes,
   Download,
   Edit3,
+  Eye,
+  EyeOff,
+  FolderTree,
+  Globe,
   Layers,
   Package,
   PackageCheck,
+  PackagePlus,
+  Percent,
   Plus,
   Receipt,
   RefreshCw,
   Search,
   ShoppingCart,
+  Tag,
   Trash2,
   Upload,
   Warehouse as WarehouseIcon,
@@ -91,7 +98,10 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
     clearActionError,
     createCatalogItem,
     updateCatalogItem,
+    deleteCatalogItem,
+    bulkCatalogAction,
     createCategory,
+    updateCategory,
     deleteCategory,
     createProductVariant,
     deleteProductVariant,
@@ -442,10 +452,14 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
     if (ok) setEditItem(null);
   };
 
-  // --- Modal 3: Manage Categories ---
+  // --- Modal 3 & Tab: Manage Categories ---
   const [catModalOpen, setCatModalOpen] = useState(false);
   const [newCatName, setNewCatName] = useState('');
   const [catBusy, setCatBusy] = useState(false);
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
+  const [editCatName, setEditCatName] = useState('');
+  const [editCatSlug, setEditCatSlug] = useState('');
+  const [editCatBusy, setEditCatBusy] = useState(false);
 
   const handleCreateCategory = async (e: FormEvent) => {
     e.preventDefault();
@@ -459,6 +473,155 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
     setCatBusy(false);
     if (ok) {
       setNewCatName('');
+    }
+  };
+
+  const openEditCategory = (cat: (typeof state.categories)[number]) => {
+    clearActionError();
+    setEditingCategoryId(cat.id);
+    setEditCatName(pickText(cat.name, locale));
+    setEditCatSlug(cat.slug);
+  };
+
+  const handleUpdateCategorySubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = editCatName.trim();
+    if (!editingCategoryId || !trimmed) return;
+    setEditCatBusy(true);
+    const ok = await updateCategory(editingCategoryId, {
+      nameFa: trimmed,
+      nameEn: trimmed,
+      slug: editCatSlug.trim() || undefined,
+    });
+    setEditCatBusy(false);
+    if (ok) {
+      setEditingCategoryId(null);
+    }
+  };
+
+  // --- Bulk Selection & Actions for Products ---
+  const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
+  const [bulkCategoryId, setBulkCategoryId] = useState<string>('');
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkRestockOpen, setBulkRestockOpen] = useState(false);
+  const [bulkRestockQty, setBulkRestockQty] = useState('5');
+  const [bulkPriceOpen, setBulkPriceOpen] = useState(false);
+  const [bulkPricePercent, setBulkPricePercent] = useState('10');
+  const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
+  const [singleDeleteItem, setSingleDeleteItem] = useState<CatalogItem | null>(null);
+  const [singleDeleteBusy, setSingleDeleteBusy] = useState(false);
+
+  // Clear selection when page or filters change
+  useEffect(() => {
+    setSelectedItemIds([]);
+  }, [catPage, catPageSize, catQuery, catTypeFilter, catCategoryFilter, catStockFilter]);
+
+  const pageItemIds = useMemo(
+    () => catalogQuery.items.map((i) => i.id),
+    [catalogQuery.items],
+  );
+  const allPageSelected =
+    pageItemIds.length > 0 && pageItemIds.every((id) => selectedItemIds.includes(id));
+  const somePageSelected =
+    pageItemIds.some((id) => selectedItemIds.includes(id)) && !allPageSelected;
+
+  const toggleSelectAllOnPage = () => {
+    if (allPageSelected) {
+      setSelectedItemIds([]);
+    } else {
+      setSelectedItemIds(pageItemIds);
+    }
+  };
+
+  const toggleSelectItem = (itemId: string) => {
+    setSelectedItemIds((prev) =>
+      prev.includes(itemId) ? prev.filter((id) => id !== itemId) : [...prev, itemId],
+    );
+  };
+
+  const handleBulkAssignCategory = async () => {
+    if (selectedItemIds.length === 0) return;
+    setBulkBusy(true);
+    const ok = await bulkCatalogAction({
+      itemIds: selectedItemIds,
+      action: 'assign_category',
+      categoryId: bulkCategoryId || null,
+    });
+    setBulkBusy(false);
+    if (ok) {
+      setSelectedItemIds([]);
+      setBulkCategoryId('');
+    }
+  };
+
+  const handleBulkPublishToggle = async (isPublished: boolean) => {
+    if (selectedItemIds.length === 0) return;
+    setBulkBusy(true);
+    const ok = await bulkCatalogAction({
+      itemIds: selectedItemIds,
+      action: 'set_published',
+      isPublished,
+    });
+    setBulkBusy(false);
+    if (ok) setSelectedItemIds([]);
+  };
+
+  const handleBulkRestockSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const qty = Math.max(1, Math.floor(Number(bulkRestockQty) || 0));
+    if (selectedItemIds.length === 0 || qty < 1) return;
+    setBulkBusy(true);
+    const ok = await bulkCatalogAction({
+      itemIds: selectedItemIds,
+      action: 'restock',
+      amount: qty,
+    });
+    setBulkBusy(false);
+    if (ok) {
+      setBulkRestockOpen(false);
+      setSelectedItemIds([]);
+    }
+  };
+
+  const handleBulkPriceSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const pct = Number(bulkPricePercent);
+    if (selectedItemIds.length === 0 || !Number.isFinite(pct) || pct === 0) return;
+    setBulkBusy(true);
+    const ok = await bulkCatalogAction({
+      itemIds: selectedItemIds,
+      action: 'adjust_price_percent',
+      percent: pct,
+    });
+    setBulkBusy(false);
+    if (ok) {
+      setBulkPriceOpen(false);
+      setSelectedItemIds([]);
+    }
+  };
+
+  const handleBulkDeleteConfirm = async () => {
+    if (selectedItemIds.length === 0) return;
+    setBulkBusy(true);
+    const ok = await bulkCatalogAction({
+      itemIds: selectedItemIds,
+      action: 'delete',
+    });
+    setBulkBusy(false);
+    if (ok) {
+      setBulkDeleteConfirmOpen(false);
+      setSelectedItemIds([]);
+    }
+  };
+
+  const handleSingleDeleteConfirm = async () => {
+    if (!singleDeleteItem) return;
+    setSingleDeleteBusy(true);
+    const ok = await deleteCatalogItem(singleDeleteItem.id);
+    setSingleDeleteBusy(false);
+    if (ok) {
+      setSingleDeleteItem(null);
+      setSelectedItemIds((prev) => prev.filter((id) => id !== singleDeleteItem.id));
     }
   };
 
@@ -696,13 +859,16 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
               locale,
               tab === 'catalog'
                 ? 'invTabCatalog'
-                : tab === 'warehouses'
-                  ? 'invTabWarehouses'
-                  : 'invTabPurchaseOrders',
+                : tab === 'categories'
+                  ? 'invTabCategories'
+                  : tab === 'warehouses'
+                    ? 'invTabWarehouses'
+                    : 'invTabPurchaseOrders',
             )}
           </h2>
           <div className="text-[12.5px] text-[#6e6e73] tabular-nums">
             {formatNumber(totalCatalogCount, locale)} {t(locale, 'itemsSummary')} ·{' '}
+            {formatNumber(state.categories.length, locale)} {t(locale, 'invTabCategories')} ·{' '}
             {formatNumber(state.warehouses.length, locale)} {t(locale, 'invWarehousesCountLabel')} ·{' '}
             <span className={lowStockCount > 0 ? 'text-amber-700 font-medium' : ''}>
               {formatNumber(lowStockCount, locale)} {t(locale, 'lowStockAlert')}
@@ -717,10 +883,11 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
               type="button"
               disabled={exportingCsv}
               onClick={() => void handleExportCatalogCsv()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-50 transition-colors whitespace-nowrap"
+              title={t(locale, 'csvExportBtn')}
+              aria-label={t(locale, 'csvExportBtn')}
+              className="inline-flex items-center justify-center w-9 h-9 text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-50 transition-colors"
             >
-              <Download className="h-3.5 w-3.5" />
-              <span>{t(locale, 'csvExportBtn')}</span>
+              <Download className="h-4 w-4" />
             </button>
           )}
           {canWriteInventory && tab === 'catalog' && (
@@ -732,10 +899,11 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
                   setCsvResult(null);
                   setCsvModalOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] transition-colors whitespace-nowrap"
+                title={t(locale, 'csvImportBtn')}
+                aria-label={t(locale, 'csvImportBtn')}
+                className="inline-flex items-center justify-center w-9 h-9 text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] transition-colors"
               >
-                <Upload className="h-3.5 w-3.5" />
-                <span>{t(locale, 'csvImportBtn')}</span>
+                <Upload className="h-4 w-4" />
               </button>
               {lowStockCount > 0 && lowStockItems.length > 0 && (
                 <button
@@ -753,11 +921,15 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
                 type="button"
                 onClick={() => {
                   clearActionError();
-                  setCatModalOpen(true);
+                  if (onTabChange) {
+                    onTabChange('categories');
+                  } else {
+                    setCatModalOpen(true);
+                  }
                 }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[13px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] transition-colors whitespace-nowrap"
               >
-                <Layers className="h-3.5 w-3.5" />
+                <FolderTree className="h-3.5 w-3.5" />
                 <span>{t(locale, 'invManageCategoriesBtn')}</span>
               </button>
               <button
@@ -772,6 +944,17 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
                 <span>{t(locale, 'newCatalogItem')}</span>
               </button>
             </>
+          )}
+
+          {tab === 'categories' && onTabChange && (
+            <button
+              type="button"
+              onClick={() => onTabChange('catalog')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[13px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] transition-colors whitespace-nowrap"
+            >
+              <Package className="h-3.5 w-3.5" />
+              <span>{t(locale, 'invTabCatalog')}</span>
+            </button>
           )}
 
           {canWriteInventory && tab === 'warehouses' && (
@@ -923,6 +1106,9 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
                   className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
                 >
                   <option value="all">{t(locale, 'invAllCategoriesOption')}</option>
+                  <option value="uncategorized">
+                    {t(locale, 'invUncategorizedFilterOption')}
+                  </option>
                   {state.categories.map((cat) => (
                     <option key={cat.id} value={cat.id}>
                       {pickText(cat.name, locale)}
@@ -945,24 +1131,167 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
               </div>
             </div>
 
+            {/* Bulk Actions Toolbar (shown when 1+ rows are selected) */}
+            {canWriteInventory && selectedItemIds.length > 0 && (
+              <div className="px-4 py-2.5 border-b border-[#0071e3]/20 bg-[#0071e3]/[0.06] flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center justify-center min-w-[24px] h-6 px-2 rounded-full bg-[#0071e3] text-white text-[12px] font-semibold tabular-nums">
+                    {formatNumber(selectedItemIds.length, locale)}
+                  </span>
+                  <span className="text-[12.5px] font-medium text-[#1d1d1f]">
+                    {t(locale, 'invBulkSelectedCount')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedItemIds([])}
+                    className="text-[12px] text-[#6e6e73] hover:text-[#1d1d1f] underline underline-offset-2 ms-1"
+                  >
+                    {t(locale, 'invBulkClearSelection')}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {/* Bulk Category Assign */}
+                  <div className="inline-flex items-center gap-1 bg-white border border-[#d2d2d7] rounded-full p-0.5 ps-2.5">
+                    <Tag className="w-3.5 h-3.5 text-[#6e6e73] shrink-0" />
+                    <select
+                      value={bulkCategoryId}
+                      onChange={(e) => setBulkCategoryId(e.target.value)}
+                      disabled={bulkBusy}
+                      className="h-7 bg-transparent text-[12px] text-[#1d1d1f] focus:outline-none max-w-[150px]"
+                    >
+                      <option value="">{t(locale, 'invNoCategoryOption')}</option>
+                      {state.categories.map((cat) => (
+                        <option key={cat.id} value={cat.id}>
+                          {pickText(cat.name, locale)}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      onClick={() => void handleBulkAssignCategory()}
+                      className="h-7 px-2.5 rounded-full bg-[#1d1d1f] hover:bg-[#333336] text-white text-[11.5px] font-medium disabled:opacity-50 transition-colors"
+                    >
+                      {t(locale, 'invBulkApplyCategory')}
+                    </button>
+                  </div>
+
+                  {/* Bulk Restock */}
+                  <button
+                    type="button"
+                    disabled={bulkBusy}
+                    onClick={() => {
+                      clearActionError();
+                      setBulkRestockQty('5');
+                      setBulkRestockOpen(true);
+                    }}
+                    className="h-8 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors"
+                  >
+                    <PackagePlus className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>{t(locale, 'invBulkRestock')}</span>
+                  </button>
+
+                  {/* Bulk Price % */}
+                  <button
+                    type="button"
+                    disabled={bulkBusy}
+                    onClick={() => {
+                      clearActionError();
+                      setBulkPricePercent('10');
+                      setBulkPriceOpen(true);
+                    }}
+                    className="h-8 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors"
+                  >
+                    <Percent className="w-3.5 h-3.5 text-[#0071e3]" />
+                    <span>{t(locale, 'invBulkPriceAdjust')}</span>
+                  </button>
+
+                  {/* Bulk Publish / Hide on Storefront */}
+                  <button
+                    type="button"
+                    disabled={bulkBusy}
+                    onClick={() => void handleBulkPublishToggle(true)}
+                    title={t(locale, 'invBulkPublish')}
+                    className="h-8 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-emerald-400 text-[12px] font-medium text-emerald-700 inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">{t(locale, 'invBulkPublish')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={bulkBusy}
+                    onClick={() => void handleBulkPublishToggle(false)}
+                    title={t(locale, 'invBulkHide')}
+                    className="h-8 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#424245] inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors"
+                  >
+                    <EyeOff className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">{t(locale, 'invBulkHide')}</span>
+                  </button>
+
+                  {/* Bulk Delete */}
+                  <button
+                    type="button"
+                    disabled={bulkBusy}
+                    onClick={() => {
+                      clearActionError();
+                      setBulkDeleteConfirmOpen(true);
+                    }}
+                    title={t(locale, 'invBulkDelete')}
+                    className="h-8 px-3 rounded-full bg-rose-50 border border-rose-200 hover:bg-rose-100 text-[12px] font-medium text-rose-700 inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">{t(locale, 'invBulkDelete')}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="overflow-x-auto">
-              <table className="w-full text-[13.5px]">
+              <table className="w-full text-[13px] border-collapse">
                 <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
-                    <th className="text-start font-medium px-6 py-3.5">{t(locale, 'sku')}</th>
-                    <th className="text-start font-medium px-4 py-3.5">{t(locale, 'name')}</th>
-                    <th className="text-start font-medium px-4 py-3.5">{t(locale, 'invCategoryCol')}</th>
-                    <th className="text-end font-medium px-4 py-3.5">{t(locale, 'invCostPriceLabel')}</th>
-                    <th className="text-end font-medium px-4 py-3.5">{t(locale, 'unitPrice')}</th>
-                    <th className="text-start font-medium px-4 py-3.5">{t(locale, 'invWarehouseDistCol')}</th>
-                    <th className="text-end font-medium px-4 py-3.5">{t(locale, 'available')}</th>
-                    <th className="text-end font-medium px-6 py-3.5">{t(locale, 'actions')}</th>
+                  <tr className="border-b border-[#e5e5ea] bg-[#fbfbfd]/70 text-[11.5px] text-[#6e6e73]">
+                    {canWriteInventory && (
+                      <th className="w-10 ps-4 pe-2 py-3 text-center">
+                        <input
+                          type="checkbox"
+                          checked={allPageSelected}
+                          ref={(el) => {
+                            if (el) el.indeterminate = somePageSelected;
+                          }}
+                          onChange={toggleSelectAllOnPage}
+                          aria-label={t(locale, 'all')}
+                          className="w-4 h-4 rounded border-[#d2d2d7] accent-[#0071e3] cursor-pointer align-middle"
+                        />
+                      </th>
+                    )}
+                    <th className="text-start font-medium px-3 py-3">
+                      {t(locale, 'invColProductSku')}
+                    </th>
+                    <th className="text-start font-medium px-3 py-3 whitespace-nowrap">
+                      {t(locale, 'invCategoryCol')}
+                    </th>
+                    <th className="text-end font-medium px-3 py-3 whitespace-nowrap">
+                      {t(locale, 'invColPricing')}
+                    </th>
+                    <th className="text-start font-medium px-3 py-3 whitespace-nowrap">
+                      {t(locale, 'invColStockWarehouse')}
+                    </th>
+                    <th className="text-center font-medium px-2.5 py-3 whitespace-nowrap">
+                      {t(locale, 'invColStoreStatus')}
+                    </th>
+                    <th className="text-end font-medium ps-2.5 pe-4 py-3 whitespace-nowrap">
+                      {t(locale, 'actions')}
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f5f5f7]">
+                <tbody className="divide-y divide-[#f2f2f5]">
                   {catalogQuery.items.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="px-6 py-10 text-center text-[13px] text-[#86868b]">
+                      <td
+                        colSpan={canWriteInventory ? 7 : 6}
+                        className="px-6 py-12 text-center text-[13px] text-[#86868b]"
+                      >
                         {t(locale, 'noResults')}
                       </td>
                     </tr>
@@ -971,108 +1300,214 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
                       const available = item.stockOnHand - item.stockReserved;
                       const isLow = item.trackInventory && available <= item.reorderPoint;
                       const cat = item.categoryId ? categoryMap.get(item.categoryId) : undefined;
+                      const isPublished = item.isPublished !== false;
+                      const isSelected = selectedItemIds.includes(item.id);
+                      const variantCount = item.variants?.length ?? 0;
+
                       const itemWhStocks = (
                         item.warehouseStocks ??
                         state.warehouseStocks.filter((s) => s.catalogItemId === item.id)
                       ).filter((s) => s.quantityOnHand > 0);
                       const whQtyByWh = new Map<string, number>();
                       for (const st of itemWhStocks) {
-                        whQtyByWh.set(st.warehouseId, (whQtyByWh.get(st.warehouseId) ?? 0) + st.quantityOnHand);
+                        whQtyByWh.set(
+                          st.warehouseId,
+                          (whQtyByWh.get(st.warehouseId) ?? 0) + st.quantityOnHand,
+                        );
                       }
+                      const whDistSummary =
+                        whQtyByWh.size > 0
+                          ? Array.from(whQtyByWh.entries())
+                              .map(([whId, qty]) => {
+                                const w = warehouseMap.get(whId);
+                                return `${w ? w.code : whId}: ${formatNumber(qty, locale)}`;
+                              })
+                              .join(' · ')
+                          : '';
 
                       return (
-                        <tr key={item.id} className="hover:bg-[#f5f5f7]/60 transition-colors">
-                          <td className="px-6 py-3.5 whitespace-nowrap">
-                            <div className="font-mono text-[12.5px] font-medium text-[#1d1d1f]">
-                              {item.sku}
-                            </div>
-                            {item.barcode && (
-                              <div className="font-mono text-[11px] text-[#86868b]">
-                                {item.barcode}
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <div className="font-medium text-[#1d1d1f]">
+                        <tr
+                          key={item.id}
+                          className={`transition-colors ${
+                            isSelected ? 'bg-[#0071e3]/[0.05]' : 'hover:bg-[#f5f5f7]/60'
+                          }`}
+                        >
+                          {canWriteInventory && (
+                            <td className="w-10 ps-4 pe-2 py-3 text-center align-middle">
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => toggleSelectItem(item.id)}
+                                aria-label={pickText(item.name, locale)}
+                                className="w-4 h-4 rounded border-[#d2d2d7] accent-[#0071e3] cursor-pointer align-middle"
+                              />
+                            </td>
+                          )}
+
+                          {/* Product Name + SKU / Barcode / Meta */}
+                          <td className="px-3 py-3 align-middle min-w-[200px] max-w-[300px]">
+                            <div className="font-medium text-[#1d1d1f] truncate">
                               {pickText(item.name, locale)}
                             </div>
-                            <div className="text-[11.5px] text-[#6e6e73]">
-                              {item.itemType === 'PHYSICAL_PRODUCT'
-                                ? t(locale, 'physicalProduct')
-                                : t(locale, 'serviceItem')}
-                              {(item.variants?.length ?? 0) > 0 && (
-                                <> · {formatNumber(item.variants?.length ?? 0, locale)} {t(locale, 'invVariantsLabel')}</>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#6e6e73]">
+                              <span className="font-mono text-[#424245]">{item.sku}</span>
+                              {item.barcode && (
+                                <span className="font-mono text-[#86868b]">{item.barcode}</span>
+                              )}
+                              <span>
+                                {item.itemType === 'PHYSICAL_PRODUCT'
+                                  ? t(locale, 'physicalProduct')
+                                  : t(locale, 'serviceItem')}
+                              </span>
+                              {variantCount > 0 && (
+                                <span className="text-[#0071e3] font-medium">
+                                  {formatNumber(variantCount, locale)} {t(locale, 'invVariantsLabel')}
+                                </span>
                               )}
                             </div>
                           </td>
-                          <td className="px-4 py-3.5 text-[12.5px] text-[#424245] whitespace-nowrap">
-                            {cat ? pickText(cat.name, locale) : '—'}
-                          </td>
-                          <td className="px-4 py-3.5 text-end font-mono tabular-nums text-[#6e6e73] whitespace-nowrap">
-                            {(item.costPriceUsd ?? 0) > 0
-                              ? formatMoney(item.costPriceUsd ?? 0, currency, locale)
-                              : '—'}
-                          </td>
-                          <td className="px-4 py-3.5 text-end font-mono tabular-nums text-[#1d1d1f] font-medium whitespace-nowrap">
-                            {formatMoney(item.unitPriceUsd, currency, locale)}
-                          </td>
-                          <td className="px-4 py-3.5 text-[12px] text-[#6e6e73] tabular-nums">
-                            {!item.trackInventory
-                              ? '—'
-                              : whQtyByWh.size === 0
-                                ? t(locale, 'invUnassignedStock')
-                                : Array.from(whQtyByWh.entries())
-                                    .map(([whId, qty]) => {
-                                      const w = warehouseMap.get(whId);
-                                      return `${w ? w.code : whId}: ${formatNumber(qty, locale)}`;
-                                    })
-                                    .join(' · ')}
-                          </td>
-                          <td className="px-4 py-3.5 text-end tabular-nums whitespace-nowrap">
-                            {item.trackInventory ? (
-                              <span
-                                className={
-                                  isLow
-                                    ? 'font-semibold text-amber-700'
-                                    : 'font-medium text-emerald-700'
-                                }
-                              >
-                                {formatNumber(available, locale)}{' '}
-                                <span className="text-[11px] font-normal text-[#6e6e73]">
-                                  / {formatNumber(item.stockOnHand, locale)}
-                                </span>
+
+                          {/* Category */}
+                          <td className="px-3 py-3 align-middle whitespace-nowrap">
+                            {cat ? (
+                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#f5f5f7] text-[#1d1d1f] border border-[#e5e5ea]">
+                                {pickText(cat.name, locale)}
                               </span>
+                            ) : (
+                              <span className="text-[12px] text-[#86868b]">—</span>
+                            )}
+                          </td>
+
+                          {/* Selling Price + Cost Price */}
+                          <td className="px-3 py-3 align-middle text-end tabular-nums whitespace-nowrap">
+                            <div className="font-mono font-semibold text-[#1d1d1f] text-[13px]">
+                              {formatMoney(item.unitPriceUsd, currency, locale)}
+                            </div>
+                            {(item.costPriceUsd ?? 0) > 0 && (
+                              <div className="text-[11px] text-[#86868b] font-mono mt-0.5">
+                                {t(locale, 'invCostPrefix')}{' '}
+                                {formatMoney(item.costPriceUsd ?? 0, currency, locale)}
+                              </div>
+                            )}
+                          </td>
+
+                          {/* Stock Level + Warehouse Distribution */}
+                          <td className="px-3 py-3 align-middle tabular-nums max-w-[190px]">
+                            {item.trackInventory ? (
+                              <div>
+                                <div className="flex items-center gap-1.5 whitespace-nowrap">
+                                  <span
+                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                      isLow ? 'bg-amber-500' : 'bg-emerald-500'
+                                    }`}
+                                  />
+                                  <span
+                                    className={
+                                      isLow
+                                        ? 'font-semibold text-amber-700'
+                                        : 'font-semibold text-emerald-700'
+                                    }
+                                  >
+                                    {formatNumber(available, locale)}
+                                  </span>
+                                  <span className="text-[11px] text-[#86868b]">
+                                    / {formatNumber(item.stockOnHand, locale)}
+                                  </span>
+                                </div>
+                                {whDistSummary && (
+                                  <div
+                                    title={whDistSummary}
+                                    className="text-[11px] text-[#86868b] truncate mt-0.5"
+                                  >
+                                    {whDistSummary}
+                                  </div>
+                                )}
+                              </div>
                             ) : (
                               <span className="text-[#86868b]">—</span>
                             )}
                           </td>
-                          <td className="px-6 py-3.5 text-end whitespace-nowrap">
+
+                          {/* Storefront Visibility */}
+                          <td className="px-2.5 py-3 align-middle text-center whitespace-nowrap">
+                            <button
+                              type="button"
+                              disabled={!canWriteInventory}
+                              onClick={() =>
+                                void updateCatalogItem(item.id, {
+                                  isPublished: !isPublished,
+                                })
+                              }
+                              title={
+                                isPublished
+                                  ? t(locale, 'invStoreStatusPublished')
+                                  : t(locale, 'invStoreStatusHidden')
+                              }
+                              aria-label={t(locale, 'invToggleStoreVisibilityTooltip')}
+                              className={`inline-flex items-center justify-center w-8 h-8 rounded-full border transition-colors ${
+                                isPublished
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                  : 'bg-[#f5f5f7] text-[#86868b] border-[#e5e5ea] hover:bg-[#e8e8ed]'
+                              } disabled:opacity-60`}
+                            >
+                              {isPublished ? (
+                                <Globe className="w-3.5 h-3.5" />
+                              ) : (
+                                <EyeOff className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </td>
+
+                          {/* Compact Icon-Only Row Actions */}
+                          <td className="ps-2.5 pe-4 py-3 align-middle text-end whitespace-nowrap">
                             {canWriteInventory ? (
-                              <div className="inline-flex items-center gap-1.5">
+                              <div className="inline-flex items-center justify-end gap-1">
                                 <button
                                   type="button"
                                   onClick={() => openEditModal(item)}
-                                  className="px-2.5 py-1 text-[12px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                                  title={t(locale, 'invEditItemBtn')}
+                                  aria-label={t(locale, 'invEditItemBtn')}
+                                  className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#424245] hover:text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] transition-colors"
                                 >
-                                  <Edit3 className="w-3 h-3" />
-                                  {t(locale, 'invEditItemBtn')}
+                                  <Edit3 className="w-3.5 h-3.5" />
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => openVariantModal(item)}
-                                  className="px-2.5 py-1 text-[12px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full transition-colors"
+                                  title={t(locale, 'invVariantsBtn')}
+                                  aria-label={t(locale, 'invVariantsBtn')}
+                                  className="relative w-8 h-8 rounded-full inline-flex items-center justify-center text-[#424245] hover:text-[#0071e3] bg-[#f5f5f7] hover:bg-[#e8e8ed] transition-colors"
                                 >
-                                  {t(locale, 'invVariantsBtn')}
+                                  <Layers className="w-3.5 h-3.5" />
+                                  {variantCount > 0 && (
+                                    <span className="absolute -top-0.5 -end-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-[#0071e3] text-white text-[9px] font-semibold flex items-center justify-center tabular-nums">
+                                      {variantCount}
+                                    </span>
+                                  )}
                                 </button>
                                 {item.trackInventory && (
                                   <button
                                     type="button"
                                     onClick={() => restockItem(item.id, 5)}
-                                    className="px-3 py-1 text-[12px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] transition-colors"
+                                    title={t(locale, 'invQuickRestockTooltip')}
+                                    aria-label={t(locale, 'invQuickRestockTooltip')}
+                                    className="w-8 h-8 rounded-full inline-flex items-center justify-center text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 transition-colors"
                                   >
-                                    {t(locale, 'restock')}
+                                    <PackagePlus className="w-3.5 h-3.5" />
                                   </button>
                                 )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    clearActionError();
+                                    setSingleDeleteItem(item);
+                                  }}
+                                  title={t(locale, 'invDeleteItemTooltip')}
+                                  aria-label={t(locale, 'invDeleteItemTooltip')}
+                                  className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#86868b] hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
                               </div>
                             ) : (
                               <span className="text-xs text-[#86868b]">—</span>
@@ -1094,6 +1529,162 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
               onPageChange={setCatPage}
               onPageSizeChange={setCatPageSize}
             />
+          </section>
+        </div>
+      )}
+
+      {/* ==================== TAB: DEDICATED PRODUCT CATEGORIES ==================== */}
+      {tab === 'categories' && (
+        <div className="space-y-5">
+          {/* Auto-Sync Notice Banner */}
+          <div className="px-4 py-3.5 rounded-[16px] bg-[#0071e3]/[0.06] border border-[#0071e3]/20 flex items-center gap-3 text-[13px] text-[#1d1d1f]">
+            <Globe className="w-4 h-4 text-[#0071e3] shrink-0" />
+            <span>{t(locale, 'invCategoriesSyncBanner')}</span>
+          </div>
+
+          {/* Create New Category Card */}
+          {canWriteInventory && (
+            <form
+              onSubmit={handleCreateCategory}
+              className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-wrap items-center gap-3"
+            >
+              <input
+                required
+                value={newCatName}
+                onChange={(e) => setNewCatName(e.target.value)}
+                placeholder={t(locale, 'invCategoryNamePh')}
+                className={`${PILL_INPUT} flex-1 min-w-[220px]`}
+              />
+              <button
+                type="submit"
+                disabled={catBusy || !newCatName.trim()}
+                className="inline-flex items-center gap-1.5 px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full whitespace-nowrap transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{catBusy ? t(locale, 'savingEllipsis') : t(locale, 'invAddCategoryBtn')}</span>
+              </button>
+            </form>
+          )}
+
+          {/* Categories Table */}
+          <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+            {state.categories.length === 0 ? (
+              <div className="px-6 py-12 text-center space-y-2">
+                <FolderTree className="w-8 h-8 text-[#86868b] mx-auto opacity-60" />
+                <div className="text-[14.5px] font-medium text-[#1d1d1f]">
+                  {t(locale, 'invCategoriesEmptyTitle')}
+                </div>
+                <p className="text-[12.5px] text-[#6e6e73] max-w-md mx-auto">
+                  {t(locale, 'invCategoriesEmptyDesc')}
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-[13px]">
+                  <thead>
+                    <tr className="border-b border-[#e5e5ea] bg-[#fbfbfd]/70 text-[11.5px] text-[#6e6e73]">
+                      <th className="text-start font-medium px-5 py-3">
+                        {t(locale, 'invCategoryCol')}
+                      </th>
+                      <th className="text-start font-medium px-4 py-3">
+                        {t(locale, 'invCategorySlugLabel')}
+                      </th>
+                      <th className="text-center font-medium px-4 py-3">
+                        {t(locale, 'itemsSummary')}
+                      </th>
+                      <th className="text-center font-medium px-4 py-3">
+                        {t(locale, 'invCategoryPublishedCount')}
+                      </th>
+                      <th className="text-end font-medium px-5 py-3">
+                        {t(locale, 'actions')}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#f2f2f5]">
+                    {state.categories.map((cat) => {
+                      const catItems = state.catalog.filter((i) => i.categoryId === cat.id);
+                      const totalCount = cat.itemCount ?? catItems.length;
+                      const publishedCount = catItems.filter(
+                        (i) => i.isPublished !== false,
+                      ).length;
+
+                      return (
+                        <tr key={cat.id} className="hover:bg-[#f5f5f7]/60 transition-colors">
+                          <td className="px-5 py-3.5">
+                            <div className="font-medium text-[#1d1d1f]">
+                              {pickText(cat.name, locale)}
+                            </div>
+                            {state.config.countryPack === 'pack-ir-essentials' &&
+                              cat.name.fa !== cat.name.en && (
+                                <div className="text-[11.5px] text-[#86868b]" dir="ltr">
+                                  {locale === 'fa' ? cat.name.en : cat.name.fa}
+                                </div>
+                              )}
+                          </td>
+                          <td className="px-4 py-3.5 font-mono text-[12px] text-[#6e6e73]" dir="ltr">
+                            {cat.slug}
+                          </td>
+                          <td className="px-4 py-3.5 text-center tabular-nums font-medium text-[#1d1d1f]">
+                            {formatNumber(totalCount, locale)}
+                          </td>
+                          <td className="px-4 py-3.5 text-center tabular-nums">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11.5px] font-medium ${
+                                publishedCount > 0
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : 'bg-[#f5f5f7] text-[#86868b]'
+                              }`}
+                            >
+                              <Globe className="w-3 h-3" />
+                              {formatNumber(publishedCount, locale)}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3.5 text-end whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCatCategoryFilter(cat.id);
+                                  setCatPage(1);
+                                  onTabChange?.('catalog');
+                                }}
+                                title={t(locale, 'invCategoryViewItemsBtn')}
+                                aria-label={t(locale, 'invCategoryViewItemsBtn')}
+                                className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#424245] hover:text-[#0071e3] bg-[#f5f5f7] hover:bg-[#e8e8ed] transition-colors"
+                              >
+                                <Package className="w-3.5 h-3.5" />
+                              </button>
+                              {canWriteInventory && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditCategory(cat)}
+                                    title={t(locale, 'invEditCategoryTitle')}
+                                    aria-label={t(locale, 'invEditCategoryTitle')}
+                                    className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#424245] hover:text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] transition-colors"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void deleteCategory(cat.id)}
+                                    title={t(locale, 'remove')}
+                                    aria-label={t(locale, 'remove')}
+                                    className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#86868b] hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
         </div>
       )}
@@ -2856,6 +3447,270 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* ==================== MODAL: EDIT CATEGORY ==================== */}
+      {editingCategoryId && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4"
+          onClick={() => setEditingCategoryId(null)}
+        >
+          <form
+            onSubmit={handleUpdateCategorySubmit}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)]"
+          >
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
+              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'invEditCategoryTitle')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingCategoryId(null)}
+                aria-label={t(locale, 'close')}
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  {t(locale, 'invCategoryCol')}
+                </label>
+                <input
+                  required
+                  value={editCatName}
+                  onChange={(e) => setEditCatName(e.target.value)}
+                  placeholder={t(locale, 'invCategoryNamePh')}
+                  className={PILL_INPUT}
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  {t(locale, 'invCategorySlugLabel')}
+                </label>
+                <input
+                  value={editCatSlug}
+                  onChange={(e) => setEditCatSlug(e.target.value)}
+                  dir="ltr"
+                  className={`${PILL_INPUT} font-mono`}
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingCategoryId(null)}
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+              >
+                {t(locale, 'cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={editCatBusy || !editCatName.trim()}
+                className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60"
+              >
+                {editCatBusy ? t(locale, 'savingEllipsis') : t(locale, 'saveChanges')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== MODAL: BULK RESTOCK ==================== */}
+      {bulkRestockOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4"
+          onClick={() => setBulkRestockOpen(false)}
+        >
+          <form
+            onSubmit={handleBulkRestockSubmit}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)]"
+          >
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3">
+              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'invBulkRestockModalTitle')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setBulkRestockOpen(false)}
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div>
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                {t(locale, 'invBulkRestockQtyLabel')}
+              </label>
+              <input
+                type="number"
+                required
+                min={1}
+                max={100000}
+                dir="ltr"
+                value={bulkRestockQty}
+                onChange={(e) => setBulkRestockQty(e.target.value)}
+                className={`${PILL_INPUT} tabular-nums`}
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setBulkRestockOpen(false)}
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+              >
+                {t(locale, 'cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={bulkBusy}
+                className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60"
+              >
+                {bulkBusy ? t(locale, 'savingEllipsis') : t(locale, 'invBulkRestock')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== MODAL: BULK PRICE PERCENT ADJUST ==================== */}
+      {bulkPriceOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4"
+          onClick={() => setBulkPriceOpen(false)}
+        >
+          <form
+            onSubmit={handleBulkPriceSubmit}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)]"
+          >
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3">
+              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'invBulkPriceModalTitle')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setBulkPriceOpen(false)}
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div>
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                {t(locale, 'invBulkPricePercentLabel')}
+              </label>
+              <input
+                type="number"
+                required
+                min={-90}
+                max={1000}
+                step="0.5"
+                dir="ltr"
+                value={bulkPricePercent}
+                onChange={(e) => setBulkPricePercent(e.target.value)}
+                className={`${PILL_INPUT} tabular-nums`}
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setBulkPriceOpen(false)}
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+              >
+                {t(locale, 'cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={bulkBusy}
+                className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60"
+              >
+                {bulkBusy ? t(locale, 'savingEllipsis') : t(locale, 'saveChanges')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== MODAL: CONFIRM BULK DELETE ==================== */}
+      {bulkDeleteConfirmOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4"
+          onClick={() => setBulkDeleteConfirmOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)]"
+          >
+            <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+              {t(locale, 'invBulkDeleteConfirmTitle')} (
+              {formatNumber(selectedItemIds.length, locale)})
+            </h3>
+            <p className="text-[13px] text-[#6e6e73] leading-relaxed">
+              {t(locale, 'invBulkDeleteConfirmDesc')}
+            </p>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setBulkDeleteConfirmOpen(false)}
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+              >
+                {t(locale, 'cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => void handleBulkDeleteConfirm()}
+                className="px-5 py-2 text-[13px] font-medium text-white bg-rose-600 rounded-full hover:bg-rose-700 disabled:opacity-60"
+              >
+                {bulkBusy ? t(locale, 'savingEllipsis') : t(locale, 'invBulkDelete')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL: CONFIRM SINGLE DELETE ==================== */}
+      {singleDeleteItem && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4"
+          onClick={() => setSingleDeleteItem(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)]"
+          >
+            <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+              {t(locale, 'invSingleDeleteConfirmTitle')}
+            </h3>
+            <p className="text-[13px] text-[#6e6e73] leading-relaxed">
+              {t(locale, 'invSingleDeleteConfirmDesc')}{' '}
+              <span className="font-medium text-[#1d1d1f]">
+                ({pickText(singleDeleteItem.name, locale)})
+              </span>
+            </p>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setSingleDeleteItem(null)}
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+              >
+                {t(locale, 'cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={singleDeleteBusy}
+                onClick={() => void handleSingleDeleteConfirm()}
+                className="px-5 py-2 text-[13px] font-medium text-white bg-rose-600 rounded-full hover:bg-rose-700 disabled:opacity-60"
+              >
+                {singleDeleteBusy ? t(locale, 'savingEllipsis') : t(locale, 'remove')}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

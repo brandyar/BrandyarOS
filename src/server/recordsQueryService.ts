@@ -6,6 +6,7 @@ import {
   eq,
   ilike,
   inArray,
+  isNull,
   or,
   sql,
   type SQL,
@@ -282,7 +283,11 @@ export async function queryPaginatedRecords(
         filters.push(eq(catalogItems.itemType, params.itemType));
       }
       if (params.categoryId && params.categoryId !== 'all') {
-        filters.push(eq(catalogItems.categoryId, params.categoryId));
+        if (params.categoryId === 'uncategorized') {
+          filters.push(isNull(catalogItems.categoryId));
+        } else {
+          filters.push(eq(catalogItems.categoryId, params.categoryId));
+        }
       }
       if (params.status === 'low_stock') {
         filters.push(eq(catalogItems.trackInventory, true));

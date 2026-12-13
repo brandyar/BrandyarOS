@@ -602,6 +602,7 @@ export function apiUpdateStoreCatalogItem(
   token: string,
   itemId: string,
   payload: {
+    categoryId?: string | null;
     isPublished?: boolean;
     isFeatured?: boolean;
     compareAtPriceUsd?: number | null;

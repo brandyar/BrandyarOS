@@ -354,6 +354,12 @@ export function createDefaultHomeSections(
       settings: SECTION_BLOCK_REGISTRY.hero.createDefaultSettings(brandFa, brandEn),
     },
     {
+      id: 'sec_categories',
+      type: 'categories',
+      visible: true,
+      settings: SECTION_BLOCK_REGISTRY.categories.createDefaultSettings(brandFa, brandEn),
+    },
+    {
       id: 'sec_products',
       type: 'featured_products',
       visible: true,

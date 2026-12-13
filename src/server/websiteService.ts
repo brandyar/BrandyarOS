@@ -1666,6 +1666,7 @@ export async function updateCatalogStorefrontItem(
   auth: AuthContext,
   itemId: string,
   input: {
+    categoryId?: string | null;
     isPublished?: boolean;
     isFeatured?: boolean;
     compareAtPriceUsd?: number | null;
@@ -1691,6 +1692,22 @@ export async function updateCatalogStorefrontItem(
     throw new Error('Catalog item not found.');
   }
 
+  if (input.categoryId) {
+    const [cat] = await db
+      .select({ id: productCategories.id })
+      .from(productCategories)
+      .where(
+        and(
+          eq(productCategories.workspaceId, auth.workspaceId),
+          eq(productCategories.id, input.categoryId),
+        ),
+      )
+      .limit(1);
+    if (!cat) {
+      throw new Error('Product category not found.');
+    }
+  }
+
   const normalizedSlug =
     input.storeSlug === undefined
       ? item.storeSlug
@@ -1707,6 +1724,10 @@ export async function updateCatalogStorefrontItem(
   await db
     .update(catalogItems)
     .set({
+      categoryId:
+        input.categoryId !== undefined
+          ? input.categoryId || null
+          : item.categoryId,
       isPublished: input.isPublished ?? item.isPublished,
       isFeatured: input.isFeatured ?? item.isFeatured,
       compareAtPriceCents:

@@ -214,6 +214,16 @@ interface UpdateCatalogItemInput {
   costPriceUsd?: number;
   unitPriceUsd?: number;
   reorderPoint?: number;
+  isPublished?: boolean;
+}
+
+export interface BulkCatalogActionInput {
+  itemIds: string[];
+  action: 'assign_category' | 'restock' | 'adjust_price_percent' | 'set_published' | 'delete';
+  categoryId?: string | null;
+  amount?: number;
+  percent?: number;
+  isPublished?: boolean;
 }
 
 interface CreateProductVariantInput {
@@ -557,7 +567,13 @@ interface WorkspaceContextValue {
   confirmOrder: (orderId: string) => void;
   createCatalogItem: (input: CreateCatalogItemInput) => Promise<boolean>;
   updateCatalogItem: (itemId: string, patch: UpdateCatalogItemInput) => Promise<boolean>;
+  deleteCatalogItem: (itemId: string) => Promise<boolean>;
+  bulkCatalogAction: (input: BulkCatalogActionInput) => Promise<boolean>;
   createCategory: (input: { nameFa: string; nameEn: string; slug?: string }) => Promise<boolean>;
+  updateCategory: (
+    categoryId: string,
+    input: { nameFa?: string; nameEn?: string; slug?: string },
+  ) => Promise<boolean>;
   deleteCategory: (categoryId: string) => Promise<boolean>;
   createProductVariant: (itemId: string, input: CreateProductVariantInput) => Promise<boolean>;
   deleteProductVariant: (itemId: string, variantId: string) => Promise<boolean>;
@@ -1778,8 +1794,23 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     return runMutation(`/api/workspace/catalog/${itemId}`, 'PATCH', patch);
   };
 
+  const deleteCatalogItem = (itemId: string) => {
+    return runMutation(`/api/workspace/catalog/${itemId}`, 'DELETE');
+  };
+
+  const bulkCatalogAction = (input: BulkCatalogActionInput) => {
+    return runMutation('/api/workspace/catalog/bulk', 'POST', input);
+  };
+
   const createCategory = (input: { nameFa: string; nameEn: string; slug?: string }) => {
     return runMutation('/api/workspace/inventory/categories', 'POST', input);
+  };
+
+  const updateCategory = (
+    categoryId: string,
+    input: { nameFa?: string; nameEn?: string; slug?: string },
+  ) => {
+    return runMutation(`/api/workspace/inventory/categories/${categoryId}`, 'PATCH', input);
   };
 
   const deleteCategory = (categoryId: string) => {
@@ -2833,7 +2864,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         returnOrder,
         createCatalogItem,
         updateCatalogItem,
+        deleteCatalogItem,
+        bulkCatalogAction,
         createCategory,
+        updateCategory,
         deleteCategory,
         createProductVariant,
         deleteProductVariant,

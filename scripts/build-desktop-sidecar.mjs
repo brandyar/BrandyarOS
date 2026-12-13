@@ -138,6 +138,9 @@ async function main() {
       `bun build "${bundlePath}" --compile ${targetFlag} --external vite --external pg-native --outfile "${sidecarPath}"`,
       { stdio: 'inherit', cwd: rootDir },
     );
+    if (!isWindows) {
+      fs.chmodSync(sidecarPath, 0o755);
+    }
     if (process.platform === 'darwin' && triple.includes('apple-darwin')) {
       console.log(`[desktop-build] Re-signing macOS sidecar binary for Apple Silicon compatibility...`);
       try {

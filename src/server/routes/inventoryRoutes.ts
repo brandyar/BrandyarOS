@@ -9,17 +9,20 @@ import {
 } from '../workspaceService.ts';
 import { notifyWorkspaceMembers } from '../notificationsService.ts';
 import {
+  bulkCatalogActionRecord,
   createProductCategoryRecord,
   createProductVariantRecord,
   createPurchaseOrderRecord,
   createReorderPurchaseOrder,
   createWarehouseRecord,
+  deleteCatalogItemRecord,
   deleteProductCategoryRecord,
   deleteProductVariantRecord,
   receivePurchaseOrderTransactional,
   recordStockMovementTransactional,
   syncProductVariantMatrixRecord,
   updateCatalogItemRecord,
+  updateProductCategoryRecord,
   updatePurchaseOrderStatusRecord,
 } from '../procurementService.ts';
 import type {
@@ -59,12 +62,34 @@ const createProductCategorySchema = z.object({
   slug: z.string().trim().max(80).optional(),
 });
 
+const updateProductCategorySchema = z.object({
+  nameFa: z.string().trim().min(1).max(120).optional(),
+  nameEn: z.string().trim().min(1).max(120).optional(),
+  slug: z.string().trim().max(80).optional(),
+});
+
 const updateCatalogItemSchema = z.object({
   barcode: z.string().trim().max(80).nullable().optional(),
   categoryId: z.string().trim().max(80).nullable().optional(),
   costPriceUsd: z.number().finite().min(0).max(100_000_000).optional(),
   unitPriceUsd: z.number().finite().min(0).max(100_000_000).optional(),
   reorderPoint: z.number().int().min(0).max(100_000).optional(),
+  isPublished: z.boolean().optional(),
+});
+
+const bulkCatalogActionSchema = z.object({
+  itemIds: z.array(z.string().trim().min(1).max(80)).min(1).max(200),
+  action: z.enum([
+    'assign_category',
+    'restock',
+    'adjust_price_percent',
+    'set_published',
+    'delete',
+  ]),
+  categoryId: z.string().trim().max(80).nullable().optional(),
+  amount: z.number().int().min(1).max(100_000).optional(),
+  percent: z.number().finite().min(-90).max(1000).optional(),
+  isPublished: z.boolean().optional(),
 });
 
 const createProductVariantSchema = z.object({
@@ -261,6 +286,32 @@ export function registerInventoryRoutes(app: express.Express) {
     },
   );
 
+  app.patch(
+    '/api/workspace/inventory/categories/:categoryId',
+    requireAuth,
+    requirePermission('inventory:write'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = updateProductCategorySchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid category update payload.' });
+        return;
+      }
+      try {
+        const state = await updateProductCategoryRecord(
+          req.auth!,
+          String(req.params.categoryId),
+          parsed.data,
+          getClientIp(req),
+        );
+        res.json({ state });
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to update product category.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
   app.delete(
     '/api/workspace/inventory/categories/:categoryId',
     requireAuth,
@@ -276,6 +327,31 @@ export function registerInventoryRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to delete product category.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/catalog/bulk',
+    requireAuth,
+    requirePermission('inventory:write'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = bulkCatalogActionSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid bulk catalog action payload.' });
+        return;
+      }
+      try {
+        const result = await bulkCatalogActionRecord(
+          req.auth!,
+          parsed.data,
+          getClientIp(req),
+        );
+        res.json(result);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to execute bulk catalog action.';
         res.status(400).json({ error: msg });
       }
     },
@@ -302,6 +378,26 @@ export function registerInventoryRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to update catalog item.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.delete(
+    '/api/workspace/catalog/:itemId',
+    requireAuth,
+    requirePermission('inventory:write'),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const state = await deleteCatalogItemRecord(
+          req.auth!,
+          String(req.params.itemId),
+          getClientIp(req),
+        );
+        res.json({ state });
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to delete catalog item.';
         res.status(400).json({ error: msg });
       }
     },

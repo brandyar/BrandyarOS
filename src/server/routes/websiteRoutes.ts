@@ -794,6 +794,7 @@ export function registerWebsiteRoutes(app: express.Express) {
     async (req: AuthenticatedRequest, res) => {
       const parsed = z
         .object({
+          categoryId: z.string().trim().max(80).nullable().optional(),
           isPublished: z.boolean().optional(),
           isFeatured: z.boolean().optional(),
           compareAtPriceUsd: z.number().min(0).max(10_000_000).nullable().optional(),

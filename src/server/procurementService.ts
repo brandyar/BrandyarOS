@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   activities,
@@ -315,6 +315,260 @@ export async function deleteProductCategoryRecord(
   return getWorkspaceState(workspaceId);
 }
 
+export async function updateProductCategoryRecord(
+  auth: AuthContext,
+  categoryId: string,
+  input: { nameFa?: string; nameEn?: string; slug?: string },
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  const workspaceId = auth.workspaceId;
+
+  await db.transaction(async (tx) => {
+    await assertModuleActive(tx, workspaceId, 'inventory');
+    const [existing] = await tx
+      .select()
+      .from(productCategories)
+      .where(
+        and(
+          eq(productCategories.workspaceId, workspaceId),
+          eq(productCategories.id, categoryId),
+        ),
+      )
+      .limit(1);
+    if (!existing) throw new Error('Product category not found.');
+
+    const nextNameFa = input.nameFa?.trim() || existing.nameFa;
+    const nextNameEn = input.nameEn?.trim() || existing.nameEn;
+    let nextSlug = existing.slug;
+    if (input.slug !== undefined && input.slug.trim()) {
+      const baseSlug = slugifyCategory(input.slug.trim());
+      const others = await tx
+        .select({ id: productCategories.id, slug: productCategories.slug })
+        .from(productCategories)
+        .where(eq(productCategories.workspaceId, workspaceId));
+      const taken = new Set(others.filter((o) => o.id !== categoryId).map((o) => o.slug));
+      nextSlug = baseSlug;
+      let idx = 2;
+      while (taken.has(nextSlug)) {
+        nextSlug = `${baseSlug}-${idx++}`;
+      }
+    }
+
+    await tx
+      .update(productCategories)
+      .set({
+        nameFa: nextNameFa,
+        nameEn: nextNameEn,
+        slug: nextSlug,
+      })
+      .where(
+        and(
+          eq(productCategories.workspaceId, workspaceId),
+          eq(productCategories.id, categoryId),
+        ),
+      );
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'inventory.category.updated',
+    entityType: 'product_category',
+    entityId: categoryId,
+    afterJson: input as Record<string, unknown>,
+    ipAddress,
+  });
+
+  return getWorkspaceState(workspaceId);
+}
+
+export async function deleteCatalogItemRecord(
+  auth: AuthContext,
+  itemId: string,
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  const workspaceId = auth.workspaceId;
+  const [existing] = await db
+    .select()
+    .from(catalogItems)
+    .where(
+      and(eq(catalogItems.workspaceId, workspaceId), eq(catalogItems.id, itemId)),
+    )
+    .limit(1);
+  if (!existing) throw new Error('Catalog item not found.');
+
+  await db
+    .delete(catalogItems)
+    .where(
+      and(eq(catalogItems.workspaceId, workspaceId), eq(catalogItems.id, itemId)),
+    );
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'catalog.item.deleted',
+    entityType: 'catalog_item',
+    entityId: itemId,
+    beforeJson: { sku: existing.sku, nameFa: existing.nameFa },
+    ipAddress,
+  });
+
+  return getWorkspaceState(workspaceId);
+}
+
+export async function bulkCatalogActionRecord(
+  auth: AuthContext,
+  input: {
+    itemIds: string[];
+    action: 'assign_category' | 'restock' | 'adjust_price_percent' | 'set_published' | 'delete';
+    categoryId?: string | null;
+    amount?: number;
+    percent?: number;
+    isPublished?: boolean;
+  },
+  ipAddress: string | null,
+): Promise<{ state: WorkspaceState; affectedCount: number }> {
+  const workspaceId = auth.workspaceId;
+  const uniqueIds = Array.from(new Set(input.itemIds.map((id) => id.trim()).filter(Boolean)));
+  if (uniqueIds.length === 0) {
+    throw new Error('No catalog items selected.');
+  }
+
+  let affectedCount = 0;
+
+  await db.transaction(async (tx) => {
+    await assertModuleActive(tx, workspaceId, 'inventory');
+
+    const matchedItems = await tx
+      .select()
+      .from(catalogItems)
+      .where(
+        and(
+          eq(catalogItems.workspaceId, workspaceId),
+          inArray(catalogItems.id, uniqueIds),
+        ),
+      );
+    if (matchedItems.length === 0) {
+      throw new Error('No matching catalog items found.');
+    }
+    const matchedIds = matchedItems.map((m) => m.id);
+
+    if (input.action === 'assign_category') {
+      const targetCategoryId = input.categoryId?.trim() || null;
+      if (targetCategoryId) {
+        const [cat] = await tx
+          .select({ id: productCategories.id })
+          .from(productCategories)
+          .where(
+            and(
+              eq(productCategories.workspaceId, workspaceId),
+              eq(productCategories.id, targetCategoryId),
+            ),
+          )
+          .limit(1);
+        if (!cat) throw new Error('Product category not found.');
+      }
+      await tx
+        .update(catalogItems)
+        .set({ categoryId: targetCategoryId })
+        .where(
+          and(
+            eq(catalogItems.workspaceId, workspaceId),
+            inArray(catalogItems.id, matchedIds),
+          ),
+        );
+      affectedCount = matchedIds.length;
+    } else if (input.action === 'set_published') {
+      const nextPub = Boolean(input.isPublished);
+      await tx
+        .update(catalogItems)
+        .set({ isPublished: nextPub })
+        .where(
+          and(
+            eq(catalogItems.workspaceId, workspaceId),
+            inArray(catalogItems.id, matchedIds),
+          ),
+        );
+      affectedCount = matchedIds.length;
+    } else if (input.action === 'adjust_price_percent') {
+      const pct = input.percent ?? 0;
+      if (!Number.isFinite(pct) || pct < -90 || pct > 1000) {
+        throw new Error('Invalid price adjustment percentage.');
+      }
+      const factor = 1 + pct / 100;
+      for (const item of matchedItems) {
+        const nextCents = Math.max(0, Math.round(item.unitPriceCents * factor));
+        await tx
+          .update(catalogItems)
+          .set({ unitPriceCents: nextCents })
+          .where(
+            and(
+              eq(catalogItems.workspaceId, workspaceId),
+              eq(catalogItems.id, item.id),
+            ),
+          );
+        affectedCount += 1;
+      }
+    } else if (input.action === 'restock') {
+      const qty = Math.max(1, Math.min(100_000, Math.floor(input.amount ?? 5)));
+      const defaultWhId = await ensureDefaultWarehouseTx(tx, workspaceId);
+      for (const item of matchedItems) {
+        if (!item.trackInventory || item.itemType !== 'PHYSICAL_PRODUCT') {
+          continue;
+        }
+        await upsertWarehouseStockDeltaTx(tx, {
+          workspaceId,
+          warehouseId: defaultWhId,
+          catalogItemId: item.id,
+          variantId: null,
+          deltaOnHand: qty,
+        });
+        await syncCatalogOnHandTx(tx, workspaceId, item.id, qty);
+        affectedCount += 1;
+      }
+    } else if (input.action === 'delete') {
+      await tx
+        .delete(catalogItems)
+        .where(
+          and(
+            eq(catalogItems.workspaceId, workspaceId),
+            inArray(catalogItems.id, matchedIds),
+          ),
+        );
+      affectedCount = matchedIds.length;
+    }
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: `catalog.bulk.${input.action}`,
+    entityType: 'catalog_item',
+    entityId: `bulk:${affectedCount}`,
+    afterJson: {
+      action: input.action,
+      affectedCount,
+      categoryId: input.categoryId ?? null,
+      amount: input.amount,
+      percent: input.percent,
+      isPublished: input.isPublished,
+    },
+    ipAddress,
+  });
+
+  const state = await getWorkspaceState(workspaceId);
+  return { state, affectedCount };
+}
+
 export async function updateCatalogItemRecord(
   auth: AuthContext,
   itemId: string,
@@ -324,6 +578,7 @@ export async function updateCatalogItemRecord(
     costPriceUsd?: number;
     unitPriceUsd?: number;
     reorderPoint?: number;
+    isPublished?: boolean;
   },
   ipAddress: string | null,
 ): Promise<WorkspaceState> {
@@ -377,6 +632,10 @@ export async function updateCatalogItemRecord(
           patch.reorderPoint !== undefined
             ? Math.max(0, Math.floor(patch.reorderPoint))
             : existing.reorderPoint,
+        isPublished:
+          patch.isPublished !== undefined
+            ? patch.isPublished
+            : existing.isPublished,
       })
       .where(
         and(eq(catalogItems.workspaceId, workspaceId), eq(catalogItems.id, itemId)),

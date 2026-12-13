@@ -359,7 +359,16 @@ pub fn run() {
                     ),
                 );
 
-                match app.shell().sidecar("binaries/brandyar-server") {
+                if let Ok(exe_path) = std::env::current_exe() {
+                    append_log(
+                        &data_dir,
+                        &format!("[startup] current_exe={}", exe_path.display()),
+                    );
+                }
+
+                // Tauri bundles externalBin ("binaries/brandyar-server") directly next to the main executable
+                // with the directory prefix stripped, so sidecar() MUST receive the base name "brandyar-server".
+                match app.shell().sidecar("brandyar-server") {
                     Ok(cmd) => {
                         let sidecar = cmd
                             .env("NODE_ENV", "production")

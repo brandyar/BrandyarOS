@@ -130,6 +130,8 @@ interface StorefrontRendererProps {
   onSelectPost?: (slug: string | null) => void;
   activeProductSlug?: string | null;
   onSelectProduct?: (slug: string | null) => void;
+  activeCategorySlug?: string | null;
+  onSelectCategory?: (slug: string | null) => void;
   categories: Array<{
     id: string;
     name: { fa: string; en: string };
@@ -196,6 +198,8 @@ export function StorefrontRenderer({
   onSelectPost,
   activeProductSlug,
   onSelectProduct,
+  activeCategorySlug,
+  onSelectCategory,
   categories,
   products,
   locale,
@@ -215,7 +219,37 @@ export function StorefrontRenderer({
   const ForwardArrow = isRtl ? ArrowLeft : ArrowRight;
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
+  const [localCategoryId, setLocalCategoryId] = useState<string>('all');
+
+  const categoryById = useMemo(
+    () => new Map(categories.map((c) => [c.id, c])),
+    [categories],
+  );
+
+  const selectedCategoryId = useMemo(() => {
+    if (activeCategorySlug !== undefined) {
+      if (!activeCategorySlug) return 'all';
+      const normalized = activeCategorySlug.trim().toLowerCase();
+      const matched = categories.find(
+        (c) => c.slug.toLowerCase() === normalized || c.id === activeCategorySlug,
+      );
+      return matched ? matched.id : 'all';
+    }
+    return localCategoryId;
+  }, [activeCategorySlug, categories, localCategoryId]);
+
+  const setSelectedCategoryId = (nextId: string) => {
+    if (onSelectCategory) {
+      if (nextId === 'all') {
+        onSelectCategory(null);
+      } else {
+        const cat = categoryById.get(nextId);
+        onSelectCategory(cat ? cat.slug : nextId);
+      }
+    } else {
+      setLocalCategoryId(nextId);
+    }
+  };
   const [cart, setCart] = useState<CartEntry[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [variantModalProduct, setVariantModalProduct] =
@@ -821,6 +855,80 @@ export function StorefrontRenderer({
             );
           })}
         </nav>
+      )}
+
+      {/* Auto-Synced Storefront Category Strip (always powered by Inventory Categories) */}
+      {categories.length > 0 && (
+        <div
+          className="border-b"
+          style={{
+            backgroundColor: theme.subtleSurfaceBg,
+            borderColor: theme.borderColor,
+          }}
+        >
+          <div className="max-w-[1280px] mx-auto px-3.5 @xl:px-6 @4xl:px-10 py-2 flex items-center gap-1.5 overflow-x-auto">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCategoryId('all');
+                handleSelectProduct(null);
+                handleSelectPost(null);
+                if (onSelectPage && activePageSlug !== 'home') {
+                  onSelectPage('home');
+                } else {
+                  scrollToCatalog();
+                }
+              }}
+              className={`h-7 px-3 text-[12px] font-medium whitespace-nowrap shrink-0 border transition-colors ${btnRadius}`}
+              style={{
+                backgroundColor:
+                  selectedCategoryId === 'all' && !activeProduct
+                    ? accent
+                    : theme.surfaceBg,
+                borderColor:
+                  selectedCategoryId === 'all' && !activeProduct
+                    ? accent
+                    : theme.borderColor,
+                color:
+                  selectedCategoryId === 'all' && !activeProduct
+                    ? '#ffffff'
+                    : theme.textPrimary,
+              }}
+            >
+              {t(locale, 'storeAllCategories')}
+            </button>
+            {categories.map((cat) => {
+              const isSelected = selectedCategoryId === cat.id && !activeProduct;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategoryId(cat.id);
+                    handleSelectProduct(null);
+                    handleSelectPost(null);
+                    if (onSelectPage && activePageSlug !== 'home') {
+                      onSelectPage('home');
+                    } else {
+                      scrollToCatalog();
+                    }
+                  }}
+                  className={`h-7 px-3 text-[12px] font-medium whitespace-nowrap shrink-0 border inline-flex items-center gap-1.5 transition-colors ${btnRadius}`}
+                  style={{
+                    backgroundColor: isSelected ? accent : theme.surfaceBg,
+                    borderColor: isSelected ? accent : theme.borderColor,
+                    color: isSelected ? '#ffffff' : theme.textPrimary,
+                  }}
+                >
+                  <span>{pickText(cat.name, locale)}</span>
+                  <span className="text-[10.5px] opacity-70 tabular-nums">
+                    ({cat.productCount})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       )}
 
       {/* Dedicated Product Detail Page OR Modular Section Blocks */}
@@ -1924,10 +2032,23 @@ export function StorefrontRenderer({
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center justify-between gap-2">
                                   <div
-                                    className="text-[11px] font-mono tracking-tight truncate"
+                                    className="text-[11px] font-mono tracking-tight truncate flex items-center gap-1.5"
                                     style={{ color: theme.textMuted }}
                                   >
-                                    {product.sku}
+                                    <span>{product.sku}</span>
+                                    {product.categoryId && categoryById.get(product.categoryId) && (
+                                      <>
+                                        <span>·</span>
+                                        <button
+                                          type="button"
+                                          onClick={() => setSelectedCategoryId(product.categoryId!)}
+                                          className="font-sans font-medium hover:underline truncate"
+                                          style={{ color: accent }}
+                                        >
+                                          {pickText(categoryById.get(product.categoryId)!.name, locale)}
+                                        </button>
+                                      </>
+                                    )}
                                     {product.isFeatured ? ` · ${t(locale, 'storeFeaturedLabel')}` : ''}
                                   </div>
                                   {product.reviewCount && product.reviewCount > 0 ? (
@@ -2085,12 +2206,27 @@ export function StorefrontRenderer({
                             <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                               <div>
                                 <div className="flex items-center justify-between gap-2 text-[11px]">
-                                  <span
-                                    className="font-mono"
-                                    style={{ color: theme.textMuted }}
-                                  >
-                                    {product.sku}
-                                  </span>
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span
+                                      className="font-mono shrink-0"
+                                      style={{ color: theme.textMuted }}
+                                    >
+                                      {product.sku}
+                                    </span>
+                                    {product.categoryId && categoryById.get(product.categoryId) && (
+                                      <>
+                                        <span style={{ color: theme.textMuted }}>·</span>
+                                        <button
+                                          type="button"
+                                          onClick={() => setSelectedCategoryId(product.categoryId!)}
+                                          className="font-medium hover:underline truncate"
+                                          style={{ color: accent }}
+                                        >
+                                          {pickText(categoryById.get(product.categoryId)!.name, locale)}
+                                        </button>
+                                      </>
+                                    )}
+                                  </div>
                                   <div className="flex items-center gap-2">
                                     {product.reviewCount && product.reviewCount > 0 ? (
                                       <button

@@ -2,7 +2,7 @@ import type { UiKey } from './i18n';
 import type { NavSection } from '../types/os';
 
 export type CrmTab = 'pipeline' | 'directory';
-export type InventoryTab = 'catalog' | 'warehouses' | 'purchaseOrders';
+export type InventoryTab = 'catalog' | 'categories' | 'warehouses' | 'purchaseOrders';
 export type ProjectsTab = 'kanban' | 'list' | 'timeline' | 'time';
 export type HrTab =
   | 'employees'
@@ -110,6 +110,7 @@ export function getSectionSubmenus(
     case 'inventory':
       return [
         { id: 'catalog', labelKey: 'invTabCatalog' },
+        { id: 'categories', labelKey: 'invTabCategories' },
         { id: 'warehouses', labelKey: 'invTabWarehouses' },
         { id: 'purchaseOrders', labelKey: 'invTabPurchaseOrders' },
       ];

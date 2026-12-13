@@ -304,7 +304,8 @@ export function CrmView({
         contactPerson: r.contactPerson.trim() || undefined,
       }))
       .filter((r) => r.number.length > 0);
-    const primaryPhone = validPhones[0]?.number || '+98 21 0000 0000';
+    const isIranPack = state.config.countryPack === 'pack-ir-essentials';
+    const primaryPhone = validPhones[0]?.number || (isIranPack ? '+98 21 0000 0000' : '—');
     createParty({
       nameFa: nameFa.trim() || nameEn.trim(),
       nameEn: nameEn.trim() || nameFa.trim(),
@@ -316,8 +317,8 @@ export function CrmView({
         validPhones.length > 0
           ? validPhones
           : [{ number: primaryPhone, role: '' }],
-      cityFa: city.trim() || 'تهران',
-      cityEn: city.trim() || 'Tehran',
+      cityFa: city.trim() || (isIranPack ? 'تهران' : '—'),
+      cityEn: city.trim() || (isIranPack ? 'Tehran' : '—'),
       roles: [role],
       source: partySource,
       leadScore: role === 'customer' ? 85 : 55,
