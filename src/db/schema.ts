@@ -59,6 +59,14 @@ export const users = pgTable('users', {
   passwordHash: text('password_hash').notNull(),
   isPlatformAdmin: boolean('is_platform_admin').notNull().default(false),
   status: text('status').notNull().default('active'), // 'active' | 'suspended'
+  subscriptionPlan: text('subscription_plan').notNull().default('free'), // 'free' | 'pro' | 'enterprise'
+  subscriptionStatus: text('subscription_status').notNull().default('active'), // 'active' | 'trial' | 'expired' | 'cancelled'
+  subscriptionExpiresAt: timestamp('subscription_expires_at', { withTimezone: true }),
+  desktopOnlineAccess: boolean('desktop_online_access').notNull().default(false),
+  maxSeatsOverride: integer('max_seats_override'),
+  registeredVia: text('registered_via').notNull().default('web'), // 'web' | 'desktop_offline' | 'desktop_online' | 'admin'
+  lastDesktopSyncAt: timestamp('last_desktop_sync_at', { withTimezone: true }),
+  subscriptionNotes: text('subscription_notes'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
@@ -69,6 +77,10 @@ export const organizations = pgTable('organizations', {
   nameEn: text('name_en').notNull(),
   country: text('country').notNull().default('IR'),
   status: text('status').notNull().default('active'), // 'active' | 'suspended'
+  subscriptionPlan: text('subscription_plan').notNull().default('free'), // 'free' | 'pro' | 'enterprise'
+  subscriptionStatus: text('subscription_status').notNull().default('active'), // 'active' | 'trial' | 'expired' | 'cancelled'
+  subscriptionExpiresAt: timestamp('subscription_expires_at', { withTimezone: true }),
+  maxSeats: integer('max_seats').notNull().default(3),
   ownerUserId: text('owner_user_id').references(() => users.id, {
     onDelete: 'set null',
   }),

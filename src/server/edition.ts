@@ -48,10 +48,123 @@ export function getActiveDbDriver(): DatabaseDriver {
   return 'postgres';
 }
 
+export type DesktopConnectionMode = 'offline' | 'online';
+
+export interface DesktopConfigFile {
+  port?: number;
+  lanEnabled?: boolean;
+  maxSeats?: number;
+  autoCheckUpdates?: boolean;
+  connectionMode?: DesktopConnectionMode;
+  cloudServerUrl?: string;
+}
+
+const DEFAULT_CLOUD_SERVER_URL = 'https://app.brandyar.ir';
+
 export function getDesktopDataDir(): string {
   const configured = process.env.BRANDYAR_DATA_DIR?.trim();
   if (configured) return path.resolve(configured);
   return path.resolve(process.cwd(), '.brandyar-desktop-data');
+}
+
+export function getDesktopConfigPath(): string {
+  return path.join(getDesktopDataDir(), 'desktop-config.json');
+}
+
+export function readDesktopConfigFile(): DesktopConfigFile {
+  try {
+    const cfgPath = getDesktopConfigPath();
+    if (!fs.existsSync(cfgPath)) return {};
+    const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as DesktopConfigFile;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function writeDesktopConfigFile(
+  patch: Partial<DesktopConfigFile>,
+): DesktopConfigFile {
+  const dir = getDesktopDataDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const current = readDesktopConfigFile();
+  const next: DesktopConfigFile = {
+    port: current.port ?? Number(process.env.PORT || 38420),
+    lanEnabled: current.lanEnabled ?? false,
+    maxSeats: current.maxSeats ?? Number(process.env.BRANDYAR_MAX_SEATS || 3),
+    autoCheckUpdates: current.autoCheckUpdates ?? true,
+    connectionMode: current.connectionMode ?? 'offline',
+    cloudServerUrl: current.cloudServerUrl ?? getDefaultCloudServerUrl(),
+    ...patch,
+  };
+  fs.writeFileSync(getDesktopConfigPath(), JSON.stringify(next, null, 2), 'utf-8');
+  return next;
+}
+
+export function validateCloudServerUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  if (!trimmed) {
+    throw new Error('Cloud server URL is required.');
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error('Cloud server URL must be a valid URL (e.g. https://app.brandyar.ir).');
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('Cloud server URL must not contain embedded credentials.');
+  }
+  const hostname = parsed.hostname.toLowerCase();
+  const blockedHosts = new Set([
+    '0.0.0.0',
+    '::',
+    '[::]',
+    '169.254.169.254',
+    'metadata.google.internal',
+    'metadata.goog',
+  ]);
+  if (blockedHosts.has(hostname) || hostname.startsWith('169.254.')) {
+    throw new Error('Cloud server host is not allowed.');
+  }
+  const isLocalDevHost = hostname === 'localhost' || hostname === '127.0.0.1';
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLocalDevHost)) {
+    throw new Error('Cloud server URL must use HTTPS (or http://localhost for local development).');
+  }
+  return `${parsed.origin}${parsed.pathname === '/' ? '' : parsed.pathname.replace(/\/+$/, '')}`;
+}
+
+function getDefaultCloudServerUrl(): string {
+  const fromEnv =
+    process.env.BRANDYAR_CLOUD_URL?.trim() ||
+    (!isDesktopEdition() ? process.env.APP_URL?.trim() : '');
+  if (fromEnv) {
+    try {
+      return validateCloudServerUrl(fromEnv);
+    } catch {
+      // fall back to default
+    }
+  }
+  return DEFAULT_CLOUD_SERVER_URL;
+}
+
+let runtimeLanOverride: boolean | null = null;
+let runtimeCloudUrlOverride: string | null = null;
+let runtimeConnectionModeOverride: DesktopConnectionMode | null = null;
+
+export interface LanToggleResult {
+  lanEnabled: boolean;
+  lanUrls: string[];
+  liveApplied: boolean;
+  restartRequired: boolean;
+  message?: string;
+}
+
+type LanToggleController = (enabled: boolean) => Promise<LanToggleResult>;
+let activeLanController: LanToggleController | null = null;
+
+export function setLanToggleController(controller: LanToggleController): void {
+  activeLanController = controller;
 }
 
 export function getPgliteDataDir(): string {
@@ -68,16 +181,91 @@ export function isModuleAllowedInEdition(
 
 export function getDesktopMaxSeats(): number | null {
   if (!isDesktopEdition()) return null;
-  const raw = Number(process.env.BRANDYAR_MAX_SEATS || 3);
+  const fromCfg = readDesktopConfigFile().maxSeats;
+  const raw = Number(fromCfg ?? process.env.BRANDYAR_MAX_SEATS ?? 3);
   if (!Number.isFinite(raw) || raw < 1) return 3;
   return Math.min(25, Math.floor(raw));
 }
 
 export function isLanSharingEnabled(): boolean {
   if (!isDesktopEdition()) return true;
+  if (runtimeLanOverride !== null) return runtimeLanOverride;
+  const cfg = readDesktopConfigFile();
+  if (typeof cfg.lanEnabled === 'boolean') return cfg.lanEnabled;
   const flag = (process.env.BRANDYAR_LAN_ENABLED || '').toLowerCase().trim();
   if (flag === 'true' || flag === '1') return true;
   return (process.env.BRANDYAR_BIND_HOST || '').trim() === '0.0.0.0';
+}
+
+export function setRuntimeLanFlag(enabled: boolean): void {
+  runtimeLanOverride = enabled;
+}
+
+export async function toggleDesktopLanSharing(
+  enabled: boolean,
+  port: number,
+): Promise<LanToggleResult> {
+  runtimeLanOverride = enabled;
+  try {
+    writeDesktopConfigFile({ lanEnabled: enabled });
+  } catch (err) {
+    console.warn('[desktop-lan] Failed to write desktop-config.json:', err);
+  }
+
+  if (activeLanController) {
+    return activeLanController(enabled);
+  }
+
+  return {
+    lanEnabled: enabled,
+    lanUrls: enabled ? getLanUrls(port) : [],
+    liveApplied: false,
+    restartRequired: true,
+    message: 'LAN setting saved. Restart Brandyar Desktop to rebind network interfaces.',
+  };
+}
+
+export function getDesktopCloudServerUrl(): string {
+  if (runtimeCloudUrlOverride) return runtimeCloudUrlOverride;
+  const cfg = readDesktopConfigFile();
+  if (cfg.cloudServerUrl) {
+    try {
+      return validateCloudServerUrl(cfg.cloudServerUrl);
+    } catch {
+      // fall through
+    }
+  }
+  return getDefaultCloudServerUrl();
+}
+
+export function setDesktopCloudServerUrl(rawUrl: string): string {
+  const valid = validateCloudServerUrl(rawUrl);
+  runtimeCloudUrlOverride = valid;
+  try {
+    writeDesktopConfigFile({ cloudServerUrl: valid });
+  } catch (err) {
+    console.warn('[desktop-cloud] Failed to write desktop-config.json:', err);
+  }
+  return valid;
+}
+
+export function getDesktopConnectionMode(): DesktopConnectionMode {
+  if (!isDesktopEdition()) return 'online';
+  if (runtimeConnectionModeOverride) return runtimeConnectionModeOverride;
+  const cfg = readDesktopConfigFile();
+  return cfg.connectionMode === 'online' ? 'online' : 'offline';
+}
+
+export function setDesktopConnectionMode(
+  mode: DesktopConnectionMode,
+): DesktopConnectionMode {
+  runtimeConnectionModeOverride = mode;
+  try {
+    writeDesktopConfigFile({ connectionMode: mode });
+  } catch (err) {
+    console.warn('[desktop-mode] Failed to write desktop-config.json:', err);
+  }
+  return mode;
 }
 
 export function getServerBindHost(): string {

@@ -25,7 +25,10 @@ import {
   type PublicLeadFormDetails,
   type PublicPlatformConfig,
   type ResetTokenInspection,
+  type SubscriptionPlan,
+  type SubscriptionStatus,
   type SwitchWorkspaceResponse,
+  type UserSubscriptionSummary,
   type WorkspaceGovernance,
   type WorkspaceSummary,
 } from '../lib/api';
@@ -173,6 +176,7 @@ interface RegisterInput {
   workspaceName: string;
   preset: 'iran' | 'global';
   includeDemoData?: boolean;
+  cloudServerUrl?: string;
 }
 
 interface LoginInput {
@@ -446,8 +450,46 @@ interface WorkspaceContextValue {
   ) => Promise<PlatformOverview>;
   adminUpdateUser: (
     userId: string,
-    patch: { status?: 'active' | 'suspended'; isPlatformAdmin?: boolean },
+    patch: {
+      fullName?: string;
+      status?: 'active' | 'suspended';
+      isPlatformAdmin?: boolean;
+      subscriptionPlan?: SubscriptionPlan;
+      subscriptionStatus?: SubscriptionStatus;
+      subscriptionExpiresAt?: string | null;
+      desktopOnlineAccess?: boolean;
+      maxSeatsOverride?: number | null;
+      subscriptionNotes?: string | null;
+    },
   ) => Promise<PlatformOverview>;
+  adminCreateUser: (input: {
+    fullName: string;
+    email: string;
+    password: string;
+    organizationName?: string;
+    workspaceName?: string;
+    preset?: 'iran' | 'global';
+    includeDemoData?: boolean;
+    isPlatformAdmin?: boolean;
+    subscriptionPlan?: SubscriptionPlan;
+    subscriptionStatus?: SubscriptionStatus;
+    subscriptionExpiresAt?: string | null;
+    desktopOnlineAccess?: boolean;
+    maxSeatsOverride?: number | null;
+    subscriptionNotes?: string | null;
+  }) => Promise<PlatformOverview>;
+  adminUpdateOrganizationSubscription: (
+    orgId: string,
+    patch: {
+      status?: 'active' | 'suspended';
+      subscriptionPlan?: SubscriptionPlan;
+      subscriptionStatus?: SubscriptionStatus;
+      subscriptionExpiresAt?: string | null;
+      maxSeats?: number;
+      applyToMembers?: boolean;
+    },
+  ) => Promise<PlatformOverview>;
+  updateCurrentUserSubscription: (subscription: UserSubscriptionSummary) => void;
   adminProvisionOrganization: (input: {
     organizationName: string;
     workspaceName: string;
@@ -1389,15 +1431,78 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const adminUpdateUser = async (
     userId: string,
-    patch: { status?: 'active' | 'suspended'; isPlatformAdmin?: boolean },
+    patch: {
+      fullName?: string;
+      status?: 'active' | 'suspended';
+      isPlatformAdmin?: boolean;
+      subscriptionPlan?: SubscriptionPlan;
+      subscriptionStatus?: SubscriptionStatus;
+      subscriptionExpiresAt?: string | null;
+      desktopOnlineAccess?: boolean;
+      maxSeatsOverride?: number | null;
+      subscriptionNotes?: string | null;
+    },
   ) => {
     if (!token) throw new Error('Not authenticated.');
-    return apiRequest<PlatformOverview>(`/api/platform/users/${userId}`, {
+    return apiRequest<PlatformOverview>(`/api/platform/users/${encodeURIComponent(userId)}`, {
       method: 'PATCH',
       token,
       body: patch,
     });
   };
+
+  const adminCreateUser = async (input: {
+    fullName: string;
+    email: string;
+    password: string;
+    organizationName?: string;
+    workspaceName?: string;
+    preset?: 'iran' | 'global';
+    includeDemoData?: boolean;
+    isPlatformAdmin?: boolean;
+    subscriptionPlan?: SubscriptionPlan;
+    subscriptionStatus?: SubscriptionStatus;
+    subscriptionExpiresAt?: string | null;
+    desktopOnlineAccess?: boolean;
+    maxSeatsOverride?: number | null;
+    subscriptionNotes?: string | null;
+  }) => {
+    if (!token) throw new Error('Not authenticated.');
+    return apiRequest<PlatformOverview>('/api/platform/users', {
+      method: 'POST',
+      token,
+      body: input,
+    });
+  };
+
+  const adminUpdateOrganizationSubscription = async (
+    orgId: string,
+    patch: {
+      status?: 'active' | 'suspended';
+      subscriptionPlan?: SubscriptionPlan;
+      subscriptionStatus?: SubscriptionStatus;
+      subscriptionExpiresAt?: string | null;
+      maxSeats?: number;
+      applyToMembers?: boolean;
+    },
+  ) => {
+    if (!token) throw new Error('Not authenticated.');
+    return apiRequest<PlatformOverview>(
+      `/api/platform/organizations/${encodeURIComponent(orgId)}/subscription`,
+      {
+        method: 'PATCH',
+        token,
+        body: patch,
+      },
+    );
+  };
+
+  const updateCurrentUserSubscription = useCallback(
+    (subscription: UserSubscriptionSummary) => {
+      setUser((prev) => (prev ? { ...prev, subscription } : prev));
+    },
+    [],
+  );
 
   const adminProvisionOrganization = async (input: {
     organizationName: string;
@@ -2814,6 +2919,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         fetchPlatformReadiness,
         updatePlatformSettings,
         adminUpdateUser,
+        adminCreateUser,
+        adminUpdateOrganizationSubscription,
+        updateCurrentUserSubscription,
         adminProvisionOrganization,
         fetchAdminLanguages,
         createPlatformLanguage,

@@ -1,5 +1,7 @@
 import 'dotenv/config';
 import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
@@ -12,8 +14,12 @@ import {
 import {
   getActiveDbDriver,
   getAppVersion,
+  getLanUrls,
   getRuntimeEdition,
   getServerBindHost,
+  isDesktopEdition,
+  isLanSharingEnabled,
+  setLanToggleController,
 } from './src/server/edition.ts';
 import { IS_PROD, SERVER_PORT } from './src/server/routes/shared.ts';
 import { registerAuthRoutes } from './src/server/routes/authRoutes.ts';
@@ -33,6 +39,28 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
+
+  // In Desktop edition, immediately enforce loopback-only access whenever LAN sharing is OFF.
+  if (isDesktopEdition()) {
+    app.use((req, res, next) => {
+      if (isLanSharingEnabled()) {
+        next();
+        return;
+      }
+      const remote = req.socket.remoteAddress || '';
+      const isLoopback =
+        remote === '127.0.0.1' ||
+        remote === '::1' ||
+        remote === '::ffff:127.0.0.1';
+      if (isLoopback) {
+        next();
+        return;
+      }
+      res.status(403).json({
+        error: 'Local office network sharing is disabled on this desktop host.',
+      });
+    });
+  }
 
   // Allow larger base64 payloads strictly on file upload endpoints; keep all other endpoints capped at 1mb.
   const uploadJsonParser = express.json({ limit: '16mb' });
@@ -214,6 +242,107 @@ async function startServer() {
   }
 
   const bindHost = getServerBindHost();
+  const primaryBoundAllInterfaces = bindHost === '0.0.0.0' || bindHost === '::';
+  const extraLanServers = new Map<string, http.Server>();
+
+  const listNonLoopbackIpv4 = (): string[] => {
+    const ips: string[] = [];
+    const ifaces = os.networkInterfaces();
+    for (const entries of Object.values(ifaces)) {
+      if (!entries) continue;
+      for (const info of entries) {
+        if (info.family === 'IPv4' && !info.internal && info.address) {
+          ips.push(info.address);
+        }
+      }
+    }
+    return Array.from(new Set(ips));
+  };
+
+  const closeExtraLanServers = async () => {
+    const entries = Array.from(extraLanServers.entries());
+    extraLanServers.clear();
+    await Promise.all(
+      entries.map(
+        ([, srv]) =>
+          new Promise<void>((resolve) => {
+            try {
+              srv.close(() => resolve());
+              if (typeof srv.closeAllConnections === 'function') {
+                srv.closeAllConnections();
+              }
+            } catch {
+              resolve();
+            }
+          }),
+      ),
+    );
+  };
+
+  if (isDesktopEdition()) {
+    setLanToggleController(async (enabled) => {
+      if (!enabled) {
+        await closeExtraLanServers();
+        return {
+          lanEnabled: false,
+          lanUrls: [],
+          liveApplied: true,
+          restartRequired: false,
+        };
+      }
+
+      if (primaryBoundAllInterfaces) {
+        return {
+          lanEnabled: true,
+          lanUrls: getLanUrls(SERVER_PORT),
+          liveApplied: true,
+          restartRequired: false,
+        };
+      }
+
+      const lanIps = listNonLoopbackIpv4();
+      const boundUrls: string[] = [];
+      let failedAny = false;
+
+      for (const ip of lanIps) {
+        if (extraLanServers.has(ip)) {
+          boundUrls.push(`http://${ip}:${SERVER_PORT}`);
+          continue;
+        }
+        const ok = await new Promise<boolean>((resolve) => {
+          const lanSrv = http.createServer(app);
+          const onError = (err: NodeJS.ErrnoException) => {
+            console.warn(`[desktop-lan] Failed to bind ${ip}:${SERVER_PORT}:`, err.message);
+            resolve(false);
+          };
+          lanSrv.once('error', onError);
+          lanSrv.listen(SERVER_PORT, ip, () => {
+            lanSrv.removeListener('error', onError);
+            extraLanServers.set(ip, lanSrv);
+            resolve(true);
+          });
+        });
+        if (ok) {
+          boundUrls.push(`http://${ip}:${SERVER_PORT}`);
+        } else {
+          failedAny = true;
+        }
+      }
+
+      const liveApplied = boundUrls.length > 0 || lanIps.length === 0;
+      return {
+        lanEnabled: true,
+        lanUrls: boundUrls.length > 0 ? boundUrls : getLanUrls(SERVER_PORT),
+        liveApplied,
+        restartRequired: !liveApplied && failedAny,
+        message:
+          !liveApplied && failedAny
+            ? 'Saved LAN setting. Restart Brandyar Desktop to bind local network interfaces.'
+            : undefined,
+      };
+    });
+  }
+
   const server = app.listen(SERVER_PORT, bindHost, () => {
     console.log(
       `Brandyar server (${getRuntimeEdition()} / ${getActiveDbDriver()}) running on http://${bindHost}:${SERVER_PORT}`,
@@ -231,6 +360,7 @@ async function startServer() {
 
   const shutdown = (signal: string) => {
     console.log(`[server] Received ${signal}, shutting down gracefully...`);
+    void closeExtraLanServers();
     server.close(() => {
       void closePool()
         .catch(() => undefined)

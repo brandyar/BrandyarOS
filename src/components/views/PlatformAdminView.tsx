@@ -1,17 +1,28 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Building2,
   Check,
   CheckCircle2,
+  Cloud,
   Copy,
+  Crown,
+  Edit3,
+  Laptop,
   Link2,
+  Plus,
   RefreshCw,
+  Search,
   Shield,
+  Users,
+  X,
 } from 'lucide-react';
 import type {
   PlatformOverview,
   PlatformReadinessReport,
+  RegisteredVia,
+  SubscriptionPlan,
+  SubscriptionStatus,
 } from '../../lib/api';
 import { formatDate, pickText } from '../../lib/format';
 import { t, translateError } from '../../lib/i18n';
@@ -24,6 +35,21 @@ interface PlatformAdminViewProps {
   onTabChange?: (tab: PlatformTab) => void;
 }
 
+type PlatformUserRow = PlatformOverview['users'][number];
+type PlatformOrgRow = PlatformOverview['organizations'][number];
+
+function toDateInputValue(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toISOString().slice(0, 10);
+}
+
+function addDaysIsoDate(days: number): string {
+  const d = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+  return d.toISOString().slice(0, 10);
+}
+
 export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
   const {
     state,
@@ -32,11 +58,14 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
     fetchPlatformReadiness,
     updatePlatformSettings,
     adminUpdateUser,
+    adminCreateUser,
+    adminUpdateOrganizationSubscription,
     adminProvisionOrganization,
     adminIssueResetLink,
   } = useWorkspace();
 
   const { locale, calendar } = state.config;
+  const isFa = locale === 'fa';
 
   const [localTab] = useState<PlatformTab>('policies');
   const tab = activeTab ?? localTab;
@@ -45,7 +74,13 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
   const [checkingReadiness, setCheckingReadiness] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [savingPolicy, setSavingPolicy] = useState(false);
+
+  // Filters for Users & Subscriptions
+  const [userSearch, setUserSearch] = useState('');
+  const [planFilter, setPlanFilter] = useState<'all' | SubscriptionPlan>('all');
+  const [originFilter, setOriginFilter] = useState<'all' | RegisteredVia>('all');
 
   // Provision new client organization form
   const [orgName, setOrgName] = useState('');
@@ -69,6 +104,47 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
   } | null>(null);
   const [issuingResetUserId, setIssuingResetUserId] = useState<string | null>(null);
 
+  // Edit User & Subscription Modal state
+  const [editingUser, setEditingUser] = useState<PlatformUserRow | null>(null);
+  const [editFullName, setEditFullName] = useState('');
+  const [editStatus, setEditStatus] = useState<'active' | 'suspended'>('active');
+  const [editIsAdmin, setEditIsAdmin] = useState(false);
+  const [editPlan, setEditPlan] = useState<SubscriptionPlan>('free');
+  const [editSubStatus, setEditSubStatus] = useState<SubscriptionStatus>('active');
+  const [editExpiresDate, setEditExpiresDate] = useState('');
+  const [editDesktopOnline, setEditDesktopOnline] = useState(false);
+  const [editMaxSeats, setEditMaxSeats] = useState('');
+  const [editNotes, setEditNotes] = useState('');
+  const [savingUserEdit, setSavingUserEdit] = useState(false);
+
+  // Create User Modal state
+  const [showCreateUser, setShowCreateUser] = useState(false);
+  const [newFullName, setNewFullName] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [newOrgName, setNewOrgName] = useState('');
+  const [newWsName, setNewWsName] = useState('');
+  const [newPreset, setNewPreset] = useState<'iran' | 'global'>(
+    locale === 'fa' ? 'iran' : 'global',
+  );
+  const [newPlan, setNewPlan] = useState<SubscriptionPlan>('free');
+  const [newSubStatus, setNewSubStatus] = useState<SubscriptionStatus>('active');
+  const [newExpiresDate, setNewExpiresDate] = useState('');
+  const [newDesktopOnline, setNewDesktopOnline] = useState(false);
+  const [newIsAdmin, setNewIsAdmin] = useState(false);
+  const [newNotes, setNewNotes] = useState('');
+  const [creatingUser, setCreatingUser] = useState(false);
+
+  // Edit Organization Subscription Modal state
+  const [editingOrg, setEditingOrg] = useState<PlatformOrgRow | null>(null);
+  const [orgEditStatus, setOrgEditStatus] = useState<'active' | 'suspended'>('active');
+  const [orgEditPlan, setOrgEditPlan] = useState<SubscriptionPlan>('free');
+  const [orgEditSubStatus, setOrgEditSubStatus] = useState<SubscriptionStatus>('active');
+  const [orgEditExpiresDate, setOrgEditExpiresDate] = useState('');
+  const [orgEditMaxSeats, setOrgEditMaxSeats] = useState('3');
+  const [orgApplyToMembers, setOrgApplyToMembers] = useState(true);
+  const [savingOrgEdit, setSavingOrgEdit] = useState(false);
+
   const loadReadiness = useCallback(() => {
     setCheckingReadiness(true);
     fetchPlatformReadiness()
@@ -91,6 +167,159 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
     loadReadiness();
   }, [fetchPlatformOverview, loadReadiness]);
 
+  const openEditUserModal = (u: PlatformUserRow) => {
+    setEditingUser(u);
+    setEditFullName(u.fullName);
+    setEditStatus(u.status);
+    setEditIsAdmin(u.isPlatformAdmin);
+    setEditPlan(u.subscriptionPlan);
+    setEditSubStatus(u.subscriptionStatus);
+    setEditExpiresDate(toDateInputValue(u.subscriptionExpiresAt));
+    setEditDesktopOnline(u.desktopOnlineAccess || u.canUseDesktopOnline);
+    setEditMaxSeats(u.maxSeatsOverride ? String(u.maxSeatsOverride) : '');
+    setEditNotes(u.subscriptionNotes ?? '');
+    setError(null);
+    setSuccessMsg(null);
+  };
+
+  const openEditOrgModal = (org: PlatformOrgRow) => {
+    setEditingOrg(org);
+    setOrgEditStatus(org.status);
+    setOrgEditPlan(org.subscriptionPlan);
+    setOrgEditSubStatus(org.subscriptionStatus);
+    setOrgEditExpiresDate(toDateInputValue(org.subscriptionExpiresAt));
+    setOrgEditMaxSeats(String(org.maxSeats || 3));
+    setOrgApplyToMembers(true);
+    setError(null);
+    setSuccessMsg(null);
+  };
+
+  const handleSaveUserEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    setSavingUserEdit(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const parsedSeats = editMaxSeats.trim()
+        ? Number.parseInt(editMaxSeats.trim(), 10)
+        : null;
+      const updated = await adminUpdateUser(editingUser.id, {
+        fullName: editFullName.trim(),
+        status: editStatus,
+        isPlatformAdmin: editIsAdmin,
+        subscriptionPlan: editPlan,
+        subscriptionStatus: editSubStatus,
+        subscriptionExpiresAt: editExpiresDate
+          ? new Date(`${editExpiresDate}T23:59:59.000Z`).toISOString()
+          : null,
+        desktopOnlineAccess: editDesktopOnline,
+        maxSeatsOverride:
+          parsedSeats && Number.isFinite(parsedSeats) && parsedSeats > 0
+            ? parsedSeats
+            : null,
+        subscriptionNotes: editNotes.trim() || null,
+      });
+      setOverview(updated);
+      setEditingUser(null);
+      setSuccessMsg(
+        isFa
+          ? 'تنظیمات کاربر و اشتراک با موفقیت ذخیره شد.'
+          : 'User account and subscription updated.',
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Failed to update user account.',
+      );
+    } finally {
+      setSavingUserEdit(false);
+    }
+  };
+
+  const handleCreateUserSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreatingUser(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const updated = await adminCreateUser({
+        fullName: newFullName.trim(),
+        email: newEmail.trim(),
+        password: newPassword,
+        organizationName: newOrgName.trim() || undefined,
+        workspaceName: newWsName.trim() || undefined,
+        preset: newPreset,
+        includeDemoData: false,
+        isPlatformAdmin: newIsAdmin,
+        subscriptionPlan: newPlan,
+        subscriptionStatus: newSubStatus,
+        subscriptionExpiresAt: newExpiresDate
+          ? new Date(`${newExpiresDate}T23:59:59.000Z`).toISOString()
+          : null,
+        desktopOnlineAccess: newDesktopOnline,
+        subscriptionNotes: newNotes.trim() || null,
+      });
+      setOverview(updated);
+      setShowCreateUser(false);
+      setNewFullName('');
+      setNewEmail('');
+      setNewPassword('');
+      setNewOrgName('');
+      setNewWsName('');
+      setNewPlan('free');
+      setNewSubStatus('active');
+      setNewExpiresDate('');
+      setNewDesktopOnline(false);
+      setNewIsAdmin(false);
+      setNewNotes('');
+      setSuccessMsg(
+        isFa ? 'کاربر جدید با موفقیت ساخته شد.' : 'User account created successfully.',
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Failed to create user account.',
+      );
+    } finally {
+      setCreatingUser(false);
+    }
+  };
+
+  const handleSaveOrgEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingOrg) return;
+    setSavingOrgEdit(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const seats = Math.max(1, Number.parseInt(orgEditMaxSeats, 10) || 3);
+      const updated = await adminUpdateOrganizationSubscription(editingOrg.id, {
+        status: orgEditStatus,
+        subscriptionPlan: orgEditPlan,
+        subscriptionStatus: orgEditSubStatus,
+        subscriptionExpiresAt: orgEditExpiresDate
+          ? new Date(`${orgEditExpiresDate}T23:59:59.000Z`).toISOString()
+          : null,
+        maxSeats: seats,
+        applyToMembers: orgApplyToMembers,
+      });
+      setOverview(updated);
+      setEditingOrg(null);
+      setSuccessMsg(
+        isFa
+          ? 'اشتراک سازمان با موفقیت به‌روزرسانی شد.'
+          : 'Organization subscription updated.',
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to update organization subscription.',
+      );
+    } finally {
+      setSavingOrgEdit(false);
+    }
+  };
+
   const handlePolicyPatch = async (
     patch: Partial<PlatformOverview['settings']>,
   ) => {
@@ -110,9 +339,10 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
 
   const handleUserAction = async (
     targetUserId: string,
-    patch: { status?: 'active' | 'suspended'; isPlatformAdmin?: boolean },
+    patch: Parameters<typeof adminUpdateUser>[1],
   ) => {
     setError(null);
+    setSuccessMsg(null);
     try {
       const updated = await adminUpdateUser(targetUserId, patch);
       setOverview(updated);
@@ -165,6 +395,84 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
     }
   };
 
+  const filteredUsers = useMemo(() => {
+    if (!overview) return [];
+    const q = userSearch.trim().toLowerCase();
+    return overview.users.filter((u) => {
+      if (planFilter !== 'all' && u.effectivePlan !== planFilter) return false;
+      if (originFilter !== 'all' && u.registeredVia !== originFilter) return false;
+      if (!q) return true;
+      return (
+        u.fullName.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        (u.subscriptionNotes ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [overview, userSearch, planFilter, originFilter]);
+
+  const planBadge = (plan: SubscriptionPlan) => {
+    if (plan === 'enterprise') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11.5px] font-semibold rounded-full bg-purple-50 text-purple-700 border border-purple-200">
+          <Crown className="w-3 h-3" />
+          {isFa ? 'سازمانی' : 'Enterprise'}
+        </span>
+      );
+    }
+    if (plan === 'pro') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11.5px] font-semibold rounded-full bg-[#0071e3]/10 text-[#0071e3] border border-[#0071e3]/25">
+          <Crown className="w-3 h-3" />
+          {isFa ? 'پرو (Pro)' : 'Pro'}
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center px-2.5 py-0.5 text-[11.5px] font-medium rounded-full bg-[#f5f5f7] text-[#6e6e73] border border-[#d2d2d7]/70">
+        {isFa ? 'رایگان' : 'Free'}
+      </span>
+    );
+  };
+
+  const originBadge = (via: RegisteredVia) => {
+    if (via === 'desktop_offline') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11.5px] text-[#424245]">
+          <Laptop className="w-3 h-3 text-[#6e6e73]" />
+          {isFa ? 'دسکتاپ آفلاین' : 'Desktop Offline'}
+        </span>
+      );
+    }
+    if (via === 'desktop_online') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11.5px] text-[#0071e3]">
+          <Cloud className="w-3 h-3" />
+          {isFa ? 'دسکتاپ آنلاین' : 'Desktop Online'}
+        </span>
+      );
+    }
+    if (via === 'admin') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11.5px] text-[#6e6e73]">
+          <Shield className="w-3 h-3" />
+          {isFa ? 'پنل مدیریت' : 'Admin'}
+        </span>
+      );
+    }
+    return (
+      <span className="text-[11.5px] text-[#6e6e73]">
+        {isFa ? 'وب' : 'Web'}
+      </span>
+    );
+  };
+
+  const subStatusLabel = (status: SubscriptionStatus) => {
+    if (status === 'trial') return isFa ? 'آزمایشی' : 'Trial';
+    if (status === 'expired') return isFa ? 'منقضی' : 'Expired';
+    if (status === 'cancelled') return isFa ? 'لغوشده' : 'Cancelled';
+    return isFa ? 'فعال' : 'Active';
+  };
+
   if (loading && !overview) {
     return (
       <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-8 text-[14px] text-[#6e6e73]">
@@ -192,7 +500,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-[#272729]">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 pt-2 border-t border-[#272729]">
           {[
             {
               label: t(locale, 'statOrganizations'),
@@ -207,6 +515,14 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
               value: overview?.stats.users ?? 0,
             },
             {
+              label: t(locale, 'statProUsers'),
+              value: overview?.stats.proUsers ?? 0,
+            },
+            {
+              label: t(locale, 'statDesktopUsers'),
+              value: overview?.stats.desktopUsers ?? 0,
+            },
+            {
               label: t(locale, 'statPendingInvites'),
               value: overview?.stats.pendingInvitations ?? 0,
             },
@@ -215,8 +531,8 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
               key={stat.label}
               className="bg-[#1d1d1f] rounded-[14px] px-4 py-3.5"
             >
-              <div className="text-[12px] text-[#a1a1a6]">{stat.label}</div>
-              <div className="font-display text-[26px] font-semibold tabular-nums mt-1">
+              <div className="text-[11.5px] text-[#a1a1a6] truncate">{stat.label}</div>
+              <div className="font-display text-[24px] font-semibold tabular-nums mt-1">
                 {stat.value}
               </div>
             </div>
@@ -230,12 +546,26 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
         </div>
       )}
 
+      {successMsg && (
+        <div className="p-3.5 text-[13px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-[14px] flex items-center justify-between gap-2">
+          <span>{successMsg}</span>
+          <button
+            type="button"
+            onClick={() => setSuccessMsg(null)}
+            className="text-emerald-700 hover:text-emerald-900"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f] tracking-tight">
         {t(
           locale,
           (
             {
               policies: 'platformTabPolicies',
+              subscriptions: 'platformTabSubscriptions',
               organizations: 'platformTabOrganizations',
               users: 'platformTabUsers',
               languages: 'platformTabLanguages',
@@ -509,7 +839,310 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
         </div>
       )}
 
-      {/* Tab 2: Organizations & Provisioning */}
+      {/* Tab 2: Subscriptions Management */}
+      {tab === 'subscriptions' && overview && (
+        <div className="space-y-6">
+          {/* Subscription Tier Breakdown */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {[
+              {
+                label: isFa ? 'کاربران رایگان (آفلاین)' : 'Free (Offline Only)',
+                count: overview.users.filter((u) => u.effectivePlan === 'free').length,
+                tone: 'text-[#1d1d1f]',
+              },
+              {
+                label: isFa ? 'اشتراک پرو (Pro)' : 'Pro Subscribers',
+                count: overview.users.filter((u) => u.effectivePlan === 'pro').length,
+                tone: 'text-[#0071e3]',
+              },
+              {
+                label: isFa ? 'اشتراک سازمانی' : 'Enterprise',
+                count: overview.users.filter((u) => u.effectivePlan === 'enterprise')
+                  .length,
+                tone: 'text-purple-700',
+              },
+              {
+                label: isFa ? 'دسترسی آنلاین دسکتاپ' : 'Desktop Online Enabled',
+                count: overview.users.filter((u) => u.canUseDesktopOnline).length,
+                tone: 'text-emerald-700',
+              },
+            ].map((card) => (
+              <div
+                key={card.label}
+                className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5"
+              >
+                <div className="text-[12px] text-[#6e6e73]">{card.label}</div>
+                <div
+                  className={`font-display text-[28px] font-semibold tabular-nums mt-1 ${card.tone}`}
+                >
+                  {card.count}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Search & Filter Toolbar */}
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-wrap items-center gap-3">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="w-4 h-4 text-[#6e6e73] absolute start-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+                placeholder={
+                  isFa
+                    ? 'جستجو بر اساس نام، ایمیل یا یادداشت...'
+                    : 'Search by name, email, or notes...'
+                }
+                className="w-full ps-10 pe-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+              />
+            </div>
+            <select
+              value={planFilter}
+              onChange={(e) =>
+                setPlanFilter(e.target.value as 'all' | SubscriptionPlan)
+              }
+              className="px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+            >
+              <option value="all">{isFa ? 'همه پلن‌ها' : 'All Plans'}</option>
+              <option value="free">{isFa ? 'رایگان (Free)' : 'Free'}</option>
+              <option value="pro">{isFa ? 'پرو (Pro)' : 'Pro'}</option>
+              <option value="enterprise">
+                {isFa ? 'سازمانی (Enterprise)' : 'Enterprise'}
+              </option>
+            </select>
+            <select
+              value={originFilter}
+              onChange={(e) =>
+                setOriginFilter(e.target.value as 'all' | RegisteredVia)
+              }
+              className="px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+            >
+              <option value="all">{isFa ? 'همه مبادی ثبت‌نام' : 'All Sources'}</option>
+              <option value="web">{isFa ? 'وب' : 'Web'}</option>
+              <option value="desktop_offline">
+                {isFa ? 'دسکتاپ آفلاین' : 'Desktop Offline'}
+              </option>
+              <option value="desktop_online">
+                {isFa ? 'دسکتاپ آنلاین' : 'Desktop Online'}
+              </option>
+              <option value="admin">{isFa ? 'پنل مدیریت' : 'Admin'}</option>
+            </select>
+          </div>
+
+          {/* User Subscriptions Table */}
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+              <h3 className="font-display text-[15.5px] font-semibold text-[#1d1d1f] flex items-center gap-2">
+                <Crown className="w-4 h-4 text-[#0071e3]" />
+                <span>{isFa ? 'اشتراک کاربران' : 'User Subscriptions'}</span>
+              </h3>
+              <span className="text-[12px] text-[#6e6e73] tabular-nums">
+                {filteredUsers.length} {isFa ? 'کاربر' : 'users'}
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13px]">
+                <thead>
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                    <th className="text-start font-medium px-6 py-3">
+                      {t(locale, 'colUser')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3">
+                      {isFa ? 'طرح اشتراک' : 'Plan'}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3">
+                      {isFa ? 'دسکتاپ آنلاین' : 'Desktop Online'}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3">
+                      {isFa ? 'انقضا' : 'Expires'}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3">
+                      {isFa ? 'مبدا ثبت‌نام' : 'Source'}
+                    </th>
+                    <th className="text-end font-medium px-6 py-3">
+                      {t(locale, 'actions')}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f5f5f7]">
+                  {filteredUsers.map((u) => (
+                    <tr key={u.id} className="hover:bg-[#f5f5f7]/60">
+                      <td className="px-6 py-3.5">
+                        <div className="font-medium text-[#1d1d1f]">{u.fullName}</div>
+                        <div className="text-[12px] font-mono text-[#6e6e73]">
+                          {u.email}
+                        </div>
+                        {u.subscriptionNotes && (
+                          <div className="text-[11.5px] text-[#6e6e73] mt-0.5 truncate max-w-[240px]">
+                            {u.subscriptionNotes}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <div className="flex flex-col items-start gap-1">
+                          {planBadge(u.effectivePlan)}
+                          <span className="text-[11px] text-[#6e6e73]">
+                            {subStatusLabel(u.subscriptionStatus)}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        {u.canUseDesktopOnline ? (
+                          <span className="inline-flex items-center gap-1 text-[12px] font-medium text-emerald-700">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            {isFa ? 'مجاز (آنلاین + آفلاین)' : 'Allowed'}
+                          </span>
+                        ) : (
+                          <span className="text-[12px] text-[#6e6e73]">
+                            {isFa ? 'فقط آفلاین' : 'Offline Only'}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5 tabular-nums text-[12.5px] text-[#424245]">
+                        {u.subscriptionExpiresAt
+                          ? formatDate(u.subscriptionExpiresAt, calendar, locale)
+                          : isFa
+                            ? 'نامحدود'
+                            : 'No expiry'}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <div className="space-y-0.5">
+                          {originBadge(u.registeredVia)}
+                          {u.lastDesktopSyncAt && (
+                            <div className="text-[11px] text-[#86868b] tabular-nums">
+                              {isFa ? 'همگام‌سازی: ' : 'Sync: '}
+                              {formatDate(u.lastDesktopSyncAt, calendar, locale)}
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-6 py-3.5 text-end whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2">
+                          {u.effectivePlan === 'free' ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleUserAction(u.id, {
+                                  subscriptionPlan: 'pro',
+                                  subscriptionStatus: 'active',
+                                  desktopOnlineAccess: true,
+                                })
+                              }
+                              className="px-3 py-1 text-[12px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed]"
+                            >
+                              {isFa ? 'ارتقا به پرو' : 'Upgrade Pro'}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleUserAction(u.id, {
+                                  subscriptionPlan: 'free',
+                                  desktopOnlineAccess: false,
+                                })
+                              }
+                              className="px-3 py-1 text-[12px] font-medium text-[#424245] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b]"
+                            >
+                              {isFa ? 'بازگشت به رایگان' : 'Set Free'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => openEditUserModal(u)}
+                            className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b]"
+                          >
+                            <Edit3 className="w-3 h-3" />
+                            <span>{isFa ? 'تنظیمات' : 'Configure'}</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Organization Subscriptions Table */}
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+              <h3 className="font-display text-[15.5px] font-semibold text-[#1d1d1f] flex items-center gap-2">
+                <Building2 className="w-4 h-4 text-[#0071e3]" />
+                <span>
+                  {isFa ? 'اشتراک سازمان‌ها و سقف کاربر' : 'Organization Subscriptions & Seats'}
+                </span>
+              </h3>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13px]">
+                <thead>
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                    <th className="text-start font-medium px-6 py-3">
+                      {t(locale, 'colOrganization')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3">
+                      {isFa ? 'طرح' : 'Plan'}
+                    </th>
+                    <th className="text-end font-medium px-4 py-3">
+                      {isFa ? 'اعضا / سقف مجاز' : 'Seats Used'}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3">
+                      {isFa ? 'انقضا' : 'Expires'}
+                    </th>
+                    <th className="text-end font-medium px-6 py-3">
+                      {t(locale, 'actions')}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f5f5f7]">
+                  {overview.organizations.map((org) => (
+                    <tr key={org.id} className="hover:bg-[#f5f5f7]/60">
+                      <td className="px-6 py-3.5">
+                        <div className="font-medium text-[#1d1d1f]">
+                          {pickText(org.name, locale)}
+                        </div>
+                        <div className="text-[11.5px] font-mono text-[#6e6e73]">
+                          {org.slug}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <div className="flex items-center gap-2">
+                          {planBadge(org.subscriptionPlan)}
+                          <span className="text-[11.5px] text-[#6e6e73]">
+                            {subStatusLabel(org.subscriptionStatus)}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5 text-end tabular-nums text-[#1d1d1f]">
+                        {org.memberCount} / {org.maxSeats}
+                      </td>
+                      <td className="px-4 py-3.5 tabular-nums text-[12.5px] text-[#424245]">
+                        {org.subscriptionExpiresAt
+                          ? formatDate(org.subscriptionExpiresAt, calendar, locale)
+                          : isFa
+                            ? 'نامحدود'
+                            : 'No expiry'}
+                      </td>
+                      <td className="px-6 py-3.5 text-end whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => openEditOrgModal(org)}
+                          className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b]"
+                        >
+                          <Edit3 className="w-3 h-3" />
+                          <span>{isFa ? 'مدیریت اشتراک' : 'Manage Plan'}</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 3: Organizations & Provisioning */}
       {tab === 'organizations' && overview && (
         <div className="space-y-6">
           <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
@@ -622,6 +1255,9 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                       {t(locale, 'colOrganization')}
                     </th>
                     <th className="text-start font-medium px-4 py-3.5">
+                      {isFa ? 'اشتراک' : 'Plan'}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
                       {t(locale, 'colRegion')}
                     </th>
                     <th className="text-end font-medium px-4 py-3.5">
@@ -631,7 +1267,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                       {t(locale, 'colMembers')}
                     </th>
                     <th className="text-end font-medium px-6 py-3.5">
-                      {t(locale, 'created')}
+                      {t(locale, 'actions')}
                     </th>
                   </tr>
                 </thead>
@@ -643,8 +1279,11 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                           {pickText(org.name, locale)}
                         </div>
                         <div className="text-[11.5px] font-mono text-[#6e6e73]">
-                          {org.slug}
+                          {org.slug} · {formatDate(org.createdAt, calendar, locale)}
                         </div>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        {planBadge(org.subscriptionPlan)}
                       </td>
                       <td className="px-4 py-3.5 text-[#424245] font-mono">
                         {org.country}
@@ -653,10 +1292,16 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                         {org.workspaceCount}
                       </td>
                       <td className="px-4 py-3.5 text-end tabular-nums text-[#1d1d1f]">
-                        {org.memberCount}
+                        {org.memberCount} / {org.maxSeats}
                       </td>
-                      <td className="px-6 py-3.5 text-end tabular-nums text-[#6e6e73]">
-                        {formatDate(org.createdAt, calendar, locale)}
+                      <td className="px-6 py-3.5 text-end whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => openEditOrgModal(org)}
+                          className="text-[12px] font-medium text-[#0066cc] hover:underline"
+                        >
+                          {isFa ? 'تنظیم اشتراک' : 'Configure Plan'}
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -667,14 +1312,69 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
         </div>
       )}
 
-      {/* Tab 3: Users */}
+      {/* Tab 4: Users */}
       {tab === 'users' && overview && (
         <div className="space-y-4">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
+              <div className="relative flex-1 min-w-[180px] max-w-sm">
+                <Search className="w-4 h-4 text-[#6e6e73] absolute start-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  placeholder={
+                    isFa ? 'جستجوی کاربر (نام یا ایمیل)...' : 'Search users...'
+                  }
+                  className="w-full ps-10 pe-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                />
+              </div>
+              <select
+                value={planFilter}
+                onChange={(e) =>
+                  setPlanFilter(e.target.value as 'all' | SubscriptionPlan)
+                }
+                className="px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+              >
+                <option value="all">{isFa ? 'همه اشتراک‌ها' : 'All Plans'}</option>
+                <option value="free">{isFa ? 'رایگان' : 'Free'}</option>
+                <option value="pro">{isFa ? 'پرو' : 'Pro'}</option>
+                <option value="enterprise">{isFa ? 'سازمانی' : 'Enterprise'}</option>
+              </select>
+              <select
+                value={originFilter}
+                onChange={(e) =>
+                  setOriginFilter(e.target.value as 'all' | RegisteredVia)
+                }
+                className="px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+              >
+                <option value="all">{isFa ? 'همه مبادی' : 'All Sources'}</option>
+                <option value="web">{isFa ? 'وب' : 'Web'}</option>
+                <option value="desktop_offline">
+                  {isFa ? 'دسکتاپ آفلاین' : 'Desktop Offline'}
+                </option>
+                <option value="desktop_online">
+                  {isFa ? 'دسکتاپ آنلاین' : 'Desktop Online'}
+                </option>
+                <option value="admin">{isFa ? 'پنل مدیریت' : 'Admin'}</option>
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowCreateUser(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{isFa ? 'افزودن کاربر جدید' : 'Add User'}</span>
+            </button>
+          </div>
+
           {userResetLink && (
             <div className="p-4 bg-white border border-[#d2d2d7] rounded-[18px] space-y-2.5">
               <div className="flex items-center justify-between gap-2 text-[13px] font-medium text-[#1d1d1f]">
                 <span>
-                  {t(locale, 'resetLinkReadyPrefix')} ({userResetLink.fullName} · {userResetLink.email})
+                  {t(locale, 'resetLinkReadyPrefix')} ({userResetLink.fullName} ·{' '}
+                  {userResetLink.email})
                 </span>
                 <button
                   type="button"
@@ -696,160 +1396,170 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                   onClick={() => void copyLink(userResetLink.url)}
                   className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] rounded-full whitespace-nowrap"
                 >
-                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                  <span>{copied ? t(locale, 'copied') : t(locale, 'copyFullLink')}</span>
+                  {copied ? (
+                    <Check className="h-3.5 w-3.5" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {copied ? t(locale, 'copied') : t(locale, 'copyFullLink')}
+                  </span>
                 </button>
               </div>
             </div>
           )}
 
           <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
-              <thead>
-                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
-                  <th className="text-start font-medium px-6 py-3.5">
-                    {t(locale, 'colUser')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'colPlatformRole')}
-                  </th>
-                  <th className="text-end font-medium px-4 py-3.5">
-                    {t(locale, 'colWorkspaces')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'status')}
-                  </th>
-                  <th className="text-end font-medium px-6 py-3.5">
-                    {t(locale, 'actions')}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f5f5f7]">
-                {overview.users.map((u) => {
-                  const isSelf = u.id === user?.id;
-                  return (
-                    <tr key={u.id} className="hover:bg-[#f5f5f7]/60">
-                      <td className="px-6 py-3.5">
-                        <div className="font-medium text-[#1d1d1f]">
-                          {u.fullName}
-                          {isSelf && (
-                            <span className="text-[11.5px] text-[#0066cc] ms-2">
-                              ({t(locale, 'youLabel')})
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[12px] font-mono text-[#6e6e73]">
-                          {u.email}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <span
-                          className={
-                            u.isPlatformAdmin
-                              ? 'text-[#0066cc] font-medium'
-                              : 'text-[#6e6e73]'
-                          }
-                        >
-                          {u.isPlatformAdmin
-                            ? t(locale, 'superAdminBadge')
-                            : t(locale, 'standardUserLabel')}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5 text-end tabular-nums text-[#1d1d1f]">
-                        {u.workspaceCount}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <span
-                          className={
-                            u.status === 'active'
-                              ? 'text-emerald-700 font-medium'
-                              : 'text-rose-700 font-medium'
-                          }
-                        >
-                          {u.status === 'active'
-                            ? t(locale, 'active')
-                            : t(locale, 'suspended')}
-                        </span>
-                      </td>
-                      <td className="px-6 py-3.5 text-end whitespace-nowrap">
-                        <div className="inline-flex items-center gap-3">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleUserAction(u.id, {
-                                isPlatformAdmin: !u.isPlatformAdmin,
-                              })
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13px]">
+                <thead>
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                    <th className="text-start font-medium px-6 py-3.5">
+                      {t(locale, 'colUser')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {isFa ? 'اشتراک / مبدا' : 'Plan / Source'}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'colPlatformRole')}
+                    </th>
+                    <th className="text-end font-medium px-4 py-3.5">
+                      {t(locale, 'colWorkspaces')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'status')}
+                    </th>
+                    <th className="text-end font-medium px-6 py-3.5">
+                      {t(locale, 'actions')}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f5f5f7]">
+                  {filteredUsers.map((u) => {
+                    const isSelf = u.id === user?.id;
+                    return (
+                      <tr key={u.id} className="hover:bg-[#f5f5f7]/60">
+                        <td className="px-6 py-3.5">
+                          <div className="font-medium text-[#1d1d1f]">
+                            {u.fullName}
+                            {isSelf && (
+                              <span className="text-[11.5px] text-[#0066cc] ms-2">
+                                ({t(locale, 'youLabel')})
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[12px] font-mono text-[#6e6e73]">
+                            {u.email}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <div className="flex flex-col items-start gap-1">
+                            {planBadge(u.effectivePlan)}
+                            {originBadge(u.registeredVia)}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <span
+                            className={
+                              u.isPlatformAdmin
+                                ? 'text-[#0066cc] font-medium'
+                                : 'text-[#6e6e73]'
                             }
-                            className="text-[12px] font-medium text-[#0066cc] hover:underline"
                           >
                             {u.isPlatformAdmin
-                              ? t(locale, 'revokeAdminBtn')
-                              : t(locale, 'makeSuperAdminBtn')}
-                          </button>
-                          {!isSelf && (
+                              ? t(locale, 'superAdminBadge')
+                              : t(locale, 'standardUserLabel')}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3.5 text-end tabular-nums text-[#1d1d1f]">
+                          {u.workspaceCount}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <span
+                            className={
+                              u.status === 'active'
+                                ? 'text-emerald-700 font-medium'
+                                : 'text-rose-700 font-medium'
+                            }
+                          >
+                            {u.status === 'active'
+                              ? t(locale, 'active')
+                              : t(locale, 'suspended')}
+                          </span>
+                        </td>
+                        <td className="px-6 py-3.5 text-end whitespace-nowrap">
+                          <div className="inline-flex items-center gap-3">
                             <button
                               type="button"
-                              disabled={issuingResetUserId === u.id}
-                              onClick={async () => {
-                                setIssuingResetUserId(u.id);
-                                setError(null);
-                                try {
-                                  const res = await adminIssueResetLink(u.id);
-                                  setUserResetLink({
-                                    email: res.email,
-                                    fullName: res.fullName,
-                                    url: `${window.location.origin}/?reset=${encodeURIComponent(res.resetToken)}`,
-                                  });
-                                } catch (err) {
-                                  setError(
-                                    err instanceof Error
-                                      ? err.message
-                                      : 'Failed to issue password reset link.',
-                                  );
-                                } finally {
-                                  setIssuingResetUserId(null);
+                              onClick={() => openEditUserModal(u)}
+                              className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b]"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                              <span>{isFa ? 'ویرایش / اشتراک' : 'Edit / Plan'}</span>
+                            </button>
+                            {!isSelf && (
+                              <button
+                                type="button"
+                                disabled={issuingResetUserId === u.id}
+                                onClick={async () => {
+                                  setIssuingResetUserId(u.id);
+                                  setError(null);
+                                  try {
+                                    const res = await adminIssueResetLink(u.id);
+                                    setUserResetLink({
+                                      email: res.email,
+                                      fullName: res.fullName,
+                                      url: `${window.location.origin}/?reset=${encodeURIComponent(res.resetToken)}`,
+                                    });
+                                  } catch (err) {
+                                    setError(
+                                      err instanceof Error
+                                        ? err.message
+                                        : 'Failed to issue password reset link.',
+                                    );
+                                  } finally {
+                                    setIssuingResetUserId(null);
+                                  }
+                                }}
+                                className="text-[12px] font-medium text-[#424245] hover:text-[#0066cc] hover:underline disabled:opacity-50"
+                              >
+                                {t(locale, 'resetLinkBtn')}
+                              </button>
+                            )}
+                            {!isSelf && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleUserAction(u.id, {
+                                    status:
+                                      u.status === 'active'
+                                        ? 'suspended'
+                                        : 'active',
+                                  })
                                 }
-                              }}
-                              className="text-[12px] font-medium text-[#424245] hover:text-[#0066cc] hover:underline disabled:opacity-50"
-                            >
-                              {t(locale, 'resetLinkBtn')}
-                            </button>
-                          )}
-                          {!isSelf && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void handleUserAction(u.id, {
-                                  status:
-                                    u.status === 'active'
-                                      ? 'suspended'
-                                      : 'active',
-                                })
-                              }
-                              className="text-[12px] font-medium text-rose-700 hover:underline"
-                            >
-                              {u.status === 'active'
-                                ? t(locale, 'suspendAccountBtn')
-                                : t(locale, 'reactivateAccountBtn')}
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                                className="text-[12px] font-medium text-rose-700 hover:underline"
+                              >
+                                {u.status === 'active'
+                                  ? t(locale, 'suspendAccountBtn')
+                                  : t(locale, 'reactivateAccountBtn')}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
 
-      {/* Tab 4: Languages & Translation Studio */}
+      {/* Tab 5: Languages & Translation Studio */}
       {tab === 'languages' && <PlatformLanguagesTab />}
 
-      {/* Tab 5: Global Audit */}
+      {/* Tab 6: Global Audit */}
       {tab === 'audit' && overview && (
         <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7]">
           {overview.auditLogs.length === 0 ? (
@@ -898,6 +1608,574 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
               </div>
             ))
           )}
+        </div>
+      )}
+
+      {/* Modal: Edit User & Subscription */}
+      {editingUser && (
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-[22px] border border-[#d2d2d7] w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+                  {isFa ? 'ویرایش کاربر و تنظیم اشتراک' : 'Edit User & Subscription'}
+                </h3>
+                <p className="text-[12px] font-mono text-[#6e6e73]">
+                  {editingUser.email}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingUser(null)}
+                className="p-1.5 rounded-full text-[#6e6e73] hover:bg-[#f5f5f7]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveUserEdit} className="p-6 space-y-4">
+              <div>
+                <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  {isFa ? 'نام و نام خانوادگی' : 'Full Name'}
+                </label>
+                <input
+                  required
+                  minLength={2}
+                  value={editFullName}
+                  onChange={(e) => setEditFullName(e.target.value)}
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'طرح اشتراک' : 'Subscription Plan'}
+                  </label>
+                  <select
+                    value={editPlan}
+                    onChange={(e) => {
+                      const next = e.target.value as SubscriptionPlan;
+                      setEditPlan(next);
+                      setEditDesktopOnline(next === 'pro' || next === 'enterprise');
+                    }}
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  >
+                    <option value="free">{isFa ? 'رایگان (Free — فقط آفلاین)' : 'Free (Offline Only)'}</option>
+                    <option value="pro">{isFa ? 'پرو (Pro — آفلاین + آنلاین)' : 'Pro (Offline + Online)'}</option>
+                    <option value="enterprise">
+                      {isFa ? 'سازمانی (Enterprise)' : 'Enterprise'}
+                    </option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'وضعیت اشتراک' : 'Subscription Status'}
+                  </label>
+                  <select
+                    value={editSubStatus}
+                    onChange={(e) =>
+                      setEditSubStatus(e.target.value as SubscriptionStatus)
+                    }
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  >
+                    <option value="active">{isFa ? 'فعال' : 'Active'}</option>
+                    <option value="trial">{isFa ? 'آزمایشی (Trial)' : 'Trial'}</option>
+                    <option value="expired">{isFa ? 'منقضی‌شده' : 'Expired'}</option>
+                    <option value="cancelled">{isFa ? 'لغوشده' : 'Cancelled'}</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'تاریخ انقضای اشتراک (اختیاری)' : 'Expiration Date (Optional)'}
+                  </label>
+                  <input
+                    type="date"
+                    dir="ltr"
+                    value={editExpiresDate}
+                    onChange={(e) => setEditExpiresDate(e.target.value)}
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                  <div className="flex flex-wrap gap-1.5 mt-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setEditExpiresDate(addDaysIsoDate(30))}
+                      className="px-2 py-0.5 text-[11px] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full text-[#424245]"
+                    >
+                      +30 {isFa ? 'روز' : 'd'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditExpiresDate(addDaysIsoDate(365))}
+                      className="px-2 py-0.5 text-[11px] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full text-[#424245]"
+                    >
+                      +1 {isFa ? 'سال' : 'yr'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditExpiresDate('')}
+                      className="px-2 py-0.5 text-[11px] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full text-[#424245]"
+                    >
+                      {isFa ? 'نامحدود' : 'Unlimited'}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'سقف کاربر اختصاصی (اختیاری)' : 'Custom Max Seats'}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={1000}
+                    dir="ltr"
+                    value={editMaxSeats}
+                    onChange={(e) => setEditMaxSeats(e.target.value)}
+                    placeholder={isFa ? 'پیش‌فرض طرح' : 'Plan default'}
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2.5 p-3.5 rounded-[14px] bg-[#f5f5f7]/70">
+                <label className="flex items-center justify-between gap-3 cursor-pointer">
+                  <span className="text-[13px] text-[#1d1d1f] font-medium">
+                    {isFa
+                      ? 'اجازه اتصال آنلاین در نسخه دسکتاپ (Pro Online)'
+                      : 'Allow Desktop Online Cloud Mode'}
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={editDesktopOnline}
+                    onChange={(e) => setEditDesktopOnline(e.target.checked)}
+                    className="w-4 h-4 accent-[#0071e3]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-3 cursor-pointer">
+                  <span className="text-[13px] text-[#1d1d1f] font-medium">
+                    {isFa ? 'دسترسی مدیر کل پلتفرم (Super Admin)' : 'Platform Super Admin'}
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={editIsAdmin}
+                    onChange={(e) => setEditIsAdmin(e.target.checked)}
+                    className="w-4 h-4 accent-[#0071e3]"
+                  />
+                </label>
+
+                {editingUser.id !== user?.id && (
+                  <div className="flex items-center justify-between gap-3 pt-1">
+                    <span className="text-[13px] text-[#1d1d1f] font-medium">
+                      {isFa ? 'وضعیت حساب کاربری' : 'Account Status'}
+                    </span>
+                    <select
+                      value={editStatus}
+                      onChange={(e) =>
+                        setEditStatus(e.target.value as 'active' | 'suspended')
+                      }
+                      className="px-3 py-1 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full"
+                    >
+                      <option value="active">{t(locale, 'active')}</option>
+                      <option value="suspended">{t(locale, 'suspended')}</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  {isFa ? 'یادداشت مدیریتی اشتراک (اختیاری)' : 'Admin Subscription Notes'}
+                </label>
+                <textarea
+                  rows={2}
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  placeholder={
+                    isFa ? 'مثلاً شماره فاکتور یا قرارداد...' : 'Invoice ref or notes...'
+                  }
+                  className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[14px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingUser(null)}
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full hover:bg-[#e8e8ed]"
+                >
+                  {t(locale, 'cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingUserEdit}
+                  className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60"
+                >
+                  {savingUserEdit
+                    ? '...'
+                    : isFa
+                      ? 'ذخیره تغییرات'
+                      : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Create New User */}
+      {showCreateUser && (
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-[22px] border border-[#d2d2d7] w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2">
+                <Users className="w-4.5 h-4.5 text-[#0071e3]" />
+                <span>{isFa ? 'ایجاد کاربر و اشتراک جدید' : 'Create New User'}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowCreateUser(false)}
+                className="p-1.5 rounded-full text-[#6e6e73] hover:bg-[#f5f5f7]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateUserSubmit} className="p-6 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'نام و نام خانوادگی' : 'Full Name'}
+                  </label>
+                  <input
+                    required
+                    minLength={2}
+                    value={newFullName}
+                    onChange={(e) => setNewFullName(e.target.value)}
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'ایمیل' : 'Email'}
+                  </label>
+                  <input
+                    required
+                    type="email"
+                    dir="ltr"
+                    value={newEmail}
+                    onChange={(e) => setNewEmail(e.target.value)}
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'رمز عبور (حداقل ۸ کاراکتر)' : 'Password (min 8 chars)'}
+                  </label>
+                  <input
+                    required
+                    minLength={8}
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'بسته منطقه‌ای' : 'Region Preset'}
+                  </label>
+                  <select
+                    value={newPreset}
+                    onChange={(e) =>
+                      setNewPreset(e.target.value as 'iran' | 'global')
+                    }
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                  >
+                    <option value="iran">{isFa ? 'ایران (ریال/تومان + جلالی)' : 'Iran'}</option>
+                    <option value="global">{isFa ? 'جهانی (USD + میلادی)' : 'Global'}</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'نام سازمان (اختیاری)' : 'Organization Name'}
+                  </label>
+                  <input
+                    value={newOrgName}
+                    onChange={(e) => setNewOrgName(e.target.value)}
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'نام فضای کاری (اختیاری)' : 'Workspace Name'}
+                  </label>
+                  <input
+                    value={newWsName}
+                    onChange={(e) => setNewWsName(e.target.value)}
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'طرح اشتراک' : 'Plan'}
+                  </label>
+                  <select
+                    value={newPlan}
+                    onChange={(e) => {
+                      const next = e.target.value as SubscriptionPlan;
+                      setNewPlan(next);
+                      setNewDesktopOnline(next === 'pro' || next === 'enterprise');
+                    }}
+                    className="w-full px-3 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                  >
+                    <option value="free">{isFa ? 'رایگان' : 'Free'}</option>
+                    <option value="pro">{isFa ? 'پرو (Pro)' : 'Pro'}</option>
+                    <option value="enterprise">{isFa ? 'سازمانی' : 'Enterprise'}</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'وضعیت' : 'Status'}
+                  </label>
+                  <select
+                    value={newSubStatus}
+                    onChange={(e) =>
+                      setNewSubStatus(e.target.value as SubscriptionStatus)
+                    }
+                    className="w-full px-3 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                  >
+                    <option value="active">{isFa ? 'فعال' : 'Active'}</option>
+                    <option value="trial">{isFa ? 'آزمایشی' : 'Trial'}</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'انقضا' : 'Expires'}
+                  </label>
+                  <input
+                    type="date"
+                    dir="ltr"
+                    value={newExpiresDate}
+                    onChange={(e) => setNewExpiresDate(e.target.value)}
+                    className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2 p-3.5 rounded-[14px] bg-[#f5f5f7]/70">
+                <label className="flex items-center justify-between gap-3 cursor-pointer">
+                  <span className="text-[13px] text-[#1d1d1f]">
+                    {isFa
+                      ? 'اجازه حالت آنلاین دسکتاپ (Pro Online)'
+                      : 'Enable Desktop Online Mode'}
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={newDesktopOnline}
+                    onChange={(e) => setNewDesktopOnline(e.target.checked)}
+                    className="w-4 h-4 accent-[#0071e3]"
+                  />
+                </label>
+                <label className="flex items-center justify-between gap-3 cursor-pointer">
+                  <span className="text-[13px] text-[#1d1d1f]">
+                    {isFa ? 'مدیر کل پلتفرم (Super Admin)' : 'Platform Super Admin'}
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={newIsAdmin}
+                    onChange={(e) => setNewIsAdmin(e.target.checked)}
+                    className="w-4 h-4 accent-[#0071e3]"
+                  />
+                </label>
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  {isFa ? 'یادداشت (اختیاری)' : 'Notes'}
+                </label>
+                <input
+                  value={newNotes}
+                  onChange={(e) => setNewNotes(e.target.value)}
+                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateUser(false)}
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full"
+                >
+                  {t(locale, 'cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingUser}
+                  className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60"
+                >
+                  {creatingUser ? '...' : isFa ? 'ایجاد کاربر' : 'Create User'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Edit Organization Subscription */}
+      {editingOrg && (
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-[22px] border border-[#d2d2d7] w-full max-w-md shadow-2xl">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+                  {isFa ? 'تنظیم اشتراک سازمان' : 'Organization Subscription'}
+                </h3>
+                <p className="text-[12px] text-[#6e6e73]">
+                  {pickText(editingOrg.name, locale)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingOrg(null)}
+                className="p-1.5 rounded-full text-[#6e6e73] hover:bg-[#f5f5f7]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveOrgEdit} className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'طرح سازمان' : 'Plan'}
+                  </label>
+                  <select
+                    value={orgEditPlan}
+                    onChange={(e) => {
+                      const p = e.target.value as SubscriptionPlan;
+                      setOrgEditPlan(p);
+                      if (p === 'enterprise' && Number(orgEditMaxSeats) < 50) {
+                        setOrgEditMaxSeats('50');
+                      } else if (p === 'pro' && Number(orgEditMaxSeats) < 15) {
+                        setOrgEditMaxSeats('15');
+                      }
+                    }}
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                  >
+                    <option value="free">{isFa ? 'رایگان (Free)' : 'Free'}</option>
+                    <option value="pro">{isFa ? 'پرو (Pro)' : 'Pro'}</option>
+                    <option value="enterprise">
+                      {isFa ? 'سازمانی (Enterprise)' : 'Enterprise'}
+                    </option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'وضعیت اشتراک' : 'Status'}
+                  </label>
+                  <select
+                    value={orgEditSubStatus}
+                    onChange={(e) =>
+                      setOrgEditSubStatus(e.target.value as SubscriptionStatus)
+                    }
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                  >
+                    <option value="active">{isFa ? 'فعال' : 'Active'}</option>
+                    <option value="trial">{isFa ? 'آزمایشی' : 'Trial'}</option>
+                    <option value="expired">{isFa ? 'منقضی' : 'Expired'}</option>
+                    <option value="cancelled">{isFa ? 'لغوشده' : 'Cancelled'}</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'سقف کاربران مجاز' : 'Max Seats'}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={1000}
+                    dir="ltr"
+                    value={orgEditMaxSeats}
+                    onChange={(e) => setOrgEditMaxSeats(e.target.value)}
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'تاریخ انقضا' : 'Expires'}
+                  </label>
+                  <input
+                    type="date"
+                    dir="ltr"
+                    value={orgEditExpiresDate}
+                    onChange={(e) => setOrgEditExpiresDate(e.target.value)}
+                    className="w-full px-3.5 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-center justify-between gap-3 p-3.5 rounded-[14px] bg-[#f5f5f7]/70 cursor-pointer">
+                <span className="text-[12.5px] text-[#1d1d1f]">
+                  {isFa
+                    ? 'اعمال خودکار این اشتراک و دسترسی آنلاین روی تمام اعضای سازمان'
+                    : 'Propagate plan & Desktop Online access to all org members'}
+                </span>
+                <input
+                  type="checkbox"
+                  checked={orgApplyToMembers}
+                  onChange={(e) => setOrgApplyToMembers(e.target.checked)}
+                  className="w-4 h-4 accent-[#0071e3] shrink-0"
+                />
+              </label>
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <select
+                  value={orgEditStatus}
+                  onChange={(e) =>
+                    setOrgEditStatus(e.target.value as 'active' | 'suspended')
+                  }
+                  className="px-3 py-1.5 text-[12.5px] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full"
+                >
+                  <option value="active">{t(locale, 'active')}</option>
+                  <option value="suspended">{t(locale, 'suspended')}</option>
+                </select>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingOrg(null)}
+                    className="px-4 py-2 text-[13px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full"
+                  >
+                    {t(locale, 'cancel')}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingOrgEdit}
+                    className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60"
+                  >
+                    {savingOrgEdit ? '...' : isFa ? 'ذخیره' : 'Save'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

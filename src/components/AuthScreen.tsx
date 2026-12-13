@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Globe } from 'lucide-react';
+import { Cloud, Globe, HardDrive } from 'lucide-react';
 import type { InviteInspection, ResetTokenInspection } from '../lib/api';
+import {
+  isTauriDesktop,
+  setDesktopConnectionModeTauri,
+} from '../lib/desktopBridge';
 import { pickText } from '../lib/format';
 import { t, tRoleName, translateError } from '../lib/i18n';
 import { useWorkspace } from '../store/useWorkspaceStore';
@@ -52,6 +56,38 @@ export function AuthScreen() {
   const [resetSuccess, setResetSuccess] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [cloudServerUrl, setCloudServerUrl] = useState('');
+  const [showCloudUrlField, setShowCloudUrlField] = useState(false);
+  const [switchingDesktopMode, setSwitchingDesktopMode] = useState(false);
+
+  const insideTauri = isTauriDesktop();
+  const isDesktopLocal = Boolean(publicPlatformConfig?.isDesktop);
+  const isFa = authLocale === 'fa';
+
+  useEffect(() => {
+    if (publicPlatformConfig?.cloudServerUrl && !cloudServerUrl) {
+      setCloudServerUrl(publicPlatformConfig.cloudServerUrl);
+    }
+  }, [publicPlatformConfig?.cloudServerUrl, cloudServerUrl]);
+
+  const handleQuickSwitchDesktopMode = async (
+    targetMode: 'offline' | 'online',
+  ) => {
+    if (!insideTauri) return;
+    setSwitchingDesktopMode(true);
+    setLocalError(null);
+    try {
+      await setDesktopConnectionModeTauri(
+        targetMode,
+        cloudServerUrl.trim() || publicPlatformConfig?.cloudServerUrl || undefined,
+      );
+    } catch (err) {
+      setLocalError(
+        err instanceof Error ? err.message : 'Failed to switch desktop mode.',
+      );
+      setSwitchingDesktopMode(false);
+    }
+  };
 
   const registrationAllowed =
     publicPlatformConfig?.allowPublicRegistration ?? true;
@@ -165,6 +201,10 @@ export function AuthScreen() {
         workspaceName: workspaceName.trim(),
         preset,
         includeDemoData,
+        cloudServerUrl:
+          isDesktopLocal && cloudServerUrl.trim()
+            ? cloudServerUrl.trim()
+            : undefined,
       });
     } else if (mode === 'login') {
       await login({
@@ -376,6 +416,83 @@ export function AuthScreen() {
               </p>
             </div>
           </div>
+
+          {insideTauri && (
+            <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-[14px] bg-[#f5f5f7] border border-[#d2d2d7]/70 text-[12px]">
+              <div className="flex items-center gap-1.5 text-[#424245] font-medium">
+                {isDesktopLocal ? (
+                  <HardDrive className="w-3.5 h-3.5 text-[#1d1d1f]" />
+                ) : (
+                  <Cloud className="w-3.5 h-3.5 text-[#0071e3]" />
+                )}
+                <span>
+                  {isDesktopLocal
+                    ? isFa
+                      ? 'دسکتاپ — حالت آفلاین'
+                      : 'Desktop — Offline Mode'
+                    : isFa
+                      ? 'دسکتاپ — حالت آنلاین ابری'
+                      : 'Desktop — Online Cloud'}
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={switchingDesktopMode}
+                onClick={() =>
+                  void handleQuickSwitchDesktopMode(
+                    isDesktopLocal ? 'online' : 'offline',
+                  )
+                }
+                className="text-[11.5px] font-medium text-[#0071e3] hover:underline disabled:opacity-50"
+              >
+                {isDesktopLocal
+                  ? isFa
+                    ? 'ورود به نسخه آنلاین (پرو)'
+                    : 'Switch to Online (Pro)'
+                  : isFa
+                    ? 'بازگشت به حالت آفلاین'
+                    : 'Switch to Offline'}
+              </button>
+            </div>
+          )}
+
+          {isDesktopLocal && mode === 'register' && (
+            <div className="p-3.5 rounded-[14px] bg-[#0071e3]/5 border border-[#0071e3]/20 space-y-2 text-[12px] text-[#1d1d1f]">
+              <div className="flex items-start gap-2">
+                <Cloud className="w-4 h-4 text-[#0071e3] shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="leading-relaxed text-[#424245]">
+                    {isFa
+                      ? 'ثبت‌نام در نسخه دسکتاپ آفلاین با سرور مرکزی برندیار همگام می‌شود تا حساب کاربری و اشتراک شما روی سرور ثبت گردد.'
+                      : 'Sign-up in Brandyar Desktop syncs directly with the central Brandyar server so your account and subscription are registered.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setShowCloudUrlField((prev) => !prev)}
+                    className="text-[11.5px] font-medium text-[#0071e3] hover:underline"
+                  >
+                    {showCloudUrlField
+                      ? isFa
+                        ? 'مخفی‌سازی آدرس سرور مرکزی'
+                        : 'Hide central server URL'
+                      : isFa
+                        ? 'تغییر آدرس سرور مرکزی'
+                        : 'Configure central server URL'}
+                  </button>
+                </div>
+              </div>
+              {showCloudUrlField && (
+                <input
+                  type="url"
+                  dir="ltr"
+                  value={cloudServerUrl}
+                  onChange={(e) => setCloudServerUrl(e.target.value)}
+                  placeholder="https://app.brandyar.ir"
+                  className="w-full px-3.5 py-2 text-[12.5px] font-mono bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                />
+              )}
+            </div>
+          )}
 
           {resetSuccess && mode === 'login' && (
             <div className="p-3.5 text-[13px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-[12px]">

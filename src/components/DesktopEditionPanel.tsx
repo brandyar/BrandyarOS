@@ -1,19 +1,28 @@
 import { useEffect, useState } from 'react';
 import {
+  AlertCircle,
   ArrowDownToLine,
   Check,
+  Cloud,
   Copy,
+  Crown,
   Database,
+  HardDrive,
   Laptop,
   Loader2,
+  Lock,
   RefreshCw,
   RotateCcw,
+  Save,
   Users,
   Wifi,
 } from 'lucide-react';
 import {
   apiCheckDesktopUpdate,
   apiGetSystemRuntime,
+  apiSetDesktopLan,
+  apiSyncDesktopEntitlement,
+  apiUpdateDesktopCloudConfig,
   type SystemRuntimeInfo,
 } from '../lib/api';
 import {
@@ -23,10 +32,14 @@ import {
   isTauriDesktop,
   restartDesktopApp,
   setAutoCheckUpdates,
+  setDesktopConnectionModeTauri,
   setLanSharing,
+  type DesktopConnectionMode,
   type TauriDesktopInfo,
   type TauriUpdateProgress,
 } from '../lib/desktopBridge';
+import { formatDate } from '../lib/format';
+import { translateError } from '../lib/i18n';
 import { useWorkspace } from '../store/useWorkspaceStore';
 
 interface UpdateState {
@@ -37,8 +50,10 @@ interface UpdateState {
 }
 
 export function DesktopEditionPanel() {
-  const { state, authToken } = useWorkspace();
+  const { state, authToken, user, updateCurrentUserSubscription } = useWorkspace();
   const isFa = state.config.locale === 'fa';
+  const locale = state.config.locale;
+  const calendar = state.config.calendar;
   const insideTauri = isTauriDesktop();
 
   const [runtime, setRuntime] = useState<SystemRuntimeInfo | null>(null);
@@ -48,23 +63,49 @@ export function DesktopEditionPanel() {
   });
   const [installing, setInstalling] = useState(false);
   const [progress, setProgress] = useState<TauriUpdateProgress | null>(null);
+
+  // LAN state
   const [savingLan, setSavingLan] = useState(false);
+  const [lanError, setLanError] = useState<string | null>(null);
+  const [lanSuccess, setLanSuccess] = useState<string | null>(null);
   const [restartNeeded, setRestartNeeded] = useState(false);
+
+  // Auto-update check state
   const [savingAutoCheck, setSavingAutoCheck] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
+
+  // Offline / Online Pro Mode & Cloud Sync state
+  const [cloudUrlInput, setCloudUrlInput] = useState('');
+  const [savingCloudUrl, setSavingCloudUrl] = useState(false);
+  const [switchingMode, setSwitchingMode] = useState<DesktopConnectionMode | null>(
+    null,
+  );
+  const [modeError, setModeError] = useState<string | null>(null);
+  const [modeSuccess, setModeSuccess] = useState<string | null>(null);
+  const [showSyncForm, setShowSyncForm] = useState(false);
+  const [syncPassword, setSyncPassword] = useState('');
+  const [syncingSub, setSyncingSub] = useState(false);
 
   useEffect(() => {
     let active = true;
     apiGetSystemRuntime()
       .then((res) => {
-        if (active) setRuntime(res);
+        if (!active) return;
+        setRuntime(res);
+        if (res.cloudServerUrl) {
+          setCloudUrlInput((prev) => prev || res.cloudServerUrl || '');
+        }
       })
       .catch(() => {});
 
     if (insideTauri) {
       getDesktopInfo()
         .then((info) => {
-          if (active) setDesktopInfo(info);
+          if (!active) return;
+          setDesktopInfo(info);
+          if (info.cloudServerUrl) {
+            setCloudUrlInput(info.cloudServerUrl);
+          }
         })
         .catch(() => {});
     }
@@ -159,15 +200,84 @@ export function DesktopEditionPanel() {
     }
   };
 
+  // Fixed LAN sharing toggle: works live via desktop sidecar API AND syncs Tauri config (never silently fails when desktopInfo is null)
   const handleToggleLan = async () => {
-    if (!insideTauri || !desktopInfo) return;
-    setSavingLan(true);
-    try {
-      const next = await setLanSharing(!desktopInfo.lanEnabled);
-      setDesktopInfo((prev) =>
-        prev ? { ...prev, lanEnabled: next.lanEnabled } : prev,
+    if (!authToken) {
+      setLanError(
+        isFa ? 'ابتدا وارد حساب کاربری خود شوید.' : 'Please sign in first.',
       );
-      setRestartNeeded(true);
+      return;
+    }
+    const currentLan = runtime?.lanEnabled ?? desktopInfo?.lanEnabled ?? false;
+    const nextEnabled = !currentLan;
+
+    setSavingLan(true);
+    setLanError(null);
+    setLanSuccess(null);
+
+    try {
+      const res = await apiSetDesktopLan(authToken, nextEnabled);
+      setRuntime((prev) =>
+        prev
+          ? { ...prev, lanEnabled: res.lanEnabled, lanUrls: res.lanUrls }
+          : prev,
+      );
+
+      // Keep Tauri in-memory state & desktop-config.json in sync when inside Tauri
+      if (insideTauri) {
+        try {
+          const cfg = await setLanSharing(res.lanEnabled);
+          setDesktopInfo((prev) =>
+            prev ? { ...prev, lanEnabled: cfg.lanEnabled } : prev,
+          );
+        } catch {
+          // Server already persisted desktop-config.json and applied LAN live
+        }
+      }
+
+      setRestartNeeded(Boolean(res.restartRequired));
+      setLanSuccess(
+        res.lanEnabled
+          ? res.liveApplied
+            ? isFa
+              ? 'حالت شبکه داخلی بلافاصله فعال شد. همکاران شما روی همین شبکه می‌توانند از آدرس زیر متصل شوند.'
+              : 'Local office network sharing is now live. Teammates on the same network can connect immediately.'
+            : isFa
+              ? 'تنظیم شبکه داخلی ذخیره شد. برای اعمال کامل، برنامه را یک‌بار مجدد راه‌اندازی کنید.'
+              : 'LAN setting saved. Restart Brandyar Desktop to apply.'
+          : isFa
+            ? 'حالت شبکه داخلی غیرفعال شد و دسترسی فقط به همین دستگاه محدود گردید.'
+            : 'Local network sharing disabled. Access is now restricted to this device only.',
+      );
+    } catch (err) {
+      // Fallback: if API failed and we are inside Tauri, still try Tauri config update
+      if (insideTauri) {
+        try {
+          const cfg = await setLanSharing(nextEnabled);
+          setDesktopInfo((prev) =>
+            prev ? { ...prev, lanEnabled: cfg.lanEnabled } : prev,
+          );
+          setRuntime((prev) =>
+            prev ? { ...prev, lanEnabled: cfg.lanEnabled } : prev,
+          );
+          setRestartNeeded(true);
+          setLanSuccess(
+            isFa
+              ? 'تنظیم شبکه داخلی ذخیره شد. لطفاً برای اعمال، دکمه راه‌اندازی مجدد را بزنید.'
+              : 'LAN setting saved. Please restart to apply.',
+          );
+          return;
+        } catch {
+          // fall through to error banner
+        }
+      }
+      setLanError(
+        err instanceof Error
+          ? translateError(locale, err.message)
+          : isFa
+            ? 'تغییر وضعیت شبکه داخلی با خطا مواجه شد.'
+            : 'Failed to toggle local network sharing.',
+      );
     } finally {
       setSavingLan(false);
     }
@@ -186,6 +296,132 @@ export function DesktopEditionPanel() {
     }
   };
 
+  const handleSaveCloudUrl = async () => {
+    if (!authToken || !cloudUrlInput.trim()) return;
+    setSavingCloudUrl(true);
+    setModeError(null);
+    setModeSuccess(null);
+    try {
+      const res = await apiUpdateDesktopCloudConfig(authToken, {
+        cloudServerUrl: cloudUrlInput.trim(),
+      });
+      setCloudUrlInput(res.cloudServerUrl);
+      setRuntime((prev) =>
+        prev ? { ...prev, cloudServerUrl: res.cloudServerUrl } : prev,
+      );
+      setModeSuccess(
+        isFa
+          ? 'آدرس سرور مرکزی با موفقیت ذخیره شد.'
+          : 'Central cloud server URL saved.',
+      );
+    } catch (err) {
+      setModeError(
+        err instanceof Error
+          ? translateError(locale, err.message)
+          : isFa
+            ? 'آدرس سرور مرکزی نامعتبر است.'
+            : 'Invalid cloud server URL.',
+      );
+    } finally {
+      setSavingCloudUrl(false);
+    }
+  };
+
+  const handleSwitchConnectionMode = async (
+    targetMode: DesktopConnectionMode,
+  ) => {
+    setModeError(null);
+    setModeSuccess(null);
+
+    const canUseOnline = Boolean(user?.subscription?.canUseDesktopOnline);
+    if (targetMode === 'online' && !canUseOnline) {
+      setModeError(
+        isFa
+          ? 'حالت آنلاین (سرور ابری) در نسخه دسکتاپ فقط برای کاربران دارای اشتراک پرو یا سازمانی فعال است. پس از ارتقای اشتراک توسط مدیر، روی «همگام‌سازی اشتراک» کلیک کنید.'
+          : 'Online Cloud mode in Desktop requires an active Pro or Enterprise subscription. Once upgraded by Platform Admin, click Sync Subscription.',
+      );
+      return;
+    }
+
+    const targetUrl =
+      cloudUrlInput.trim() ||
+      desktopInfo?.cloudServerUrl ||
+      runtime?.cloudServerUrl ||
+      'https://app.brandyar.ir';
+
+    setSwitchingMode(targetMode);
+    try {
+      if (authToken && runtime?.isDesktop) {
+        await apiUpdateDesktopCloudConfig(authToken, {
+          cloudServerUrl: targetUrl,
+          connectionMode: targetMode,
+        });
+      }
+
+      if (insideTauri) {
+        await setDesktopConnectionModeTauri(targetMode, targetUrl);
+        return;
+      }
+
+      // If opened via local browser on desktop sidecar
+      if (targetMode === 'online') {
+        window.location.assign(targetUrl);
+      } else {
+        setModeSuccess(
+          isFa
+            ? 'حالت آفلاین فعال است.'
+            : 'Offline local mode is active.',
+        );
+      }
+    } catch (err) {
+      setModeError(
+        err instanceof Error
+          ? translateError(locale, err.message)
+          : isFa
+            ? 'تغییر حالت اتصال با خطا مواجه شد.'
+            : 'Failed to switch connection mode.',
+      );
+    } finally {
+      setSwitchingMode(null);
+    }
+  };
+
+  const handleSyncEntitlement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken || !syncPassword) return;
+    setSyncingSub(true);
+    setModeError(null);
+    setModeSuccess(null);
+    try {
+      const res = await apiSyncDesktopEntitlement(authToken, {
+        password: syncPassword,
+        cloudServerUrl: cloudUrlInput.trim() || undefined,
+      });
+      updateCurrentUserSubscription(res.subscription);
+      setSyncPassword('');
+      setShowSyncForm(false);
+      setModeSuccess(
+        res.subscription.canUseDesktopOnline
+          ? isFa
+            ? `اشتراک شما با سرور مرکزی همگام شد (طرح ${res.subscription.plan.toUpperCase()} — حالت آنلاین پرو فعال است).`
+            : `Subscription synced (${res.subscription.plan.toUpperCase()} — Pro Online mode unlocked).`
+          : isFa
+            ? 'اطلاعات اشتراک شما از سرور مرکزی دریافت شد (طرح فعلی: رایگان — فقط حالت آفلاین).'
+            : 'Subscription synced from central server (Current plan: Free — Offline mode only).',
+      );
+    } catch (err) {
+      setModeError(
+        err instanceof Error
+          ? translateError(locale, err.message)
+          : isFa
+            ? 'همگام‌سازی اشتراک با سرور مرکزی ناموفق بود.'
+            : 'Failed to sync subscription with central server.',
+      );
+    } finally {
+      setSyncingSub(false);
+    }
+  };
+
   const handleCopyUrl = async (url: string) => {
     try {
       await navigator.clipboard.writeText(url);
@@ -196,8 +432,30 @@ export function DesktopEditionPanel() {
     }
   };
 
-  const isDesktopMode = Boolean(runtime?.isDesktop || insideTauri);
+  const isLocalDesktopSidecar = Boolean(runtime?.isDesktop);
+  const showDesktopControls = Boolean(isLocalDesktopSidecar || insideTauri);
   const currentVersion = desktopInfo?.version || runtime?.appVersion || '1.0.0';
+
+  const currentConnectionMode: DesktopConnectionMode = isLocalDesktopSidecar
+    ? 'offline'
+    : 'online';
+
+  const subscription = user?.subscription;
+  const plan = subscription?.plan ?? 'free';
+  const canUseOnline = Boolean(subscription?.canUseDesktopOnline);
+  const planLabel =
+    plan === 'enterprise'
+      ? isFa
+        ? 'سازمانی (Enterprise)'
+        : 'Enterprise'
+      : plan === 'pro'
+        ? isFa
+          ? 'پرو (Pro)'
+          : 'Pro'
+        : isFa
+          ? 'رایگان (Free)'
+          : 'Free';
+
   const dbLabel =
     runtime?.dbDriver === 'pglite'
       ? isFa
@@ -207,19 +465,23 @@ export function DesktopEditionPanel() {
         ? 'PostgreSQL سرور'
         : 'PostgreSQL Server';
 
-  const editionLabel = isDesktopMode
+  const editionLabel = isLocalDesktopSidecar
     ? isFa
-      ? 'نسخه دسکتاپ آفلاین'
-      : 'Desktop Offline Edition'
-    : runtime?.edition === 'cloud'
+      ? 'نسخه دسکتاپ (حالت آفلاین)'
+      : 'Desktop Edition (Offline Mode)'
+    : insideTauri
       ? isFa
-        ? 'نسخه ابری (Cloud)'
-        : 'Cloud Edition'
-      : isFa
-        ? 'نسخه سرور اختصاصی (Self-Hosted)'
-        : 'Self-Hosted Server';
+        ? 'نسخه دسکتاپ (حالت آنلاین ابری)'
+        : 'Desktop Edition (Online Cloud Mode)'
+      : runtime?.edition === 'cloud'
+        ? isFa
+          ? 'نسخه ابری (Cloud)'
+          : 'Cloud Edition'
+        : isFa
+          ? 'نسخه سرور اختصاصی (Self-Hosted)'
+          : 'Self-Hosted Server';
 
-  const lanEnabled = desktopInfo?.lanEnabled ?? runtime?.lanEnabled ?? false;
+  const lanEnabled = runtime?.lanEnabled ?? desktopInfo?.lanEnabled ?? false;
   const maxSeats = desktopInfo?.maxSeats ?? runtime?.maxSeats ?? 3;
 
   return (
@@ -269,7 +531,7 @@ export function DesktopEditionPanel() {
             <Database className="w-4 h-4 text-[#6e6e73] shrink-0" />
             <span className="truncate">{dbLabel}</span>
           </div>
-          {isDesktopMode && (
+          {isLocalDesktopSidecar && (
             <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-[12px] bg-[#f5f5f7]/70 text-[#424245]">
               <Users className="w-4 h-4 text-[#6e6e73] shrink-0" />
               <span>
@@ -396,8 +658,233 @@ export function DesktopEditionPanel() {
         )}
       </div>
 
-      {/* 3-User LAN Office Sharing (Desktop Mode) */}
-      {isDesktopMode && (
+      {/* Desktop Offline / Online Cloud Mode Switch (Pro Gated) */}
+      {showDesktopControls && (
+        <div className="p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-[#f5f5f7] flex items-center justify-center shrink-0">
+                <Cloud className="w-5 h-5 text-[#0071e3]" />
+              </div>
+              <div>
+                <div className="text-[15px] font-semibold text-[#1d1d1f] flex flex-wrap items-center gap-2">
+                  <span>
+                    {isFa
+                      ? 'حالت کار دسکتاپ (آفلاین / آنلاین ابری)'
+                      : 'Desktop Mode (Offline / Online Cloud)'}
+                  </span>
+                  <span
+                    className={`px-2.5 py-0.5 text-[11px] font-semibold rounded-full ${
+                      canUseOnline
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-[#f5f5f7] text-[#6e6e73] border border-[#d2d2d7]'
+                    }`}
+                  >
+                    {planLabel}
+                  </span>
+                </div>
+                <div className="text-[12.5px] text-[#6e6e73] mt-0.5 leading-relaxed">
+                  {isFa
+                    ? 'همه کاربران می‌توانند به‌صورت آفلاین روی سیستم خود کار کنند. کاربران دارای اشتراک پرو می‌توانند به سرور آنلاین ابری متصل شوند.'
+                    : 'All users can work locally offline. Pro & Enterprise subscribers can switch seamlessly to Online Cloud mode.'}
+                </div>
+                {subscription?.expiresAt && (
+                  <div className="text-[11.5px] text-[#6e6e73] mt-1">
+                    {isFa ? 'اعتبار اشتراک تا: ' : 'Subscription valid until: '}
+                    <span className="font-medium text-[#1d1d1f]">
+                      {formatDate(subscription.expiresAt, calendar, locale)}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Two Mode Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              type="button"
+              disabled={switchingMode !== null}
+              onClick={() => void handleSwitchConnectionMode('offline')}
+              className={`text-start p-4 rounded-[14px] border transition-all ${
+                currentConnectionMode === 'offline'
+                  ? 'bg-[#1d1d1f] text-white border-[#1d1d1f]'
+                  : 'bg-[#f5f5f7]/60 text-[#1d1d1f] border-[#d2d2d7] hover:border-[#86868b]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-semibold text-[13.5px]">
+                  <HardDrive className="w-4 h-4 shrink-0" />
+                  <span>{isFa ? 'حالت آفلاین (دیتابیس محلی)' : 'Offline Mode (Local DB)'}</span>
+                </div>
+                {currentConnectionMode === 'offline' && (
+                  <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                )}
+                {switchingMode === 'offline' && (
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                )}
+              </div>
+              <p
+                className={`text-[12px] mt-1.5 leading-relaxed ${
+                  currentConnectionMode === 'offline'
+                    ? 'text-[#a1a1a6]'
+                    : 'text-[#6e6e73]'
+                }`}
+              >
+                {isFa
+                  ? 'ذخیره‌سازی محلی بدون نیاز به اینترنت + شبکه داخلی شرکت.'
+                  : 'Local PGlite storage without internet + office LAN sharing.'}
+              </p>
+            </button>
+
+            <button
+              type="button"
+              disabled={switchingMode !== null}
+              onClick={() => void handleSwitchConnectionMode('online')}
+              className={`text-start p-4 rounded-[14px] border transition-all ${
+                currentConnectionMode === 'online'
+                  ? 'bg-[#0071e3] text-white border-[#0071e3]'
+                  : canUseOnline
+                    ? 'bg-[#f5f5f7]/60 text-[#1d1d1f] border-[#d2d2d7] hover:border-[#0071e3]'
+                    : 'bg-[#f5f5f7]/40 text-[#6e6e73] border-[#d2d2d7]/70'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-semibold text-[13.5px]">
+                  {canUseOnline ? (
+                    <Crown className="w-4 h-4 text-amber-500 shrink-0" />
+                  ) : (
+                    <Lock className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>{isFa ? 'حالت آنلاین (سرور ابری پرو)' : 'Online Mode (Cloud Pro)'}</span>
+                </div>
+                {currentConnectionMode === 'online' && (
+                  <Check className="w-4 h-4 text-white shrink-0" />
+                )}
+                {switchingMode === 'online' && (
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                )}
+              </div>
+              <p
+                className={`text-[12px] mt-1.5 leading-relaxed ${
+                  currentConnectionMode === 'online'
+                    ? 'text-white/85'
+                    : 'text-[#6e6e73]'
+                }`}
+              >
+                {canUseOnline
+                  ? isFa
+                    ? 'اتصال مستقیم به سرور مرکزی ابری، همگام‌سازی تیمی و وب‌سایت.'
+                    : 'Direct connection to central Cloud server, team sync & storefront.'
+                  : isFa
+                    ? 'نیازمند اشتراک فعال پرو یا سازمانی از پنل مدیریت.'
+                    : 'Requires an active Pro or Enterprise subscription.'}
+              </p>
+            </button>
+          </div>
+
+          {/* Central Cloud Server URL + Sync Entitlement */}
+          {isLocalDesktopSidecar && (
+            <div className="p-4 rounded-[14px] bg-[#f5f5f7]/70 border border-[#d2d2d7]/60 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                <label className="text-[12px] font-medium text-[#424245] shrink-0">
+                  {isFa ? 'آدرس سرور مرکزی:' : 'Central Server URL:'}
+                </label>
+                <div className="flex-1 flex items-center gap-2">
+                  <input
+                    type="url"
+                    dir="ltr"
+                    value={cloudUrlInput}
+                    onChange={(e) => setCloudUrlInput(e.target.value)}
+                    placeholder="https://app.brandyar.ir"
+                    className="flex-1 px-3.5 py-1.5 text-[12.5px] font-mono bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingCloudUrl}
+                    onClick={() => void handleSaveCloudUrl()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-medium bg-white text-[#1d1d1f] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-60 shrink-0"
+                  >
+                    {savingCloudUrl ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Save className="w-3.5 h-3.5" />
+                    )}
+                    <span>{isFa ? 'ذخیره' : 'Save'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#d2d2d7]/50">
+                <span className="text-[12px] text-[#6e6e73]">
+                  {isFa
+                    ? 'اگر اشتراک شما در پنل مدیریت به پرو ارتقا یافته، وضعیت را همگام‌سازی کنید:'
+                    : 'Upgraded to Pro by Platform Admin? Refresh your entitlement from the central server:'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowSyncForm((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 text-[12px] font-medium text-[#0071e3] hover:underline"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>
+                    {isFa ? 'همگام‌سازی اشتراک با سرور' : 'Sync Subscription'}
+                  </span>
+                </button>
+              </div>
+
+              {showSyncForm && (
+                <form
+                  onSubmit={handleSyncEntitlement}
+                  className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1"
+                >
+                  <input
+                    type="password"
+                    required
+                    value={syncPassword}
+                    onChange={(e) => setSyncPassword(e.target.value)}
+                    placeholder={
+                      isFa
+                        ? 'رمز عبور حساب کاربری جهت تأیید با سرور'
+                        : 'Enter account password to verify with server'
+                    }
+                    className="flex-1 px-3.5 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={syncingSub}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-1.5 text-[12px] font-medium bg-[#0071e3] text-white rounded-full hover:bg-[#0077ed] disabled:opacity-60 shrink-0"
+                  >
+                    {syncingSub ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5" />
+                    )}
+                    <span>{isFa ? 'بررسی و همگام‌سازی' : 'Verify & Sync'}</span>
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+
+          {modeError && (
+            <div className="p-3.5 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-800 text-[12.5px] flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{modeError}</span>
+            </div>
+          )}
+
+          {modeSuccess && (
+            <div className="p-3.5 rounded-[14px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-[12.5px] flex items-start gap-2">
+              <Check className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{modeSuccess}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 3-User LAN Office Sharing (Desktop Offline Mode) */}
+      {isLocalDesktopSidecar && (
         <div className="p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3">
@@ -418,50 +905,49 @@ export function DesktopEditionPanel() {
               </div>
             </div>
 
-            {insideTauri ? (
-              <button
-                type="button"
-                disabled={savingLan}
-                onClick={() => void handleToggleLan()}
-                className={`px-4 py-1.5 text-[12.5px] font-medium rounded-full transition-colors shrink-0 self-start ${
-                  lanEnabled
-                    ? 'bg-[#1d1d1f] text-white'
-                    : 'bg-[#0071e3] text-white hover:bg-[#0077ed]'
-                }`}
-              >
+            <button
+              type="button"
+              disabled={savingLan}
+              onClick={() => void handleToggleLan()}
+              className={`inline-flex items-center gap-2 px-4 py-2 text-[12.5px] font-medium rounded-full transition-colors shrink-0 self-start disabled:opacity-60 ${
+                lanEnabled
+                  ? 'bg-[#1d1d1f] text-white hover:bg-[#333336]'
+                  : 'bg-[#0071e3] text-white hover:bg-[#0077ed]'
+              }`}
+            >
+              {savingLan && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>
                 {lanEnabled
                   ? isFa
-                    ? 'فعال روی شبکه'
-                    : 'LAN Active'
+                    ? 'فعال روی شبکه (غیرفعال‌سازی)'
+                    : 'LAN Active (Disable)'
                   : isFa
                     ? 'فعال‌سازی شبکه داخلی'
                     : 'Enable LAN'}
-              </button>
-            ) : (
-              <span
-                className={`px-3.5 py-1.5 text-[12px] font-medium rounded-full shrink-0 self-start ${
-                  lanEnabled
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-[#f5f5f7] text-[#6e6e73]'
-                }`}
-              >
-                {lanEnabled
-                  ? isFa
-                    ? 'شبکه داخلی فعال'
-                    : 'LAN Enabled'
-                  : isFa
-                    ? 'فقط روی این دستگاه'
-                    : 'Local Only'}
               </span>
-            )}
+            </button>
           </div>
+
+          {lanError && (
+            <div className="p-3.5 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-800 text-[12.5px] flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{lanError}</span>
+            </div>
+          )}
+
+          {lanSuccess && (
+            <div className="p-3.5 rounded-[14px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-[12.5px] flex items-start gap-2">
+              <Check className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{lanSuccess}</span>
+            </div>
+          )}
 
           {restartNeeded && insideTauri && (
             <div className="p-3.5 rounded-[14px] bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <span className="text-[12.5px] text-amber-900">
                 {isFa
-                  ? 'برای اعمال تغییر شبکه داخلی، برنامه باید یک‌بار مجدد راه‌اندازی شود.'
-                  : 'Restart Brandyar Desktop to apply the LAN network change.'}
+                  ? 'برای اعمال تغییر شبکه داخلی روی تمام کارت‌های شبکه، برنامه را یک‌بار مجدد راه‌اندازی کنید.'
+                  : 'Restart Brandyar Desktop to apply the LAN network binding.'}
               </span>
               <button
                 type="button"
@@ -474,7 +960,7 @@ export function DesktopEditionPanel() {
             </div>
           )}
 
-          {runtime?.lanUrls && runtime.lanUrls.length > 0 && (
+          {lanEnabled && runtime?.lanUrls && runtime.lanUrls.length > 0 && (
             <div className="space-y-2">
               <div className="text-[12px] font-medium text-[#6e6e73]">
                 {isFa

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type express from 'express';
 import { eq } from 'drizzle-orm';
+import { z } from 'zod';
 import { db } from '../../db/index.ts';
 import { users } from '../../db/schema.ts';
 import { requireAuth, type AuthenticatedRequest } from '../auth.ts';
@@ -10,6 +11,8 @@ import {
   compareSemver,
   getActiveDbDriver,
   getAppVersion,
+  getDesktopCloudServerUrl,
+  getDesktopConnectionMode,
   getDesktopDataDir,
   getDesktopMaxSeats,
   getLanUrls,
@@ -17,7 +20,17 @@ import {
   getUpdaterConfig,
   isDesktopEdition,
   isLanSharingEnabled,
+  setDesktopCloudServerUrl,
+  setDesktopConnectionMode,
+  toggleDesktopLanSharing,
 } from '../edition.ts';
+import {
+  getUserEffectiveSubscription,
+  normalizeSubscriptionPlan,
+  normalizeSubscriptionStatus,
+  type UserSubscriptionSummary,
+} from '../platformService.ts';
+import { requirePermission } from '../rbac.ts';
 import { SERVER_PORT } from './shared.ts';
 
 export interface TauriReleasePlatformArtifact {
@@ -140,6 +153,8 @@ export function registerDesktopRoutes(app: express.Express): void {
         maxSeats,
         activeUsers,
         cloudOnlyModules: desktop ? [...CLOUD_ONLY_MODULES] : [],
+        connectionMode: getDesktopConnectionMode(),
+        cloudServerUrl: getDesktopCloudServerUrl(),
         updater: getUpdaterConfig(),
       });
     } catch (err) {
@@ -147,6 +162,196 @@ export function registerDesktopRoutes(app: express.Express): void {
       res.status(500).json({ error: 'Failed to inspect runtime environment.' });
     }
   });
+
+  // --- Live 3-User Local Office LAN Sharing Toggle (Desktop Mode) ---
+  app.post(
+    '/api/workspace/desktop/lan',
+    requireAuth,
+    requirePermission('settings:manage'),
+    async (req: AuthenticatedRequest, res) => {
+      if (!isDesktopEdition()) {
+        res.status(400).json({
+          error: 'LAN sharing toggle is only available in Brandyar Desktop edition.',
+        });
+        return;
+      }
+      const parsed = z.object({ enabled: z.boolean() }).safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid LAN toggle payload.' });
+        return;
+      }
+      try {
+        const result = await toggleDesktopLanSharing(
+          parsed.data.enabled,
+          SERVER_PORT,
+        );
+        res.json(result);
+      } catch (err) {
+        console.error('Desktop LAN toggle error:', err);
+        res.status(500).json({
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Failed to update LAN sharing setting.',
+        });
+      }
+    },
+  );
+
+  // --- Desktop Cloud Server URL & Connection Mode Configuration ---
+  app.post(
+    '/api/workspace/desktop/cloud-config',
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = z
+        .object({
+          cloudServerUrl: z.string().trim().min(8).max(240).optional(),
+          connectionMode: z.enum(['offline', 'online']).optional(),
+        })
+        .safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid desktop cloud configuration.' });
+        return;
+      }
+
+      try {
+        let nextCloudUrl = getDesktopCloudServerUrl();
+        if (parsed.data.cloudServerUrl) {
+          nextCloudUrl = setDesktopCloudServerUrl(parsed.data.cloudServerUrl);
+        }
+
+        let nextMode = getDesktopConnectionMode();
+        if (parsed.data.connectionMode) {
+          if (parsed.data.connectionMode === 'online') {
+            const sub = await getUserEffectiveSubscription(
+              req.auth!.userId,
+              req.auth!.organizationId,
+            );
+            if (!sub.canUseDesktopOnline) {
+              res.status(403).json({
+                error:
+                  'Online Cloud mode in Desktop requires an active Pro or Enterprise subscription.',
+              });
+              return;
+            }
+          }
+          nextMode = setDesktopConnectionMode(parsed.data.connectionMode);
+        }
+
+        res.json({
+          cloudServerUrl: nextCloudUrl,
+          connectionMode: nextMode,
+        });
+      } catch (err) {
+        res.status(400).json({
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Failed to save desktop cloud configuration.',
+        });
+      }
+    },
+  );
+
+  // --- Sync User Subscription Entitlement from Central Cloud Server ---
+  app.post(
+    '/api/workspace/desktop/sync-entitlement',
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = z
+        .object({
+          password: z.string().min(1).max(128),
+          cloudServerUrl: z.string().trim().min(8).max(240).optional(),
+        })
+        .safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: 'Please enter your account password to verify with the central server.',
+        });
+        return;
+      }
+
+      let cloudUrl: string;
+      try {
+        cloudUrl = parsed.data.cloudServerUrl
+          ? setDesktopCloudServerUrl(parsed.data.cloudServerUrl)
+          : getDesktopCloudServerUrl();
+      } catch (err) {
+        res.status(400).json({
+          error:
+            err instanceof Error ? err.message : 'Invalid central server URL.',
+        });
+        return;
+      }
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10000);
+      try {
+        const upstream = await fetch(
+          `${cloudUrl}/api/public/desktop/verify-account`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify({
+              email: req.auth!.email,
+              password: parsed.data.password,
+            }),
+            signal: controller.signal,
+          },
+        ).finally(() => clearTimeout(timer));
+
+        const data = (await upstream.json().catch(() => ({}))) as {
+          verified?: boolean;
+          error?: string;
+          user?: { subscription?: UserSubscriptionSummary };
+        };
+
+        if (!upstream.ok || !data.verified || !data.user?.subscription) {
+          res.status(upstream.status === 401 || upstream.status === 403 ? upstream.status : 502).json({
+            error:
+              data.error ||
+              'Could not verify your account with the central server.',
+          });
+          return;
+        }
+
+        const remoteSub = data.user.subscription;
+        await db
+          .update(users)
+          .set({
+            subscriptionPlan: normalizeSubscriptionPlan(remoteSub.plan),
+            subscriptionStatus: normalizeSubscriptionStatus(remoteSub.status),
+            subscriptionExpiresAt: remoteSub.expiresAt
+              ? new Date(remoteSub.expiresAt)
+              : null,
+            desktopOnlineAccess: Boolean(
+              remoteSub.desktopOnlineAccess || remoteSub.canUseDesktopOnline,
+            ),
+            lastDesktopSyncAt: new Date(),
+          })
+          .where(eq(users.id, req.auth!.userId));
+
+        const updatedSub = await getUserEffectiveSubscription(
+          req.auth!.userId,
+          req.auth!.organizationId,
+        );
+
+        res.json({
+          synced: true,
+          cloudServerUrl: cloudUrl,
+          subscription: updatedSub,
+        });
+      } catch {
+        res.status(503).json({
+          error:
+            'Unable to reach the central Brandyar server. Check your internet connection and server address.',
+        });
+      }
+    },
+  );
 
   // --- Tauri v2 Static Auto-Updater Manifest (latest.json) ---
   app.get('/api/public/desktop/latest.json', (_req, res) => {

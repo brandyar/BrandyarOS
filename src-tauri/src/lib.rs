@@ -13,6 +13,15 @@ use tauri_plugin_updater::UpdaterExt;
 
 const DEFAULT_DESKTOP_PORT: u16 = 38420;
 const DEFAULT_MAX_SEATS: u8 = 3;
+const DEFAULT_CLOUD_SERVER_URL: &str = "https://app.brandyar.ir";
+
+fn default_connection_mode() -> String {
+    "offline".to_string()
+}
+
+fn default_cloud_server_url() -> String {
+    DEFAULT_CLOUD_SERVER_URL.to_string()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -21,6 +30,10 @@ pub struct DesktopConfig {
     pub lan_enabled: bool,
     pub max_seats: u8,
     pub auto_check_updates: bool,
+    #[serde(default = "default_connection_mode")]
+    pub connection_mode: String,
+    #[serde(default = "default_cloud_server_url")]
+    pub cloud_server_url: String,
 }
 
 impl Default for DesktopConfig {
@@ -30,6 +43,8 @@ impl Default for DesktopConfig {
             lan_enabled: false,
             max_seats: DEFAULT_MAX_SEATS,
             auto_check_updates: true,
+            connection_mode: default_connection_mode(),
+            cloud_server_url: default_cloud_server_url(),
         }
     }
 }
@@ -42,6 +57,8 @@ pub struct DesktopRuntimeInfo {
     pub lan_enabled: bool,
     pub max_seats: u8,
     pub auto_check_updates: bool,
+    pub connection_mode: String,
+    pub cloud_server_url: String,
     pub data_dir: String,
 }
 
@@ -77,6 +94,34 @@ struct SidecarState {
     child: Mutex<Option<CommandChild>>,
     config: Mutex<DesktopConfig>,
     data_dir: PathBuf,
+}
+
+fn validate_safe_cloud_url(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return Err("Cloud server URL is required.".to_string());
+    }
+    let lower = trimmed.to_lowercase();
+    let allowed = lower.starts_with("https://")
+        || lower.starts_with("http://localhost")
+        || lower.starts_with("http://127.0.0.1");
+    if !allowed {
+        return Err("Cloud server URL must start with https:// (or http://localhost for local testing).".to_string());
+    }
+    if lower.contains('@') || lower.contains("169.254.") || lower.contains("metadata.google") {
+        return Err("Cloud server URL is not permitted.".to_string());
+    }
+    Ok(trimmed.to_string())
+}
+
+fn kill_sidecar_if_running(app: &AppHandle) {
+    if let Some(state) = app.try_state::<SidecarState>() {
+        if let Ok(mut guard) = state.child.lock() {
+            if let Some(child) = guard.take() {
+                let _ = child.kill();
+            }
+        }
+    }
 }
 
 fn append_log(data_dir: &Path, line: &str) {
@@ -188,13 +233,18 @@ fn get_desktop_info(
     app: AppHandle,
     state: tauri::State<'_, SidecarState>,
 ) -> Result<DesktopRuntimeInfo, String> {
-    let cfg = state.config.lock().map_err(|e| e.to_string())?.clone();
+    let fresh_cfg = load_or_create_config(&state.data_dir);
+    if let Ok(mut guard) = state.config.lock() {
+        *guard = fresh_cfg.clone();
+    }
     Ok(DesktopRuntimeInfo {
         version: app.package_info().version.to_string(),
-        port: cfg.port,
-        lan_enabled: cfg.lan_enabled,
-        max_seats: cfg.max_seats,
-        auto_check_updates: cfg.auto_check_updates,
+        port: fresh_cfg.port,
+        lan_enabled: fresh_cfg.lan_enabled,
+        max_seats: fresh_cfg.max_seats,
+        auto_check_updates: fresh_cfg.auto_check_updates,
+        connection_mode: fresh_cfg.connection_mode,
+        cloud_server_url: fresh_cfg.cloud_server_url,
         data_dir: state.data_dir.to_string_lossy().to_string(),
     })
 }
@@ -208,6 +258,44 @@ fn set_lan_sharing(
     cfg.lan_enabled = enabled;
     save_config(&state.data_dir, &cfg)?;
     Ok(cfg.clone())
+}
+
+#[tauri::command]
+fn set_desktop_connection_mode(
+    mode: String,
+    cloud_url: Option<String>,
+    app: AppHandle,
+    state: tauri::State<'_, SidecarState>,
+) -> Result<DesktopConfig, String> {
+    let normalized_mode = mode.trim().to_lowercase();
+    if normalized_mode != "offline" && normalized_mode != "online" {
+        return Err("Connection mode must be 'offline' or 'online'.".to_string());
+    }
+
+    let next_cfg = {
+        let mut cfg = state.config.lock().map_err(|e| e.to_string())?;
+        if let Some(raw_url) = cloud_url {
+            if !raw_url.trim().is_empty() {
+                cfg.cloud_server_url = validate_safe_cloud_url(&raw_url)?;
+            }
+        }
+        cfg.connection_mode = normalized_mode.clone();
+        save_config(&state.data_dir, &cfg)?;
+        cfg.clone()
+    };
+
+    if let Some(window) = app.get_webview_window("main") {
+        let target_url = if normalized_mode == "online" {
+            validate_safe_cloud_url(&next_cfg.cloud_server_url)?
+        } else {
+            format!("http://127.0.0.1:{}", next_cfg.port)
+        };
+        if let Ok(parsed) = target_url.parse() {
+            let _ = window.navigate(parsed);
+        }
+    }
+
+    Ok(next_cfg)
 }
 
 #[tauri::command]
@@ -286,11 +374,14 @@ async fn download_and_install_update(app: AppHandle) -> Result<(), String> {
         .await
         .map_err(|e| format!("Update installation failed: {}", e))?;
 
+    kill_sidecar_if_running(&app);
     app.restart()
 }
 
 #[tauri::command]
 fn restart_desktop_app(app: AppHandle) {
+    kill_sidecar_if_running(&app);
+    std::thread::sleep(Duration::from_millis(250));
     app.restart();
 }
 
@@ -350,9 +441,11 @@ pub fn run() {
                 append_log(
                     &data_dir,
                     &format!(
-                        "[startup] port={} bind={} resource_dir={} frontend_dir={} pglite_dir={}",
+                        "[startup] port={} bind={} mode={} cloud={} resource_dir={} frontend_dir={} pglite_dir={}",
                         cfg.port,
                         bind_host,
+                        cfg.connection_mode,
+                        cfg.cloud_server_url,
                         resource_dir.display(),
                         frontend_dir.display(),
                         pglite_dir.display()
@@ -392,6 +485,7 @@ pub fn run() {
                             .env("BRANDYAR_LAN_ENABLED", cfg.lan_enabled.to_string())
                             .env("BRANDYAR_BIND_HOST", bind_host)
                             .env("BRANDYAR_MAX_SEATS", cfg.max_seats.to_string())
+                            .env("BRANDYAR_CLOUD_URL", cfg.cloud_server_url.clone())
                             .env("SESSION_SECRET", session_secret);
 
                         match sidecar.spawn() {
@@ -461,6 +555,8 @@ pub fn run() {
             }
 
             let log_dir_thread = data_dir.clone();
+            let startup_mode = cfg.connection_mode.clone();
+            let startup_cloud_url = cfg.cloud_server_url.clone();
             app.manage(SidecarState {
                 child: Mutex::new(spawned_child),
                 config: Mutex::new(cfg.clone()),
@@ -478,8 +574,14 @@ pub fn run() {
                 if let Some(window) = app_handle.get_webview_window("main") {
                     #[cfg(not(debug_assertions))]
                     {
-                        if ready {
-                            if let Ok(url) = format!("http://127.0.0.1:{}", port).parse() {
+                        let target_url = if startup_mode == "online" {
+                            validate_safe_cloud_url(&startup_cloud_url)
+                                .unwrap_or_else(|_| format!("http://127.0.0.1:{}", port))
+                        } else {
+                            format!("http://127.0.0.1:{}", port)
+                        };
+                        if ready || startup_mode == "online" {
+                            if let Ok(url) = target_url.parse() {
                                 let _ = window.navigate(url);
                             }
                         }
@@ -495,6 +597,7 @@ pub fn run() {
             get_desktop_boot_status,
             get_desktop_info,
             set_lan_sharing,
+            set_desktop_connection_mode,
             set_auto_check_updates,
             check_for_update,
             download_and_install_update,

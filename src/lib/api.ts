@@ -6,6 +6,26 @@ import type {
   WorkspaceRole,
 } from '../types/os';
 
+export type SubscriptionPlan = 'free' | 'pro' | 'enterprise';
+export type SubscriptionStatus = 'active' | 'trial' | 'expired' | 'cancelled';
+export type RegisteredVia =
+  | 'web'
+  | 'desktop_offline'
+  | 'desktop_online'
+  | 'admin';
+
+export interface UserSubscriptionSummary {
+  plan: SubscriptionPlan;
+  status: SubscriptionStatus;
+  expiresAt: string | null;
+  isExpired: boolean;
+  desktopOnlineAccess: boolean;
+  canUseDesktopOnline: boolean;
+  maxSeats: number;
+  registeredVia: RegisteredVia;
+  lastDesktopSyncAt: string | null;
+}
+
 export interface AuthUser {
   id: string;
   email: string;
@@ -13,6 +33,7 @@ export interface AuthUser {
   role: WorkspaceRole;
   permissions: PermissionKey[];
   isPlatformAdmin: boolean;
+  subscription?: UserSubscriptionSummary;
 }
 
 export interface WorkspaceSummary {
@@ -37,6 +58,8 @@ export interface PublicPlatformConfig {
   appVersion?: string;
   maxSeats?: number | null;
   cloudOnlyModules?: string[];
+  cloudServerUrl?: string;
+  connectionMode?: 'offline' | 'online';
 }
 
 export interface AuthResponse {
@@ -148,6 +171,8 @@ export interface PlatformOverview {
     workspaces: number;
     users: number;
     pendingInvitations: number;
+    proUsers?: number;
+    desktopUsers?: number;
   };
   organizations: Array<{
     id: string;
@@ -155,6 +180,11 @@ export interface PlatformOverview {
     name: BilingualText;
     country: string;
     status: 'active' | 'suspended';
+    subscriptionPlan: SubscriptionPlan;
+    subscriptionStatus: SubscriptionStatus;
+    subscriptionExpiresAt: string | null;
+    maxSeats: number;
+    ownerUserId: string | null;
     workspaceCount: number;
     memberCount: number;
     createdAt: string;
@@ -166,6 +196,16 @@ export interface PlatformOverview {
     isPlatformAdmin: boolean;
     status: 'active' | 'suspended';
     workspaceCount: number;
+    subscriptionPlan: SubscriptionPlan;
+    subscriptionStatus: SubscriptionStatus;
+    subscriptionExpiresAt: string | null;
+    desktopOnlineAccess: boolean;
+    canUseDesktopOnline: boolean;
+    effectivePlan: SubscriptionPlan;
+    maxSeatsOverride: number | null;
+    registeredVia: RegisteredVia;
+    lastDesktopSyncAt: string | null;
+    subscriptionNotes: string | null;
     createdAt: string;
   }>;
   auditLogs: AuditLogRecord[];
@@ -772,11 +812,32 @@ export interface SystemRuntimeInfo {
   maxSeats: number | null;
   activeUsers: number;
   cloudOnlyModules: string[];
+  connectionMode?: 'offline' | 'online';
+  cloudServerUrl?: string;
   updater: {
     endpoint: string;
     channel: string;
     autoCheck: boolean;
   };
+}
+
+export interface DesktopLanToggleResponse {
+  lanEnabled: boolean;
+  lanUrls: string[];
+  liveApplied: boolean;
+  restartRequired: boolean;
+  message?: string;
+}
+
+export interface DesktopCloudConfigResponse {
+  cloudServerUrl: string;
+  connectionMode: 'offline' | 'online';
+}
+
+export interface DesktopSyncEntitlementResponse {
+  synced: boolean;
+  cloudServerUrl: string;
+  subscription: UserSubscriptionSummary;
 }
 
 export interface DesktopUpdateCheckResult {
@@ -797,6 +858,52 @@ export function apiGetSystemRuntime() {
   return apiRequest<SystemRuntimeInfo>('/api/system/runtime', {
     method: 'GET',
   });
+}
+
+export function apiSetDesktopLan(token: string, enabled: boolean) {
+  return apiRequest<DesktopLanToggleResponse>('/api/workspace/desktop/lan', {
+    method: 'POST',
+    token,
+    body: { enabled },
+  });
+}
+
+export function apiUpdateDesktopCloudConfig(
+  token: string,
+  payload: { cloudServerUrl?: string; connectionMode?: 'offline' | 'online' },
+) {
+  return apiRequest<DesktopCloudConfigResponse>(
+    '/api/workspace/desktop/cloud-config',
+    {
+      method: 'POST',
+      token,
+      body: payload,
+    },
+  );
+}
+
+export function apiSyncDesktopEntitlement(
+  token: string,
+  payload: { password: string; cloudServerUrl?: string },
+) {
+  return apiRequest<DesktopSyncEntitlementResponse>(
+    '/api/workspace/desktop/sync-entitlement',
+    {
+      method: 'POST',
+      token,
+      body: payload,
+    },
+  );
+}
+
+export function apiGetUserEntitlement(token: string) {
+  return apiRequest<{ subscription: UserSubscriptionSummary }>(
+    '/api/auth/entitlement',
+    {
+      method: 'GET',
+      token,
+    },
+  );
 }
 
 export function apiCheckDesktopUpdate(token: string, currentVersion?: string) {

@@ -631,7 +631,10 @@ export const UI_STRINGS = {
     statWorkspaces: 'فضاهای کاری',
     statTotalUsers: 'کاربران ثبت‌شده',
     statPendingInvites: 'دعوت‌نامه‌های فعال',
+    statProUsers: 'اشتراک پرو / سازمانی',
+    statDesktopUsers: 'کاربران نسخه دسکتاپ',
     platformTabPolicies: 'سیاست‌ها',
+    platformTabSubscriptions: 'اشتراک‌ها',
     platformTabOrganizations: 'سازمان‌ها',
     platformTabUsers: 'کاربران',
     platformTabLanguages: 'زبان‌ها',
@@ -2608,7 +2611,10 @@ export const UI_STRINGS = {
     statWorkspaces: 'Workspaces',
     statTotalUsers: 'Total Users',
     statPendingInvites: 'Pending Invites',
+    statProUsers: 'Pro / Enterprise',
+    statDesktopUsers: 'Desktop Users',
     platformTabPolicies: 'Policies',
+    platformTabSubscriptions: 'Subscriptions',
     platformTabOrganizations: 'Organizations',
     platformTabUsers: 'Users',
     platformTabLanguages: 'Languages',
@@ -4444,6 +4450,21 @@ export function translateError(locale: Locale, rawMessage: string | null | undef
   }
   if (lower.includes('suspended')) {
     return t(locale, 'errAccountSuspended');
+  }
+  if (lower.includes('internet connection to the central brandyar server is required')) {
+    return locale === 'fa'
+      ? 'برای ثبت‌نام اولیه، اتصال اینترنت به سرور مرکزی برندیار الزامی است تا حساب و اشتراک شما روی سرور ثبت شود.'
+      : msg;
+  }
+  if (lower.includes('online cloud mode in desktop requires an active pro')) {
+    return locale === 'fa'
+      ? 'حالت آنلاین (سرور ابری) در نسخه دسکتاپ نیازمند اشتراک فعال پرو یا سازمانی است.'
+      : msg;
+  }
+  if (lower.includes('email already exists on the central server')) {
+    return locale === 'fa'
+      ? 'حسابی با این ایمیل قبلاً روی سرور مرکزی ثبت شده است. لطفاً از تب ورود وارد شوید.'
+      : msg;
   }
   if (lower.includes('email already exists')) {
     return t(locale, 'errEmailExists');

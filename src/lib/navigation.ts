@@ -46,6 +46,7 @@ export type SettingsTab =
   | 'audit';
 export type PlatformTab =
   | 'policies'
+  | 'subscriptions'
   | 'organizations'
   | 'users'
   | 'languages'
@@ -184,6 +185,7 @@ export function getSectionSubmenus(
     case 'platform':
       return [
         { id: 'policies', labelKey: 'platformTabPolicies' },
+        { id: 'subscriptions', labelKey: 'platformTabSubscriptions' },
         { id: 'organizations', labelKey: 'platformTabOrganizations' },
         { id: 'users', labelKey: 'platformTabUsers' },
         { id: 'languages', labelKey: 'platformTabLanguages' },

@@ -32,10 +32,14 @@ import {
   createOrganizationAndWorkspaceForUser,
   createWorkspaceInOrganization,
   getPublicPlatformConfig,
+  getUserEffectiveSubscription,
   getUserWorkspaces,
   inspectInviteToken,
+  normalizeSubscriptionPlan,
+  normalizeSubscriptionStatus,
   recordAuditLog,
   switchUserActiveWorkspace,
+  type UserSubscriptionSummary,
 } from '../platformService.ts';
 import {
   getPermissionsForRole,
@@ -51,7 +55,13 @@ import {
   passwordRateLimit,
   registerRateLimit,
 } from './shared.ts';
-import { getDesktopMaxSeats } from '../edition.ts';
+import {
+  getDesktopCloudServerUrl,
+  getDesktopMaxSeats,
+  isDesktopEdition,
+  setDesktopCloudServerUrl,
+  validateCloudServerUrl,
+} from '../edition.ts';
 
 const registerSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
@@ -61,7 +71,70 @@ const registerSchema = z.object({
   workspaceName: z.string().trim().min(2).max(140),
   preset: z.enum(['iran', 'global']).default('iran'),
   includeDemoData: z.boolean().default(true),
+  registeredVia: z.enum(['web', 'desktop_offline', 'desktop_online']).optional(),
+  cloudServerUrl: z.string().trim().max(240).optional(),
 });
+
+async function callCloudVerifyAccount(
+  cloudUrl: string,
+  email: string,
+  password: string,
+  timeoutMs = 8000,
+): Promise<
+  | {
+      ok: true;
+      user: {
+        id: string;
+        email: string;
+        fullName: string;
+        isPlatformAdmin: boolean;
+        subscription: UserSubscriptionSummary;
+      };
+    }
+  | { ok: false; status: number; error: string; networkError?: boolean }
+> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(`${cloudUrl}/api/public/desktop/verify-account`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ email, password }),
+      signal: controller.signal,
+    });
+    const data = (await resp.json().catch(() => ({}))) as {
+      verified?: boolean;
+      error?: string;
+      user?: {
+        id: string;
+        email: string;
+        fullName: string;
+        isPlatformAdmin: boolean;
+        subscription: UserSubscriptionSummary;
+      };
+    };
+    if (!resp.ok || !data.verified || !data.user) {
+      return {
+        ok: false,
+        status: resp.status,
+        error: data.error || 'Unable to verify account on central server.',
+      };
+    }
+    return { ok: true, user: data.user };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      error: 'Unable to reach central Brandyar server.',
+      networkError: true,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 const loginSchema = z.object({
   email: z.string().trim().email(),
@@ -169,8 +242,86 @@ export function registerAuthRoutes(app: express.Express): void {
         }
       }
 
+      let syncedSub: UserSubscriptionSummary | null = null;
+      let cloudSynced = false;
+
+      // Desktop edition MUST register the account on the central Brandyar server first so user & subscription records exist on the cloud server.
+      if (isDesktopEdition()) {
+        let cloudUrl: string;
+        try {
+          cloudUrl = parsed.data.cloudServerUrl
+            ? setDesktopCloudServerUrl(parsed.data.cloudServerUrl)
+            : validateCloudServerUrl(getDesktopCloudServerUrl());
+        } catch (urlErr) {
+          res.status(400).json({
+            error:
+              urlErr instanceof Error
+                ? urlErr.message
+                : 'Invalid central server URL.',
+          });
+          return;
+        }
+
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 12000);
+        try {
+          const upstream = await fetch(`${cloudUrl}/api/auth/register`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify({
+              fullName,
+              email: normalizedEmail,
+              password,
+              organizationName,
+              workspaceName,
+              preset,
+              includeDemoData,
+              registeredVia: 'desktop_offline',
+            }),
+            signal: controller.signal,
+          }).finally(() => clearTimeout(timer));
+
+          const upstreamData = (await upstream.json().catch(() => ({}))) as {
+            error?: string;
+            user?: { subscription?: UserSubscriptionSummary };
+          };
+
+          if (!upstream.ok) {
+            if (upstream.status === 409) {
+              res.status(409).json({
+                error:
+                  'An account with this email already exists on the central server. Please sign in instead.',
+              });
+              return;
+            }
+            res.status(upstream.status >= 400 && upstream.status < 500 ? upstream.status : 502).json({
+              error:
+                upstreamData.error ||
+                'Central server rejected registration. Please try again.',
+            });
+            return;
+          }
+
+          syncedSub = upstreamData.user?.subscription ?? null;
+          cloudSynced = true;
+        } catch {
+          res.status(503).json({
+            error:
+              'Internet connection to the central Brandyar server is required for initial registration so your account is synced.',
+          });
+          return;
+        }
+      }
+
       const userId = `usr_${crypto.randomBytes(6).toString('hex')}`;
       const passwordHash = hashPassword(password);
+      const registeredVia = isDesktopEdition()
+        ? 'desktop_offline'
+        : parsed.data.registeredVia ?? 'web';
+      const now = new Date();
 
       await db.insert(users).values({
         id: userId,
@@ -179,9 +330,22 @@ export function registerAuthRoutes(app: express.Express): void {
         passwordHash,
         isPlatformAdmin: isFirstUser,
         status: 'active',
+        subscriptionPlan: syncedSub
+          ? normalizeSubscriptionPlan(syncedSub.plan)
+          : 'free',
+        subscriptionStatus: syncedSub
+          ? normalizeSubscriptionStatus(syncedSub.status)
+          : 'active',
+        subscriptionExpiresAt: syncedSub?.expiresAt
+          ? new Date(syncedSub.expiresAt)
+          : null,
+        desktopOnlineAccess: Boolean(syncedSub?.desktopOnlineAccess),
+        registeredVia,
+        lastDesktopSyncAt:
+          cloudSynced || registeredVia.startsWith('desktop') ? now : null,
       });
 
-      const { workspaceId } = await createOrganizationAndWorkspaceForUser({
+      const { orgId, workspaceId } = await createOrganizationAndWorkspaceForUser({
         userId,
         email: normalizedEmail,
         fullName,
@@ -199,13 +363,15 @@ export function registerAuthRoutes(app: express.Express): void {
         deviceId,
       });
       setSessionCookies(req, res, token, deviceId);
-      const [state, userWorkspaces] = await Promise.all([
+      const [state, userWorkspaces, subscription] = await Promise.all([
         getWorkspaceState(workspaceId),
         getUserWorkspaces(userId),
+        getUserEffectiveSubscription(userId, orgId),
       ]);
 
       res.status(201).json({
         token,
+        cloudSynced,
         user: {
           id: userId,
           email: normalizedEmail,
@@ -213,6 +379,7 @@ export function registerAuthRoutes(app: express.Express): void {
           role: 'owner' as WorkspaceRole,
           permissions: getPermissionsForRole('owner'),
           isPlatformAdmin: isFirstUser,
+          subscription,
         },
         workspaces: userWorkspaces,
         state,
@@ -238,7 +405,72 @@ export function registerAuthRoutes(app: express.Express): void {
         .from(users)
         .where(eq(users.email, normalizedEmail))
         .limit(1);
-      const user = rows[0];
+      let user = rows[0];
+
+      // In Desktop Offline mode, if the user registered on the Cloud server or another device,
+      // verify against the central server and provision their local offline profile automatically.
+      if (!user && isDesktopEdition()) {
+        const cloudUrl = getDesktopCloudServerUrl();
+        const cloudCheck = await callCloudVerifyAccount(
+          cloudUrl,
+          normalizedEmail,
+          parsed.data.password,
+          8000,
+        );
+        if (cloudCheck.ok) {
+          const maxSeats = getDesktopMaxSeats();
+          if (maxSeats !== null) {
+            const activeUsers = await db
+              .select({ id: users.id })
+              .from(users)
+              .where(eq(users.status, 'active'));
+            if (activeUsers.length >= maxSeats) {
+              res.status(403).json({
+                error: `Desktop edition seat limit reached (${maxSeats} active users).`,
+              });
+              return;
+            }
+          }
+
+          const existingAny = await db.select({ id: users.id }).from(users).limit(1);
+          const isFirstLocal = existingAny.length === 0;
+          const localUserId = `usr_${crypto.randomBytes(6).toString('hex')}`;
+          const sub = cloudCheck.user.subscription;
+          await db.insert(users).values({
+            id: localUserId,
+            email: normalizedEmail,
+            fullName: cloudCheck.user.fullName,
+            passwordHash: hashPassword(parsed.data.password),
+            isPlatformAdmin: isFirstLocal || cloudCheck.user.isPlatformAdmin,
+            status: 'active',
+            subscriptionPlan: normalizeSubscriptionPlan(sub.plan),
+            subscriptionStatus: normalizeSubscriptionStatus(sub.status),
+            subscriptionExpiresAt: sub.expiresAt ? new Date(sub.expiresAt) : null,
+            desktopOnlineAccess: Boolean(sub.desktopOnlineAccess || sub.canUseDesktopOnline),
+            registeredVia: 'desktop_offline',
+            lastDesktopSyncAt: new Date(),
+          });
+
+          await createOrganizationAndWorkspaceForUser({
+            userId: localUserId,
+            email: normalizedEmail,
+            fullName: cloudCheck.user.fullName,
+            organizationName: `${cloudCheck.user.fullName} Workspace`,
+            workspaceName: `${cloudCheck.user.fullName} Offline`,
+            preset: 'iran',
+            includeDemoData: false,
+            ipAddress: getClientIp(req),
+          });
+
+          const [createdRow] = await db
+            .select()
+            .from(users)
+            .where(eq(users.id, localUserId))
+            .limit(1);
+          user = createdRow;
+        }
+      }
+
       if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) {
         res.status(401).json({ error: 'Invalid email or password.' });
         return;
@@ -247,6 +479,32 @@ export function registerAuthRoutes(app: express.Express): void {
       if (user.status !== 'active') {
         res.status(403).json({ error: 'Your account has been suspended.' });
         return;
+      }
+
+      // In Desktop Offline mode, opportunistically refresh subscription entitlement from central server (fast timeout, never blocks offline login)
+      if (isDesktopEdition()) {
+        const cloudUrl = getDesktopCloudServerUrl();
+        const cloudSync = await callCloudVerifyAccount(
+          cloudUrl,
+          normalizedEmail,
+          parsed.data.password,
+          2500,
+        );
+        if (cloudSync.ok) {
+          const sub = cloudSync.user.subscription;
+          await db
+            .update(users)
+            .set({
+              subscriptionPlan: normalizeSubscriptionPlan(sub.plan),
+              subscriptionStatus: normalizeSubscriptionStatus(sub.status),
+              subscriptionExpiresAt: sub.expiresAt ? new Date(sub.expiresAt) : null,
+              desktopOnlineAccess: Boolean(
+                sub.desktopOnlineAccess || sub.canUseDesktopOnline,
+              ),
+              lastDesktopSyncAt: new Date(),
+            })
+            .where(eq(users.id, user.id));
+        }
       }
 
       const userWorkspaces = await getUserWorkspaces(user.id);
@@ -263,7 +521,10 @@ export function registerAuthRoutes(app: express.Express): void {
         deviceId,
       });
       setSessionCookies(req, res, token, deviceId);
-      const state = await getWorkspaceState(initialWs.id);
+      const [state, subscription] = await Promise.all([
+        getWorkspaceState(initialWs.id),
+        getUserEffectiveSubscription(user.id, initialWs.organizationId),
+      ]);
 
       await recordAuditLog({
         organizationId: initialWs.organizationId,
@@ -286,6 +547,7 @@ export function registerAuthRoutes(app: express.Express): void {
           role: initialWs.role,
           permissions: getPermissionsForRole(initialWs.role),
           isPlatformAdmin: user.isPlatformAdmin,
+          subscription,
         },
         workspaces: userWorkspaces,
         state,
@@ -293,6 +555,56 @@ export function registerAuthRoutes(app: express.Express): void {
     } catch (err) {
       console.error('Login error:', err);
       res.status(500).json({ error: 'Sign-in failed. Please try again.' });
+    }
+  });
+
+  // --- Central Server Desktop Account & Subscription Verification ---
+  app.post('/api/public/desktop/verify-account', loginRateLimit, async (req, res) => {
+    const parsed = loginSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid email or password.' });
+      return;
+    }
+
+    const normalizedEmail = parsed.data.email.toLowerCase();
+    try {
+      const [user] = await db
+        .select()
+        .from(users)
+        .where(eq(users.email, normalizedEmail))
+        .limit(1);
+      if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) {
+        res.status(401).json({ error: 'Invalid email or password.' });
+        return;
+      }
+      if (user.status !== 'active') {
+        res.status(403).json({ error: 'Your account has been suspended.' });
+        return;
+      }
+
+      const now = new Date();
+      await db
+        .update(users)
+        .set({ lastDesktopSyncAt: now })
+        .where(eq(users.id, user.id));
+
+      const userWorkspaces = await getUserWorkspaces(user.id);
+      const primaryOrgId = userWorkspaces[0]?.organizationId ?? null;
+      const subscription = await getUserEffectiveSubscription(user.id, primaryOrgId);
+
+      res.json({
+        verified: true,
+        user: {
+          id: user.id,
+          email: user.email,
+          fullName: user.fullName,
+          isPlatformAdmin: user.isPlatformAdmin,
+          subscription,
+        },
+      });
+    } catch (err) {
+      console.error('Desktop verify-account error:', err);
+      res.status(500).json({ error: 'Failed to verify account.' });
     }
   });
 
@@ -336,9 +648,10 @@ export function registerAuthRoutes(app: express.Express): void {
   app.get('/api/auth/session', requireAuth, async (req: AuthenticatedRequest, res) => {
     try {
       const auth = req.auth!;
-      const [state, userWorkspaces] = await Promise.all([
+      const [state, userWorkspaces, subscription] = await Promise.all([
         getWorkspaceState(auth.workspaceId),
         getUserWorkspaces(auth.userId),
+        getUserEffectiveSubscription(auth.userId, auth.organizationId),
       ]);
       const deviceId = auth.deviceId || getOrCreateDeviceId(req);
       setSessionCookies(req, res, auth.rawToken, deviceId);
@@ -351,6 +664,7 @@ export function registerAuthRoutes(app: express.Express): void {
           role: auth.role,
           permissions: auth.permissions,
           isPlatformAdmin: auth.isPlatformAdmin,
+          subscription,
         },
         workspaces: userWorkspaces,
         state,
@@ -360,6 +674,24 @@ export function registerAuthRoutes(app: express.Express): void {
       res.status(500).json({ error: 'Unable to restore session.' });
     }
   });
+
+  app.get(
+    '/api/auth/entitlement',
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const auth = req.auth!;
+        const subscription = await getUserEffectiveSubscription(
+          auth.userId,
+          auth.organizationId,
+        );
+        res.json({ subscription });
+      } catch (err) {
+        console.error('Entitlement lookup error:', err);
+        res.status(500).json({ error: 'Unable to check subscription entitlement.' });
+      }
+    },
+  );
 
   app.post('/api/auth/forgot-password', loginRateLimit, async (req, res) => {
     const parsed = z.object({ email: z.string().trim().email().max(180) }).safeParse(req.body);

@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
+  Cloud,
   FileSignature,
   FolderKanban,
   Handshake,
+  HardDrive,
   Menu,
   Plus,
   Receipt,
@@ -12,6 +14,7 @@ import {
   Upload,
   UserPlus,
 } from 'lucide-react';
+import { isTauriDesktop } from '../lib/desktopBridge';
 import { t, tModuleName } from '../lib/i18n';
 import { getSubmenuLabelKey } from '../lib/navigation';
 import { useWorkspace } from '../store/useWorkspaceStore';
@@ -44,8 +47,11 @@ export function TopBar({
   onOpenCommand,
   onQuickCreate,
 }: TopBarProps) {
-  const { state, hasPermission, isModuleEnabled } = useWorkspace();
+  const { state, hasPermission, isModuleEnabled, publicPlatformConfig } = useWorkspace();
   const { locale, uiConfig } = state.config;
+  const insideTauri = isTauriDesktop();
+  const isDesktopLocal = Boolean(publicPlatformConfig?.isDesktop);
+  const showDesktopChip = insideTauri || isDesktopLocal;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -186,6 +192,38 @@ export function TopBar({
       </div>
 
       <div className="flex items-center gap-2.5 shrink-0">
+        {showDesktopChip && (
+          <button
+            type="button"
+            onClick={() => onNavigate('settings')}
+            title={
+              locale === 'fa'
+                ? 'تنظیم حالت آفلاین / آنلاین دسکتاپ'
+                : 'Desktop Offline / Online Mode'
+            }
+            className={`hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium rounded-full border transition-colors whitespace-nowrap shrink-0 ${
+              isDesktopLocal
+                ? 'bg-[#f5f5f7] text-[#1d1d1f] border-[#d2d2d7] hover:border-[#86868b]'
+                : 'bg-[#0071e3]/10 text-[#0071e3] border-[#0071e3]/25 hover:bg-[#0071e3]/15'
+            }`}
+          >
+            {isDesktopLocal ? (
+              <HardDrive className="h-3.5 w-3.5 text-[#6e6e73]" />
+            ) : (
+              <Cloud className="h-3.5 w-3.5 text-[#0071e3]" />
+            )}
+            <span>
+              {isDesktopLocal
+                ? locale === 'fa'
+                  ? 'دسکتاپ آفلاین'
+                  : 'Desktop Offline'
+                : locale === 'fa'
+                  ? 'دسکتاپ آنلاین (پرو)'
+                  : 'Desktop Online (Pro)'}
+            </span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={onOpenCommand}

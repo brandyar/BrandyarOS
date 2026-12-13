@@ -31,10 +31,176 @@ import { getWorkspaceState, seedWorkspaceData } from './workspaceService.ts';
 import {
   CLOUD_ONLY_MODULES,
   getAppVersion,
+  getDesktopCloudServerUrl,
+  getDesktopConnectionMode,
   getDesktopMaxSeats,
   getRuntimeEdition,
   isDesktopEdition,
 } from './edition.ts';
+
+export type SubscriptionPlan = 'free' | 'pro' | 'enterprise';
+export type SubscriptionStatus = 'active' | 'trial' | 'expired' | 'cancelled';
+export type RegisteredVia =
+  | 'web'
+  | 'desktop_offline'
+  | 'desktop_online'
+  | 'admin';
+
+export interface UserSubscriptionSummary {
+  plan: SubscriptionPlan;
+  status: SubscriptionStatus;
+  expiresAt: string | null;
+  isExpired: boolean;
+  desktopOnlineAccess: boolean;
+  canUseDesktopOnline: boolean;
+  maxSeats: number;
+  registeredVia: RegisteredVia;
+  lastDesktopSyncAt: string | null;
+}
+
+const PLAN_RANK: Record<SubscriptionPlan, number> = {
+  free: 0,
+  pro: 1,
+  enterprise: 2,
+};
+
+export function normalizeSubscriptionPlan(raw?: string | null): SubscriptionPlan {
+  if (raw === 'pro' || raw === 'enterprise') return raw;
+  return 'free';
+}
+
+export function normalizeSubscriptionStatus(
+  raw?: string | null,
+): SubscriptionStatus {
+  if (raw === 'trial' || raw === 'expired' || raw === 'cancelled') return raw;
+  return 'active';
+}
+
+export function normalizeRegisteredVia(raw?: string | null): RegisteredVia {
+  if (
+    raw === 'desktop_offline' ||
+    raw === 'desktop_online' ||
+    raw === 'admin'
+  ) {
+    return raw;
+  }
+  return 'web';
+}
+
+export function resolveUserSubscription(
+  userRow: {
+    subscriptionPlan?: string | null;
+    subscriptionStatus?: string | null;
+    subscriptionExpiresAt?: Date | null;
+    desktopOnlineAccess?: boolean | null;
+    maxSeatsOverride?: number | null;
+    registeredVia?: string | null;
+    lastDesktopSyncAt?: Date | null;
+  },
+  orgRow?: {
+    subscriptionPlan?: string | null;
+    subscriptionStatus?: string | null;
+    subscriptionExpiresAt?: Date | null;
+    maxSeats?: number | null;
+  } | null,
+): UserSubscriptionSummary {
+  const nowMs = Date.now();
+  const userPlan = normalizeSubscriptionPlan(userRow.subscriptionPlan);
+  const userStatus = normalizeSubscriptionStatus(userRow.subscriptionStatus);
+  const userExp = userRow.subscriptionExpiresAt ?? null;
+  const userExpired = userExp !== null && userExp.getTime() < nowMs;
+  const userActive =
+    !userExpired && (userStatus === 'active' || userStatus === 'trial');
+
+  let effectivePlan: SubscriptionPlan = userPlan;
+  let effectiveStatus: SubscriptionStatus =
+    userExpired && (userStatus === 'active' || userStatus === 'trial')
+      ? 'expired'
+      : userStatus;
+  let effectiveExp: Date | null = userExp;
+
+  if (orgRow) {
+    const orgPlan = normalizeSubscriptionPlan(orgRow.subscriptionPlan);
+    const orgStatus = normalizeSubscriptionStatus(orgRow.subscriptionStatus);
+    const orgExp = orgRow.subscriptionExpiresAt ?? null;
+    const orgExpired = orgExp !== null && orgExp.getTime() < nowMs;
+    const orgActive =
+      !orgExpired && (orgStatus === 'active' || orgStatus === 'trial');
+    if (
+      orgActive &&
+      (!userActive || PLAN_RANK[orgPlan] > PLAN_RANK[effectivePlan])
+    ) {
+      effectivePlan = orgPlan;
+      effectiveStatus = orgStatus;
+      effectiveExp = orgExp;
+    }
+  }
+
+  const isExpired =
+    effectiveStatus === 'expired' ||
+    (effectiveExp !== null && effectiveExp.getTime() < nowMs);
+  const isEntitledStatus =
+    !isExpired && (effectiveStatus === 'active' || effectiveStatus === 'trial');
+  const desktopOnlineAccess = Boolean(userRow.desktopOnlineAccess);
+  const canUseDesktopOnline =
+    isEntitledStatus &&
+    (desktopOnlineAccess ||
+      effectivePlan === 'pro' ||
+      effectivePlan === 'enterprise');
+  const defaultSeats =
+    effectivePlan === 'enterprise' ? 50 : effectivePlan === 'pro' ? 15 : 3;
+  const maxSeats =
+    typeof userRow.maxSeatsOverride === 'number' && userRow.maxSeatsOverride > 0
+      ? userRow.maxSeatsOverride
+      : typeof orgRow?.maxSeats === 'number' && orgRow.maxSeats > 0
+        ? Math.max(orgRow.maxSeats, defaultSeats)
+        : defaultSeats;
+
+  return {
+    plan: effectivePlan,
+    status: effectiveStatus,
+    expiresAt: effectiveExp ? effectiveExp.toISOString() : null,
+    isExpired,
+    desktopOnlineAccess,
+    canUseDesktopOnline,
+    maxSeats,
+    registeredVia: normalizeRegisteredVia(userRow.registeredVia),
+    lastDesktopSyncAt: userRow.lastDesktopSyncAt
+      ? userRow.lastDesktopSyncAt.toISOString()
+      : null,
+  };
+}
+
+export async function getUserEffectiveSubscription(
+  userId: string,
+  organizationId?: string | null,
+): Promise<UserSubscriptionSummary> {
+  const [userRow] = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  if (!userRow) {
+    return resolveUserSubscription({});
+  }
+  let orgRow: typeof organizations.$inferSelect | null = null;
+  if (organizationId) {
+    const [foundOrg] = await db
+      .select()
+      .from(organizations)
+      .where(eq(organizations.id, organizationId))
+      .limit(1);
+    orgRow = foundOrg ?? null;
+  } else {
+    const [ownedOrg] = await db
+      .select()
+      .from(organizations)
+      .where(eq(organizations.ownerUserId, userId))
+      .limit(1);
+    orgRow = ownedOrg ?? null;
+  }
+  return resolveUserSubscription(userRow, orgRow);
+}
 
 function uid(prefix: string): string {
   return `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
@@ -111,6 +277,8 @@ export async function getPublicPlatformConfig() {
     appVersion: getAppVersion(),
     maxSeats: getDesktopMaxSeats(),
     cloudOnlyModules: isDesktopEdition() ? [...CLOUD_ONLY_MODULES] : [],
+    cloudServerUrl: getDesktopCloudServerUrl(),
+    connectionMode: getDesktopConnectionMode(),
   };
 }
 
@@ -948,6 +1116,58 @@ export async function getPlatformAdminOverview() {
       .limit(60),
   ]);
 
+  const orgById = new Map(orgRows.map((o) => [o.id, o]));
+  const wsById = new Map(wsRows.map((w) => [w.id, w]));
+
+  const mappedUsers = userRows.map((u) => {
+    const userMems = memRows.filter(
+      (m) => m.userId === u.id && m.status === 'active',
+    );
+    const primaryOrgId =
+      userMems
+        .map((m) => wsById.get(m.workspaceId)?.organizationId ?? null)
+        .find((oid) => oid !== null) ??
+      orgRows.find((o) => o.ownerUserId === u.id)?.id ??
+      null;
+    const primaryOrg = primaryOrgId ? orgById.get(primaryOrgId) ?? null : null;
+    const sub = resolveUserSubscription(u, primaryOrg);
+    return {
+      id: u.id,
+      email: u.email,
+      fullName: u.fullName,
+      isPlatformAdmin: u.isPlatformAdmin,
+      status: u.status as 'active' | 'suspended',
+      workspaceCount: userMems.length,
+      subscriptionPlan: normalizeSubscriptionPlan(u.subscriptionPlan),
+      subscriptionStatus: normalizeSubscriptionStatus(u.subscriptionStatus),
+      subscriptionExpiresAt: u.subscriptionExpiresAt
+        ? u.subscriptionExpiresAt.toISOString()
+        : null,
+      desktopOnlineAccess: Boolean(u.desktopOnlineAccess),
+      canUseDesktopOnline: sub.canUseDesktopOnline,
+      effectivePlan: sub.plan,
+      maxSeatsOverride: u.maxSeatsOverride ?? null,
+      registeredVia: normalizeRegisteredVia(u.registeredVia),
+      lastDesktopSyncAt: u.lastDesktopSyncAt
+        ? u.lastDesktopSyncAt.toISOString()
+        : null,
+      subscriptionNotes: u.subscriptionNotes ?? null,
+      createdAt: u.createdAt.toISOString(),
+    };
+  });
+
+  const proUsers = mappedUsers.filter(
+    (u) =>
+      u.canUseDesktopOnline ||
+      u.effectivePlan === 'pro' ||
+      u.effectivePlan === 'enterprise',
+  ).length;
+  const desktopUsers = mappedUsers.filter(
+    (u) =>
+      u.registeredVia === 'desktop_offline' ||
+      u.registeredVia === 'desktop_online',
+  ).length;
+
   return {
     settings: {
       instanceNameFa: settingsRow?.instanceNameFa ?? 'برندیار',
@@ -965,6 +1185,8 @@ export async function getPlatformAdminOverview() {
       workspaces: wsRows.length,
       users: userRows.length,
       pendingInvitations: invRows.length,
+      proUsers,
+      desktopUsers,
     },
     organizations: orgRows.map((org) => {
       const orgWs = wsRows.filter((w) => w.organizationId === org.id);
@@ -978,25 +1200,19 @@ export async function getPlatformAdminOverview() {
         name: { fa: org.nameFa, en: org.nameEn },
         country: org.country,
         status: org.status as 'active' | 'suspended',
+        subscriptionPlan: normalizeSubscriptionPlan(org.subscriptionPlan),
+        subscriptionStatus: normalizeSubscriptionStatus(org.subscriptionStatus),
+        subscriptionExpiresAt: org.subscriptionExpiresAt
+          ? org.subscriptionExpiresAt.toISOString()
+          : null,
+        maxSeats: org.maxSeats ?? 3,
+        ownerUserId: org.ownerUserId ?? null,
         workspaceCount: orgWs.length,
         memberCount: orgMembers.size,
         createdAt: org.createdAt.toISOString(),
       };
     }),
-    users: userRows.map((u) => {
-      const count = memRows.filter(
-        (m) => m.userId === u.id && m.status === 'active',
-      ).length;
-      return {
-        id: u.id,
-        email: u.email,
-        fullName: u.fullName,
-        isPlatformAdmin: u.isPlatformAdmin,
-        status: u.status as 'active' | 'suspended',
-        workspaceCount: count,
-        createdAt: u.createdAt.toISOString(),
-      };
-    }),
+    users: mappedUsers,
     auditLogs: auditRows.map((a) => ({
       id: a.id,
       workspaceId: a.workspaceId,
@@ -1049,7 +1265,17 @@ export async function updatePlatformSettings(
 export async function adminUpdateUserAccount(
   auth: AuthContext,
   targetUserId: string,
-  patch: { status?: 'active' | 'suspended'; isPlatformAdmin?: boolean },
+  patch: {
+    fullName?: string;
+    status?: 'active' | 'suspended';
+    isPlatformAdmin?: boolean;
+    subscriptionPlan?: SubscriptionPlan;
+    subscriptionStatus?: SubscriptionStatus;
+    subscriptionExpiresAt?: string | null;
+    desktopOnlineAccess?: boolean;
+    maxSeatsOverride?: number | null;
+    subscriptionNotes?: string | null;
+  },
   ipAddress?: string | null,
 ) {
   const [target] = await db
@@ -1082,12 +1308,56 @@ export async function adminUpdateUserAccount(
     }
   }
 
+  const nextFullName = patch.fullName?.trim() || target.fullName;
   const nextStatus = patch.status ?? target.status;
   const nextAdmin = patch.isPlatformAdmin ?? target.isPlatformAdmin;
+  const nextPlan = patch.subscriptionPlan ?? normalizeSubscriptionPlan(target.subscriptionPlan);
+  const nextSubStatus =
+    patch.subscriptionStatus ?? normalizeSubscriptionStatus(target.subscriptionStatus);
+
+  let nextExpiresAt: Date | null = target.subscriptionExpiresAt ?? null;
+  if (patch.subscriptionExpiresAt !== undefined) {
+    if (patch.subscriptionExpiresAt === null || patch.subscriptionExpiresAt === '') {
+      nextExpiresAt = null;
+    } else {
+      const parsedDate = new Date(patch.subscriptionExpiresAt);
+      if (Number.isNaN(parsedDate.getTime())) {
+        throw new Error('Invalid subscription expiration date.');
+      }
+      nextExpiresAt = parsedDate;
+    }
+  }
+
+  let nextDesktopOnline = target.desktopOnlineAccess;
+  if (typeof patch.desktopOnlineAccess === 'boolean') {
+    nextDesktopOnline = patch.desktopOnlineAccess;
+  } else if (patch.subscriptionPlan !== undefined) {
+    nextDesktopOnline = nextPlan === 'pro' || nextPlan === 'enterprise';
+  }
+
+  const nextMaxSeats =
+    patch.maxSeatsOverride !== undefined
+      ? patch.maxSeatsOverride
+      : target.maxSeatsOverride;
+
+  const nextNotes =
+    patch.subscriptionNotes !== undefined
+      ? patch.subscriptionNotes?.trim() || null
+      : target.subscriptionNotes;
 
   await db
     .update(users)
-    .set({ status: nextStatus, isPlatformAdmin: nextAdmin })
+    .set({
+      fullName: nextFullName,
+      status: nextStatus,
+      isPlatformAdmin: nextAdmin,
+      subscriptionPlan: nextPlan,
+      subscriptionStatus: nextSubStatus,
+      subscriptionExpiresAt: nextExpiresAt,
+      desktopOnlineAccess: nextDesktopOnline,
+      maxSeatsOverride: nextMaxSeats,
+      subscriptionNotes: nextNotes,
+    })
     .where(eq(users.id, targetUserId));
 
   if (nextStatus === 'suspended') {
@@ -1103,8 +1373,246 @@ export async function adminUpdateUserAccount(
     action: 'platform.user.updated',
     entityType: 'user',
     entityId: targetUserId,
-    beforeJson: { status: target.status, isPlatformAdmin: target.isPlatformAdmin },
-    afterJson: { status: nextStatus, isPlatformAdmin: nextAdmin },
+    beforeJson: {
+      fullName: target.fullName,
+      status: target.status,
+      isPlatformAdmin: target.isPlatformAdmin,
+      subscriptionPlan: target.subscriptionPlan,
+      subscriptionStatus: target.subscriptionStatus,
+      desktopOnlineAccess: target.desktopOnlineAccess,
+    },
+    afterJson: {
+      fullName: nextFullName,
+      status: nextStatus,
+      isPlatformAdmin: nextAdmin,
+      subscriptionPlan: nextPlan,
+      subscriptionStatus: nextSubStatus,
+      subscriptionExpiresAt: nextExpiresAt ? nextExpiresAt.toISOString() : null,
+      desktopOnlineAccess: nextDesktopOnline,
+      maxSeatsOverride: nextMaxSeats,
+    },
+    ipAddress,
+  });
+
+  return getPlatformAdminOverview();
+}
+
+export async function adminCreateUserAccount(
+  auth: AuthContext,
+  input: {
+    fullName: string;
+    email: string;
+    password: string;
+    organizationName?: string;
+    workspaceName?: string;
+    preset?: 'iran' | 'global';
+    includeDemoData?: boolean;
+    isPlatformAdmin?: boolean;
+    subscriptionPlan?: SubscriptionPlan;
+    subscriptionStatus?: SubscriptionStatus;
+    subscriptionExpiresAt?: string | null;
+    desktopOnlineAccess?: boolean;
+    maxSeatsOverride?: number | null;
+    subscriptionNotes?: string | null;
+  },
+  ipAddress?: string | null,
+) {
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const [existing] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.email, normalizedEmail))
+    .limit(1);
+  if (existing) {
+    throw new Error('An account with this email already exists.');
+  }
+
+  const plan = input.subscriptionPlan ?? 'free';
+  const subStatus = input.subscriptionStatus ?? 'active';
+  let expiresAt: Date | null = null;
+  if (input.subscriptionExpiresAt) {
+    const parsedDate = new Date(input.subscriptionExpiresAt);
+    if (Number.isNaN(parsedDate.getTime())) {
+      throw new Error('Invalid subscription expiration date.');
+    }
+    expiresAt = parsedDate;
+  }
+  const desktopOnlineAccess =
+    typeof input.desktopOnlineAccess === 'boolean'
+      ? input.desktopOnlineAccess
+      : plan === 'pro' || plan === 'enterprise';
+
+  const userId = uid('usr');
+  await db.insert(users).values({
+    id: userId,
+    email: normalizedEmail,
+    fullName: input.fullName.trim(),
+    passwordHash: hashPassword(input.password),
+    isPlatformAdmin: Boolean(input.isPlatformAdmin),
+    status: 'active',
+    subscriptionPlan: plan,
+    subscriptionStatus: subStatus,
+    subscriptionExpiresAt: expiresAt,
+    desktopOnlineAccess,
+    maxSeatsOverride: input.maxSeatsOverride ?? null,
+    registeredVia: 'admin',
+    subscriptionNotes: input.subscriptionNotes?.trim() || null,
+  });
+
+  const wsName = input.workspaceName?.trim() || `${input.fullName.trim()} Workspace`;
+  const orgName = input.organizationName?.trim() || wsName;
+
+  const { orgId } = await createOrganizationAndWorkspaceForUser({
+    userId,
+    email: normalizedEmail,
+    fullName: input.fullName.trim(),
+    organizationName: orgName,
+    workspaceName: wsName,
+    preset: input.preset ?? 'iran',
+    includeDemoData: input.includeDemoData ?? false,
+    ipAddress,
+  });
+
+  await db
+    .update(organizations)
+    .set({
+      subscriptionPlan: plan,
+      subscriptionStatus: subStatus,
+      subscriptionExpiresAt: expiresAt,
+      maxSeats:
+        input.maxSeatsOverride ??
+        (plan === 'enterprise' ? 50 : plan === 'pro' ? 15 : 3),
+    })
+    .where(eq(organizations.id, orgId));
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'platform.user.created',
+    entityType: 'user',
+    entityId: userId,
+    afterJson: {
+      email: normalizedEmail,
+      subscriptionPlan: plan,
+      desktopOnlineAccess,
+    },
+    ipAddress,
+  });
+
+  return getPlatformAdminOverview();
+}
+
+export async function adminUpdateOrganizationSubscription(
+  auth: AuthContext,
+  orgId: string,
+  patch: {
+    status?: 'active' | 'suspended';
+    subscriptionPlan?: SubscriptionPlan;
+    subscriptionStatus?: SubscriptionStatus;
+    subscriptionExpiresAt?: string | null;
+    maxSeats?: number;
+    applyToMembers?: boolean;
+  },
+  ipAddress?: string | null,
+) {
+  const [org] = await db
+    .select()
+    .from(organizations)
+    .where(eq(organizations.id, orgId))
+    .limit(1);
+  if (!org) {
+    throw new Error('Organization not found.');
+  }
+
+  const nextStatus = patch.status ?? org.status;
+  const nextPlan =
+    patch.subscriptionPlan ?? normalizeSubscriptionPlan(org.subscriptionPlan);
+  const nextSubStatus =
+    patch.subscriptionStatus ?? normalizeSubscriptionStatus(org.subscriptionStatus);
+
+  let nextExpiresAt: Date | null = org.subscriptionExpiresAt ?? null;
+  if (patch.subscriptionExpiresAt !== undefined) {
+    if (patch.subscriptionExpiresAt === null || patch.subscriptionExpiresAt === '') {
+      nextExpiresAt = null;
+    } else {
+      const parsedDate = new Date(patch.subscriptionExpiresAt);
+      if (Number.isNaN(parsedDate.getTime())) {
+        throw new Error('Invalid subscription expiration date.');
+      }
+      nextExpiresAt = parsedDate;
+    }
+  }
+
+  const nextMaxSeats =
+    typeof patch.maxSeats === 'number' && Number.isFinite(patch.maxSeats)
+      ? Math.max(1, Math.min(1000, Math.floor(patch.maxSeats)))
+      : org.maxSeats;
+
+  await db
+    .update(organizations)
+    .set({
+      status: nextStatus,
+      subscriptionPlan: nextPlan,
+      subscriptionStatus: nextSubStatus,
+      subscriptionExpiresAt: nextExpiresAt,
+      maxSeats: nextMaxSeats,
+    })
+    .where(eq(organizations.id, orgId));
+
+  if (patch.applyToMembers) {
+    const orgWorkspaces = await db
+      .select({ id: workspaces.id })
+      .from(workspaces)
+      .where(eq(workspaces.organizationId, orgId));
+    const wsIds = new Set(orgWorkspaces.map((w) => w.id));
+    const allMems = await db.select().from(memberships);
+    const memberUserIds = new Set(
+      allMems
+        .filter((m) => wsIds.has(m.workspaceId) && m.status === 'active')
+        .map((m) => m.userId),
+    );
+    if (org.ownerUserId) memberUserIds.add(org.ownerUserId);
+
+    const enableOnline = nextPlan === 'pro' || nextPlan === 'enterprise';
+    for (const memberId of memberUserIds) {
+      await db
+        .update(users)
+        .set({
+          subscriptionPlan: nextPlan,
+          subscriptionStatus: nextSubStatus,
+          subscriptionExpiresAt: nextExpiresAt,
+          desktopOnlineAccess: enableOnline,
+        })
+        .where(eq(users.id, memberId));
+    }
+  }
+
+  await recordAuditLog({
+    organizationId: orgId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'platform.organization.subscription_updated',
+    entityType: 'organization',
+    entityId: orgId,
+    beforeJson: {
+      status: org.status,
+      subscriptionPlan: org.subscriptionPlan,
+      subscriptionStatus: org.subscriptionStatus,
+      maxSeats: org.maxSeats,
+    },
+    afterJson: {
+      status: nextStatus,
+      subscriptionPlan: nextPlan,
+      subscriptionStatus: nextSubStatus,
+      subscriptionExpiresAt: nextExpiresAt ? nextExpiresAt.toISOString() : null,
+      maxSeats: nextMaxSeats,
+      applyToMembers: Boolean(patch.applyToMembers),
+    },
     ipAddress,
   });
 

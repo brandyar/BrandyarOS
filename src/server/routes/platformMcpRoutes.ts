@@ -6,7 +6,9 @@ import {
   type AuthenticatedRequest,
 } from '../auth.ts';
 import {
+  adminCreateUserAccount,
   adminProvisionOrganization,
+  adminUpdateOrganizationSubscription,
   adminUpdateUserAccount,
   getPlatformAdminOverview,
   getPlatformReadinessReport,
@@ -59,8 +61,43 @@ const platformSettingsSchema = z.object({
 });
 
 const platformUserUpdateSchema = z.object({
+  fullName: z.string().trim().min(2).max(120).optional(),
   status: z.enum(['active', 'suspended']).optional(),
   isPlatformAdmin: z.boolean().optional(),
+  subscriptionPlan: z.enum(['free', 'pro', 'enterprise']).optional(),
+  subscriptionStatus: z.enum(['active', 'trial', 'expired', 'cancelled']).optional(),
+  subscriptionExpiresAt: z.string().max(40).nullable().optional(),
+  desktopOnlineAccess: z.boolean().optional(),
+  maxSeatsOverride: z.number().int().min(1).max(1000).nullable().optional(),
+  subscriptionNotes: z.string().max(500).nullable().optional(),
+});
+
+const platformUserCreateSchema = z.object({
+  fullName: z.string().trim().min(2).max(120),
+  email: z.string().trim().email().max(180),
+  password: z.string().min(8).max(128),
+  organizationName: z.string().trim().min(2).max(140).optional(),
+  workspaceName: z.string().trim().min(2).max(140).optional(),
+  preset: z.enum(['iran', 'global']).default('iran'),
+  includeDemoData: z.boolean().default(false),
+  isPlatformAdmin: z.boolean().default(false),
+  subscriptionPlan: z.enum(['free', 'pro', 'enterprise']).default('free'),
+  subscriptionStatus: z
+    .enum(['active', 'trial', 'expired', 'cancelled'])
+    .default('active'),
+  subscriptionExpiresAt: z.string().max(40).nullable().optional(),
+  desktopOnlineAccess: z.boolean().optional(),
+  maxSeatsOverride: z.number().int().min(1).max(1000).nullable().optional(),
+  subscriptionNotes: z.string().max(500).nullable().optional(),
+});
+
+const platformOrgSubscriptionUpdateSchema = z.object({
+  status: z.enum(['active', 'suspended']).optional(),
+  subscriptionPlan: z.enum(['free', 'pro', 'enterprise']).optional(),
+  subscriptionStatus: z.enum(['active', 'trial', 'expired', 'cancelled']).optional(),
+  subscriptionExpiresAt: z.string().max(40).nullable().optional(),
+  maxSeats: z.number().int().min(1).max(1000).optional(),
+  applyToMembers: z.boolean().default(false),
 });
 
 const platformOrgCreateSchema = z.object({
@@ -318,6 +355,31 @@ export function registerPlatformMcpRoutes(app: express.Express) {
     },
   );
 
+  app.post(
+    '/api/platform/users',
+    requireAuth,
+    requirePlatformAdmin,
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = platformUserCreateSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid user details. Password must be at least 8 characters.' });
+        return;
+      }
+      try {
+        const overview = await adminCreateUserAccount(
+          req.auth!,
+          parsed.data,
+          getClientIp(req),
+        );
+        res.status(201).json(overview);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to create user account.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
   app.patch(
     '/api/platform/users/:userId',
     requireAuth,
@@ -385,6 +447,34 @@ export function registerPlatformMcpRoutes(app: express.Express) {
       } catch (err) {
         console.error('Provision organization error:', err);
         res.status(500).json({ error: 'Failed to provision organization.' });
+      }
+    },
+  );
+
+  app.patch(
+    '/api/platform/organizations/:orgId/subscription',
+    requireAuth,
+    requirePlatformAdmin,
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = platformOrgSubscriptionUpdateSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid organization subscription fields.' });
+        return;
+      }
+      try {
+        const overview = await adminUpdateOrganizationSubscription(
+          req.auth!,
+          String(req.params.orgId),
+          parsed.data,
+          getClientIp(req),
+        );
+        res.json(overview);
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Failed to update organization subscription.';
+        res.status(400).json({ error: msg });
       }
     },
   );

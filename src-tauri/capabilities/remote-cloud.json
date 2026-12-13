@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "remote-cloud",
+  "description": "Minimal core-only capability for Brandyar Desktop when switched to Pro Online Cloud mode so users can inspect desktop status and switch back to Offline mode safely without exposing shell/updater permissions.",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["https://*/*"]
+  },
+  "permissions": [
+    "core:default"
+  ]
+}

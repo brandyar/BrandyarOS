@@ -1,9 +1,13 @@
+export type DesktopConnectionMode = 'offline' | 'online';
+
 export interface TauriDesktopInfo {
   version: string;
   port: number;
   lanEnabled: boolean;
   maxSeats: number;
   autoCheckUpdates: boolean;
+  connectionMode: DesktopConnectionMode;
+  cloudServerUrl: string;
   dataDir: string;
 }
 
@@ -12,6 +16,8 @@ export interface TauriDesktopConfig {
   lanEnabled: boolean;
   maxSeats: number;
   autoCheckUpdates: boolean;
+  connectionMode: DesktopConnectionMode;
+  cloudServerUrl: string;
 }
 
 export interface TauriUpdateCheckResult {
@@ -73,6 +79,16 @@ export function getDesktopInfo(): Promise<TauriDesktopInfo> {
 
 export function setLanSharing(enabled: boolean): Promise<TauriDesktopConfig> {
   return invokeTauri<TauriDesktopConfig>('set_lan_sharing', { enabled });
+}
+
+export function setDesktopConnectionModeTauri(
+  mode: DesktopConnectionMode,
+  cloudUrl?: string,
+): Promise<TauriDesktopConfig> {
+  return invokeTauri<TauriDesktopConfig>('set_desktop_connection_mode', {
+    mode,
+    cloudUrl: cloudUrl ?? null,
+  });
 }
 
 export function setAutoCheckUpdates(
