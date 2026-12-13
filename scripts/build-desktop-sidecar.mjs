@@ -28,12 +28,33 @@ function detectTargetTriple() {
   const platform = process.platform;
   const arch = process.arch;
   if (platform === 'win32') {
-    return arch === 'arm64' ? 'aarch64-pc-windows-msvc' : 'x86_64-pc-windows-msvc';
+    return arch === 'arm64'
+      ? 'aarch64-pc-windows-msvc'
+      : 'x86_64-pc-windows-msvc';
   }
   if (platform === 'darwin') {
     return arch === 'arm64' ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin';
   }
-  return arch === 'arm64' ? 'aarch64-unknown-linux-gnu' : 'x86_64-unknown-linux-gnu';
+  return arch === 'arm64'
+    ? 'aarch64-unknown-linux-gnu'
+    : 'x86_64-unknown-linux-gnu';
+}
+
+function mapTripleToBunTarget(triple) {
+  switch (triple) {
+    case 'x86_64-pc-windows-msvc':
+      return 'bun-windows-x64';
+    case 'aarch64-apple-darwin':
+      return 'bun-darwin-arm64';
+    case 'x86_64-apple-darwin':
+      return 'bun-darwin-x64';
+    case 'aarch64-unknown-linux-gnu':
+      return 'bun-linux-arm64';
+    case 'x86_64-unknown-linux-gnu':
+      return 'bun-linux-x64';
+    default:
+      return null;
+  }
 }
 
 async function main() {
@@ -59,17 +80,32 @@ async function main() {
     },
   });
 
-  // Copy PGlite runtime WASM & data files alongside the sidecar bundle
-  const pgliteDist = path.join(rootDir, 'node_modules', '@electric-sql', 'pglite', 'dist');
-  if (fs.existsSync(pgliteDist)) {
-    fs.cpSync(pgliteDist, path.join(outDir, 'pglite'), { recursive: true, force: true });
-    console.log('[desktop-build] Copied embedded PGlite assets into dist-desktop/pglite');
+  // Copy required PGlite runtime WASM & filesystem data bundle for Tauri resources
+  const pgliteDist = path.join(
+    rootDir,
+    'node_modules',
+    '@electric-sql',
+    'pglite',
+    'dist',
+  );
+  const pgliteOutDir = path.join(outDir, 'pglite');
+  fs.mkdirSync(pgliteOutDir, { recursive: true });
+  for (const fileName of ['pglite.wasm', 'initdb.wasm', 'pglite.data']) {
+    const srcFile = path.join(pgliteDist, fileName);
+    if (fs.existsSync(srcFile)) {
+      fs.copyFileSync(srcFile, path.join(pgliteOutDir, fileName));
+    }
   }
+  console.log('[desktop-build] Copied embedded PGlite WASM/data assets into dist-desktop/pglite');
 
-  // Copy compiled frontend dist/ so the sidecar serves the static UI in offline desktop mode
+  // Copy compiled frontend dist/ so Tauri bundles it as an offline resource
   const frontendDist = path.join(rootDir, 'dist');
+  const frontendOutDir = path.join(outDir, 'dist');
+  fs.rmSync(frontendOutDir, { recursive: true, force: true });
   if (fs.existsSync(frontendDist)) {
-    fs.cpSync(frontendDist, path.join(outDir, 'dist'), { recursive: true, force: true });
+    fs.cpSync(frontendDist, frontendOutDir, { recursive: true, force: true });
+  } else {
+    fs.mkdirSync(frontendOutDir, { recursive: true });
   }
 
   const triple = detectTargetTriple();
@@ -93,14 +129,17 @@ async function main() {
     process.env.BRANDYAR_SKIP_BUN_COMPILE === '1';
 
   if (hasBun && !skipBun) {
-    console.log(`[desktop-build] Compiling native sidecar binary for ${triple} via bun...`);
+    const bunTarget = mapTripleToBunTarget(triple);
+    const targetFlag = bunTarget ? `--target=${bunTarget}` : '';
+    console.log(
+      `[desktop-build] Compiling native sidecar binary for ${triple} (${bunTarget || 'host'}) via bun...`,
+    );
     execSync(
-      `bun build "${bundlePath}" --compile --external vite --external pg-native --outfile "${sidecarPath}"`,
+      `bun build "${bundlePath}" --compile ${targetFlag} --external vite --external pg-native --outfile "${sidecarPath}"`,
       { stdio: 'inherit', cwd: rootDir },
     );
     console.log(`[desktop-build] Ready: ${sidecarPath}`);
   } else {
-    // Emit a lightweight launcher script when bun is unavailable (e.g. local Node testing)
     const launcher = isWindows
       ? `@echo off\r\nnode "${bundlePath}" %*\r\n`
       : `#!/usr/bin/env bash\nexec node "${bundlePath}" "$@"\n`;

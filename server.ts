@@ -178,7 +178,9 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
+    const distDir =
+      process.env.BRANDYAR_FRONTEND_DIR?.trim() ||
+      path.resolve(__dirname, 'dist');
     app.use(express.static(distDir, { index: false }));
     app.get('*', async (req, res, next) => {
       if (req.path.startsWith('/api/')) {

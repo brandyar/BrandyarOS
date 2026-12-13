@@ -6,7 +6,7 @@ use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, RunEvent, Window};
+use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use tauri_plugin_shell::process::CommandChild;
 use tauri_plugin_shell::ShellExt;
 use tauri_plugin_updater::UpdaterExt;
@@ -197,7 +197,7 @@ async fn check_for_update(app: AppHandle) -> Result<UpdateCheckResponse, String>
 }
 
 #[tauri::command]
-async fn download_and_install_update(app: AppHandle, window: Window) -> Result<(), String> {
+async fn download_and_install_update(app: AppHandle) -> Result<(), String> {
     let updater = app
         .updater()
         .map_err(|e| format!("Updater initialization failed: {}", e))?;
@@ -209,7 +209,7 @@ async fn download_and_install_update(app: AppHandle, window: Window) -> Result<(
         .ok_or_else(|| "Application is already up to date.".to_string())?;
 
     let mut downloaded: u64 = 0;
-    let win_handle = window.clone();
+    let progress_app = app.clone();
 
     update
         .download_and_install(
@@ -221,7 +221,7 @@ async fn download_and_install_update(app: AppHandle, window: Window) -> Result<(
                     }
                     _ => 0,
                 };
-                let _ = win_handle.emit(
+                let _ = progress_app.emit(
                     "desktop-update-progress",
                     UpdateProgressPayload {
                         downloaded,
@@ -235,7 +235,7 @@ async fn download_and_install_update(app: AppHandle, window: Window) -> Result<(
         .await
         .map_err(|e| format!("Update installation failed: {}", e))?;
 
-    app.restart();
+    app.restart()
 }
 
 #[tauri::command]
@@ -284,6 +284,10 @@ pub fn run() {
                     "127.0.0.1"
                 };
 
+                let resource_dir = app.path().resource_dir().unwrap_or_else(|_| data_dir.clone());
+                let frontend_dir = resource_dir.join("frontend");
+                let pglite_dir = resource_dir.join("pglite");
+
                 let sidecar = app
                     .shell()
                     .sidecar("binaries/brandyar-server")
@@ -293,6 +297,14 @@ pub fn run() {
                     .env("BRANDYAR_EDITION", "desktop")
                     .env("BRANDYAR_DB_DRIVER", "pglite")
                     .env("BRANDYAR_DATA_DIR", data_dir.to_string_lossy().to_string())
+                    .env(
+                        "BRANDYAR_FRONTEND_DIR",
+                        frontend_dir.to_string_lossy().to_string(),
+                    )
+                    .env(
+                        "BRANDYAR_PGLITE_DIR",
+                        pglite_dir.to_string_lossy().to_string(),
+                    )
                     .env("STORAGE_DRIVER", "local")
                     .env(
                         "STORAGE_LOCAL_DIR",

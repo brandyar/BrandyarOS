@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import fs from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
+import path from 'node:path';
+import { PGlite, type PGliteOptions } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
 import { Pool } from 'pg';
@@ -70,7 +71,29 @@ function getPgliteClient(): PGlite {
   if (!global._brandyarPgliteClient) {
     const dataDir = getPgliteDataDir();
     fs.mkdirSync(dataDir, { recursive: true });
-    global._brandyarPgliteClient = new PGlite(dataDir);
+
+    const options: PGliteOptions = { dataDir };
+    const assetsDir = process.env.BRANDYAR_PGLITE_DIR?.trim();
+    if (assetsDir) {
+      const wasmPath = path.join(assetsDir, 'pglite.wasm');
+      const initdbPath = path.join(assetsDir, 'initdb.wasm');
+      const dataPath = path.join(assetsDir, 'pglite.data');
+      if (fs.existsSync(wasmPath)) {
+        options.pgliteWasmModule = new WebAssembly.Module(
+          fs.readFileSync(wasmPath),
+        );
+      }
+      if (fs.existsSync(initdbPath)) {
+        options.initdbWasmModule = new WebAssembly.Module(
+          fs.readFileSync(initdbPath),
+        );
+      }
+      if (fs.existsSync(dataPath)) {
+        options.fsBundle = new Blob([fs.readFileSync(dataPath)]);
+      }
+    }
+
+    global._brandyarPgliteClient = new PGlite(options);
   }
   return global._brandyarPgliteClient;
 }
