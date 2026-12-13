@@ -1,0 +1,713 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  Download,
+  FileCode2,
+  Loader2,
+  Send,
+  X,
+} from 'lucide-react';
+import {
+  apiDownloadEInvoiceFile,
+  apiGetTaxComplianceOverview,
+  apiPrepareEInvoice,
+  apiSaveTaxComplianceProfile,
+  apiUpdateEInvoiceStatus,
+  type EInvoiceStatus,
+  type TaxComplianceOverview,
+} from '../../../lib/api';
+import { formatDate, formatMoney, formatNumber } from '../../../lib/format';
+import { useWorkspace } from '../../../store/useWorkspaceStore';
+
+const INPUT_CLASS =
+  'w-full px-3.5 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors';
+
+function complianceStatusLabel(status: EInvoiceStatus, isFa: boolean): string {
+  switch (status) {
+    case 'draft':
+      return isFa ? 'آماده‌سازی نشده' : 'Not Prepared';
+    case 'ready':
+      return isFa ? 'آماده ارسال' : 'Ready to Submit';
+    case 'submitted':
+      return isFa ? 'ارسال شده' : 'Submitted';
+    case 'accepted':
+      return isFa ? 'تأیید نهایی' : 'Accepted';
+    case 'rejected':
+      return isFa ? 'رد شده' : 'Rejected';
+  }
+}
+
+function complianceStatusColor(status: EInvoiceStatus): string {
+  switch (status) {
+    case 'accepted':
+      return 'text-emerald-700';
+    case 'submitted':
+      return 'text-[#0071e3]';
+    case 'ready':
+      return 'text-amber-700';
+    case 'rejected':
+      return 'text-rose-700';
+    default:
+      return 'text-[#86868b]';
+  }
+}
+
+export function TaxCompliancePanel() {
+  const { state, authToken, hasPermission } = useWorkspace();
+  const { locale, calendar, currency, countryPack } = state.config;
+  const isFa = locale === 'fa';
+  const isIran = countryPack === 'pack-ir-essentials';
+  const canPay = hasPermission('finance:pay');
+
+  const [data, setData] = useState<TaxComplianceOverview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  // Profile form fields
+  const [legalName, setLegalName] = useState('');
+  const [economicCode, setEconomicCode] = useState('');
+  const [nationalId, setNationalId] = useState('');
+  const [branchCode, setBranchCode] = useState('0000');
+  const [postalCode, setPostalCode] = useState('');
+  const [address, setAddress] = useState('');
+  const [moadianMemoryId, setMoadianMemoryId] = useState('');
+  const [moadianMode, setMoadianMode] = useState<'sandbox' | 'production'>('sandbox');
+  const [globalScheme, setGlobalScheme] = useState<
+    'UBL_2_1' | 'PEPPOL_BIS_3' | 'ZATCA_V2'
+  >('UBL_2_1');
+  const [peppolEndpointId, setPeppolEndpointId] = useState('');
+  const [defaultInvoiceType, setDefaultInvoiceType] = useState<1 | 2>(1);
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  // Per-invoice buyer tax ID quick override
+  const [buyerTaxEdits, setBuyerTaxEdits] = useState<Record<string, string>>({});
+
+  const hydrateProfile = (overview: TaxComplianceOverview) => {
+    setLegalName(overview.profile.legalName);
+    setEconomicCode(overview.profile.economicCode);
+    setNationalId(overview.profile.nationalId);
+    setBranchCode(overview.profile.branchCode || '0000');
+    setPostalCode(overview.profile.postalCode);
+    setAddress(overview.profile.address);
+    setMoadianMemoryId(overview.profile.moadianMemoryId);
+    setMoadianMode(overview.profile.moadianMode);
+    setGlobalScheme(overview.profile.globalScheme);
+    setPeppolEndpointId(overview.profile.peppolEndpointId);
+    setDefaultInvoiceType(overview.profile.defaultInvoiceType === 2 ? 2 : 1);
+  };
+
+  const loadOverview = useCallback(async () => {
+    if (!authToken) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const overview = await apiGetTaxComplianceOverview(authToken);
+      setData(overview);
+      hydrateProfile(overview);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : isFa
+            ? 'خطا در بارگذاری پرونده مالیاتی'
+            : 'Failed to load tax compliance overview',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [authToken, isFa]);
+
+  useEffect(() => {
+    void loadOverview();
+  }, [loadOverview, countryPack]);
+
+  const handleSaveProfile = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!authToken || !canPay) return;
+    setSavingProfile(true);
+    setError(null);
+    setSavedNotice(false);
+    try {
+      const updated = await apiSaveTaxComplianceProfile(authToken, {
+        legalName,
+        economicCode,
+        nationalId,
+        branchCode,
+        postalCode,
+        address,
+        moadianMemoryId,
+        moadianMode,
+        globalScheme,
+        peppolEndpointId,
+        defaultInvoiceType,
+      });
+      setData(updated);
+      hydrateProfile(updated);
+      setSavedNotice(true);
+      window.setTimeout(() => setSavedNotice(false), 3000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save tax profile.');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handlePrepare = async (invoiceId: string, invoiceType: 1 | 2) => {
+    if (!authToken || !canPay) return;
+    setBusyId(invoiceId);
+    setError(null);
+    try {
+      const updated = await apiPrepareEInvoice(authToken, invoiceId, {
+        invoiceType,
+        buyerTaxId: buyerTaxEdits[invoiceId],
+      });
+      setData(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to prepare e-invoice.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleStatusChange = async (
+    invoiceId: string,
+    status: EInvoiceStatus,
+  ) => {
+    if (!authToken || !canPay) return;
+    setBusyId(invoiceId);
+    setError(null);
+    try {
+      const updated = await apiUpdateEInvoiceStatus(authToken, invoiceId, {
+        status,
+      });
+      setData(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update status.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDownload = async (invoiceId: string) => {
+    if (!authToken) return;
+    setBusyId(`dl_${invoiceId}`);
+    setError(null);
+    try {
+      const { filename, blob } = await apiDownloadEInvoiceFile(
+        authToken,
+        invoiceId,
+      );
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Export failed.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  if (loading && !data) {
+    return (
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-12 flex items-center justify-center gap-2.5 text-[13.5px] text-[#6e6e73]">
+        <Loader2 className="w-4 h-4 animate-spin" />
+        <span>
+          {isFa ? 'در حال بارگذاری زیرساخت فاکتور الکترونیک...' : 'Loading e-invoicing...'}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {error && (
+        <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px] flex items-center justify-between gap-3">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            className="text-rose-700 hover:text-rose-900"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Standard Banner explaining active Country Pack behavior */}
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="text-[12px] text-[#6e6e73]">
+            {isIran
+              ? isFa
+                ? 'پک کشوری فعال: ایران · استاندارد سامانه مودیان مالیاتی'
+                : 'Active Country Pack: Iran · Moadian Tax Portal JSON v2'
+              : isFa
+                ? 'پک کشوری فعال: استاندارد جهانی · UBL 2.1 / Peppol BIS 3.0 XML'
+                : 'Active Country Pack: Global · OASIS UBL 2.1 / Peppol BIS 3.0 XML'}
+          </div>
+          <h3 className="text-[16px] font-semibold text-[#1d1d1f]">
+            {isIran
+              ? isFa
+                ? 'سامانه مودیان و صورتحساب الکترونیک ایران'
+                : 'Iran Moadian Electronic Invoicing'
+              : isFa
+                ? 'فاکتور الکترونیک بین‌المللی (UBL 2.1 / Peppol)'
+                : 'Global E-Invoicing (UBL 2.1 / Peppol BIS 3.0)'}
+          </h3>
+          <p className="text-[13px] text-[#424245] max-w-3xl leading-relaxed">
+            {isIran
+              ? isFa
+                ? 'تولید خودکار شماره مالیاتی ۲۲ کاراکتری (با رقم کنترلی Verhoeff)، اعتبارسنجی صورتحساب نوع ۱ و ۲ و خروجی استاندارد JSON آماده ارسال مستقیم یا از طریق شرکت معتمد.'
+                : 'Generates 22-character Verhoeff TaxIDs, validates B2B Type 1 & B2C Type 2 invoices, and exports standard Moadian JSON packets.'
+              : isFa
+                ? 'معادل بین‌المللی سامانه مودیان برای اروپا، امارات، عربستان و بازار جهانی؛ تولید و دانلود فایل استاندارد XML مطابق Peppol BIS 3.0 / EN 16931.'
+                : 'International e-invoicing compliance for EU, UK, Australia, and GCC; generates downloadable OASIS UBL 2.1 / Peppol BIS 3.0 XML invoices.'}
+          </p>
+        </div>
+
+        <div className="text-end shrink-0 tabular-nums">
+          <div className="text-[12px] text-[#6e6e73]">
+            {isFa ? 'تأیید شده / کل فاکتورها' : 'Accepted / Total'}
+          </div>
+          <div className="font-display text-[22px] font-semibold text-[#1d1d1f]">
+            {formatNumber(data?.summary.acceptedCount ?? 0, locale)} /{' '}
+            {formatNumber(data?.summary.totalInvoices ?? 0, locale)}
+          </div>
+        </div>
+      </div>
+
+      {/* Seller Tax Profile Form */}
+      <form
+        onSubmit={(e) => void handleSaveProfile(e)}
+        className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h4 className="text-[15px] font-semibold text-[#1d1d1f]">
+              {isIran
+                ? isFa
+                  ? 'اطلاعات مودی و حافظه مالیاتی فروشنده'
+                  : 'Seller Moadian Tax Profile'
+                : isFa
+                  ? 'اطلاعات مالیاتی فروشنده (VAT / Peppol)'
+                  : 'Seller Tax & E-Invoicing Profile'}
+            </h4>
+            <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+              {data?.profileReady
+                ? isFa
+                  ? 'اطلاعات پایه پرونده مالیاتی کامل و آماده تولید فاکتور الکترونیک است.'
+                  : 'Tax compliance profile is complete and ready for e-invoice generation.'
+                : isFa
+                  ? 'برای تولید شماره مالیاتی معتبر، فیلدهای الزامی زیر را تکمیل کنید.'
+                  : 'Complete the required seller tax identifiers below.'}
+            </p>
+          </div>
+          {savedNotice && (
+            <span className="text-[12.5px] font-medium text-emerald-700 inline-flex items-center gap-1">
+              <Check className="w-3.5 h-3.5" />
+              {isFa ? 'ذخیره شد' : 'Saved'}
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-[12px] text-[#6e6e73] mb-1">
+              {isFa ? 'نام قانونی شرکت / فروشگاه *' : 'Legal Entity Name *'}
+            </label>
+            <input
+              value={legalName}
+              onChange={(e) => setLegalName(e.target.value)}
+              disabled={!canPay}
+              className={INPUT_CLASS}
+            />
+          </div>
+
+          <div>
+            <label className="block text-[12px] text-[#6e6e73] mb-1">
+              {isIran
+                ? isFa
+                  ? 'شماره اقتصادی (۱۴ یا ۱۱ رقمی) *'
+                  : 'Economic Code (TINS) *'
+                : isFa
+                  ? 'شماره مالیاتی / VAT Number *'
+                  : 'VAT / TIN Number *'}
+            </label>
+            <input
+              value={economicCode}
+              onChange={(e) => setEconomicCode(e.target.value)}
+              disabled={!canPay}
+              placeholder={isIran ? '411111111111' : 'DE123456789'}
+              className={`${INPUT_CLASS} font-mono`}
+            />
+          </div>
+
+          <div>
+            <label className="block text-[12px] text-[#6e6e73] mb-1">
+              {isIran
+                ? isFa
+                  ? 'شناسه ملی / کد ملی *'
+                  : 'National ID'
+                : isFa
+                  ? 'شماره ثبت شرکت'
+                  : 'Company Registration ID'}
+            </label>
+            <input
+              value={nationalId}
+              onChange={(e) => setNationalId(e.target.value)}
+              disabled={!canPay}
+              className={`${INPUT_CLASS} font-mono`}
+            />
+          </div>
+
+          {isIran ? (
+            <>
+              <div>
+                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                  {isFa
+                    ? 'شناسه یکتای حافظه مالیاتی (۶ کاراکتر) *'
+                    : 'Moadian Memory ID (6 chars) *'}
+                </label>
+                <input
+                  value={moadianMemoryId}
+                  onChange={(e) => setMoadianMemoryId(e.target.value.toUpperCase())}
+                  maxLength={6}
+                  disabled={!canPay}
+                  placeholder="A1B2C3"
+                  className={`${INPUT_CLASS} font-mono uppercase`}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                  {isFa ? 'کد شعبه' : 'Branch Code'}
+                </label>
+                <input
+                  value={branchCode}
+                  onChange={(e) => setBranchCode(e.target.value)}
+                  maxLength={8}
+                  disabled={!canPay}
+                  placeholder="0000"
+                  className={`${INPUT_CLASS} font-mono`}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                  {isFa ? 'نوع پیش‌فرض صورتحساب' : 'Default Invoice Type'}
+                </label>
+                <select
+                  value={defaultInvoiceType}
+                  onChange={(e) =>
+                    setDefaultInvoiceType(Number(e.target.value) === 2 ? 2 : 1)
+                  }
+                  disabled={!canPay}
+                  className={INPUT_CLASS}
+                >
+                  <option value={1}>
+                    {isFa
+                      ? 'نوع ۱ — فروش به کسب‌وکار (نیازمند کد اقتصادی خریدار)'
+                      : 'Type 1 — B2B (Buyer Tax ID required)'}
+                  </option>
+                  <option value={2}>
+                    {isFa
+                      ? 'نوع ۲ — فروش به مصرف‌کننده نهایی (بدون کد اقتصادی خریدار)'
+                      : 'Type 2 — B2C (Retail / Consumer)'}
+                  </option>
+                </select>
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                  {isFa ? 'استاندارد خروجی فاکتور الکترونیک' : 'E-Invoicing Standard'}
+                </label>
+                <select
+                  value={globalScheme}
+                  onChange={(e) =>
+                    setGlobalScheme(
+                      e.target.value as 'UBL_2_1' | 'PEPPOL_BIS_3' | 'ZATCA_V2',
+                    )
+                  }
+                  disabled={!canPay}
+                  className={INPUT_CLASS}
+                >
+                  <option value="UBL_2_1">OASIS UBL 2.1 (EN 16931)</option>
+                  <option value="PEPPOL_BIS_3">Peppol BIS Billing 3.0</option>
+                  <option value="ZATCA_V2">ZATCA Phase 2 (GCC UBL)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                  {isFa ? 'شناسه Peppol Endpoint (اختیاری)' : 'Peppol Endpoint ID'}
+                </label>
+                <input
+                  value={peppolEndpointId}
+                  onChange={(e) => setPeppolEndpointId(e.target.value)}
+                  disabled={!canPay}
+                  placeholder="0088:1234567890123"
+                  className={`${INPUT_CLASS} font-mono`}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                  {isFa ? 'کد پستی' : 'Postal Code'}
+                </label>
+                <input
+                  value={postalCode}
+                  onChange={(e) => setPostalCode(e.target.value)}
+                  disabled={!canPay}
+                  className={`${INPUT_CLASS} font-mono`}
+                />
+              </div>
+            </>
+          )}
+        </div>
+
+        {canPay && (
+          <div className="flex items-center justify-end">
+            <button
+              type="submit"
+              disabled={savingProfile}
+              className="px-5 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] hover:bg-[#424245] rounded-full disabled:opacity-60 transition-colors"
+            >
+              {savingProfile
+                ? isFa
+                  ? 'در حال ذخیره...'
+                  : 'Saving...'
+                : isFa
+                  ? 'ذخیره اطلاعات مالیاتی'
+                  : 'Save Tax Profile'}
+            </button>
+          </div>
+        )}
+      </form>
+
+      {/* Invoices E-Submission Queue */}
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+        <div className="px-5 py-4 border-b border-[#e5e5ea] bg-[#fbfbfd]">
+          <h4 className="text-[15px] font-semibold text-[#1d1d1f]">
+            {isIran
+              ? isFa
+                ? 'صف صورتحساب‌های الکترونیک (سامانه مودیان)'
+                : 'Moadian E-Invoice Queue'
+              : isFa
+                ? 'صف فاکتورهای الکترونیک (UBL 2.1 XML)'
+                : 'UBL 2.1 / Peppol E-Invoice Queue'}
+          </h4>
+        </div>
+
+        {(data?.invoices ?? []).length === 0 ? (
+          <div className="p-10 text-center text-[13.5px] text-[#6e6e73]">
+            {isFa
+              ? 'هنوز فاکتوری برای ارسال الکترونیک صادر نشده است.'
+              : 'No invoices issued yet.'}
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead>
+                <tr className="border-b border-[#e5e5ea] text-[#6e6e73] text-[12px] bg-[#fbfbfd]">
+                  <th className="py-2.5 px-4 text-start font-medium">
+                    {isFa ? 'فاکتور / مشتری' : 'Invoice / Customer'}
+                  </th>
+                  <th className="py-2.5 px-4 text-start font-medium">
+                    {isIran
+                      ? isFa
+                        ? 'کد اقتصادی خریدار'
+                        : 'Buyer Tax ID'
+                      : isFa
+                        ? 'شماره VAT خریدار'
+                        : 'Buyer VAT ID'}
+                  </th>
+                  <th className="py-2.5 px-4 text-start font-medium">
+                    {isIran
+                      ? isFa
+                        ? 'شماره مالیاتی (TaxID)'
+                        : 'Moadian TaxID'
+                      : isFa
+                        ? 'شناسه استاندارد'
+                        : 'Document ID'}
+                  </th>
+                  <th className="py-2.5 px-4 text-end font-medium">
+                    {isFa ? 'جمع کل' : 'Total'}
+                  </th>
+                  <th className="py-2.5 px-4 text-start font-medium">
+                    {isFa ? 'وضعیت' : 'Status'}
+                  </th>
+                  <th className="py-2.5 px-4 text-end font-medium">
+                    {isFa ? 'عملیات و خروجی' : 'Actions & Export'}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#f5f5f7]">
+                {(data?.invoices ?? []).map((inv) => {
+                  const buyerVal =
+                    buyerTaxEdits[inv.invoiceId] ?? inv.buyerTaxId ?? '';
+                  const isBusy =
+                    busyId === inv.invoiceId || busyId === `dl_${inv.invoiceId}`;
+                  return (
+                    <tr key={inv.invoiceId} className="hover:bg-[#fbfbfd]">
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <div className="font-mono font-medium text-[#1d1d1f]">
+                          {inv.invoiceNumber}
+                        </div>
+                        <div className="text-[11.5px] text-[#6e6e73]">
+                          {inv.partyName} · {formatDate(inv.issuedAt, calendar, locale)}
+                        </div>
+                      </td>
+
+                      <td className="py-3 px-4">
+                        <input
+                          type="text"
+                          disabled={!canPay}
+                          value={buyerVal}
+                          onChange={(e) =>
+                            setBuyerTaxEdits((prev) => ({
+                              ...prev,
+                              [inv.invoiceId]: e.target.value,
+                            }))
+                          }
+                          placeholder={
+                            isIran
+                              ? inv.invoiceType === 2
+                                ? isFa
+                                  ? 'اختیاری (نوع ۲)'
+                                  : 'Optional (B2C)'
+                                : isFa
+                                  ? 'کد اقتصادی خریدار'
+                                  : 'Buyer TINS'
+                              : 'VAT ID'
+                          }
+                          className="w-36 px-2.5 py-1 text-[12px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[8px] focus:outline-none focus:bg-white focus:border-[#0071e3]"
+                        />
+                      </td>
+
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        {inv.taxId ? (
+                          <div>
+                            <div className="font-mono text-[12px] text-[#1d1d1f]">
+                              {inv.taxId}
+                            </div>
+                            {inv.referenceNumber && (
+                              <div className="text-[11px] font-mono text-[#6e6e73]">
+                                {isFa ? 'کد پیگیری:' : 'Ref:'} {inv.referenceNumber}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-[12px] text-[#86868b]">—</span>
+                        )}
+                      </td>
+
+                      <td className="py-3 px-4 text-end whitespace-nowrap font-semibold text-[#1d1d1f] tabular-nums">
+                        {formatMoney(inv.totalUsd, currency, locale)}
+                      </td>
+
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <div
+                          className={`text-[12.5px] font-medium ${complianceStatusColor(inv.complianceStatus)}`}
+                        >
+                          {complianceStatusLabel(inv.complianceStatus, isFa)}
+                        </div>
+                        {inv.warnings.length > 0 && inv.complianceStatus === 'draft' && (
+                          <div className="text-[11px] text-amber-700 inline-flex items-center gap-1 mt-0.5">
+                            <AlertTriangle className="w-3 h-3" />
+                            <span>
+                              {isFa
+                                ? `${formatNumber(inv.warnings.length, locale)} مورد تکمیل نشده`
+                                : `${inv.warnings.length} warning(s)`}
+                            </span>
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="py-3 px-4 text-end whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          {canPay && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                void handlePrepare(
+                                  inv.invoiceId,
+                                  defaultInvoiceType,
+                                )
+                              }
+                              className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e5e5ea] rounded-full inline-flex items-center gap-1 transition-colors"
+                            >
+                              <FileCode2 className="w-3 h-3" />
+                              <span>
+                                {inv.taxId
+                                  ? isFa
+                                    ? 'بازتولید'
+                                    : 'Regenerate'
+                                  : isFa
+                                    ? 'تولید شناسه'
+                                    : 'Prepare'}
+                              </span>
+                            </button>
+                          )}
+
+                          {canPay && inv.complianceStatus === 'ready' && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                void handleStatusChange(inv.invoiceId, 'submitted')
+                              }
+                              className="px-2.5 py-1 text-[11.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                            >
+                              <Send className="w-3 h-3" />
+                              <span>{isFa ? 'ثبت ارسال' : 'Mark Sent'}</span>
+                            </button>
+                          )}
+
+                          {canPay && inv.complianceStatus === 'submitted' && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                void handleStatusChange(inv.invoiceId, 'accepted')
+                              }
+                              className="px-2.5 py-1 text-[11.5px] font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-full inline-flex items-center gap-1 transition-colors"
+                            >
+                              <Check className="w-3 h-3" />
+                              <span>{isFa ? 'تأیید شد' : 'Accept'}</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleDownload(inv.invoiceId)}
+                            className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] hover:border-[#86868b] rounded-full inline-flex items-center gap-1 transition-colors"
+                          >
+                            <Download className="w-3 h-3" />
+                            <span>{isIran ? 'JSON' : 'UBL XML'}</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

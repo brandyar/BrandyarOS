@@ -21,6 +21,7 @@ import { registerCrmSalesRoutes } from './src/server/routes/crmSalesRoutes.ts';
 import { registerInventoryRoutes } from './src/server/routes/inventoryRoutes.ts';
 import { registerProjectsRoutes } from './src/server/routes/projectsRoutes.ts';
 import { registerFinanceRoutes } from './src/server/routes/financeRoutes.ts';
+import { registerTreasuryRoutes } from './src/server/routes/treasuryRoutes.ts';
 import { registerHrRoutes } from './src/server/routes/hrRoutes.ts';
 import { registerGrowthOpsRoutes } from './src/server/routes/growthOpsRoutes.ts';
 import { registerWebsiteRoutes } from './src/server/routes/websiteRoutes.ts';
@@ -111,6 +112,7 @@ async function startServer() {
   registerInventoryRoutes(app);
   registerProjectsRoutes(app);
   registerFinanceRoutes(app);
+  registerTreasuryRoutes(app);
   registerHrRoutes(app);
   registerGrowthOpsRoutes(app);
   registerWebsiteRoutes(app);

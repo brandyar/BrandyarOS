@@ -1808,5 +1808,165 @@ export const customerPortalTokens = pgTable(
   ],
 );
 
+// --- Treasury, Checks & Dual-Standard E-Invoicing (Iran Moadian / Global UBL 2.1) ---
+
+export const treasuryAccounts = pgTable(
+  'treasury_accounts',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    kind: text('kind').notNull().default('bank'), // 'bank' | 'cash' | 'pos' | 'petty_cash'
+    bankName: text('bank_name'),
+    accountNumber: text('account_number'),
+    iban: text('iban'),
+    cardNumber: text('card_number'),
+    ledgerAccountCode: text('ledger_account_code').notNull().default('1000'),
+    openingBalanceCents: bigint('opening_balance_cents', { mode: 'number' })
+      .notNull()
+      .default(0),
+    currentBalanceCents: bigint('current_balance_cents', { mode: 'number' })
+      .notNull()
+      .default(0),
+    currency: text('currency').notNull().default('IRT'),
+    isDefault: boolean('is_default').notNull().default(false),
+    status: text('status').notNull().default('active'), // 'active' | 'archived'
+    notes: text('notes'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('idx_treasury_accounts_ws').on(table.workspaceId)],
+);
+
+export const treasuryChecks = pgTable(
+  'treasury_checks',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    direction: text('direction').notNull().default('receivable'), // 'receivable' | 'payable'
+    checkNumber: text('check_number').notNull(),
+    sayadId: text('sayad_id'),
+    bankName: text('bank_name').notNull(),
+    branchName: text('branch_name'),
+    issuerName: text('issuer_name').notNull(),
+    partyId: text('party_id').references(() => parties.id, {
+      onDelete: 'set null',
+    }),
+    invoiceId: text('invoice_id').references(() => invoices.id, {
+      onDelete: 'set null',
+    }),
+    treasuryAccountId: text('treasury_account_id').references(
+      () => treasuryAccounts.id,
+      { onDelete: 'set null' },
+    ),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    issueDate: timestamp('issue_date', { withTimezone: true }).defaultNow().notNull(),
+    dueDate: timestamp('due_date', { withTimezone: true }).notNull(),
+    status: text('status').notNull().default('registered'), // 'registered' | 'in_bank' | 'cleared' | 'bounced' | 'endorsed' | 'cancelled'
+    clearedAt: timestamp('cleared_at', { withTimezone: true }),
+    journalEntryId: text('journal_entry_id').references(() => journalEntries.id, {
+      onDelete: 'set null',
+    }),
+    notes: text('notes'),
+    createdByName: text('created_by_name').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_treasury_checks_ws').on(table.workspaceId),
+    index('idx_treasury_checks_due').on(table.workspaceId, table.dueDate),
+  ],
+);
+
+export const treasuryTransactions = pgTable(
+  'treasury_transactions',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    treasuryAccountId: text('treasury_account_id')
+      .notNull()
+      .references(() => treasuryAccounts.id, { onDelete: 'cascade' }),
+    counterpartAccountId: text('counterpart_account_id').references(
+      () => treasuryAccounts.id,
+      { onDelete: 'set null' },
+    ),
+    direction: text('direction').notNull().default('inflow'), // 'inflow' | 'outflow' | 'transfer'
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    reference: text('reference').notNull(),
+    description: text('description').notNull(),
+    partyId: text('party_id').references(() => parties.id, {
+      onDelete: 'set null',
+    }),
+    invoiceId: text('invoice_id').references(() => invoices.id, {
+      onDelete: 'set null',
+    }),
+    checkId: text('check_id').references(() => treasuryChecks.id, {
+      onDelete: 'set null',
+    }),
+    journalEntryId: text('journal_entry_id').references(() => journalEntries.id, {
+      onDelete: 'set null',
+    }),
+    reconciled: boolean('reconciled').notNull().default(false),
+    reconciledAt: timestamp('reconciled_at', { withTimezone: true }),
+    txDate: timestamp('tx_date', { withTimezone: true }).defaultNow().notNull(),
+    createdByName: text('created_by_name').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_treasury_tx_ws').on(table.workspaceId),
+    index('idx_treasury_tx_account').on(table.treasuryAccountId),
+  ],
+);
+
+export const taxComplianceProfiles = pgTable('tax_compliance_profiles', {
+  workspaceId: text('workspace_id')
+    .primaryKey()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  legalName: text('legal_name').notNull().default(''),
+  economicCode: text('economic_code').notNull().default(''),
+  nationalId: text('national_id').notNull().default(''),
+  branchCode: text('branch_code').notNull().default('0000'),
+  postalCode: text('postal_code').notNull().default(''),
+  address: text('address').notNull().default(''),
+  moadianMemoryId: text('moadian_memory_id').notNull().default(''),
+  moadianMode: text('moadian_mode').notNull().default('sandbox'),
+  globalScheme: text('global_scheme').notNull().default('UBL_2_1'),
+  peppolEndpointId: text('peppol_endpoint_id').notNull().default(''),
+  defaultInvoiceType: integer('default_invoice_type').notNull().default(1),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const invoiceESubmissions = pgTable(
+  'invoice_e_submissions',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    invoiceId: text('invoice_id')
+      .notNull()
+      .references(() => invoices.id, { onDelete: 'cascade' }),
+    standard: text('standard').notNull().default('ir_moadian'),
+    taxId: text('tax_id').notNull(),
+    invoiceType: integer('invoice_type').notNull().default(1),
+    buyerTaxId: text('buyer_tax_id'),
+    buyerNationalId: text('buyer_national_id'),
+    status: text('status').notNull().default('ready'),
+    referenceNumber: text('reference_number'),
+    payloadJson: jsonb('payload_json').$type<Record<string, unknown>>().notNull(),
+    errorMessage: text('error_message'),
+    submittedAt: timestamp('submitted_at', { withTimezone: true }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_invoice_esub_ws').on(table.workspaceId),
+    uniqueIndex('uq_invoice_esub_ws_inv').on(table.workspaceId, table.invoiceId),
+  ],
+);
+
 
 

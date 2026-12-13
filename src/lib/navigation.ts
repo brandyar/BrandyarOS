@@ -25,6 +25,9 @@ export type WebsiteTab =
 export type AutomationTab = 'rules' | 'runs';
 export type FinanceTab =
   | 'invoices'
+  | 'treasury'
+  | 'checks'
+  | 'taxCompliance'
   | 'quotes'
   | 'creditNotes'
   | 'recurring'
@@ -151,6 +154,9 @@ export function getSectionSubmenus(
     case 'finance':
       return [
         { id: 'invoices', labelKey: 'invoicesTab' },
+        { id: 'treasury', labelKey: 'treasuryTab' },
+        { id: 'checks', labelKey: 'checksTab' },
+        { id: 'taxCompliance', labelKey: 'taxComplianceTab' },
         { id: 'quotes', labelKey: 'quotesTab' },
         { id: 'creditNotes', labelKey: 'creditNotesTab' },
         { id: 'recurring', labelKey: 'recurringTab' },

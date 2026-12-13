@@ -641,7 +641,168 @@ function BrandyarShell() {
   );
 }
 
+interface DesktopBootStatusPayload {
+  port: number;
+  ready: boolean;
+  url: string;
+  dataDir: string;
+  logTail: string;
+}
+
+function isTauriAssetOrigin(): boolean {
+  try {
+    const { protocol, hostname } = window.location;
+    return protocol === 'tauri:' || hostname === 'tauri.localhost';
+  } catch {
+    return false;
+  }
+}
+
+function DesktopBootScreen() {
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [status, setStatus] = useState<DesktopBootStatusPayload | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  const invokeBootStatus = async (): Promise<DesktopBootStatusPayload | null> => {
+    try {
+      const tauri = (window as unknown as {
+        __TAURI__?: {
+          core?: {
+            invoke?: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+          };
+        };
+      }).__TAURI__;
+      if (!tauri?.core?.invoke) return null;
+      return await tauri.core.invoke<DesktopBootStatusPayload>('get_desktop_boot_status');
+    } catch {
+      return null;
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    const startedAt = Date.now();
+
+    const poll = async () => {
+      const info = await invokeBootStatus();
+      if (!active) return;
+      if (info) {
+        setStatus(info);
+        if (info.ready && info.url) {
+          window.location.replace(info.url);
+          return;
+        }
+      }
+      const secs = Math.floor((Date.now() - startedAt) / 1000);
+      setElapsedSec(secs);
+      if (secs >= 25) {
+        setFailed(true);
+      }
+    };
+
+    void poll();
+    const timer = window.setInterval(() => {
+      void poll();
+    }, 600);
+
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const handleRestart = async () => {
+    try {
+      const tauri = (window as unknown as {
+        __TAURI__?: {
+          core?: {
+            invoke?: <T>(cmd: string) => Promise<T>;
+          };
+        };
+      }).__TAURI__;
+      if (tauri?.core?.invoke) {
+        await tauri.core.invoke('restart_desktop_app');
+        return;
+      }
+    } catch {
+      // fallback to reload
+    }
+    window.location.reload();
+  };
+
+  return (
+    <div
+      dir="rtl"
+      className="min-h-screen bg-[#f5f5f7] text-[#1d1d1f] flex items-center justify-center p-6"
+    >
+      <div className="max-w-lg w-full bg-white rounded-[22px] border border-[#e5e5ea] p-8 text-center space-y-5 shadow-sm">
+        <div className="w-12 h-12 rounded-2xl bg-[#1d1d1f] text-white font-semibold text-xl flex items-center justify-center mx-auto">
+          ب
+        </div>
+        {!failed ? (
+          <>
+            <div className="space-y-1.5">
+              <h1 className="text-[18px] font-semibold">
+                در حال راه‌اندازی نسخه دسکتاپ برندیار...
+              </h1>
+              <p className="text-[13px] text-[#6e6e73]">
+                پایگاه داده محلی و سرویس داخلی در حال آماده‌سازی است.
+              </p>
+            </div>
+            <div className="flex items-center justify-center gap-2.5 text-[12px] text-[#6e6e73]">
+              <Loader2 className="w-4 h-4 animate-spin text-[#0071e3]" />
+              <span className="tabular-nums">
+                {elapsedSec > 0 ? `${elapsedSec} ثانیه` : 'لطفاً چند لحظه صبر کنید'}
+              </span>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="space-y-1.5">
+              <h1 className="text-[17px] font-semibold text-rose-700">
+                سرویس محلی برندیار پاسخ نداد
+              </h1>
+              <p className="text-[13px] text-[#6e6e73] leading-relaxed">
+                لطفاً برنامه را مجدداً اجرا کنید. جزئیات خطا در زیر برای بررسی نمایش داده شده است:
+              </p>
+            </div>
+            {status?.logTail && (
+              <pre
+                dir="ltr"
+                className="text-left text-[11px] font-mono text-[#48484a] bg-[#f5f5f7] border border-[#e5e5ea] rounded-[12px] p-3 max-h-48 overflow-auto whitespace-pre-wrap break-all"
+              >
+                {status.logTail}
+              </pre>
+            )}
+            <div className="flex items-center justify-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={handleRestart}
+                className="h-10 px-6 rounded-full bg-[#0071e3] text-white text-[13px] font-medium hover:bg-[#0077ed] transition-colors"
+              >
+                اجرای مجدد برنامه
+              </button>
+              {status?.url && (
+                <button
+                  type="button"
+                  onClick={() => window.location.replace(status.url)}
+                  className="h-10 px-5 rounded-full border border-[#d2d2d7] bg-white text-[#1d1d1f] text-[13px] font-medium hover:bg-[#f5f5f7] transition-colors"
+                >
+                  تلاش برای اتصال
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
+  if (isTauriAssetOrigin()) {
+    return <DesktopBootScreen />;
+  }
   return (
     <WorkspaceProvider>
       <BrandyarShell />

@@ -63,6 +63,16 @@ struct UpdateProgressPayload {
     percent: u8,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopBootStatus {
+    pub port: u16,
+    pub ready: bool,
+    pub url: String,
+    pub data_dir: String,
+    pub log_tail: String,
+}
+
 struct SidecarState {
     child: Mutex<Option<CommandChild>>,
     config: Mutex<DesktopConfig>,
@@ -114,29 +124,63 @@ fn load_or_create_session_secret(data_dir: &Path) -> String {
     hex
 }
 
-fn wait_for_local_server(port: u16, timeout_secs: u64) -> bool {
+fn probe_local_server_once(port: u16) -> bool {
     let addr = format!("127.0.0.1:{}", port);
-    let attempts = timeout_secs * 4;
-    for _ in 0..attempts {
-        if let Ok(mut stream) = TcpStream::connect(&addr) {
-            let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
-            let req = format!(
-                "GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n",
-                port
-            );
-            if stream.write_all(req.as_bytes()).is_ok() {
-                let mut buf = [0u8; 256];
-                if let Ok(n) = stream.read(&mut buf) {
-                    let head = String::from_utf8_lossy(&buf[..n]);
-                    if head.contains("200 OK") || head.contains("503") {
-                        return true;
-                    }
+    if let Ok(mut stream) = TcpStream::connect(&addr) {
+        let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
+        let req = format!(
+            "GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n",
+            port
+        );
+        if stream.write_all(req.as_bytes()).is_ok() {
+            let mut buf = [0u8; 256];
+            if let Ok(n) = stream.read(&mut buf) {
+                let head = String::from_utf8_lossy(&buf[..n]);
+                if head.contains("200 OK") || head.contains("503") {
+                    return true;
                 }
             }
+        }
+    }
+    false
+}
+
+fn read_log_tail(data_dir: &Path, max_lines: usize) -> String {
+    let log_path = data_dir.join("brandyar-desktop.log");
+    match fs::read_to_string(log_path) {
+        Ok(content) => {
+            let lines: Vec<&str> = content.lines().collect();
+            let start = lines.len().saturating_sub(max_lines);
+            lines[start..].join("\n")
+        }
+        Err(_) => String::new(),
+    }
+}
+
+fn wait_for_local_server(port: u16, timeout_secs: u64) -> bool {
+    let attempts = timeout_secs * 4;
+    for _ in 0..attempts {
+        if probe_local_server_once(port) {
+            return true;
         }
         std::thread::sleep(Duration::from_millis(250));
     }
     false
+}
+
+#[tauri::command]
+fn get_desktop_boot_status(
+    state: tauri::State<'_, SidecarState>,
+) -> Result<DesktopBootStatus, String> {
+    let cfg = state.config.lock().map_err(|e| e.to_string())?.clone();
+    let ready = probe_local_server_once(cfg.port);
+    Ok(DesktopBootStatus {
+        port: cfg.port,
+        ready,
+        url: format!("http://127.0.0.1:{}", cfg.port),
+        data_dir: state.data_dir.to_string_lossy().to_string(),
+        log_tail: read_log_tail(&state.data_dir, 25),
+    })
 }
 
 #[tauri::command]
@@ -439,6 +483,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            get_desktop_boot_status,
             get_desktop_info,
             set_lan_sharing,
             set_auto_check_updates,

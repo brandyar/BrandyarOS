@@ -6,3 +6,9 @@ coverage/
 *.log
 .env*
 !.env.example
+.brandyar-desktop-data/
+.brandyar-data/
+dist-desktop/
+src-tauri/target/
+src-tauri/binaries/brandyar-server-*
+uploads/

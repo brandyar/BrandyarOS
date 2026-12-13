@@ -305,13 +305,38 @@ export async function apiRequest<T>(
     signal: options.signal,
   });
 
-  const payload = await res.json().catch(() => ({}));
+  const contentType = res.headers.get('content-type') || '';
+  const isJson = contentType.toLowerCase().includes('application/json');
+
+  if (res.status === 204) {
+    return {} as T;
+  }
+
+  let payload: unknown = null;
+  let parseFailed = false;
+  try {
+    payload = await res.json();
+  } catch {
+    parseFailed = true;
+  }
+
   if (!res.ok) {
+    const errObj =
+      payload && typeof payload === 'object'
+        ? (payload as Record<string, unknown>)
+        : null;
     const message =
-      typeof payload?.error === 'string'
-        ? payload.error
+      typeof errObj?.error === 'string'
+        ? errObj.error
         : 'Request failed. Please try again.';
     throw new ApiError(message, res.status);
+  }
+
+  if (parseFailed || (!isJson && payload === null)) {
+    throw new ApiError(
+      'Received an invalid non-JSON response from the server.',
+      502,
+    );
   }
 
   return payload as T;
@@ -783,5 +808,354 @@ export function apiCheckDesktopUpdate(token: string, currentVersion?: string) {
     },
   );
 }
+
+// --- Treasury, Checks & Dual-Standard E-Invoicing API ---
+
+export type TreasuryAccountKind = 'bank' | 'cash' | 'pos' | 'petty_cash';
+export type TreasuryTxDirection = 'inflow' | 'outflow' | 'transfer';
+export type CheckDirection = 'receivable' | 'payable';
+export type CheckStatus =
+  | 'registered'
+  | 'in_bank'
+  | 'cleared'
+  | 'bounced'
+  | 'endorsed'
+  | 'cancelled';
+export type EInvoiceStandard = 'ir_moadian' | 'global_ubl';
+export type EInvoiceStatus =
+  | 'draft'
+  | 'ready'
+  | 'submitted'
+  | 'accepted'
+  | 'rejected';
+
+export interface TreasuryAccountItem {
+  id: string;
+  name: string;
+  kind: TreasuryAccountKind;
+  bankName: string;
+  accountNumber: string;
+  iban: string;
+  cardNumber: string;
+  ledgerAccountCode: string;
+  openingBalanceUsd: number;
+  currentBalanceUsd: number;
+  currency: string;
+  isDefault: boolean;
+  status: 'active' | 'archived';
+  notes: string;
+  createdAt: string;
+}
+
+export interface TreasuryTransactionItem {
+  id: string;
+  treasuryAccountId: string;
+  treasuryAccountName: string;
+  counterpartAccountId: string | null;
+  counterpartAccountName: string | null;
+  direction: TreasuryTxDirection;
+  amountUsd: number;
+  reference: string;
+  description: string;
+  partyId: string | null;
+  partyName: string | null;
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+  checkId: string | null;
+  reconciled: boolean;
+  reconciledAt: string | null;
+  txDate: string;
+  createdByName: string;
+}
+
+export interface TreasuryCheckItem {
+  id: string;
+  direction: CheckDirection;
+  checkNumber: string;
+  sayadId: string;
+  bankName: string;
+  branchName: string;
+  issuerName: string;
+  partyId: string | null;
+  partyName: string | null;
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+  treasuryAccountId: string | null;
+  treasuryAccountName: string | null;
+  amountUsd: number;
+  issueDate: string;
+  dueDate: string;
+  daysUntilDue: number;
+  isOverdue: boolean;
+  isDueSoon: boolean;
+  status: CheckStatus;
+  clearedAt: string | null;
+  notes: string;
+  createdByName: string;
+}
+
+export interface TreasuryOverview {
+  summary: {
+    totalLiquidityUsd: number;
+    activeAccountsCount: number;
+    unreconciledCount: number;
+    totalInflowUsd: number;
+    totalOutflowUsd: number;
+    receivablePendingUsd: number;
+    payablePendingUsd: number;
+    dueSoonCount: number;
+    overdueCount: number;
+    bouncedCount: number;
+  };
+  accounts: TreasuryAccountItem[];
+  transactions: TreasuryTransactionItem[];
+  checks: TreasuryCheckItem[];
+}
+
+export interface TaxComplianceProfile {
+  legalName: string;
+  economicCode: string;
+  nationalId: string;
+  branchCode: string;
+  postalCode: string;
+  address: string;
+  moadianMemoryId: string;
+  moadianMode: 'sandbox' | 'production';
+  globalScheme: 'UBL_2_1' | 'PEPPOL_BIS_3' | 'ZATCA_V2';
+  peppolEndpointId: string;
+  defaultInvoiceType: number;
+}
+
+export interface TaxComplianceInvoiceItem {
+  invoiceId: string;
+  invoiceNumber: string;
+  issuedAt: string;
+  partyName: string;
+  buyerTaxId: string;
+  buyerNationalId: string;
+  subtotalUsd: number;
+  taxUsd: number;
+  totalUsd: number;
+  taxRatePct: number;
+  invoiceStatus: string;
+  submissionId: string | null;
+  standard: EInvoiceStandard;
+  taxId: string | null;
+  invoiceType: number;
+  complianceStatus: EInvoiceStatus;
+  referenceNumber: string | null;
+  errorMessage: string | null;
+  submittedAt: string | null;
+  warnings: string[];
+}
+
+export interface TaxComplianceOverview {
+  countryPack: string;
+  standard: EInvoiceStandard;
+  profile: TaxComplianceProfile;
+  profileReady: boolean;
+  profileWarnings: string[];
+  summary: {
+    totalInvoices: number;
+    readyCount: number;
+    submittedCount: number;
+    acceptedCount: number;
+    rejectedCount: number;
+  };
+  invoices: TaxComplianceInvoiceItem[];
+}
+
+export function apiGetTreasuryOverview(token: string) {
+  return apiRequest<TreasuryOverview>('/api/workspace/finance/treasury', {
+    method: 'GET',
+    token,
+  });
+}
+
+export function apiCreateTreasuryAccount(
+  token: string,
+  payload: {
+    name: string;
+    kind: TreasuryAccountKind;
+    bankName?: string;
+    accountNumber?: string;
+    iban?: string;
+    cardNumber?: string;
+    openingBalanceUsd?: number;
+    currency?: string;
+    notes?: string;
+  },
+) {
+  return apiRequest<TreasuryOverview>(
+    '/api/workspace/finance/treasury/accounts',
+    { method: 'POST', token, body: payload },
+  );
+}
+
+export function apiUpdateTreasuryAccount(
+  token: string,
+  accountId: string,
+  payload: {
+    name?: string;
+    bankName?: string;
+    accountNumber?: string;
+    iban?: string;
+    cardNumber?: string;
+    status?: 'active' | 'archived';
+    notes?: string;
+  },
+) {
+  return apiRequest<TreasuryOverview>(
+    `/api/workspace/finance/treasury/accounts/${encodeURIComponent(accountId)}`,
+    { method: 'PATCH', token, body: payload },
+  );
+}
+
+export function apiRecordTreasuryTransaction(
+  token: string,
+  payload: {
+    treasuryAccountId: string;
+    counterpartAccountId?: string | null;
+    direction: TreasuryTxDirection;
+    amountUsd: number;
+    reference?: string;
+    description: string;
+    partyId?: string | null;
+    txDate?: string;
+  },
+) {
+  return apiRequest<TreasuryOverview>(
+    '/api/workspace/finance/treasury/transactions',
+    { method: 'POST', token, body: payload },
+  );
+}
+
+export function apiToggleTreasuryReconcile(token: string, txId: string) {
+  return apiRequest<TreasuryOverview>(
+    `/api/workspace/finance/treasury/transactions/${encodeURIComponent(txId)}/reconcile`,
+    { method: 'POST', token },
+  );
+}
+
+export function apiCreateTreasuryCheck(
+  token: string,
+  payload: {
+    direction: CheckDirection;
+    checkNumber: string;
+    sayadId?: string;
+    bankName: string;
+    branchName?: string;
+    issuerName: string;
+    partyId?: string | null;
+    invoiceId?: string | null;
+    treasuryAccountId?: string | null;
+    amountUsd: number;
+    issueDate?: string;
+    dueDate: string;
+    notes?: string;
+  },
+) {
+  return apiRequest<TreasuryOverview>(
+    '/api/workspace/finance/treasury/checks',
+    { method: 'POST', token, body: payload },
+  );
+}
+
+export function apiTransitionCheckStatus(
+  token: string,
+  checkId: string,
+  payload: {
+    status: CheckStatus;
+    treasuryAccountId?: string | null;
+    note?: string;
+  },
+) {
+  return apiRequest<TreasuryOverview>(
+    `/api/workspace/finance/treasury/checks/${encodeURIComponent(checkId)}/status`,
+    { method: 'PATCH', token, body: payload },
+  );
+}
+
+export function apiGetTaxComplianceOverview(token: string) {
+  return apiRequest<TaxComplianceOverview>(
+    '/api/workspace/finance/tax-compliance',
+    { method: 'GET', token },
+  );
+}
+
+export function apiSaveTaxComplianceProfile(
+  token: string,
+  payload: {
+    legalName: string;
+    economicCode: string;
+    nationalId?: string;
+    branchCode?: string;
+    postalCode?: string;
+    address?: string;
+    moadianMemoryId?: string;
+    moadianMode?: 'sandbox' | 'production';
+    globalScheme?: 'UBL_2_1' | 'PEPPOL_BIS_3' | 'ZATCA_V2';
+    peppolEndpointId?: string;
+    defaultInvoiceType?: 1 | 2;
+  },
+) {
+  return apiRequest<TaxComplianceOverview>(
+    '/api/workspace/finance/tax-compliance/profile',
+    { method: 'PUT', token, body: payload },
+  );
+}
+
+export function apiPrepareEInvoice(
+  token: string,
+  invoiceId: string,
+  payload?: {
+    invoiceType?: 1 | 2;
+    buyerTaxId?: string;
+    buyerNationalId?: string;
+    serviceTaxCode?: string;
+  },
+) {
+  return apiRequest<TaxComplianceOverview>(
+    `/api/workspace/finance/tax-compliance/invoices/${encodeURIComponent(invoiceId)}/prepare`,
+    { method: 'POST', token, body: payload || {} },
+  );
+}
+
+export function apiUpdateEInvoiceStatus(
+  token: string,
+  invoiceId: string,
+  payload: {
+    status: EInvoiceStatus;
+    referenceNumber?: string;
+    errorMessage?: string;
+  },
+) {
+  return apiRequest<TaxComplianceOverview>(
+    `/api/workspace/finance/tax-compliance/invoices/${encodeURIComponent(invoiceId)}/status`,
+    { method: 'PATCH', token, body: payload },
+  );
+}
+
+export async function apiDownloadEInvoiceFile(
+  token: string,
+  invoiceId: string,
+): Promise<{ filename: string; blob: Blob }> {
+  const res = await fetch(
+    `/api/workspace/finance/tax-compliance/invoices/${encodeURIComponent(invoiceId)}/export`,
+    {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  );
+  if (!res.ok) {
+    throw new Error('Failed to export e-invoice artifact.');
+  }
+  const cd = res.headers.get('Content-Disposition') || '';
+  const match = cd.match(/filename="([^"]+)"/);
+  const filename = match?.[1] || `einvoice-${invoiceId}.json`;
+  const blob = await res.blob();
+  return { filename, blob };
+}
+
 
 

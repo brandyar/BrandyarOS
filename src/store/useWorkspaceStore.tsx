@@ -1015,9 +1015,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     apiRequest<AuthResponse>('/api/auth/session')
       .then((res) => {
         if (!active) return;
+        if (!res || !res.token || !res.user || !res.state || !res.state.config) {
+          return;
+        }
         setToken(res.token);
         setUser(res.user);
-        setWorkspaces(res.workspaces);
+        setWorkspaces(Array.isArray(res.workspaces) ? res.workspaces : []);
         setState(res.state);
         setStateVersion((v) => v + 1);
       })
@@ -1071,6 +1074,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     [user],
   );
 
+  const applyValidState = useCallback((next: WorkspaceState | undefined | null) => {
+    if (next && typeof next === 'object' && next.config && typeof next.config === 'object') {
+      setState(next);
+      setStateVersion((v) => v + 1);
+      return true;
+    }
+    return false;
+  }, []);
+
   const runMutation = async (
     path: string,
     method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
@@ -1084,9 +1096,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         token,
         body,
       });
-      setState(res.state);
-      setStateVersion((v) => v + 1);
-      if (res.cascade) {
+      applyValidState(res?.state);
+      if (res?.cascade) {
         setLastCascade(res.cascade);
       }
       return true;
@@ -1106,11 +1117,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         method: 'POST',
         body: input,
       });
+      if (!res?.token || !res?.user || !res?.state?.config) {
+        throw new Error('Unexpected registration response from server.');
+      }
       setToken(res.token);
       setUser(res.user);
-      setWorkspaces(res.workspaces);
-      setState(res.state);
-      setStateVersion((v) => v + 1);
+      setWorkspaces(Array.isArray(res.workspaces) ? res.workspaces : []);
+      applyValidState(res.state);
       setLastCascade(null);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Registration failed.');
@@ -1127,11 +1140,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         method: 'POST',
         body: input,
       });
+      if (!res?.token || !res?.user || !res?.state?.config) {
+        throw new Error('Unexpected sign-in response from server.');
+      }
       setToken(res.token);
       setUser(res.user);
-      setWorkspaces(res.workspaces);
-      setState(res.state);
-      setStateVersion((v) => v + 1);
+      setWorkspaces(Array.isArray(res.workspaces) ? res.workspaces : []);
+      applyValidState(res.state);
       setLastCascade(null);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Sign-in failed.');
@@ -1154,11 +1169,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         method: 'POST',
         body: input,
       });
+      if (!res?.token || !res?.user || !res?.state?.config) {
+        throw new Error('Unexpected invitation response from server.');
+      }
       setToken(res.token);
       setUser(res.user);
-      setWorkspaces(res.workspaces);
-      setState(res.state);
-      setStateVersion((v) => v + 1);
+      setWorkspaces(Array.isArray(res.workspaces) ? res.workspaces : []);
+      applyValidState(res.state);
       setLastCascade(null);
       if (window.location.search.includes('invite=')) {
         window.history.replaceState({}, '', window.location.pathname);
@@ -1197,10 +1214,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           body: { workspaceId },
         },
       );
-      setUser(res.user);
-      setWorkspaces(res.workspaces);
-      setState(res.state);
-      setStateVersion((v) => v + 1);
+      if (res?.user) setUser(res.user);
+      if (Array.isArray(res?.workspaces)) setWorkspaces(res.workspaces);
+      applyValidState(res?.state);
       setLastCascade(null);
     } catch (err) {
       setActionError(
@@ -1218,10 +1234,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         token,
         body: input,
       });
-      setUser(res.user);
-      setWorkspaces(res.workspaces);
-      setState(res.state);
-      setStateVersion((v) => v + 1);
+      if (res?.user) setUser(res.user);
+      if (Array.isArray(res?.workspaces)) setWorkspaces(res.workspaces);
+      applyValidState(res?.state);
       setLastCascade(null);
       return true;
     } catch (err) {
@@ -2728,8 +2743,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         body: { csvText },
       },
     );
-    setState(res.state);
-    setStateVersion((v) => v + 1);
+    applyValidState(res?.state);
     return res.result;
   };
 
@@ -2784,8 +2798,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         state,
         authToken: token,
         applyWorkspaceState: (next: WorkspaceState) => {
-          setState(next);
-          setStateVersion((v) => v + 1);
+          applyValidState(next);
         },
         lastCascade,
         clearCascade: () => setLastCascade(null),

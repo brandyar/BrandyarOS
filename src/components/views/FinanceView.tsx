@@ -63,6 +63,9 @@ import { PaginationBar } from '../ui/PaginationBar';
 import { SearchableSelect } from '../ui/SearchableSelect';
 import type { FinanceTab } from '../../lib/navigation';
 import { InvoicePrintModal } from './InvoicePrintModal';
+import { ChecksPanel } from './finance/ChecksPanel';
+import { TaxCompliancePanel } from './finance/TaxCompliancePanel';
+import { TreasuryPanel } from './finance/TreasuryPanel';
 
 interface FinanceViewProps {
   activeTab?: FinanceTab;
@@ -1003,6 +1006,9 @@ export function FinanceView({
             (
               {
                 invoices: 'invoicesTab',
+                treasury: 'treasuryTab',
+                checks: 'checksTab',
+                taxCompliance: 'taxComplianceTab',
                 quotes: 'quotesTab',
                 creditNotes: 'creditNotesTab',
                 recurring: 'recurringTab',
@@ -1105,6 +1111,10 @@ export function FinanceView({
           )}
         </div>
       </div>
+
+      {tab === 'treasury' && <TreasuryPanel />}
+      {tab === 'checks' && <ChecksPanel />}
+      {tab === 'taxCompliance' && <TaxCompliancePanel />}
 
       {/* ==================== TAB 1: INVOICES & PARTIAL PAYMENTS ==================== */}
       {tab === 'invoices' && (
