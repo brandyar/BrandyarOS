@@ -3,6 +3,9 @@
   "identifier": "default",
   "description": "Default capability for Brandyar Desktop main window including updater, process restart, and sidecar shell.",
   "windows": ["main"],
+  "remote": {
+    "urls": ["http://127.0.0.1:*", "http://localhost:*"]
+  },
   "permissions": [
     "core:default",
     "updater:default",

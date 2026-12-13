@@ -21,7 +21,7 @@
         "minHeight": 680,
         "center": true,
         "resizable": true,
-        "visible": false
+        "visible": true
       }
     ],
     "security": {
@@ -57,7 +57,8 @@
       }
     },
     "macOS": {
-      "minimumSystemVersion": "11.0"
+      "minimumSystemVersion": "11.0",
+      "entitlements": "entitlements.plist"
     }
   },
   "plugins": {

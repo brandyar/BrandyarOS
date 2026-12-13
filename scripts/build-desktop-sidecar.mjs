@@ -138,6 +138,26 @@ async function main() {
       `bun build "${bundlePath}" --compile ${targetFlag} --external vite --external pg-native --outfile "${sidecarPath}"`,
       { stdio: 'inherit', cwd: rootDir },
     );
+    if (process.platform === 'darwin' && triple.includes('apple-darwin')) {
+      console.log(`[desktop-build] Re-signing macOS sidecar binary for Apple Silicon compatibility...`);
+      try {
+        execSync(`codesign --remove-signature "${sidecarPath}"`, {
+          stdio: 'ignore',
+        });
+      } catch {
+        // Ignore if no prior signature exists
+      }
+      const entitlementsPath = path.join(rootDir, 'src-tauri', 'entitlements.plist');
+      const entFlag = fs.existsSync(entitlementsPath)
+        ? `--entitlements "${entitlementsPath}"`
+        : '';
+      execSync(`codesign --force --sign - ${entFlag} "${sidecarPath}"`, {
+        stdio: 'inherit',
+      });
+      execSync(`codesign --verify --verbose=2 "${sidecarPath}"`, {
+        stdio: 'inherit',
+      });
+    }
     console.log(`[desktop-build] Ready: ${sidecarPath}`);
   } else {
     const launcher = isWindows

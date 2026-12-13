@@ -1,13 +1,13 @@
 use rand::Rng;
 use serde::{Deserialize, Serialize};
-use std::fs;
+use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, RunEvent};
-use tauri_plugin_shell::process::CommandChild;
+use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
 use tauri_plugin_updater::UpdaterExt;
 
@@ -67,6 +67,13 @@ struct SidecarState {
     child: Mutex<Option<CommandChild>>,
     config: Mutex<DesktopConfig>,
     data_dir: PathBuf,
+}
+
+fn append_log(data_dir: &Path, line: &str) {
+    let log_path = data_dir.join("brandyar-desktop.log");
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(log_path) {
+        let _ = writeln!(file, "{}", line);
+    }
 }
 
 fn load_or_create_config(data_dir: &Path) -> DesktopConfig {
@@ -245,12 +252,9 @@ fn restart_desktop_app(app: AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let mut builder = tauri::Builder::default()
-        .plugin(tauri_plugin_shell::init())
-        .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_updater::Builder::new().build());
+    let mut builder = tauri::Builder::default();
 
+    // Tauri v2 requires single-instance to be registered FIRST before all other plugins
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -261,6 +265,12 @@ pub fn run() {
         }));
     }
 
+    builder = builder
+        .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build());
+
     let app = builder
         .setup(|app| {
             let data_dir = app
@@ -270,6 +280,8 @@ pub fn run() {
             let _ = fs::create_dir_all(&data_dir);
             let uploads_dir = data_dir.join("uploads");
             let _ = fs::create_dir_all(&uploads_dir);
+
+            append_log(&data_dir, "=== Brandyar Desktop starting ===");
 
             let cfg = load_or_create_config(&data_dir);
             let session_secret = load_or_create_session_secret(&data_dir);
@@ -284,41 +296,110 @@ pub fn run() {
                     "127.0.0.1"
                 };
 
-                let resource_dir = app.path().resource_dir().unwrap_or_else(|_| data_dir.clone());
+                let resource_dir = app
+                    .path()
+                    .resource_dir()
+                    .unwrap_or_else(|_| data_dir.clone());
                 let frontend_dir = resource_dir.join("frontend");
                 let pglite_dir = resource_dir.join("pglite");
 
-                let sidecar = app
-                    .shell()
-                    .sidecar("binaries/brandyar-server")
-                    .expect("Failed to configure brandyar-server sidecar")
-                    .env("NODE_ENV", "production")
-                    .env("PORT", cfg.port.to_string())
-                    .env("BRANDYAR_EDITION", "desktop")
-                    .env("BRANDYAR_DB_DRIVER", "pglite")
-                    .env("BRANDYAR_DATA_DIR", data_dir.to_string_lossy().to_string())
-                    .env(
-                        "BRANDYAR_FRONTEND_DIR",
-                        frontend_dir.to_string_lossy().to_string(),
-                    )
-                    .env(
-                        "BRANDYAR_PGLITE_DIR",
-                        pglite_dir.to_string_lossy().to_string(),
-                    )
-                    .env("STORAGE_DRIVER", "local")
-                    .env(
-                        "STORAGE_LOCAL_DIR",
-                        uploads_dir.to_string_lossy().to_string(),
-                    )
-                    .env("BRANDYAR_LAN_ENABLED", cfg.lan_enabled.to_string())
-                    .env("BRANDYAR_BIND_HOST", bind_host)
-                    .env("BRANDYAR_MAX_SEATS", cfg.max_seats.to_string())
-                    .env("SESSION_SECRET", session_secret);
+                append_log(
+                    &data_dir,
+                    &format!(
+                        "[startup] port={} bind={} resource_dir={} frontend_dir={} pglite_dir={}",
+                        cfg.port,
+                        bind_host,
+                        resource_dir.display(),
+                        frontend_dir.display(),
+                        pglite_dir.display()
+                    ),
+                );
 
-                let (_rx, child) = sidecar
-                    .spawn()
-                    .expect("Failed to start Brandyar local engine sidecar");
-                spawned_child = Some(child);
+                match app.shell().sidecar("binaries/brandyar-server") {
+                    Ok(cmd) => {
+                        let sidecar = cmd
+                            .env("NODE_ENV", "production")
+                            .env("PORT", cfg.port.to_string())
+                            .env("BRANDYAR_EDITION", "desktop")
+                            .env("BRANDYAR_DB_DRIVER", "pglite")
+                            .env("BRANDYAR_DATA_DIR", data_dir.to_string_lossy().to_string())
+                            .env(
+                                "BRANDYAR_FRONTEND_DIR",
+                                frontend_dir.to_string_lossy().to_string(),
+                            )
+                            .env(
+                                "BRANDYAR_PGLITE_DIR",
+                                pglite_dir.to_string_lossy().to_string(),
+                            )
+                            .env("STORAGE_DRIVER", "local")
+                            .env(
+                                "STORAGE_LOCAL_DIR",
+                                uploads_dir.to_string_lossy().to_string(),
+                            )
+                            .env("BRANDYAR_LAN_ENABLED", cfg.lan_enabled.to_string())
+                            .env("BRANDYAR_BIND_HOST", bind_host)
+                            .env("BRANDYAR_MAX_SEATS", cfg.max_seats.to_string())
+                            .env("SESSION_SECRET", session_secret);
+
+                        match sidecar.spawn() {
+                            Ok((mut rx, child)) => {
+                                append_log(&data_dir, "[sidecar] spawned successfully");
+                                spawned_child = Some(child);
+
+                                // Keep draining stdout/stderr so pipes never close (prevents SIGPIPE)
+                                let log_dir = data_dir.clone();
+                                tauri::async_runtime::spawn(async move {
+                                    while let Some(event) = rx.recv().await {
+                                        match event {
+                                            CommandEvent::Stdout(bytes) => {
+                                                let msg = String::from_utf8_lossy(&bytes);
+                                                append_log(
+                                                    &log_dir,
+                                                    &format!("[sidecar:out] {}", msg.trim_end()),
+                                                );
+                                            }
+                                            CommandEvent::Stderr(bytes) => {
+                                                let msg = String::from_utf8_lossy(&bytes);
+                                                append_log(
+                                                    &log_dir,
+                                                    &format!("[sidecar:err] {}", msg.trim_end()),
+                                                );
+                                            }
+                                            CommandEvent::Error(err) => {
+                                                append_log(
+                                                    &log_dir,
+                                                    &format!("[sidecar:error] {}", err),
+                                                );
+                                            }
+                                            CommandEvent::Terminated(payload) => {
+                                                append_log(
+                                                    &log_dir,
+                                                    &format!(
+                                                        "[sidecar:exit] code={:?} signal={:?}",
+                                                        payload.code, payload.signal
+                                                    ),
+                                                );
+                                            }
+                                            _ => {}
+                                        }
+                                    }
+                                });
+                            }
+                            Err(err) => {
+                                append_log(
+                                    &data_dir,
+                                    &format!("[sidecar:spawn-error] {}", err),
+                                );
+                            }
+                        }
+                    }
+                    Err(err) => {
+                        append_log(
+                            &data_dir,
+                            &format!("[sidecar:config-error] {}", err),
+                        );
+                    }
+                }
             }
 
             #[cfg(debug_assertions)]
@@ -326,6 +407,7 @@ pub fn run() {
                 let _ = session_secret;
             }
 
+            let log_dir_thread = data_dir.clone();
             app.manage(SidecarState {
                 child: Mutex::new(spawned_child),
                 config: Mutex::new(cfg.clone()),
@@ -335,12 +417,18 @@ pub fn run() {
             let app_handle = app.handle().clone();
             let port = cfg.port;
             std::thread::spawn(move || {
-                let _ready = wait_for_local_server(port, 25);
+                let ready = wait_for_local_server(port, 30);
+                append_log(
+                    &log_dir_thread,
+                    &format!("[startup] local server ready={}", ready),
+                );
                 if let Some(window) = app_handle.get_webview_window("main") {
                     #[cfg(not(debug_assertions))]
                     {
-                        if let Ok(url) = format!("http://127.0.0.1:{}", port).parse() {
-                            let _ = window.navigate(url);
+                        if ready {
+                            if let Ok(url) = format!("http://127.0.0.1:{}", port).parse() {
+                                let _ = window.navigate(url);
+                            }
                         }
                     }
                     let _ = window.show();
