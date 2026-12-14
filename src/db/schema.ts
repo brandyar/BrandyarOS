@@ -60,6 +60,7 @@ export const users = pgTable('users', {
   isPlatformAdmin: boolean('is_platform_admin').notNull().default(false),
   status: text('status').notNull().default('active'), // 'active' | 'suspended'
   subscriptionPlan: text('subscription_plan').notNull().default('free'), // 'free' | 'pro' | 'enterprise'
+  subscriptionPlanId: text('subscription_plan_id'),
   subscriptionStatus: text('subscription_status').notNull().default('active'), // 'active' | 'trial' | 'expired' | 'cancelled'
   subscriptionExpiresAt: timestamp('subscription_expires_at', { withTimezone: true }),
   desktopOnlineAccess: boolean('desktop_online_access').notNull().default(false),
@@ -78,6 +79,7 @@ export const organizations = pgTable('organizations', {
   country: text('country').notNull().default('IR'),
   status: text('status').notNull().default('active'), // 'active' | 'suspended'
   subscriptionPlan: text('subscription_plan').notNull().default('free'), // 'free' | 'pro' | 'enterprise'
+  subscriptionPlanId: text('subscription_plan_id'),
   subscriptionStatus: text('subscription_status').notNull().default('active'), // 'active' | 'trial' | 'expired' | 'cancelled'
   subscriptionExpiresAt: timestamp('subscription_expires_at', { withTimezone: true }),
   maxSeats: integer('max_seats').notNull().default(3),
@@ -1980,5 +1982,94 @@ export const invoiceESubmissions = pgTable(
   ],
 );
 
+// --- Platform Subscription Plans, Billing Gateways (Zibal, Stripe, PayPal) & Payments ---
+export const subscriptionPlans = pgTable(
+  'subscription_plans',
+  {
+    id: text('id').primaryKey(),
+    code: text('code').notNull().unique(),
+    tier: text('tier').notNull().default('pro'), // 'free' | 'pro' | 'enterprise'
+    nameFa: text('name_fa').notNull(),
+    nameEn: text('name_en').notNull(),
+    descriptionFa: text('description_fa').notNull().default(''),
+    descriptionEn: text('description_en').notNull().default(''),
+    badgeFa: text('badge_fa'),
+    badgeEn: text('badge_en'),
+    priceMonthlyIrt: bigint('price_monthly_irt', { mode: 'number' }).notNull().default(0),
+    priceAnnualIrt: bigint('price_annual_irt', { mode: 'number' }).notNull().default(0),
+    priceMonthlyUsdCents: integer('price_monthly_usd_cents').notNull().default(0),
+    priceAnnualUsdCents: integer('price_annual_usd_cents').notNull().default(0),
+    priceMonthlyEurCents: integer('price_monthly_eur_cents').notNull().default(0),
+    priceAnnualEurCents: integer('price_annual_eur_cents').notNull().default(0),
+    maxSeats: integer('max_seats').notNull().default(3),
+    allowsDesktopOnline: boolean('allows_desktop_online').notNull().default(false),
+    allowsCloudSync: boolean('allows_cloud_sync').notNull().default(false),
+    allowsStorefront: boolean('allows_storefront').notNull().default(false),
+    trialDays: integer('trial_days').notNull().default(0),
+    featuresFa: jsonb('features_fa').$type<string[]>().notNull().default([]),
+    featuresEn: jsonb('features_en').$type<string[]>().notNull().default([]),
+    isActive: boolean('is_active').notNull().default(true),
+    isFeatured: boolean('is_featured').notNull().default(false),
+    isSystem: boolean('is_system').notNull().default(false),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('uq_subscription_plans_code').on(table.code),
+    index('idx_subscription_plans_sort').on(table.sortOrder),
+  ],
+);
 
+export const platformPaymentGateways = pgTable('platform_payment_gateways', {
+  provider: text('provider').primaryKey(), // 'zibal' | 'stripe' | 'paypal'
+  market: text('market').notNull().default('global'), // 'iran' | 'global'
+  enabled: boolean('enabled').notNull().default(false),
+  sandbox: boolean('sandbox').notNull().default(true),
+  labelFa: text('label_fa').notNull(),
+  labelEn: text('label_en').notNull(),
+  supportedCurrencies: jsonb('supported_currencies')
+    .$type<string[]>()
+    .notNull()
+    .default([]),
+  merchantIdEnc: text('merchant_id_enc'),
+  merchantIdPreview: text('merchant_id_preview'),
+  secretKeyEnc: text('secret_key_enc'),
+  webhookSecretEnc: text('webhook_secret_enc'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
 
+export const subscriptionPayments = pgTable(
+  'subscription_payments',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    organizationId: text('organization_id').references(() => organizations.id, {
+      onDelete: 'set null',
+    }),
+    workspaceId: text('workspace_id'),
+    planId: text('plan_id')
+      .notNull()
+      .references(() => subscriptionPlans.id, { onDelete: 'restrict' }),
+    planCode: text('plan_code').notNull(),
+    billingCycle: text('billing_cycle').notNull().default('monthly'), // 'monthly' | 'annual'
+    market: text('market').notNull().default('iran'), // 'iran' | 'global'
+    provider: text('provider').notNull(), // 'zibal' | 'stripe' | 'paypal'
+    currency: text('currency').notNull().default('IRT'), // 'IRT' | 'USD' | 'EUR'
+    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+    status: text('status').notNull().default('pending'), // 'pending' | 'paid' | 'failed' | 'cancelled'
+    authority: text('authority').notNull().unique(),
+    refId: text('ref_id'),
+    sandbox: boolean('sandbox').notNull().default(true),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_sub_payments_user').on(table.userId),
+    index('idx_sub_payments_created').on(table.createdAt),
+    uniqueIndex('uq_sub_payments_authority').on(table.authority),
+  ],
+);

@@ -1,10 +1,13 @@
 import type express from 'express';
+import { normalizeOriginScheme } from '../edition.ts';
 import { createRateLimiter } from '../rateLimit.ts';
 
 export const IS_PROD = process.env.NODE_ENV === 'production';
 export const SERVER_PORT = IS_PROD
   ? Number(process.env.PORT || 3000)
-  : Number(process.env.DEFAULT_APP_PORT || 3000);
+  : process.env.BRANDYAR_EDITION === 'desktop'
+    ? Number(process.env.PORT || process.env.DEFAULT_APP_PORT || 38420)
+    : Number(process.env.DEFAULT_APP_PORT || 3000);
 
 export const loginRateLimit = createRateLimiter({
   bucket: 'auth_login',
@@ -39,8 +42,8 @@ export function getClientIp(req: express.Request): string {
 }
 
 export function getOriginUrl(req: express.Request): string {
-  const configured = process.env.APP_URL?.trim();
-  if (configured) return configured.replace(/\/$/, '');
+  const configured = normalizeOriginScheme(process.env.APP_URL || '');
+  if (configured) return configured;
   const host = req.get('host') || `localhost:${SERVER_PORT}`;
   return `${req.protocol}://${host}`;
 }

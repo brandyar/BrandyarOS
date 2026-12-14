@@ -62,6 +62,7 @@ import {
 } from '../../lib/api';
 import { formatDate, formatMoney, pickText } from '../../lib/format';
 import { t } from '../../lib/i18n';
+import { ImageUploadField } from '../ImageUploadField';
 import type { WebsiteTab } from '../../lib/navigation';
 import {
   SECTION_BLOCK_LIST,
@@ -1489,17 +1490,12 @@ export function WebsiteView({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="md:col-span-2">
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
-                  {t(locale, 'webLogoUrlLabel')}
-                </label>
-                <input
-                  type="url"
-                  dir="ltr"
-                  placeholder="https://..."
+                <ImageUploadField
+                  category="logos"
+                  label={t(locale, 'webLogoUrlLabel')}
                   value={logoUrl}
-                  onChange={(e) => setLogoUrl(e.target.value)}
+                  onChange={setLogoUrl}
                   disabled={!canEdit}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
                 />
               </div>
 
@@ -2368,22 +2364,19 @@ export function WebsiteView({
                       </>
                     )}
                     <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
-                        {t(locale, 'webFieldCustomHeroImg')}
-                      </label>
-                      <input
-                        type="url"
-                        dir="ltr"
-                        placeholder="https://..."
+                      <ImageUploadField
+                        category="sections"
+                        compact
+                        label={t(locale, 'webFieldCustomHeroImg')}
                         value={String(selectedSection.settings.imageUrl ?? '')}
-                        onChange={(e) =>
+                        onChange={(nextUrl) =>
                           updateSectionSetting(
                             selectedSection.id,
                             'imageUrl',
-                            e.target.value,
+                            nextUrl,
                           )
                         }
-                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                        disabled={!canEdit}
                       />
                     </div>
                   </div>
@@ -3162,18 +3155,13 @@ export function WebsiteView({
                   </div>
                 </>
               )}
-              <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
-                  {t(locale, 'webSeoOgImageLabel')}
-                </label>
-                <input
-                  type="url"
-                  dir="ltr"
-                  placeholder="https://..."
+              <div className="md:col-span-2">
+                <ImageUploadField
+                  category="seo"
+                  label={t(locale, 'webSeoOgImageLabel')}
                   value={seoOgImageUrl}
-                  onChange={(e) => setSeoOgImageUrl(e.target.value)}
+                  onChange={setSeoOgImageUrl}
                   disabled={!canEdit}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
                 />
               </div>
               <div className="flex items-center pt-5">
@@ -4839,17 +4827,13 @@ export function WebsiteView({
                     className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
                   />
                 </div>
-                <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
-                    {t(locale, 'webProductImageUrl')}
-                  </label>
-                  <input
-                    type="url"
-                    dir="ltr"
-                    placeholder="https://..."
+                <div className="sm:col-span-2">
+                  <ImageUploadField
+                    category="products"
+                    label={t(locale, 'webProductImageUrl')}
                     value={itemImageUrl}
-                    onChange={(e) => setItemImageUrl(e.target.value)}
-                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                    onChange={setItemImageUrl}
+                    disabled={!canEdit}
                   />
                 </div>
               </div>
@@ -5466,16 +5450,12 @@ export function WebsiteView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
-                  {t(locale, 'webPostCoverUrl')}
-                </label>
-                <input
-                  type="url"
-                  dir="ltr"
-                  placeholder="https://..."
+                <ImageUploadField
+                  category="blog"
+                  label={t(locale, 'webPostCoverUrl')}
                   value={postCoverImageUrl}
-                  onChange={(e) => setPostCoverImageUrl(e.target.value)}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                  onChange={setPostCoverImageUrl}
+                  disabled={!canEdit}
                 />
               </div>
 

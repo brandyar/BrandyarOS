@@ -25,10 +25,12 @@ import type {
   SubscriptionStatus,
 } from '../../lib/api';
 import { formatDate, pickText } from '../../lib/format';
+import { resolveShareableAppOrigin } from '../../lib/desktopBridge';
 import { t, translateError } from '../../lib/i18n';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { PlatformTab } from '../../lib/navigation';
 import { PlatformLanguagesTab } from './PlatformLanguagesTab';
+import { PlatformPlansGatewaysPanel } from './PlatformPlansGatewaysPanel';
 
 interface PlatformAdminViewProps {
   activeTab?: PlatformTab;
@@ -78,6 +80,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
   const [savingPolicy, setSavingPolicy] = useState(false);
 
   // Filters for Users & Subscriptions
+  const [subSection, setSubSection] = useState<'plans' | 'gateways' | 'subscribers'>('plans');
   const [userSearch, setUserSearch] = useState('');
   const [planFilter, setPlanFilter] = useState<'all' | SubscriptionPlan>('all');
   const [originFilter, setOriginFilter] = useState<'all' | RegisteredVia>('all');
@@ -367,7 +370,8 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
         includeDemoData: provisionIncludeDemo,
       });
       setOverview(res.overview);
-      const url = `${window.location.origin}/?invite=${encodeURIComponent(res.inviteToken)}`;
+      const { origin } = await resolveShareableAppOrigin();
+      const url = `${origin}/?invite=${encodeURIComponent(res.inviteToken)}`;
       setProvisionedInvite({
         email: res.ownerEmail,
         token: res.inviteToken,
@@ -839,9 +843,38 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
         </div>
       )}
 
-      {/* Tab 2: Subscriptions Management */}
+      {/* Tab 2: Subscriptions, Plans & Payment Gateways Management */}
       {tab === 'subscriptions' && overview && (
         <div className="space-y-6">
+          {/* Sub-section Switcher: Plans & Pricing / Payment Gateways / Subscribers */}
+          <div className="inline-flex flex-wrap p-1 bg-white border border-[#d2d2d7]/70 rounded-full gap-1">
+            {(
+              [
+                ['plans', isFa ? 'پلن‌ها و قیمت‌گذاری (تومان / جهانی)' : 'Plans & Dual Pricing'],
+                ['gateways', isFa ? 'درگاه‌های پرداخت (زیبال، Stripe، PayPal)' : 'Gateways (Zibal · Stripe · PayPal)'],
+                ['subscribers', isFa ? 'اشتراک کاربران و سازمان‌ها' : 'Subscribers & Orgs'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setSubSection(key)}
+                className={`px-4 py-1.5 text-[12.5px] font-medium rounded-full transition-all ${
+                  subSection === key
+                    ? 'bg-[#1d1d1f] text-white shadow-sm'
+                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {subSection === 'plans' && <PlatformPlansGatewaysPanel view="plans" />}
+          {subSection === 'gateways' && <PlatformPlansGatewaysPanel view="gateways" />}
+
+          {subSection === 'subscribers' && (
+            <div className="space-y-6">
           {/* Subscription Tier Breakdown */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {[
@@ -1139,6 +1172,8 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
               </table>
             </div>
           </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1506,10 +1541,11 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                                   setError(null);
                                   try {
                                     const res = await adminIssueResetLink(u.id);
+                                    const { origin } = await resolveShareableAppOrigin();
                                     setUserResetLink({
                                       email: res.email,
                                       fullName: res.fullName,
-                                      url: `${window.location.origin}/?reset=${encodeURIComponent(res.resetToken)}`,
+                                      url: `${origin}/?reset=${encodeURIComponent(res.resetToken)}`,
                                     });
                                   } catch (err) {
                                     setError(

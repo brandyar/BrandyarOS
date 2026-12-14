@@ -55,6 +55,7 @@ import { DatePicker } from '../ui/DatePicker';
 import { PaginationBar } from '../ui/PaginationBar';
 import { SearchableSelect } from '../ui/SearchableSelect';
 import { VariantMatrixModal } from '../inventory/VariantMatrixModal';
+import { ImageUploadField } from '../ImageUploadField';
 import type { InventoryTab } from '../../lib/navigation';
 
 type ManualMovementType = Exclude<StockMovementType, 'po_receipt' | 'sales_issue'>;
@@ -371,6 +372,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
   const [stockOnHand, setStockOnHand] = useState('10');
   const [reorderPoint, setReorderPoint] = useState('3');
   const [itemWarehouseId, setItemWarehouseId] = useState(defaultWarehouseId);
+  const [itemImageUrl, setItemImageUrl] = useState('');
   const [creatingItem, setCreatingItem] = useState(false);
 
   useEffect(() => {
@@ -403,6 +405,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
           ? Math.max(0, Math.floor(Number(reorderPoint) || 0))
           : 0,
       warehouseId: itemWarehouseId || undefined,
+      imageUrl: itemImageUrl.trim() || undefined,
     });
     setCreatingItem(false);
     if (ok) {
@@ -414,6 +417,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
       setUnitPriceInput('');
       setStockOnHand('10');
       setReorderPoint('3');
+      setItemImageUrl('');
       setNewItemOpen(false);
     }
   };
@@ -425,6 +429,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
   const [editCostInput, setEditCostInput] = useState('');
   const [editPriceInput, setEditPriceInput] = useState('');
   const [editReorder, setEditReorder] = useState('0');
+  const [editImageUrl, setEditImageUrl] = useState('');
   const [editBusy, setEditBusy] = useState(false);
 
   const openEditModal = (item: CatalogItem) => {
@@ -435,6 +440,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
     setEditCostInput(usdToCurrencyDisplayNumber(item.costPriceUsd ?? 0, currency));
     setEditPriceInput(usdToCurrencyDisplayNumber(item.unitPriceUsd, currency));
     setEditReorder(String(item.reorderPoint));
+    setEditImageUrl(item.imageUrl ?? '');
   };
 
   const handleEditItemSubmit = async (e: FormEvent) => {
@@ -447,6 +453,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
       costPriceUsd: currencyInputToUsd(Math.max(0, Number(editCostInput) || 0), currency),
       unitPriceUsd: currencyInputToUsd(Math.max(0, Number(editPriceInput) || 0), currency),
       reorderPoint: Math.max(0, Math.floor(Number(editReorder) || 0)),
+      imageUrl: editImageUrl.trim() || null,
     });
     setEditBusy(false);
     if (ok) setEditItem(null);
@@ -1346,24 +1353,40 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
 
                           {/* Product Name + SKU / Barcode / Meta */}
                           <td className="px-3 py-3 align-middle min-w-[200px] max-w-[300px]">
-                            <div className="font-medium text-[#1d1d1f] truncate">
-                              {pickText(item.name, locale)}
-                            </div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#6e6e73]">
-                              <span className="font-mono text-[#424245]">{item.sku}</span>
-                              {item.barcode && (
-                                <span className="font-mono text-[#86868b]">{item.barcode}</span>
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              {item.imageUrl ? (
+                                <img
+                                  src={item.imageUrl}
+                                  alt={pickText(item.name, locale)}
+                                  className="w-9 h-9 rounded-lg object-cover border border-[#e5e5ea] bg-[#f5f5f7] shrink-0"
+                                  loading="lazy"
+                                />
+                              ) : (
+                                <div className="w-9 h-9 rounded-lg border border-[#e5e5ea] bg-[#f5f5f7] text-[#86868b] flex items-center justify-center shrink-0">
+                                  <Package className="w-4 h-4" />
+                                </div>
                               )}
-                              <span>
-                                {item.itemType === 'PHYSICAL_PRODUCT'
-                                  ? t(locale, 'physicalProduct')
-                                  : t(locale, 'serviceItem')}
-                              </span>
-                              {variantCount > 0 && (
-                                <span className="text-[#0071e3] font-medium">
-                                  {formatNumber(variantCount, locale)} {t(locale, 'invVariantsLabel')}
-                                </span>
-                              )}
+                              <div className="min-w-0 flex-1">
+                                <div className="font-medium text-[#1d1d1f] truncate">
+                                  {pickText(item.name, locale)}
+                                </div>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#6e6e73]">
+                                  <span className="font-mono text-[#424245]">{item.sku}</span>
+                                  {item.barcode && (
+                                    <span className="font-mono text-[#86868b]">{item.barcode}</span>
+                                  )}
+                                  <span>
+                                    {item.itemType === 'PHYSICAL_PRODUCT'
+                                      ? t(locale, 'physicalProduct')
+                                      : t(locale, 'serviceItem')}
+                                  </span>
+                                  {variantCount > 0 && (
+                                    <span className="text-[#0071e3] font-medium">
+                                      {formatNumber(variantCount, locale)} {t(locale, 'invVariantsLabel')}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
                             </div>
                           </td>
 
@@ -2201,6 +2224,16 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
                 />
               </div>
 
+              <div>
+                <ImageUploadField
+                  category="products"
+                  compact
+                  label={t(locale, 'webProductImageUrl')}
+                  value={itemImageUrl}
+                  onChange={setItemImageUrl}
+                />
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
@@ -2323,7 +2356,7 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)]"
+            className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)]"
           >
             <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
               <div>
@@ -2421,6 +2454,16 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
                   />
                 </div>
               )}
+
+              <div>
+                <ImageUploadField
+                  category="products"
+                  compact
+                  label={t(locale, 'webProductImageUrl')}
+                  value={editImageUrl}
+                  onChange={setEditImageUrl}
+                />
+              </div>
 
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button

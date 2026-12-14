@@ -1,0 +1,1799 @@
+import crypto from 'node:crypto';
+import { and, asc, desc, eq } from 'drizzle-orm';
+import { db } from '../db/index.ts';
+import {
+  organizations,
+  platformPaymentGateways,
+  subscriptionPayments,
+  subscriptionPlans,
+  users,
+} from '../db/schema.ts';
+import type { AuthContext } from './auth.ts';
+import {
+  decryptGatewaySecret,
+  encryptGatewaySecret,
+  maskCredentialPreview,
+} from './paymentGateways.ts';
+import {
+  getUserEffectiveSubscription,
+  recordAuditLog,
+  type SubscriptionPlan,
+} from './platformService.ts';
+
+export type PlatformPaymentProvider = 'zibal' | 'stripe' | 'paypal';
+export type BillingCycle = 'monthly' | 'annual';
+export type BillingCurrency = 'IRT' | 'USD' | 'EUR';
+export type BillingMarket = 'iran' | 'global';
+
+export interface SubscriptionPlanDTO {
+  id: string;
+  code: string;
+  tier: SubscriptionPlan;
+  nameFa: string;
+  nameEn: string;
+  descriptionFa: string;
+  descriptionEn: string;
+  badgeFa: string | null;
+  badgeEn: string | null;
+  priceMonthlyIrt: number;
+  priceAnnualIrt: number;
+  priceMonthlyUsdCents: number;
+  priceAnnualUsdCents: number;
+  priceMonthlyEurCents: number;
+  priceAnnualEurCents: number;
+  maxSeats: number;
+  allowsDesktopOnline: boolean;
+  allowsCloudSync: boolean;
+  allowsStorefront: boolean;
+  trialDays: number;
+  featuresFa: string[];
+  featuresEn: string[];
+  isActive: boolean;
+  isFeatured: boolean;
+  isSystem: boolean;
+  sortOrder: number;
+  updatedAt: string;
+}
+
+export interface PlatformPaymentGatewayDTO {
+  provider: PlatformPaymentProvider;
+  market: BillingMarket;
+  enabled: boolean;
+  sandbox: boolean;
+  labelFa: string;
+  labelEn: string;
+  supportedCurrencies: BillingCurrency[];
+  merchantIdPreview: string | null;
+  hasMerchantId: boolean;
+  hasSecretKey: boolean;
+  hasWebhookSecret: boolean;
+  envConfigured: boolean;
+  updatedAt: string;
+}
+
+export interface SubscriptionPaymentDTO {
+  id: string;
+  userId: string;
+  userEmail?: string;
+  userName?: string;
+  organizationId: string | null;
+  planId: string;
+  planCode: string;
+  billingCycle: BillingCycle;
+  market: BillingMarket;
+  provider: PlatformPaymentProvider;
+  currency: BillingCurrency;
+  amountMinor: number;
+  status: 'pending' | 'paid' | 'failed' | 'cancelled';
+  refId: string | null;
+  sandbox: boolean;
+  verifiedAt: string | null;
+  createdAt: string;
+}
+
+function serializePlan(
+  row: typeof subscriptionPlans.$inferSelect,
+): SubscriptionPlanDTO {
+  const tier: SubscriptionPlan =
+    row.tier === 'enterprise' || row.tier === 'pro' ? row.tier : 'free';
+  return {
+    id: row.id,
+    code: row.code,
+    tier,
+    nameFa: row.nameFa,
+    nameEn: row.nameEn,
+    descriptionFa: row.descriptionFa,
+    descriptionEn: row.descriptionEn,
+    badgeFa: row.badgeFa ?? null,
+    badgeEn: row.badgeEn ?? null,
+    priceMonthlyIrt: Number(row.priceMonthlyIrt || 0),
+    priceAnnualIrt: Number(row.priceAnnualIrt || 0),
+    priceMonthlyUsdCents: Number(row.priceMonthlyUsdCents || 0),
+    priceAnnualUsdCents: Number(row.priceAnnualUsdCents || 0),
+    priceMonthlyEurCents: Number(row.priceMonthlyEurCents || 0),
+    priceAnnualEurCents: Number(row.priceAnnualEurCents || 0),
+    maxSeats: Number(row.maxSeats || 3),
+    allowsDesktopOnline: Boolean(row.allowsDesktopOnline),
+    allowsCloudSync: Boolean(row.allowsCloudSync),
+    allowsStorefront: Boolean(row.allowsStorefront),
+    trialDays: Number(row.trialDays || 0),
+    featuresFa: Array.isArray(row.featuresFa) ? row.featuresFa : [],
+    featuresEn: Array.isArray(row.featuresEn) ? row.featuresEn : [],
+    isActive: Boolean(row.isActive),
+    isFeatured: Boolean(row.isFeatured),
+    isSystem: Boolean(row.isSystem),
+    sortOrder: Number(row.sortOrder || 0),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function isGatewayEnvConfigured(provider: PlatformPaymentProvider): boolean {
+  if (provider === 'zibal') return Boolean(process.env.ZIBAL_MERCHANT_ID?.trim());
+  if (provider === 'stripe') return Boolean(process.env.STRIPE_SECRET_KEY?.trim());
+  if (provider === 'paypal') {
+    return Boolean(
+      process.env.PAYPAL_CLIENT_ID?.trim() &&
+        process.env.PAYPAL_CLIENT_SECRET?.trim(),
+    );
+  }
+  return false;
+}
+
+function serializeGateway(
+  row: typeof platformPaymentGateways.$inferSelect,
+): PlatformPaymentGatewayDTO {
+  const provider = (
+    row.provider === 'zibal' || row.provider === 'paypal' ? row.provider : 'stripe'
+  ) as PlatformPaymentProvider;
+  const market: BillingMarket = row.market === 'iran' ? 'iran' : 'global';
+  return {
+    provider,
+    market,
+    enabled: Boolean(row.enabled),
+    sandbox: Boolean(row.sandbox),
+    labelFa: row.labelFa,
+    labelEn: row.labelEn,
+    supportedCurrencies: (Array.isArray(row.supportedCurrencies)
+      ? row.supportedCurrencies
+      : market === 'iran'
+        ? ['IRT']
+        : ['USD', 'EUR']) as BillingCurrency[],
+    merchantIdPreview: row.merchantIdPreview ?? null,
+    hasMerchantId: Boolean(row.merchantIdEnc),
+    hasSecretKey: Boolean(row.secretKeyEnc),
+    hasWebhookSecret: Boolean(row.webhookSecretEnc),
+    envConfigured: isGatewayEnvConfigured(provider),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export async function ensureDefaultSubscriptionPlans(): Promise<void> {
+  const existing = await db
+    .select({ id: subscriptionPlans.id })
+    .from(subscriptionPlans)
+    .limit(1);
+  if (existing.length > 0) return;
+
+  const defaults: Array<typeof subscriptionPlans.$inferInsert> = [
+    {
+      id: 'plan_free',
+      code: 'free',
+      tier: 'free',
+      nameFa: 'رایگان (دسکتاپ آفلاین)',
+      nameEn: 'Free (Offline Desktop)',
+      descriptionFa: 'مناسب کسب‌وکارهای کوچک با دیتابیس محلی و شبکه داخلی تا ۳ کاربر.',
+      descriptionEn: 'Ideal for small offices using local PGlite storage and 3-user LAN.',
+      badgeFa: 'شروع رایگان',
+      badgeEn: 'Starter',
+      priceMonthlyIrt: 0,
+      priceAnnualIrt: 0,
+      priceMonthlyUsdCents: 0,
+      priceAnnualUsdCents: 0,
+      priceMonthlyEurCents: 0,
+      priceAnnualEurCents: 0,
+      maxSeats: 3,
+      allowsDesktopOnline: false,
+      allowsCloudSync: false,
+      allowsStorefront: false,
+      trialDays: 0,
+      featuresFa: [
+        'نسخه دسکتاپ آفلاین با دیتابیس داخلی امن',
+        'حالت تحت شبکه داخلی شرکت تا ۳ کاربر',
+        'ماژول‌های کامل CRM، فروش، انبار، مالی و پروژه',
+        'پشتیبان‌گیری دستی از اطلاعات فضای کاری',
+      ],
+      featuresEn: [
+        'Offline desktop app with embedded PostgreSQL',
+        'Local office LAN mode for up to 3 seats',
+        'Full CRM, Sales, Inventory, Finance & Projects',
+        'Manual JSON workspace backup export',
+      ],
+      isActive: true,
+      isFeatured: false,
+      isSystem: true,
+      sortOrder: 10,
+    },
+    {
+      id: 'plan_pro',
+      code: 'pro',
+      tier: 'pro',
+      nameFa: 'حرفه‌ای (Pro ابری)',
+      nameEn: 'Pro Cloud',
+      descriptionFa: 'ذخیره‌سازی پیش‌فرض روی سرور ابری، دسترسی آنلاین دسکتاپ و وب، به همراه فروشگاه اینترنتی.',
+      descriptionEn: 'Cloud-first storage by default, Desktop Online + Web access, team sync & storefront.',
+      badgeFa: 'محبوب‌ترین',
+      badgeEn: 'Most Popular',
+      priceMonthlyIrt: 890_000,
+      priceAnnualIrt: 8_900_000,
+      priceMonthlyUsdCents: 1900,
+      priceAnnualUsdCents: 19000,
+      priceMonthlyEurCents: 1800,
+      priceAnnualEurCents: 18000,
+      maxSeats: 15,
+      allowsDesktopOnline: true,
+      allowsCloudSync: true,
+      allowsStorefront: true,
+      trialDays: 14,
+      featuresFa: [
+        'ذخیره‌سازی آنلاین روی سرور ابری به‌صورت پیش‌فرض',
+        'امکان جابه‌جایی به حالت آفلاین با انتقال کامل دیتا به دیتابیس محلی',
+        'فروشگاه اینترنتی، سایت‌ساز و پورتال مشتریان',
+        'تا ۱۵ کاربر هم‌زمان با نقش‌های سفارشی RBAC',
+        'پشتیبانی اولویت‌دار و بروزرسانی خودکار',
+      ],
+      featuresEn: [
+        'Cloud-first online storage enabled by default',
+        'Confirmed switch to Offline mode with Cloud-to-Local data transfer',
+        'Online storefront, website builder & customer portal',
+        'Up to 15 team seats with custom RBAC roles',
+        'Priority support & automatic signed updates',
+      ],
+      isActive: true,
+      isFeatured: true,
+      isSystem: true,
+      sortOrder: 20,
+    },
+    {
+      id: 'plan_enterprise',
+      code: 'enterprise',
+      tier: 'enterprise',
+      nameFa: 'سازمانی (Enterprise)',
+      nameEn: 'Enterprise',
+      descriptionFa: 'ویژه شرکت‌های بزرگ با تیم‌های متعدد، API اختصاصی و سقف کاربر بالا.',
+      descriptionEn: 'Built for multi-branch organizations requiring high seat limits, API/MCP & SLA.',
+      badgeFa: 'سازمانی',
+      badgeEn: 'Scale',
+      priceMonthlyIrt: 2_900_000,
+      priceAnnualIrt: 29_000_000,
+      priceMonthlyUsdCents: 5900,
+      priceAnnualUsdCents: 59000,
+      priceMonthlyEurCents: 5500,
+      priceAnnualEurCents: 55000,
+      maxSeats: 100,
+      allowsDesktopOnline: true,
+      allowsCloudSync: true,
+      allowsStorefront: true,
+      trialDays: 14,
+      featuresFa: [
+        'تمامی امکانات طرح حرفه‌ای (Pro) به‌صورت نامحدود',
+        'تا ۱۰۰ کاربر فعال در سازمان و فضاهای کاری متعدد',
+        'دسترسی کامل API و سرور MCP برای اتوماسیون هوشمند',
+        'گزارش‌های ممیزی کامل و استقرار اختصاصی',
+      ],
+      featuresEn: [
+        'Everything in Pro Cloud with expanded quotas',
+        'Up to 100 active seats across multiple workspaces',
+        'Full Scoped API keys & MCP automation server',
+        'Dedicated onboarding & extended audit trail',
+      ],
+      isActive: true,
+      isFeatured: false,
+      isSystem: true,
+      sortOrder: 30,
+    },
+  ];
+
+  for (const plan of defaults) {
+    await db
+      .insert(subscriptionPlans)
+      .values(plan)
+      .onConflictDoNothing({ target: subscriptionPlans.id });
+  }
+}
+
+export async function ensureDefaultPlatformGateways(): Promise<void> {
+  const defaults: Array<typeof platformPaymentGateways.$inferInsert> = [
+    {
+      provider: 'zibal',
+      market: 'iran',
+      enabled: true,
+      sandbox: true,
+      labelFa: 'درگاه پرداخت زیبال (تومان - شتاب)',
+      labelEn: 'Zibal Gateway (Iran / IRT)',
+      supportedCurrencies: ['IRT'],
+    },
+    {
+      provider: 'stripe',
+      market: 'global',
+      enabled: true,
+      sandbox: true,
+      labelFa: 'استرایپ (پرداخت ارزی کارت بانکی)',
+      labelEn: 'Stripe Checkout (Cards · USD / EUR)',
+      supportedCurrencies: ['USD', 'EUR'],
+    },
+    {
+      provider: 'paypal',
+      market: 'global',
+      enabled: true,
+      sandbox: true,
+      labelFa: 'پی‌پال (پرداخت بین‌المللی)',
+      labelEn: 'PayPal Checkout (USD / EUR)',
+      supportedCurrencies: ['USD', 'EUR'],
+    },
+  ];
+
+  for (const gw of defaults) {
+    await db
+      .insert(platformPaymentGateways)
+      .values(gw)
+      .onConflictDoNothing({ target: platformPaymentGateways.provider });
+  }
+}
+
+export async function listSubscriptionPlans(opts?: {
+  activeOnly?: boolean;
+}): Promise<SubscriptionPlanDTO[]> {
+  await ensureDefaultSubscriptionPlans();
+  const rows = opts?.activeOnly
+    ? await db
+        .select()
+        .from(subscriptionPlans)
+        .where(eq(subscriptionPlans.isActive, true))
+        .orderBy(asc(subscriptionPlans.sortOrder), asc(subscriptionPlans.createdAt))
+    : await db
+        .select()
+        .from(subscriptionPlans)
+        .orderBy(asc(subscriptionPlans.sortOrder), asc(subscriptionPlans.createdAt));
+
+  return rows.map(serializePlan);
+}
+
+export interface UpsertPlanInput {
+  code?: string;
+  tier: SubscriptionPlan;
+  nameFa: string;
+  nameEn: string;
+  descriptionFa?: string;
+  descriptionEn?: string;
+  badgeFa?: string | null;
+  badgeEn?: string | null;
+  priceMonthlyIrt: number;
+  priceAnnualIrt: number;
+  priceMonthlyUsdCents: number;
+  priceAnnualUsdCents: number;
+  priceMonthlyEurCents: number;
+  priceAnnualEurCents: number;
+  maxSeats: number;
+  allowsDesktopOnline: boolean;
+  allowsCloudSync: boolean;
+  allowsStorefront: boolean;
+  trialDays: number;
+  featuresFa: string[];
+  featuresEn: string[];
+  isActive: boolean;
+  isFeatured: boolean;
+  sortOrder: number;
+}
+
+export async function createSubscriptionPlan(
+  auth: AuthContext,
+  input: UpsertPlanInput,
+  ipAddress: string | null,
+): Promise<SubscriptionPlanDTO[]> {
+  await ensureDefaultSubscriptionPlans();
+  const cleanCode = (input.code || input.nameEn)
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  if (!cleanCode || cleanCode.length < 2) {
+    throw new Error('Plan code must contain at least 2 alphanumeric characters.');
+  }
+
+  const dup = await db
+    .select({ id: subscriptionPlans.id })
+    .from(subscriptionPlans)
+    .where(eq(subscriptionPlans.code, cleanCode))
+    .limit(1);
+  if (dup.length > 0) {
+    throw new Error(`A subscription plan with code "${cleanCode}" already exists.`);
+  }
+
+  const id = `plan_${crypto.randomBytes(5).toString('hex')}`;
+  await db.insert(subscriptionPlans).values({
+    id,
+    code: cleanCode,
+    tier: input.tier,
+    nameFa: input.nameFa.trim(),
+    nameEn: input.nameEn.trim(),
+    descriptionFa: (input.descriptionFa ?? '').trim(),
+    descriptionEn: (input.descriptionEn ?? '').trim(),
+    badgeFa: input.badgeFa?.trim() || null,
+    badgeEn: input.badgeEn?.trim() || null,
+    priceMonthlyIrt: Math.max(0, Math.round(input.priceMonthlyIrt)),
+    priceAnnualIrt: Math.max(0, Math.round(input.priceAnnualIrt)),
+    priceMonthlyUsdCents: Math.max(0, Math.round(input.priceMonthlyUsdCents)),
+    priceAnnualUsdCents: Math.max(0, Math.round(input.priceAnnualUsdCents)),
+    priceMonthlyEurCents: Math.max(0, Math.round(input.priceMonthlyEurCents)),
+    priceAnnualEurCents: Math.max(0, Math.round(input.priceAnnualEurCents)),
+    maxSeats: Math.max(1, Math.min(10000, Math.round(input.maxSeats))),
+    allowsDesktopOnline: Boolean(input.allowsDesktopOnline),
+    allowsCloudSync: Boolean(input.allowsCloudSync),
+    allowsStorefront: Boolean(input.allowsStorefront),
+    trialDays: Math.max(0, Math.min(365, Math.round(input.trialDays))),
+    featuresFa: input.featuresFa.map((s) => s.trim()).filter(Boolean),
+    featuresEn: input.featuresEn.map((s) => s.trim()).filter(Boolean),
+    isActive: Boolean(input.isActive),
+    isFeatured: Boolean(input.isFeatured),
+    isSystem: false,
+    sortOrder: Math.round(input.sortOrder),
+    updatedAt: new Date(),
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'platform.plan.created',
+    entityType: 'subscription_plan',
+    entityId: id,
+    afterJson: {
+      code: cleanCode,
+      tier: input.tier,
+      priceMonthlyIrt: input.priceMonthlyIrt,
+      priceMonthlyUsdCents: input.priceMonthlyUsdCents,
+    },
+    ipAddress,
+  });
+
+  return listSubscriptionPlans();
+}
+
+export async function updateSubscriptionPlan(
+  auth: AuthContext,
+  planId: string,
+  input: Partial<UpsertPlanInput>,
+  ipAddress: string | null,
+): Promise<SubscriptionPlanDTO[]> {
+  await ensureDefaultSubscriptionPlans();
+  const [existing] = await db
+    .select()
+    .from(subscriptionPlans)
+    .where(eq(subscriptionPlans.id, planId))
+    .limit(1);
+  if (!existing) {
+    throw new Error('Subscription plan not found.');
+  }
+
+  const patch: Partial<typeof subscriptionPlans.$inferInsert> = {
+    updatedAt: new Date(),
+  };
+
+  if (input.tier !== undefined) patch.tier = input.tier;
+  if (input.nameFa !== undefined) patch.nameFa = input.nameFa.trim();
+  if (input.nameEn !== undefined) patch.nameEn = input.nameEn.trim();
+  if (input.descriptionFa !== undefined) patch.descriptionFa = input.descriptionFa.trim();
+  if (input.descriptionEn !== undefined) patch.descriptionEn = input.descriptionEn.trim();
+  if (input.badgeFa !== undefined) patch.badgeFa = input.badgeFa?.trim() || null;
+  if (input.badgeEn !== undefined) patch.badgeEn = input.badgeEn?.trim() || null;
+  if (input.priceMonthlyIrt !== undefined) {
+    patch.priceMonthlyIrt = Math.max(0, Math.round(input.priceMonthlyIrt));
+  }
+  if (input.priceAnnualIrt !== undefined) {
+    patch.priceAnnualIrt = Math.max(0, Math.round(input.priceAnnualIrt));
+  }
+  if (input.priceMonthlyUsdCents !== undefined) {
+    patch.priceMonthlyUsdCents = Math.max(0, Math.round(input.priceMonthlyUsdCents));
+  }
+  if (input.priceAnnualUsdCents !== undefined) {
+    patch.priceAnnualUsdCents = Math.max(0, Math.round(input.priceAnnualUsdCents));
+  }
+  if (input.priceMonthlyEurCents !== undefined) {
+    patch.priceMonthlyEurCents = Math.max(0, Math.round(input.priceMonthlyEurCents));
+  }
+  if (input.priceAnnualEurCents !== undefined) {
+    patch.priceAnnualEurCents = Math.max(0, Math.round(input.priceAnnualEurCents));
+  }
+  if (input.maxSeats !== undefined) {
+    patch.maxSeats = Math.max(1, Math.min(10000, Math.round(input.maxSeats)));
+  }
+  if (input.allowsDesktopOnline !== undefined) {
+    patch.allowsDesktopOnline = Boolean(input.allowsDesktopOnline);
+  }
+  if (input.allowsCloudSync !== undefined) {
+    patch.allowsCloudSync = Boolean(input.allowsCloudSync);
+  }
+  if (input.allowsStorefront !== undefined) {
+    patch.allowsStorefront = Boolean(input.allowsStorefront);
+  }
+  if (input.trialDays !== undefined) {
+    patch.trialDays = Math.max(0, Math.min(365, Math.round(input.trialDays)));
+  }
+  if (input.featuresFa !== undefined) {
+    patch.featuresFa = input.featuresFa.map((s) => s.trim()).filter(Boolean);
+  }
+  if (input.featuresEn !== undefined) {
+    patch.featuresEn = input.featuresEn.map((s) => s.trim()).filter(Boolean);
+  }
+  if (input.isActive !== undefined) patch.isActive = Boolean(input.isActive);
+  if (input.isFeatured !== undefined) patch.isFeatured = Boolean(input.isFeatured);
+  if (input.sortOrder !== undefined) patch.sortOrder = Math.round(input.sortOrder);
+
+  await db
+    .update(subscriptionPlans)
+    .set(patch)
+    .where(eq(subscriptionPlans.id, planId));
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'platform.plan.updated',
+    entityType: 'subscription_plan',
+    entityId: planId,
+    afterJson: patch as Record<string, unknown>,
+    ipAddress,
+  });
+
+  return listSubscriptionPlans();
+}
+
+export async function deleteSubscriptionPlan(
+  auth: AuthContext,
+  planId: string,
+  ipAddress: string | null,
+): Promise<SubscriptionPlanDTO[]> {
+  await ensureDefaultSubscriptionPlans();
+  const [existing] = await db
+    .select()
+    .from(subscriptionPlans)
+    .where(eq(subscriptionPlans.id, planId))
+    .limit(1);
+  if (!existing) {
+    throw new Error('Subscription plan not found.');
+  }
+  if (existing.isSystem) {
+    throw new Error('Default system plans cannot be deleted. You can edit their pricing or deactivate them instead.');
+  }
+
+  const usedPayments = await db
+    .select({ id: subscriptionPayments.id })
+    .from(subscriptionPayments)
+    .where(eq(subscriptionPayments.planId, planId))
+    .limit(1);
+
+  if (usedPayments.length > 0) {
+    await db
+      .update(subscriptionPlans)
+      .set({ isActive: false, updatedAt: new Date() })
+      .where(eq(subscriptionPlans.id, planId));
+  } else {
+    await db.delete(subscriptionPlans).where(eq(subscriptionPlans.id, planId));
+  }
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'platform.plan.deleted',
+    entityType: 'subscription_plan',
+    entityId: planId,
+    ipAddress,
+  });
+
+  return listSubscriptionPlans();
+}
+
+export async function listPlatformPaymentGateways(): Promise<PlatformPaymentGatewayDTO[]> {
+  await ensureDefaultPlatformGateways();
+  const rows = await db
+    .select()
+    .from(platformPaymentGateways)
+    .orderBy(asc(platformPaymentGateways.provider));
+  const order: Record<string, number> = { zibal: 1, stripe: 2, paypal: 3 };
+  return rows
+    .sort((a, b) => (order[a.provider] ?? 9) - (order[b.provider] ?? 9))
+    .map(serializeGateway);
+}
+
+export interface UpdatePlatformGatewayInput {
+  enabled?: boolean;
+  sandbox?: boolean;
+  labelFa?: string;
+  labelEn?: string;
+  merchantId?: string | null;
+  secretKey?: string | null;
+  webhookSecret?: string | null;
+  clearCredentials?: boolean;
+}
+
+export async function updatePlatformPaymentGateway(
+  auth: AuthContext,
+  provider: PlatformPaymentProvider,
+  input: UpdatePlatformGatewayInput,
+  ipAddress: string | null,
+): Promise<PlatformPaymentGatewayDTO[]> {
+  await ensureDefaultPlatformGateways();
+  const [existing] = await db
+    .select()
+    .from(platformPaymentGateways)
+    .where(eq(platformPaymentGateways.provider, provider))
+    .limit(1);
+  if (!existing) {
+    throw new Error('Payment gateway provider not found.');
+  }
+
+  const patch: Partial<typeof platformPaymentGateways.$inferInsert> = {
+    updatedAt: new Date(),
+  };
+
+  if (typeof input.enabled === 'boolean') patch.enabled = input.enabled;
+  if (typeof input.sandbox === 'boolean') patch.sandbox = input.sandbox;
+  if (input.labelFa?.trim()) patch.labelFa = input.labelFa.trim();
+  if (input.labelEn?.trim()) patch.labelEn = input.labelEn.trim();
+
+  if (input.clearCredentials) {
+    patch.merchantIdEnc = null;
+    patch.merchantIdPreview = null;
+    patch.secretKeyEnc = null;
+    patch.webhookSecretEnc = null;
+  } else {
+    if (input.merchantId !== undefined && input.merchantId !== null && input.merchantId.trim().length > 0) {
+      patch.merchantIdEnc = encryptGatewaySecret(input.merchantId);
+      patch.merchantIdPreview = maskCredentialPreview(input.merchantId);
+    }
+    if (input.secretKey !== undefined && input.secretKey !== null && input.secretKey.trim().length > 0) {
+      patch.secretKeyEnc = encryptGatewaySecret(input.secretKey);
+    }
+    if (input.webhookSecret !== undefined && input.webhookSecret !== null && input.webhookSecret.trim().length > 0) {
+      patch.webhookSecretEnc = encryptGatewaySecret(input.webhookSecret);
+    }
+  }
+
+  await db
+    .update(platformPaymentGateways)
+    .set(patch)
+    .where(eq(platformPaymentGateways.provider, provider));
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'platform.gateway.updated',
+    entityType: 'platform_payment_gateway',
+    entityId: provider,
+    afterJson: {
+      provider,
+      enabled: patch.enabled ?? existing.enabled,
+      sandbox: patch.sandbox ?? existing.sandbox,
+      credentialsUpdated: Boolean(
+        input.merchantId || input.secretKey || input.webhookSecret || input.clearCredentials,
+      ),
+    },
+    ipAddress,
+  });
+
+  return listPlatformPaymentGateways();
+}
+
+export async function listPlatformBillingPayments(
+  limit = 60,
+): Promise<SubscriptionPaymentDTO[]> {
+  const rows = await db
+    .select({
+      payment: subscriptionPayments,
+      userEmail: users.email,
+      userName: users.fullName,
+    })
+    .from(subscriptionPayments)
+    .leftJoin(users, eq(subscriptionPayments.userId, users.id))
+    .orderBy(desc(subscriptionPayments.createdAt))
+    .limit(Math.max(1, Math.min(200, limit)));
+
+  return rows.map(({ payment, userEmail, userName }) => ({
+    id: payment.id,
+    userId: payment.userId,
+    userEmail: userEmail ?? undefined,
+    userName: userName ?? undefined,
+    organizationId: payment.organizationId ?? null,
+    planId: payment.planId,
+    planCode: payment.planCode,
+    billingCycle: payment.billingCycle === 'annual' ? 'annual' : 'monthly',
+    market: payment.market === 'iran' ? 'iran' : 'global',
+    provider: (
+      payment.provider === 'zibal' || payment.provider === 'paypal'
+        ? payment.provider
+        : 'stripe'
+    ) as PlatformPaymentProvider,
+    currency: (
+      payment.currency === 'USD' || payment.currency === 'EUR'
+        ? payment.currency
+        : 'IRT'
+    ) as BillingCurrency,
+    amountMinor: Number(payment.amountMinor || 0),
+    status: (
+      payment.status === 'paid' ||
+      payment.status === 'failed' ||
+      payment.status === 'cancelled'
+        ? payment.status
+        : 'pending'
+    ) as SubscriptionPaymentDTO['status'],
+    refId: payment.refId ?? null,
+    sandbox: Boolean(payment.sandbox),
+    verifiedAt: payment.verifiedAt ? payment.verifiedAt.toISOString() : null,
+    createdAt: payment.createdAt.toISOString(),
+  }));
+}
+
+export async function getBillingCatalogForUser(auth: AuthContext) {
+  const [plans, gateways, subscription, myPayments] = await Promise.all([
+    listSubscriptionPlans({ activeOnly: true }),
+    listPlatformPaymentGateways(),
+    getUserEffectiveSubscription(auth.userId, auth.organizationId),
+    db
+      .select()
+      .from(subscriptionPayments)
+      .where(eq(subscriptionPayments.userId, auth.userId))
+      .orderBy(desc(subscriptionPayments.createdAt))
+      .limit(20),
+  ]);
+
+  return {
+    plans,
+    gateways: gateways
+      .filter((g) => g.enabled)
+      .map((g) => ({
+        provider: g.provider,
+        market: g.market,
+        sandbox: g.sandbox,
+        labelFa: g.labelFa,
+        labelEn: g.labelEn,
+        supportedCurrencies: g.supportedCurrencies,
+      })),
+    subscription,
+    payments: myPayments.map((p) => ({
+      id: p.id,
+      userId: p.userId,
+      organizationId: p.organizationId ?? null,
+      planId: p.planId,
+      planCode: p.planCode,
+      billingCycle: (p.billingCycle === 'annual' ? 'annual' : 'monthly') as BillingCycle,
+      market: (p.market === 'iran' ? 'iran' : 'global') as BillingMarket,
+      provider: p.provider as PlatformPaymentProvider,
+      currency: p.currency as BillingCurrency,
+      amountMinor: Number(p.amountMinor || 0),
+      status: p.status as SubscriptionPaymentDTO['status'],
+      refId: p.refId ?? null,
+      sandbox: Boolean(p.sandbox),
+      verifiedAt: p.verifiedAt ? p.verifiedAt.toISOString() : null,
+      createdAt: p.createdAt.toISOString(),
+    })),
+  };
+}
+
+function buildLocalSandboxCheckout(paymentId: string, appBaseUrl: string) {
+  const authority = `sim_${crypto.randomBytes(12).toString('hex')}`;
+  const cleanBase = appBaseUrl.replace(/\/$/, '');
+  return {
+    authority,
+    paymentUrl: `${cleanBase}/?subPaySim=${encodeURIComponent(paymentId)}`,
+    isLocalSandbox: true,
+  };
+}
+
+async function getPayPalAccessToken(
+  clientId: string,
+  clientSecret: string,
+  sandbox: boolean,
+): Promise<string> {
+  const base = sandbox
+    ? 'https://api-m.sandbox.paypal.com'
+    : 'https://api-m.paypal.com';
+  const basic = Buffer.from(`${clientId}:${clientSecret}`, 'utf8').toString('base64');
+  const res = await fetch(`${base}/v1/oauth2/token`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Basic ${basic}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Accept: 'application/json',
+    },
+    body: 'grant_type=client_credentials',
+    signal: AbortSignal.timeout(10_000),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    access_token?: string;
+    error_description?: string;
+  };
+  if (!res.ok || !data.access_token) {
+    throw new Error(data.error_description || 'PayPal authentication failed.');
+  }
+  return data.access_token;
+}
+
+async function activatePaidSubscription(
+  payment: typeof subscriptionPayments.$inferSelect,
+  plan: typeof subscriptionPlans.$inferSelect,
+  refId: string,
+  ipAddress: string | null,
+) {
+  const now = new Date();
+  const durationDays = payment.billingCycle === 'annual' ? 365 : 30;
+  const expiresAt = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
+  const tier: SubscriptionPlan =
+    plan.tier === 'enterprise' || plan.tier === 'pro' ? plan.tier : 'free';
+  const allowsOnline = Boolean(plan.allowsDesktopOnline || tier !== 'free');
+
+  await db
+    .update(subscriptionPayments)
+    .set({
+      status: 'paid',
+      refId,
+      verifiedAt: now,
+    })
+    .where(eq(subscriptionPayments.id, payment.id));
+
+  await db
+    .update(users)
+    .set({
+      subscriptionPlan: tier,
+      subscriptionPlanId: plan.id,
+      subscriptionStatus: 'active',
+      subscriptionExpiresAt: expiresAt,
+      desktopOnlineAccess: allowsOnline,
+      maxSeatsOverride: plan.maxSeats,
+    })
+    .where(eq(users.id, payment.userId));
+
+  if (payment.organizationId) {
+    await db
+      .update(organizations)
+      .set({
+        subscriptionPlan: tier,
+        subscriptionPlanId: plan.id,
+        subscriptionStatus: 'active',
+        subscriptionExpiresAt: expiresAt,
+        maxSeats: plan.maxSeats,
+      })
+      .where(eq(organizations.id, payment.organizationId));
+  }
+
+  const [userRow] = await db
+    .select({ email: users.email, fullName: users.fullName })
+    .from(users)
+    .where(eq(users.id, payment.userId))
+    .limit(1);
+
+  await recordAuditLog({
+    organizationId: payment.organizationId,
+    workspaceId: payment.workspaceId,
+    actorUserId: payment.userId,
+    actorEmail: userRow?.email ?? 'subscriber@brandyar.local',
+    actorName: userRow?.fullName ?? 'Subscriber',
+    action: 'billing.subscription.activated',
+    entityType: 'subscription_payment',
+    entityId: payment.id,
+    afterJson: {
+      planCode: plan.code,
+      tier,
+      billingCycle: payment.billingCycle,
+      provider: payment.provider,
+      currency: payment.currency,
+      amountMinor: payment.amountMinor,
+      refId,
+      expiresAt: expiresAt.toISOString(),
+    },
+    ipAddress,
+  });
+
+  return {
+    planCode: plan.code,
+    tier,
+    expiresAt: expiresAt.toISOString(),
+    refId,
+  };
+}
+
+export async function initiateSubscriptionCheckout(
+  auth: AuthContext,
+  input: {
+    planId: string;
+    billingCycle: BillingCycle;
+    provider: PlatformPaymentProvider;
+    currency: BillingCurrency;
+  },
+  appBaseUrl: string,
+  ipAddress: string | null,
+) {
+  await ensureDefaultSubscriptionPlans();
+  await ensureDefaultPlatformGateways();
+
+  const [plan] = await db
+    .select()
+    .from(subscriptionPlans)
+    .where(eq(subscriptionPlans.id, input.planId))
+    .limit(1);
+  if (!plan || !plan.isActive) {
+    throw new Error('Selected subscription plan is not available.');
+  }
+
+  // Determine exact server-authoritative amount from DB plan
+  let amountMinor = 0;
+  const market: BillingMarket = input.currency === 'IRT' ? 'iran' : 'global';
+  if (input.currency === 'IRT') {
+    amountMinor =
+      input.billingCycle === 'annual'
+        ? Number(plan.priceAnnualIrt)
+        : Number(plan.priceMonthlyIrt);
+  } else if (input.currency === 'EUR') {
+    amountMinor =
+      input.billingCycle === 'annual'
+        ? Number(plan.priceAnnualEurCents)
+        : Number(plan.priceMonthlyEurCents);
+  } else {
+    amountMinor =
+      input.billingCycle === 'annual'
+        ? Number(plan.priceAnnualUsdCents)
+        : Number(plan.priceMonthlyUsdCents);
+  }
+
+  // Free plan activation requires no payment gateway
+  if (amountMinor <= 0 && plan.tier === 'free') {
+    await db
+      .update(users)
+      .set({
+        subscriptionPlan: 'free',
+        subscriptionPlanId: plan.id,
+        subscriptionStatus: 'active',
+        subscriptionExpiresAt: null,
+        desktopOnlineAccess: false,
+        maxSeatsOverride: plan.maxSeats,
+      })
+      .where(eq(users.id, auth.userId));
+
+    const updatedSub = await getUserEffectiveSubscription(
+      auth.userId,
+      auth.organizationId,
+    );
+    return {
+      activatedImmediately: true,
+      subscription: updatedSub,
+    };
+  }
+
+  if (amountMinor <= 0) {
+    throw new Error('This plan does not have a valid price configured for the selected currency.');
+  }
+
+  // Enforce market <-> provider compatibility
+  if (input.provider === 'zibal' && input.currency !== 'IRT') {
+    throw new Error('Zibal gateway only supports Iranian Toman (IRT) payments.');
+  }
+  if (
+    (input.provider === 'stripe' || input.provider === 'paypal') &&
+    input.currency === 'IRT'
+  ) {
+    throw new Error('Stripe and PayPal support global USD and EUR payments only.');
+  }
+
+  const [gateway] = await db
+    .select()
+    .from(platformPaymentGateways)
+    .where(eq(platformPaymentGateways.provider, input.provider))
+    .limit(1);
+  if (!gateway || !gateway.enabled) {
+    throw new Error('The selected payment gateway is currently disabled by Platform Admin.');
+  }
+
+  const paymentId = `spay_${crypto.randomBytes(8).toString('hex')}`;
+  const cleanBase = appBaseUrl.replace(/\/$/, '');
+  const callbackUrl = `${cleanBase}/api/public/billing/callback/${input.provider}?paymentId=${encodeURIComponent(paymentId)}`;
+
+  const merchantId = decryptGatewaySecret(gateway.merchantIdEnc);
+  const secretKey = decryptGatewaySecret(gateway.secretKeyEnc);
+  const planTitle = `${plan.nameEn} (${input.billingCycle === 'annual' ? 'Annual' : 'Monthly'})`;
+
+  let initResult: { authority: string; paymentUrl: string; isLocalSandbox: boolean };
+
+  if (input.provider === 'zibal') {
+    const zibalMerchant =
+      merchantId || process.env.ZIBAL_MERCHANT_ID?.trim() || null;
+    if (gateway.sandbox && !zibalMerchant) {
+      initResult = buildLocalSandboxCheckout(paymentId, cleanBase);
+    } else {
+      const resolvedMerchant = gateway.sandbox ? zibalMerchant || 'zibal' : zibalMerchant;
+      if (!resolvedMerchant) {
+        throw new Error('Zibal Merchant ID is not configured in Platform Admin.');
+      }
+      // Zibal expects exact Rials (1 Toman = 10 Rials)
+      const amountRials = Math.max(10_000, Math.round(amountMinor * 10));
+      try {
+        const resp = await fetch('https://gateway.zibal.ir/v1/request', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            merchant: resolvedMerchant,
+            amount: amountRials,
+            callbackUrl,
+            orderId: paymentId,
+            description: `Brandyar Subscription - ${plan.nameFa} (${input.billingCycle === 'annual' ? 'سالانه' : 'ماهانه'})`,
+          }),
+          signal: AbortSignal.timeout(10_000),
+        });
+        const json = (await resp.json().catch(() => ({}))) as {
+          result?: number;
+          trackId?: number | string;
+          message?: string;
+        };
+        if (json.result === 100 && json.trackId) {
+          const trackId = String(json.trackId);
+          initResult = {
+            authority: trackId,
+            paymentUrl: `https://gateway.zibal.ir/start/${encodeURIComponent(trackId)}`,
+            isLocalSandbox: false,
+          };
+        } else if (gateway.sandbox) {
+          initResult = buildLocalSandboxCheckout(paymentId, cleanBase);
+        } else {
+          throw new Error(json.message || 'Zibal payment request was rejected.');
+        }
+      } catch (err) {
+        if (gateway.sandbox) {
+          initResult = buildLocalSandboxCheckout(paymentId, cleanBase);
+        } else {
+          throw err instanceof Error ? err : new Error('Unable to reach Zibal gateway.');
+        }
+      }
+    }
+  } else if (input.provider === 'stripe') {
+    const stripeKey = secretKey || process.env.STRIPE_SECRET_KEY?.trim() || null;
+    if (gateway.sandbox && !stripeKey) {
+      initResult = buildLocalSandboxCheckout(paymentId, cleanBase);
+    } else {
+      if (!stripeKey) {
+        throw new Error('Stripe Secret Key is not configured in Platform Admin.');
+      }
+      const stripeCurrency = input.currency === 'EUR' ? 'eur' : 'usd';
+      const params = new URLSearchParams();
+      params.set('mode', 'payment');
+      params.set('success_url', `${callbackUrl}&status=success&session_id={CHECKOUT_SESSION_ID}`);
+      params.set('cancel_url', `${callbackUrl}&status=cancelled`);
+      params.set('line_items[0][price_data][currency]', stripeCurrency);
+      params.set('line_items[0][price_data][unit_amount]', String(Math.max(50, Math.round(amountMinor))));
+      params.set('line_items[0][price_data][product_data][name]', `Brandyar ${planTitle}`);
+      params.set('line_items[0][quantity]', '1');
+      params.set('customer_email', auth.email);
+      params.set('client_reference_id', paymentId);
+
+      try {
+        const resp = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${stripeKey}`,
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: params.toString(),
+          signal: AbortSignal.timeout(10_000),
+        });
+        const json = (await resp.json().catch(() => ({}))) as {
+          id?: string;
+          url?: string;
+          error?: { message?: string };
+        };
+        if (resp.ok && json.id && json.url) {
+          initResult = {
+            authority: json.id,
+            paymentUrl: json.url,
+            isLocalSandbox: false,
+          };
+        } else if (gateway.sandbox) {
+          initResult = buildLocalSandboxCheckout(paymentId, cleanBase);
+        } else {
+          throw new Error(json.error?.message || 'Stripe Checkout session could not be created.');
+        }
+      } catch (err) {
+        if (gateway.sandbox) {
+          initResult = buildLocalSandboxCheckout(paymentId, cleanBase);
+        } else {
+          throw err instanceof Error ? err : new Error('Unable to reach Stripe API.');
+        }
+      }
+    }
+  } else {
+    // PayPal REST v2 Orders API (Global USD / EUR)
+    const ppClientId = merchantId || process.env.PAYPAL_CLIENT_ID?.trim() || null;
+    const ppSecret = secretKey || process.env.PAYPAL_CLIENT_SECRET?.trim() || null;
+    if (gateway.sandbox && (!ppClientId || !ppSecret)) {
+      initResult = buildLocalSandboxCheckout(paymentId, cleanBase);
+    } else {
+      if (!ppClientId || !ppSecret) {
+        throw new Error('PayPal Client ID and Client Secret are not configured in Platform Admin.');
+      }
+      const ppBase = gateway.sandbox
+        ? 'https://api-m.sandbox.paypal.com'
+        : 'https://api-m.paypal.com';
+      try {
+        const accessToken = await getPayPalAccessToken(
+          ppClientId,
+          ppSecret,
+          gateway.sandbox,
+        );
+        const valueStr = (Math.max(50, Math.round(amountMinor)) / 100).toFixed(2);
+        const resp = await fetch(`${ppBase}/v2/checkout/orders`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            intent: 'CAPTURE',
+            purchase_units: [
+              {
+                reference_id: paymentId,
+                description: `Brandyar ${planTitle}`,
+                amount: {
+                  currency_code: input.currency,
+                  value: valueStr,
+                },
+              },
+            ],
+            application_context: {
+              brand_name: 'Brandyar',
+              user_action: 'PAY_NOW',
+              return_url: `${callbackUrl}&status=success`,
+              cancel_url: `${callbackUrl}&status=cancelled`,
+            },
+          }),
+          signal: AbortSignal.timeout(10_000),
+        });
+        const json = (await resp.json().catch(() => ({}))) as {
+          id?: string;
+          links?: Array<{ rel?: string; href?: string }>;
+          message?: string;
+        };
+        const approveLink = json.links?.find((l) => l.rel === 'approve')?.href;
+        if (resp.ok && json.id && approveLink) {
+          initResult = {
+            authority: json.id,
+            paymentUrl: approveLink,
+            isLocalSandbox: false,
+          };
+        } else if (gateway.sandbox) {
+          initResult = buildLocalSandboxCheckout(paymentId, cleanBase);
+        } else {
+          throw new Error(json.message || 'PayPal order could not be created.');
+        }
+      } catch (err) {
+        if (gateway.sandbox) {
+          initResult = buildLocalSandboxCheckout(paymentId, cleanBase);
+        } else {
+          throw err instanceof Error ? err : new Error('Unable to reach PayPal API.');
+        }
+      }
+    }
+  }
+
+  await db.insert(subscriptionPayments).values({
+    id: paymentId,
+    userId: auth.userId,
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    planId: plan.id,
+    planCode: plan.code,
+    billingCycle: input.billingCycle,
+    market,
+    provider: input.provider,
+    currency: input.currency,
+    amountMinor,
+    status: 'pending',
+    authority: initResult.authority,
+    sandbox: gateway.sandbox,
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'billing.checkout.initiated',
+    entityType: 'subscription_payment',
+    entityId: paymentId,
+    afterJson: {
+      planCode: plan.code,
+      billingCycle: input.billingCycle,
+      provider: input.provider,
+      currency: input.currency,
+      amountMinor,
+      sandbox: gateway.sandbox,
+    },
+    ipAddress,
+  });
+
+  return {
+    activatedImmediately: false,
+    paymentId,
+    paymentUrl: initResult.paymentUrl,
+    provider: input.provider,
+    isLocalSandbox: initResult.isLocalSandbox,
+    amountMinor,
+    currency: input.currency,
+  };
+}
+
+export async function verifySubscriptionGatewayCallback(
+  provider: PlatformPaymentProvider,
+  query: Record<string, string | undefined>,
+  ipAddress: string | null,
+): Promise<{
+  paid: boolean;
+  planCode?: string;
+  tier?: SubscriptionPlan;
+  refId?: string;
+  message?: string;
+}> {
+  const paymentId = query.paymentId?.trim();
+  const trackId = query.trackId?.trim();
+  const sessionId = query.session_id?.trim();
+  const paypalToken = query.token?.trim();
+
+  let payment: typeof subscriptionPayments.$inferSelect | undefined;
+  if (paymentId) {
+    const [row] = await db
+      .select()
+      .from(subscriptionPayments)
+      .where(eq(subscriptionPayments.id, paymentId))
+      .limit(1);
+    payment = row;
+  }
+  if (!payment) {
+    const lookupAuth = trackId || sessionId || paypalToken;
+    if (lookupAuth) {
+      const [row] = await db
+        .select()
+        .from(subscriptionPayments)
+        .where(eq(subscriptionPayments.authority, lookupAuth))
+        .limit(1);
+      payment = row;
+    }
+  }
+
+  if (!payment || payment.provider !== provider) {
+    return { paid: false, message: 'Subscription payment record not found.' };
+  }
+
+  if (payment.status === 'paid') {
+    return {
+      paid: true,
+      planCode: payment.planCode,
+      refId: payment.refId ?? payment.authority,
+    };
+  }
+
+  const cancelled =
+    (provider === 'zibal' && query.success === '0') ||
+    query.status === 'cancelled';
+  if (cancelled) {
+    await db
+      .update(subscriptionPayments)
+      .set({ status: 'cancelled' })
+      .where(eq(subscriptionPayments.id, payment.id));
+    return { paid: false, message: 'Payment was cancelled by user.' };
+  }
+
+  const [gateway] = await db
+    .select()
+    .from(platformPaymentGateways)
+    .where(eq(platformPaymentGateways.provider, provider))
+    .limit(1);
+  const [plan] = await db
+    .select()
+    .from(subscriptionPlans)
+    .where(eq(subscriptionPlans.id, payment.planId))
+    .limit(1);
+
+  if (!gateway || !plan) {
+    return { paid: false, message: 'Payment gateway or plan not found.' };
+  }
+
+  const merchantId = decryptGatewaySecret(gateway.merchantIdEnc);
+  const secretKey = decryptGatewaySecret(gateway.secretKeyEnc);
+
+  let verified = false;
+  let refId: string | undefined;
+  let errorMsg = 'Payment verification failed.';
+
+  if (provider === 'zibal') {
+    const resolvedMerchant = gateway.sandbox
+      ? merchantId || process.env.ZIBAL_MERCHANT_ID?.trim() || 'zibal'
+      : merchantId || process.env.ZIBAL_MERCHANT_ID?.trim() || null;
+    if (!resolvedMerchant) {
+      return { paid: false, message: 'Zibal merchant credentials missing.' };
+    }
+    const resp = await fetch('https://gateway.zibal.ir/v1/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        merchant: resolvedMerchant,
+        trackId: Number(payment.authority) || payment.authority,
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const json = (await resp.json().catch(() => ({}))) as {
+      result?: number;
+      refNumber?: number | string;
+      amount?: number;
+      message?: string;
+    };
+    const expectedRials = Math.round(Number(payment.amountMinor) * 10);
+    const amountMatches = !json.amount || Number(json.amount) === expectedRials;
+    if ((json.result === 100 || json.result === 201) && amountMatches) {
+      verified = true;
+      refId = String(json.refNumber ?? payment.authority);
+    } else {
+      errorMsg = json.message || 'Zibal verification did not confirm payment.';
+    }
+  } else if (provider === 'stripe') {
+    const stripeKey = secretKey || process.env.STRIPE_SECRET_KEY?.trim() || null;
+    if (!stripeKey) {
+      return { paid: false, message: 'Stripe secret key missing.' };
+    }
+    const resp = await fetch(
+      `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(payment.authority)}`,
+      {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${stripeKey}` },
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    const json = (await resp.json().catch(() => ({}))) as {
+      payment_status?: string;
+      payment_intent?: string;
+      amount_total?: number;
+      error?: { message?: string };
+    };
+    const amountMatches =
+      json.amount_total === undefined ||
+      Number(json.amount_total) === Number(payment.amountMinor);
+    if (resp.ok && json.payment_status === 'paid' && amountMatches) {
+      verified = true;
+      refId = String(json.payment_intent || payment.authority);
+    } else {
+      errorMsg = json.error?.message || 'Stripe payment is not settled.';
+    }
+  } else if (provider === 'paypal') {
+    const ppClientId = merchantId || process.env.PAYPAL_CLIENT_ID?.trim() || null;
+    const ppSecret = secretKey || process.env.PAYPAL_CLIENT_SECRET?.trim() || null;
+    if (!ppClientId || !ppSecret) {
+      return { paid: false, message: 'PayPal credentials missing.' };
+    }
+    const ppBase = gateway.sandbox
+      ? 'https://api-m.sandbox.paypal.com'
+      : 'https://api-m.paypal.com';
+    const accessToken = await getPayPalAccessToken(
+      ppClientId,
+      ppSecret,
+      gateway.sandbox,
+    );
+    const resp = await fetch(
+      `${ppBase}/v2/checkout/orders/${encodeURIComponent(payment.authority)}/capture`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    const json = (await resp.json().catch(() => ({}))) as {
+      status?: string;
+      purchase_units?: Array<{
+        payments?: { captures?: Array<{ id?: string; status?: string }> };
+      }>;
+      message?: string;
+    };
+    const capture = json.purchase_units?.[0]?.payments?.captures?.[0];
+    if (resp.ok && (json.status === 'COMPLETED' || capture?.status === 'COMPLETED')) {
+      verified = true;
+      refId = capture?.id || payment.authority;
+    } else {
+      errorMsg = json.message || 'PayPal capture was not completed.';
+    }
+  }
+
+  if (!verified) {
+    await db
+      .update(subscriptionPayments)
+      .set({ status: 'failed' })
+      .where(eq(subscriptionPayments.id, payment.id));
+    return { paid: false, message: errorMsg };
+  }
+
+  const activated = await activatePaidSubscription(
+    payment,
+    plan,
+    refId || payment.authority,
+    ipAddress,
+  );
+  return {
+    paid: true,
+    planCode: activated.planCode,
+    tier: activated.tier,
+    refId: activated.refId,
+  };
+}
+
+export async function inspectSandboxSubscriptionPayment(paymentId: string) {
+  const [payment] = await db
+    .select()
+    .from(subscriptionPayments)
+    .where(eq(subscriptionPayments.id, paymentId))
+    .limit(1);
+  if (!payment || !payment.sandbox || !payment.authority.startsWith('sim_')) {
+    throw new Error('Sandbox payment session not found.');
+  }
+  const [plan] = await db
+    .select()
+    .from(subscriptionPlans)
+    .where(eq(subscriptionPlans.id, payment.planId))
+    .limit(1);
+
+  return {
+    id: payment.id,
+    planCode: payment.planCode,
+    planNameFa: plan?.nameFa ?? payment.planCode,
+    planNameEn: plan?.nameEn ?? payment.planCode,
+    billingCycle: payment.billingCycle,
+    provider: payment.provider,
+    currency: payment.currency,
+    amountMinor: Number(payment.amountMinor),
+    status: payment.status,
+  };
+}
+
+export async function completeSandboxSubscriptionPayment(
+  paymentId: string,
+  outcome: 'success' | 'fail',
+  ipAddress: string | null,
+) {
+  const [payment] = await db
+    .select()
+    .from(subscriptionPayments)
+    .where(eq(subscriptionPayments.id, paymentId))
+    .limit(1);
+  if (!payment || !payment.sandbox || !payment.authority.startsWith('sim_')) {
+    throw new Error('Sandbox payment session not found.');
+  }
+  if (payment.status === 'paid') {
+    return { status: 'paid' as const, planCode: payment.planCode, refId: payment.refId };
+  }
+  if (outcome !== 'success') {
+    await db
+      .update(subscriptionPayments)
+      .set({ status: 'failed' })
+      .where(eq(subscriptionPayments.id, payment.id));
+    return { status: 'failed' as const, planCode: payment.planCode };
+  }
+
+  const [plan] = await db
+    .select()
+    .from(subscriptionPlans)
+    .where(eq(subscriptionPlans.id, payment.planId))
+    .limit(1);
+  if (!plan) {
+    throw new Error('Plan no longer exists.');
+  }
+
+  const refId = `SIM-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  const activated = await activatePaidSubscription(payment, plan, refId, ipAddress);
+  return {
+    status: 'paid' as const,
+    planCode: activated.planCode,
+    tier: activated.tier,
+    refId: activated.refId,
+  };
+}
+
+function verifyStripeWebhookSignature(
+  rawBody: Buffer,
+  signatureHeader: string,
+  webhookSecret: string,
+): boolean {
+  const parts = signatureHeader.split(',').map((p) => p.trim());
+  let timestamp = '';
+  const v1Sigs: string[] = [];
+  for (const part of parts) {
+    const [k, v] = part.split('=');
+    if (k === 't' && v) timestamp = v;
+    if (k === 'v1' && v) v1Sigs.push(v);
+  }
+  const tsNum = Number.parseInt(timestamp, 10);
+  if (!Number.isFinite(tsNum) || v1Sigs.length === 0) return false;
+
+  // Reject replayed webhook deliveries older than 5 minutes
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (Math.abs(nowSec - tsNum) > 300) return false;
+
+  const signedPayload = `${timestamp}.${rawBody.toString('utf8')}`;
+  const expectedHex = crypto
+    .createHmac('sha256', webhookSecret)
+    .update(signedPayload, 'utf8')
+    .digest('hex');
+  const expectedBuf = Buffer.from(expectedHex, 'hex');
+
+  for (const sig of v1Sigs) {
+    try {
+      const actualBuf = Buffer.from(sig, 'hex');
+      if (
+        actualBuf.length === expectedBuf.length &&
+        crypto.timingSafeEqual(expectedBuf, actualBuf)
+      ) {
+        return true;
+      }
+    } catch {
+      // ignore malformed hex
+    }
+  }
+  return false;
+}
+
+export async function handleStripeSubscriptionWebhook(
+  rawBody: Buffer,
+  signatureHeader: string | undefined,
+  ipAddress: string | null,
+): Promise<{ received: boolean; activated?: boolean }> {
+  await ensureDefaultPlatformGateways();
+  const [gw] = await db
+    .select()
+    .from(platformPaymentGateways)
+    .where(eq(platformPaymentGateways.provider, 'stripe'))
+    .limit(1);
+
+  const webhookSecret =
+    (gw?.webhookSecretEnc
+      ? decryptGatewaySecret(gw.webhookSecretEnc)
+      : '') ||
+    process.env.STRIPE_WEBHOOK_SECRET?.trim() ||
+    '';
+
+  if (!webhookSecret) {
+    throw new Error('Stripe webhook secret is not configured.');
+  }
+  if (!signatureHeader || !verifyStripeWebhookSignature(rawBody, signatureHeader, webhookSecret)) {
+    throw new Error('Invalid Stripe webhook signature.');
+  }
+
+  const event = JSON.parse(rawBody.toString('utf8')) as {
+    type?: string;
+    data?: {
+      object?: {
+        id?: string;
+        payment_status?: string;
+        amount_total?: number;
+        currency?: string;
+        payment_intent?: string;
+        metadata?: { paymentId?: string };
+      };
+    };
+  };
+
+  if (event.type !== 'checkout.session.completed') {
+    return { received: true, activated: false };
+  }
+
+  const session = event.data?.object;
+  if (!session || session.payment_status !== 'paid') {
+    return { received: true, activated: false };
+  }
+
+  let payment: typeof subscriptionPayments.$inferSelect | undefined;
+  if (session.id) {
+    const [byAuth] = await db
+      .select()
+      .from(subscriptionPayments)
+      .where(
+        and(
+          eq(subscriptionPayments.provider, 'stripe'),
+          eq(subscriptionPayments.authority, session.id),
+        ),
+      )
+      .limit(1);
+    payment = byAuth;
+  }
+  if (!payment && session.metadata?.paymentId) {
+    const [byId] = await db
+      .select()
+      .from(subscriptionPayments)
+      .where(
+        and(
+          eq(subscriptionPayments.provider, 'stripe'),
+          eq(subscriptionPayments.id, session.metadata.paymentId),
+        ),
+      )
+      .limit(1);
+    payment = byId;
+  }
+
+  if (!payment || payment.status === 'paid') {
+    return { received: true, activated: false };
+  }
+
+  const expectedAmount = Number(payment.amountMinor);
+  const amountMatches = Number(session.amount_total ?? -1) === expectedAmount;
+  const currencyMatches =
+    String(session.currency || '').toUpperCase() === payment.currency.toUpperCase();
+  if (!amountMatches || !currencyMatches) {
+    throw new Error('Stripe webhook amount or currency mismatch.');
+  }
+
+  const [plan] = await db
+    .select()
+    .from(subscriptionPlans)
+    .where(eq(subscriptionPlans.id, payment.planId))
+    .limit(1);
+  if (!plan) {
+    return { received: true, activated: false };
+  }
+
+  await activatePaidSubscription(
+    payment,
+    plan,
+    session.payment_intent || session.id || payment.authority,
+    ipAddress,
+  );
+  return { received: true, activated: true };
+}
+
+export async function handlePayPalSubscriptionWebhook(
+  body: Record<string, unknown>,
+  ipAddress: string | null,
+): Promise<{ received: boolean; activated?: boolean }> {
+  const resource = (body.resource ?? {}) as Record<string, unknown>;
+  const supp = (resource.supplementary_data ?? {}) as Record<string, unknown>;
+  const rel = (supp.related_ids ?? {}) as Record<string, unknown>;
+  const orderId =
+    (typeof rel.order_id === 'string' && rel.order_id.trim()) ||
+    (typeof resource.id === 'string' && resource.id.trim()) ||
+    '';
+
+  if (!orderId) {
+    return { received: true, activated: false };
+  }
+
+  const [payment] = await db
+    .select()
+    .from(subscriptionPayments)
+    .where(
+      and(
+        eq(subscriptionPayments.provider, 'paypal'),
+        eq(subscriptionPayments.authority, orderId),
+      ),
+    )
+    .limit(1);
+  if (!payment || payment.status === 'paid') {
+    return { received: true, activated: false };
+  }
+
+  const [gw] = await db
+    .select()
+    .from(platformPaymentGateways)
+    .where(eq(platformPaymentGateways.provider, 'paypal'))
+    .limit(1);
+  const clientId =
+    (gw?.merchantIdEnc ? decryptGatewaySecret(gw.merchantIdEnc) : '') ||
+    process.env.PAYPAL_CLIENT_ID?.trim() ||
+    '';
+  const clientSecret =
+    (gw?.secretKeyEnc ? decryptGatewaySecret(gw.secretKeyEnc) : '') ||
+    process.env.PAYPAL_CLIENT_SECRET?.trim() ||
+    '';
+
+  if (!clientId || !clientSecret) {
+    return { received: true, activated: false };
+  }
+
+  // Zero-trust server-to-server verification directly against PayPal REST Orders API
+  const sandbox = Boolean(gw?.sandbox ?? payment.sandbox);
+  const accessToken = await getPayPalAccessToken(clientId, clientSecret, sandbox);
+  const base = sandbox
+    ? 'https://api-m.sandbox.paypal.com'
+    : 'https://api-m.paypal.com';
+
+  const orderRes = await fetch(
+    `${base}/v2/checkout/orders/${encodeURIComponent(orderId)}`,
+    {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(10_000),
+    },
+  );
+  if (!orderRes.ok) {
+    return { received: true, activated: false };
+  }
+
+  let orderJson = (await orderRes.json().catch(() => ({}))) as {
+    status?: string;
+    purchase_units?: Array<{
+      amount?: { currency_code?: string; value?: string };
+      payments?: { captures?: Array<{ id?: string; status?: string }> };
+    }>;
+  };
+
+  if (orderJson.status === 'APPROVED') {
+    const capRes = await fetch(
+      `${base}/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    if (capRes.ok) {
+      orderJson = (await capRes.json().catch(() => orderJson)) as typeof orderJson;
+    }
+  }
+
+  const unit = orderJson.purchase_units?.[0];
+  const capture = unit?.payments?.captures?.[0];
+  const isCompleted =
+    orderJson.status === 'COMPLETED' || capture?.status === 'COMPLETED';
+  if (!isCompleted) {
+    return { received: true, activated: false };
+  }
+
+  const expectedValue = (Number(payment.amountMinor) / 100).toFixed(2);
+  const actualValue = unit?.amount?.value;
+  const actualCurrency = unit?.amount?.currency_code;
+  if (
+    (actualValue && Number(actualValue).toFixed(2) !== expectedValue) ||
+    (actualCurrency && actualCurrency.toUpperCase() !== payment.currency.toUpperCase())
+  ) {
+    throw new Error('PayPal verified order amount or currency mismatch.');
+  }
+
+  const [plan] = await db
+    .select()
+    .from(subscriptionPlans)
+    .where(eq(subscriptionPlans.id, payment.planId))
+    .limit(1);
+  if (!plan) {
+    return { received: true, activated: false };
+  }
+
+  await activatePaidSubscription(
+    payment,
+    plan,
+    capture?.id || orderId,
+    ipAddress,
+  );
+  return { received: true, activated: true };
+}
+

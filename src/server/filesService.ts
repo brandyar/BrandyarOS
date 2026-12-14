@@ -416,7 +416,13 @@ export async function uploadWorkspaceFile(
   );
 
   const driver = getStorageDriver();
-  const storageKey = await driver.save(auth.workspaceId, buffer);
+  const storageKey = await driver.saveOrganized({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    category: 'documents',
+    extension: 'bin',
+    buffer,
+  });
 
   const fileId = `fil_${crypto.randomBytes(6).toString('hex')}`;
   const versionId = `fvr_${crypto.randomBytes(6).toString('hex')}`;
@@ -560,7 +566,13 @@ export async function uploadFileNewVersion(
   );
 
   const driver = getStorageDriver();
-  const storageKey = await driver.save(auth.workspaceId, buffer);
+  const storageKey = await driver.saveOrganized({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    category: 'documents',
+    extension: 'bin',
+    buffer,
+  });
   const nextVersion = existing.currentVersion + 1;
   const versionId = `fvr_${crypto.randomBytes(6).toString('hex')}`;
   const now = new Date();

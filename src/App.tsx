@@ -1,11 +1,23 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { CheckCircle2, Cloud, CloudDownload, Loader2, Trash2, X } from 'lucide-react';
 import { CascadeBanner } from './components/CascadeBanner';
 import { CommandPalette } from './components/CommandPalette';
 import { DesktopUpdateBanner } from './components/DesktopUpdateBanner';
 import { Sidebar } from './components/Sidebar';
 import { TopBar, type QuickCreateTarget } from './components/TopBar';
-import { apiResolvePublicHost } from './lib/api';
+import {
+  apiApplyPendingCloudMigration,
+  apiDiscardPendingCloudMigration,
+  apiGetPendingCloudMigration,
+  apiGetSystemRuntime,
+  apiGetUserEntitlement,
+  apiResolvePublicHost,
+  type PendingCloudMigrationInfo,
+} from './lib/api';
+import {
+  isTauriDesktop,
+  setDesktopConnectionModeTauri,
+} from './lib/desktopBridge';
 import { t, translateError } from './lib/i18n';
 import {
   DEFAULT_SUB_TABS,
@@ -122,6 +134,11 @@ const PublicSandboxPaymentScreen = lazyWithRetry(() =>
     default: m.PublicSandboxPaymentScreen,
   })),
 );
+const PublicSubPaymentSimScreen = lazyWithRetry(() =>
+  import('./components/PublicSubPaymentSimScreen').then((m) => ({
+    default: m.PublicSubPaymentSimScreen,
+  })),
+);
 
 function ScreenLoadingFallback({ fullPage = false }: { fullPage?: boolean }) {
   return (
@@ -143,14 +160,17 @@ function BrandyarShell() {
   const {
     authenticated,
     sessionRestoring,
+    authToken,
     user,
     state,
     isModuleEnabled,
     hasPermission,
     actionError,
     clearActionError,
+    updateCurrentUserSubscription,
   } = useWorkspace();
   const { locale } = state.config;
+  const isFa = locale === 'fa';
 
   const [activeSection, setActiveSection] = useState<NavSection>('overview');
   const [subTabs, setSubTabs] = useState<SubTabMap>(DEFAULT_SUB_TABS);
@@ -203,11 +223,55 @@ function BrandyarShell() {
       return null;
     }
   });
+  const [subPaySimId, setSubPaySimId] = useState<string | null>(() => {
+    try {
+      const val = new URLSearchParams(window.location.search).get('subPaySim');
+      return val && val.trim().length > 0 ? val.trim() : null;
+    } catch {
+      return null;
+    }
+  });
+  const [billingBanner, setBillingBanner] = useState<{
+    status: 'paid' | 'failed';
+    message: string;
+  } | null>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const res = params.get('billingResult');
+      if (res === 'paid' || res === 'failed') {
+        const plan = params.get('plan') || '';
+        return {
+          status: res,
+          message:
+            res === 'paid'
+              ? plan
+                ? `پرداخت اشتراک با موفقیت انجام شد و پلن ${plan.toUpperCase()} فعال گردید.`
+                : 'پرداخت اشتراک با موفقیت انجام شد و اشتراک شما فعال گردید.'
+              : 'پرداخت اشتراک تکمیل نشد یا توسط کاربر لغو گردید.',
+        };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  });
+  const [pendingCloudMigration, setPendingCloudMigration] =
+    useState<PendingCloudMigrationInfo | null>(null);
+  const [applyingCloudMigration, setApplyingCloudMigration] = useState(false);
+  const [cloudMigrationMsg, setCloudMigrationMsg] = useState<string | null>(null);
+  const [cloudAutoNotice, setCloudAutoNotice] = useState<string | null>(null);
+  const proCloudRouteAttemptedRef = useRef(false);
   const [hostResolvedStore, setHostResolvedStore] = useState<boolean>(false);
 
   // Automatic Host-Header Tenant Subdomain & Custom Domain resolution
   useEffect(() => {
-    if (publicStoreSlug || publicPortalToken || publicLeadSlug || publicPaymentSimId) {
+    if (
+      publicStoreSlug ||
+      publicPortalToken ||
+      publicLeadSlug ||
+      publicPaymentSimId ||
+      subPaySimId
+    ) {
       return;
     }
     let active = true;
@@ -339,6 +403,104 @@ function BrandyarShell() {
     }
   };
 
+  // Handle post-payment callback query params (refresh entitlement + open Settings > Billing)
+  useEffect(() => {
+    if (!authenticated || !authToken || !billingBanner) return;
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('billingResult')) {
+        url.searchParams.delete('billingResult');
+        url.searchParams.delete('plan');
+        url.searchParams.delete('reason');
+        window.history.replaceState(null, '', url.pathname + url.search);
+      }
+    } catch {
+      // ignore
+    }
+    setActiveSection('settings');
+    setSubTabs((prev) => ({ ...prev, settings: 'billing' }));
+    if (billingBanner.status === 'paid') {
+      apiGetUserEntitlement(authToken)
+        .then((res) => updateCurrentUserSubscription(res.subscription))
+        .catch(() => {});
+    }
+  }, [authenticated, authToken, billingBanner, updateCurrentUserSubscription]);
+
+  // Pro Cloud-First Auto-Routing & Pending Cloud-to-Local Migration Inspection on Desktop Sidecar
+  useEffect(() => {
+    if (!authenticated || !authToken) return;
+    let active = true;
+
+    const importParam = (() => {
+      try {
+        return new URLSearchParams(window.location.search).get('importCloudMigration') === '1';
+      } catch {
+        return false;
+      }
+    })();
+
+    apiGetSystemRuntime()
+      .then(async (rt) => {
+        if (!active || !rt.isDesktop) return;
+
+        if (rt.hasPendingMigration || importParam) {
+          try {
+            const pending = await apiGetPendingCloudMigration(authToken);
+            if (active && pending.hasPending) {
+              setPendingCloudMigration(pending);
+            }
+          } catch {
+            // ignore
+          }
+          if (importParam) {
+            try {
+              const url = new URL(window.location.href);
+              url.searchParams.delete('importCloudMigration');
+              window.history.replaceState(null, '', url.pathname + url.search);
+            } catch {
+              // ignore
+            }
+            return;
+          }
+        }
+
+        // Pro users always default to Cloud Online mode unless they explicitly opted into Offline mode
+        if (
+          isTauriDesktop() &&
+          user?.subscription?.canUseDesktopOnline &&
+          !rt.offlineOptIn &&
+          !proCloudRouteAttemptedRef.current
+        ) {
+          proCloudRouteAttemptedRef.current = true;
+          const targetCloudUrl = rt.cloudServerUrl || 'https://app.brandyar.ir';
+          const controller = new AbortController();
+          const timer = window.setTimeout(() => controller.abort(), 3500);
+          try {
+            await fetch(`${targetCloudUrl.replace(/\/+$/, '')}/api/health`, {
+              mode: 'no-cors',
+              signal: controller.signal,
+            });
+            window.clearTimeout(timer);
+            if (!active) return;
+            await setDesktopConnectionModeTauri('online', targetCloudUrl, false);
+          } catch {
+            window.clearTimeout(timer);
+            if (!active) return;
+            setCloudAutoNotice(
+              isFa
+                ? 'اتصال به سرور ابری پرو در دسترس نیست؛ به‌صورت موقت در حالت آفلاین هستید.'
+                : 'Cloud server is unreachable; running temporarily in Offline mode.',
+            );
+          }
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [authenticated, authToken, user?.subscription?.canUseDesktopOnline, isFa]);
+
   // Global Cmd+K / Ctrl+K shortcut
   useEffect(() => {
     if (!authenticated) return;
@@ -371,6 +533,37 @@ function BrandyarShell() {
       setActiveSection('overview');
     }
   }, [activeSection, state.modules, isModuleEnabled]);
+
+  if (subPaySimId) {
+    return (
+      <Suspense fallback={<ScreenLoadingFallback fullPage />}>
+        <PublicSubPaymentSimScreen
+          paymentId={subPaySimId}
+          onDone={(result, planCode) => {
+            try {
+              const url = new URL(window.location.href);
+              url.searchParams.delete('subPaySim');
+              window.history.replaceState(null, '', url.pathname + url.search);
+            } catch {
+              // ignore
+            }
+            setSubPaySimId(null);
+            setBillingBanner({
+              status: result,
+              message:
+                result === 'paid'
+                  ? isFa
+                    ? `پرداخت آزمایشی اشتراک با موفقیت تأیید شد${planCode ? ` (پلن ${planCode.toUpperCase()})` : ''}.`
+                    : `Sandbox subscription payment confirmed${planCode ? ` (${planCode.toUpperCase()})` : ''}.`
+                  : isFa
+                    ? 'پرداخت آزمایشی اشتراک لغو شد.'
+                    : 'Sandbox subscription payment was cancelled.',
+            });
+          }}
+        />
+      </Suspense>
+    );
+  }
 
   if (publicPaymentSimId) {
     return (
@@ -513,6 +706,115 @@ function BrandyarShell() {
         />
 
         <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-8 lg:py-10">
+          {billingBanner && (
+            <div
+              className={`mb-6 rounded-[14px] px-4 py-3 text-[13px] flex items-center justify-between gap-4 border ${
+                billingBanner.status === 'paid'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-rose-50 border-rose-200 text-rose-800'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{billingBanner.message}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBillingBanner(null)}
+                className="p-1 rounded-full hover:bg-black/5 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+          {cloudAutoNotice && (
+            <div className="mb-6 bg-amber-50 border border-amber-200 text-amber-900 rounded-[14px] px-4 py-3 text-[13px] flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
+                <Cloud className="w-4 h-4 shrink-0" />
+                <span>{cloudAutoNotice}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCloudAutoNotice(null)}
+                className="p-1 rounded-full hover:bg-black/5 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+          {pendingCloudMigration?.hasPending && authToken && (
+            <div className="mb-6 bg-emerald-50 border border-emerald-200 text-emerald-950 rounded-[16px] p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <CloudDownload className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+                <div className="text-[13px] leading-relaxed">
+                  <div className="font-semibold">
+                    {isFa
+                      ? 'بسته اطلاعات ابری شما آماده انتقال به دیتابیس محلی است'
+                      : 'Your Cloud workspace backup is ready to import locally'}
+                  </div>
+                  <div className="text-emerald-800 text-[12.5px]">
+                    {cloudMigrationMsg ||
+                      (isFa
+                        ? `فضای کاری «${pendingCloudMigration.workspaceNameFa || pendingCloudMigration.workspaceNameEn || ''}» (${(pendingCloudMigration.totalRecords ?? 0).toLocaleString('fa-IR')} رکورد). برای جایگزینی در دیتابیس محلی دکمه زیر را بزنید.`
+                        : `Workspace "${pendingCloudMigration.workspaceNameEn || pendingCloudMigration.workspaceNameFa || ''}" (${pendingCloudMigration.totalRecords ?? 0} records). Click below to load it into your local database.`)}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={applyingCloudMigration}
+                  onClick={async () => {
+                    setApplyingCloudMigration(true);
+                    try {
+                      const res = await apiApplyPendingCloudMigration(authToken);
+                      setCloudMigrationMsg(
+                        isFa
+                          ? `${res.importedRecords.toLocaleString('fa-IR')} رکورد منتقل شد. در حال بارگذاری مجدد...`
+                          : `Imported ${res.importedRecords} records. Reloading...`,
+                      );
+                      window.setTimeout(() => window.location.reload(), 800);
+                    } catch (err) {
+                      setCloudMigrationMsg(
+                        err instanceof Error
+                          ? translateError(locale, err.message)
+                          : isFa
+                            ? 'انتقال با خطا مواجه شد.'
+                            : 'Migration failed.',
+                      );
+                      setApplyingCloudMigration(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[12.5px] font-medium bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-60"
+                >
+                  {applyingCloudMigration ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {isFa ? 'وارد کردن دیتای کلود' : 'Import Cloud Data'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={applyingCloudMigration}
+                  onClick={async () => {
+                    try {
+                      await apiDiscardPendingCloudMigration(authToken);
+                    } catch {
+                      // ignore
+                    }
+                    setPendingCloudMigration(null);
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-full text-[12.5px] font-medium text-emerald-900 bg-white border border-emerald-300 hover:bg-emerald-100/50"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{isFa ? 'انصراف' : 'Discard'}</span>
+                </button>
+              </div>
+            </div>
+          )}
           {actionError && (
             <div className="mb-6 bg-rose-50 border border-rose-200 text-rose-800 rounded-[14px] px-4 py-3 text-[13px] flex items-center justify-between gap-4">
               <span>{translateError(locale, actionError)}</span>

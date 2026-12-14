@@ -754,7 +754,7 @@ export function createInitialWorkspaceState(): WorkspaceState {
         stockOnHand: 9,
         stockReserved: 2,
         reorderPoint: 5,
-        imageUrl: '/src/assets/images/product_atlas_pos_1796713788676.jpg',
+        imageUrl: '/assets/images/product_atlas_pos_1796713788676.jpg',
         variants: [
           {
             id: 'var_pos_blk',
@@ -798,7 +798,7 @@ export function createInitialWorkspaceState(): WorkspaceState {
         stockOnHand: 4,
         stockReserved: 1,
         reorderPoint: 4,
-        imageUrl: '/src/assets/images/product_prox_router_1796713790016.jpg',
+        imageUrl: '/assets/images/product_prox_router_1796713790016.jpg',
         variants: [],
       },
       {

@@ -26,6 +26,7 @@ import type {
   PurchaseOrderStatus,
   StockMovementType,
 } from '../types/os.ts';
+import { sanitizeSafeUrl } from '../lib/storefrontThemes.ts';
 import type { AuthContext } from './auth.ts';
 import { recordAuditLog } from './platformService.ts';
 import { getWorkspaceState } from './workspaceService.ts';
@@ -579,6 +580,7 @@ export async function updateCatalogItemRecord(
     unitPriceUsd?: number;
     reorderPoint?: number;
     isPublished?: boolean;
+    imageUrl?: string | null;
   },
   ipAddress: string | null,
 ): Promise<WorkspaceState> {
@@ -636,6 +638,10 @@ export async function updateCatalogItemRecord(
           patch.isPublished !== undefined
             ? patch.isPublished
             : existing.isPublished,
+        imageUrl:
+          patch.imageUrl !== undefined
+            ? sanitizeSafeUrl(patch.imageUrl) ?? null
+            : existing.imageUrl,
       })
       .where(
         and(eq(catalogItems.workspaceId, workspaceId), eq(catalogItems.id, itemId)),

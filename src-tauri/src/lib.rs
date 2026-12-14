@@ -34,6 +34,8 @@ pub struct DesktopConfig {
     pub connection_mode: String,
     #[serde(default = "default_cloud_server_url")]
     pub cloud_server_url: String,
+    #[serde(default)]
+    pub offline_opt_in: bool,
 }
 
 impl Default for DesktopConfig {
@@ -45,6 +47,7 @@ impl Default for DesktopConfig {
             auto_check_updates: true,
             connection_mode: default_connection_mode(),
             cloud_server_url: default_cloud_server_url(),
+            offline_opt_in: false,
         }
     }
 }
@@ -59,6 +62,7 @@ pub struct DesktopRuntimeInfo {
     pub auto_check_updates: bool,
     pub connection_mode: String,
     pub cloud_server_url: String,
+    pub offline_opt_in: bool,
     pub data_dir: String,
 }
 
@@ -245,6 +249,7 @@ fn get_desktop_info(
         auto_check_updates: fresh_cfg.auto_check_updates,
         connection_mode: fresh_cfg.connection_mode,
         cloud_server_url: fresh_cfg.cloud_server_url,
+        offline_opt_in: fresh_cfg.offline_opt_in,
         data_dir: state.data_dir.to_string_lossy().to_string(),
     })
 }
@@ -264,6 +269,7 @@ fn set_lan_sharing(
 fn set_desktop_connection_mode(
     mode: String,
     cloud_url: Option<String>,
+    offline_opt_in: Option<bool>,
     app: AppHandle,
     state: tauri::State<'_, SidecarState>,
 ) -> Result<DesktopConfig, String> {
@@ -280,6 +286,7 @@ fn set_desktop_connection_mode(
             }
         }
         cfg.connection_mode = normalized_mode.clone();
+        cfg.offline_opt_in = offline_opt_in.unwrap_or(normalized_mode == "offline");
         save_config(&state.data_dir, &cfg)?;
         cfg.clone()
     };
@@ -291,6 +298,42 @@ fn set_desktop_connection_mode(
             format!("http://127.0.0.1:{}", next_cfg.port)
         };
         if let Ok(parsed) = target_url.parse() {
+            let _ = window.navigate(parsed);
+        }
+    }
+
+    Ok(next_cfg)
+}
+
+#[tauri::command]
+fn stage_cloud_migration_and_switch_offline(
+    bundle_json: String,
+    app: AppHandle,
+    state: tauri::State<'_, SidecarState>,
+) -> Result<DesktopConfig, String> {
+    const MAX_BUNDLE_BYTES: usize = 25 * 1024 * 1024;
+    if bundle_json.len() > MAX_BUNDLE_BYTES {
+        return Err("Cloud migration bundle exceeds the 25 MB safety limit.".to_string());
+    }
+    // Validate JSON structure before staging to local data_dir
+    let _: serde_json::Value =
+        serde_json::from_str(&bundle_json).map_err(|_| "Invalid migration JSON payload.".to_string())?;
+
+    fs::create_dir_all(&state.data_dir).map_err(|e| e.to_string())?;
+    let target_file = state.data_dir.join("pending-cloud-migration.json");
+    fs::write(&target_file, bundle_json.as_bytes()).map_err(|e| e.to_string())?;
+
+    let next_cfg = {
+        let mut cfg = state.config.lock().map_err(|e| e.to_string())?;
+        cfg.connection_mode = "offline".to_string();
+        cfg.offline_opt_in = true;
+        save_config(&state.data_dir, &cfg)?;
+        cfg.clone()
+    };
+
+    if let Some(window) = app.get_webview_window("main") {
+        let local_url = format!("http://127.0.0.1:{}/?importCloudMigration=1", next_cfg.port);
+        if let Ok(parsed) = local_url.parse() {
             let _ = window.navigate(parsed);
         }
     }
@@ -598,6 +641,7 @@ pub fn run() {
             get_desktop_info,
             set_lan_sharing,
             set_desktop_connection_mode,
+            stage_cloud_migration_and_switch_offline,
             set_auto_check_updates,
             check_for_update,
             download_and_install_update,

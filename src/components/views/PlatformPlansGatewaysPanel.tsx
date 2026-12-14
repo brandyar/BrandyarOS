@@ -1,0 +1,1358 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Check,
+  CheckCircle2,
+  Cloud,
+  CreditCard,
+  Crown,
+  Edit3,
+  Globe,
+  KeyRound,
+  Loader2,
+  Plus,
+  Receipt,
+  Save,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  apiCreatePlatformPlan,
+  apiDeletePlatformPlan,
+  apiGetPlatformBilling,
+  apiUpdatePlatformGateway,
+  apiUpdatePlatformPlan,
+  type BillingCurrency,
+  type PlatformBillingOverview,
+  type PlatformPaymentGatewayItem,
+  type PlatformPaymentProvider,
+  type SubscriptionPlan,
+  type SubscriptionPlanItem,
+} from '../../lib/api';
+import { formatDate } from '../../lib/format';
+import { translateError } from '../../lib/i18n';
+import { useWorkspace } from '../../store/useWorkspaceStore';
+
+interface Props {
+  view: 'plans' | 'gateways';
+}
+
+function formatBillingAmount(
+  amountMinor: number,
+  currency: BillingCurrency,
+  isFa: boolean,
+): string {
+  if (currency === 'IRT') {
+    if (amountMinor <= 0) return isFa ? 'رایگان' : 'Free';
+    return `${amountMinor.toLocaleString(isFa ? 'fa-IR' : 'en-US')} ${isFa ? 'تومان' : 'IRT'}`;
+  }
+  const major = amountMinor / 100;
+  if (major <= 0) return isFa ? 'رایگان' : 'Free';
+  const symbol = currency === 'EUR' ? '€' : '$';
+  return `${symbol}${major.toLocaleString('en-US', {
+    minimumFractionDigits: major % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+export function PlatformPlansGatewaysPanel({ view }: Props) {
+  const { authToken, state } = useWorkspace();
+  const { locale, calendar } = state.config;
+  const isFa = locale === 'fa';
+
+  const [billing, setBilling] = useState<PlatformBillingOverview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  // Plan Editor Modal State
+  const [planModalOpen, setPlanModalOpen] = useState(false);
+  const [editingPlan, setEditingPlan] = useState<SubscriptionPlanItem | null>(null);
+  const [savingPlan, setSavingPlan] = useState(false);
+  const [deletingPlanId, setDeletingPlanId] = useState<string | null>(null);
+
+  const [pCode, setPCode] = useState('');
+  const [pTier, setPTier] = useState<SubscriptionPlan>('pro');
+  const [pNameFa, setPNameFa] = useState('');
+  const [pNameEn, setPNameEn] = useState('');
+  const [pDescFa, setPDescFa] = useState('');
+  const [pDescEn, setPDescEn] = useState('');
+  const [pBadgeFa, setPBadgeFa] = useState('');
+  const [pBadgeEn, setPBadgeEn] = useState('');
+  const [pMonthlyIrt, setPMonthlyIrt] = useState('890000');
+  const [pAnnualIrt, setPAnnualIrt] = useState('8900000');
+  const [pMonthlyUsd, setPMonthlyUsd] = useState('19');
+  const [pAnnualUsd, setPAnnualUsd] = useState('190');
+  const [pMonthlyEur, setPMonthlyEur] = useState('18');
+  const [pAnnualEur, setPAnnualEur] = useState('180');
+  const [pMaxSeats, setPMaxSeats] = useState('15');
+  const [pTrialDays, setPTrialDays] = useState('14');
+  const [pDesktopOnline, setPDesktopOnline] = useState(true);
+  const [pCloudSync, setPCloudSync] = useState(true);
+  const [pStorefront, setPStorefront] = useState(true);
+  const [pIsActive, setPIsActive] = useState(true);
+  const [pIsFeatured, setPIsFeatured] = useState(false);
+  const [pSortOrder, setPSortOrder] = useState('25');
+  const [pFeaturesFaText, setPFeaturesFaText] = useState('');
+  const [pFeaturesEnText, setPFeaturesEnText] = useState('');
+
+  // Gateway Inline Form Drafts
+  const [gwDrafts, setGwDrafts] = useState<
+    Record<
+      PlatformPaymentProvider,
+      {
+        enabled: boolean;
+        sandbox: boolean;
+        labelFa: string;
+        labelEn: string;
+        merchantId: string;
+        secretKey: string;
+        webhookSecret: string;
+      }
+    >
+  >({
+    zibal: {
+      enabled: true,
+      sandbox: true,
+      labelFa: 'درگاه پرداخت زیبال (تومان - شتاب)',
+      labelEn: 'Zibal Gateway (Iran / IRT)',
+      merchantId: '',
+      secretKey: '',
+      webhookSecret: '',
+    },
+    stripe: {
+      enabled: true,
+      sandbox: true,
+      labelFa: 'استرایپ (پرداخت ارزی کارت بانکی)',
+      labelEn: 'Stripe Checkout (Cards · USD / EUR)',
+      merchantId: '',
+      secretKey: '',
+      webhookSecret: '',
+    },
+    paypal: {
+      enabled: true,
+      sandbox: true,
+      labelFa: 'پی‌پال (پرداخت بین‌المللی)',
+      labelEn: 'PayPal Checkout (USD / EUR)',
+      merchantId: '',
+      secretKey: '',
+      webhookSecret: '',
+    },
+  });
+  const [savingGw, setSavingGw] = useState<PlatformPaymentProvider | null>(null);
+
+  const hydrateGatewayDrafts = (gateways: PlatformPaymentGatewayItem[]) => {
+    setGwDrafts((prev) => {
+      const next = { ...prev };
+      for (const gw of gateways) {
+        next[gw.provider] = {
+          enabled: gw.enabled,
+          sandbox: gw.sandbox,
+          labelFa: gw.labelFa,
+          labelEn: gw.labelEn,
+          merchantId: '',
+          secretKey: '',
+          webhookSecret: '',
+        };
+      }
+      return next;
+    });
+  };
+
+  const loadBilling = useCallback(async () => {
+    if (!authToken) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await apiGetPlatformBilling(authToken);
+      setBilling(data);
+      hydrateGatewayDrafts(data.gateways);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to load platform plans & payment gateways.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [authToken]);
+
+  useEffect(() => {
+    void loadBilling();
+  }, [loadBilling]);
+
+  const openCreatePlan = () => {
+    setEditingPlan(null);
+    setPCode('');
+    setPTier('pro');
+    setPNameFa('');
+    setPNameEn('');
+    setPDescFa('');
+    setPDescEn('');
+    setPBadgeFa('');
+    setPBadgeEn('');
+    setPMonthlyIrt('1490000');
+    setPAnnualIrt('14900000');
+    setPMonthlyUsd('29');
+    setPAnnualUsd('290');
+    setPMonthlyEur('27');
+    setPAnnualEur('270');
+    setPMaxSeats('25');
+    setPTrialDays('14');
+    setPDesktopOnline(true);
+    setPCloudSync(true);
+    setPStorefront(true);
+    setPIsActive(true);
+    setPIsFeatured(false);
+    setPSortOrder(String(((billing?.plans.length ?? 3) + 1) * 10));
+    setPFeaturesFaText(
+      'ذخیره‌سازی آنلاین ابری پیش‌فرض\nانتقال دیتا به دسکتاپ آفلاین\nفروشگاه اینترنتی و پورتال مشتری',
+    );
+    setPFeaturesEnText(
+      'Cloud-first online storage by default\nCloud-to-Local desktop data migration\nOnline storefront & customer portal',
+    );
+    setError(null);
+    setSuccess(null);
+    setPlanModalOpen(true);
+  };
+
+  const openEditPlan = (plan: SubscriptionPlanItem) => {
+    setEditingPlan(plan);
+    setPCode(plan.code);
+    setPTier(plan.tier);
+    setPNameFa(plan.nameFa);
+    setPNameEn(plan.nameEn);
+    setPDescFa(plan.descriptionFa);
+    setPDescEn(plan.descriptionEn);
+    setPBadgeFa(plan.badgeFa ?? '');
+    setPBadgeEn(plan.badgeEn ?? '');
+    setPMonthlyIrt(String(plan.priceMonthlyIrt));
+    setPAnnualIrt(String(plan.priceAnnualIrt));
+    setPMonthlyUsd(String(plan.priceMonthlyUsdCents / 100));
+    setPAnnualUsd(String(plan.priceAnnualUsdCents / 100));
+    setPMonthlyEur(String(plan.priceMonthlyEurCents / 100));
+    setPAnnualEur(String(plan.priceAnnualEurCents / 100));
+    setPMaxSeats(String(plan.maxSeats));
+    setPTrialDays(String(plan.trialDays));
+    setPDesktopOnline(plan.allowsDesktopOnline);
+    setPCloudSync(plan.allowsCloudSync);
+    setPStorefront(plan.allowsStorefront);
+    setPIsActive(plan.isActive);
+    setPIsFeatured(plan.isFeatured);
+    setPSortOrder(String(plan.sortOrder));
+    setPFeaturesFaText(plan.featuresFa.join('\n'));
+    setPFeaturesEnText(plan.featuresEn.join('\n'));
+    setError(null);
+    setSuccess(null);
+    setPlanModalOpen(true);
+  };
+
+  const handleSavePlan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken) return;
+    setSavingPlan(true);
+    setError(null);
+    setSuccess(null);
+
+    const payload = {
+      code: editingPlan ? undefined : pCode.trim() || undefined,
+      tier: pTier,
+      nameFa: pNameFa.trim(),
+      nameEn: pNameEn.trim(),
+      descriptionFa: pDescFa.trim(),
+      descriptionEn: pDescEn.trim(),
+      badgeFa: pBadgeFa.trim() || null,
+      badgeEn: pBadgeEn.trim() || null,
+      priceMonthlyIrt: Math.max(0, Math.round(Number(pMonthlyIrt) || 0)),
+      priceAnnualIrt: Math.max(0, Math.round(Number(pAnnualIrt) || 0)),
+      priceMonthlyUsdCents: Math.max(0, Math.round((Number(pMonthlyUsd) || 0) * 100)),
+      priceAnnualUsdCents: Math.max(0, Math.round((Number(pAnnualUsd) || 0) * 100)),
+      priceMonthlyEurCents: Math.max(0, Math.round((Number(pMonthlyEur) || 0) * 100)),
+      priceAnnualEurCents: Math.max(0, Math.round((Number(pAnnualEur) || 0) * 100)),
+      maxSeats: Math.max(1, Math.round(Number(pMaxSeats) || 3)),
+      trialDays: Math.max(0, Math.round(Number(pTrialDays) || 0)),
+      allowsDesktopOnline: pDesktopOnline,
+      allowsCloudSync: pCloudSync,
+      allowsStorefront: pStorefront,
+      isActive: pIsActive,
+      isFeatured: pIsFeatured,
+      sortOrder: Math.max(0, Math.round(Number(pSortOrder) || 0)),
+      featuresFa: pFeaturesFaText
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean),
+      featuresEn: pFeaturesEnText
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean),
+    };
+
+    try {
+      const res = editingPlan
+        ? await apiUpdatePlatformPlan(authToken, editingPlan.id, payload)
+        : await apiCreatePlatformPlan(authToken, payload);
+      setBilling((prev) => (prev ? { ...prev, plans: res.plans } : prev));
+      setPlanModalOpen(false);
+      setSuccess(
+        editingPlan
+          ? isFa
+            ? 'پلن اشتراک با موفقیت به‌روزرسانی شد.'
+            : 'Subscription plan updated.'
+          : isFa
+            ? 'پلن جدید با موفقیت تعریف شد.'
+            : 'New subscription plan created.',
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Failed to save subscription plan.',
+      );
+    } finally {
+      setSavingPlan(false);
+    }
+  };
+
+  const handleDeletePlan = async (plan: SubscriptionPlanItem) => {
+    if (!authToken || plan.isSystem) return;
+    setDeletingPlanId(plan.id);
+    setError(null);
+    setSuccess(null);
+    try {
+      const res = await apiDeletePlatformPlan(authToken, plan.id);
+      setBilling((prev) => (prev ? { ...prev, plans: res.plans } : prev));
+      setSuccess(isFa ? 'پلن حذف یا غیرفعال شد.' : 'Plan removed or deactivated.');
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Failed to delete subscription plan.',
+      );
+    } finally {
+      setDeletingPlanId(null);
+    }
+  };
+
+  const handleSaveGateway = async (
+    provider: PlatformPaymentProvider,
+    clearCredentials = false,
+  ) => {
+    if (!authToken) return;
+    const draft = gwDrafts[provider];
+    setSavingGw(provider);
+    setError(null);
+    setSuccess(null);
+    try {
+      const res = await apiUpdatePlatformGateway(authToken, provider, {
+        enabled: draft.enabled,
+        sandbox: draft.sandbox,
+        labelFa: draft.labelFa.trim(),
+        labelEn: draft.labelEn.trim(),
+        merchantId: clearCredentials ? undefined : draft.merchantId.trim() || undefined,
+        secretKey: clearCredentials ? undefined : draft.secretKey.trim() || undefined,
+        webhookSecret: clearCredentials
+          ? undefined
+          : draft.webhookSecret.trim() || undefined,
+        clearCredentials,
+      });
+      setBilling((prev) => (prev ? { ...prev, gateways: res.gateways } : prev));
+      hydrateGatewayDrafts(res.gateways);
+      setSuccess(
+        isFa
+          ? `تنظیمات درگاه ${provider.toUpperCase()} با موفقیت ذخیره و رمزنگاری شد.`
+          : `${provider.toUpperCase()} gateway settings saved and encrypted.`,
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Failed to save payment gateway.',
+      );
+    } finally {
+      setSavingGw(null);
+    }
+  };
+
+  if (loading && !billing) {
+    return (
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-8 flex items-center gap-2 text-[13.5px] text-[#6e6e73]">
+        <Loader2 className="w-4 h-4 animate-spin text-[#0071e3]" />
+        <span>
+          {isFa
+            ? 'در حال بارگذاری پلن‌ها و درگاه‌های پرداخت...'
+            : 'Loading subscription plans & payment gateways...'}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {error && (
+        <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px]">
+          {translateError(locale, error)}
+        </div>
+      )}
+      {success && (
+        <div className="p-3.5 text-[13px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-[14px] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{success}</span>
+          </div>
+          <button type="button" onClick={() => setSuccess(null)}>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* VIEW A: Subscription Plans & Dual-Market Pricing Studio */}
+      {view === 'plans' && billing && (
+        <div className="space-y-5">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f] flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#0071e3]" />
+                <span>
+                  {isFa
+                    ? 'تعریف پلن‌های اشتراک و قیمت‌گذاری دوگانه (بازار ایران و جهانی)'
+                    : 'Subscription Plans & Dual-Market Pricing (Iran IRT + Global USD/EUR)'}
+                </span>
+              </h3>
+              <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                {isFa
+                  ? 'قیمت هر پلن را همزمان به تومان (زیبال) و دلار/یورو (Stripe و PayPal) به‌صورت ماهانه و سالانه تعریف کنید.'
+                  : 'Configure monthly & annual pricing in Iranian Toman (Zibal) and Global USD/EUR (Stripe & PayPal).'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={openCreatePlan}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{isFa ? 'تعریف پلن جدید' : 'Add New Plan'}</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {billing.plans.map((plan) => (
+              <div
+                key={plan.id}
+                className={`bg-white rounded-[20px] p-6 border flex flex-col justify-between gap-5 ${
+                  plan.isFeatured
+                    ? 'border-[#0071e3] shadow-[0_8px_28px_rgba(0,113,227,0.08)]'
+                    : 'border-[#d2d2d7]/70'
+                } ${!plan.isActive ? 'opacity-65' : ''}`}
+              >
+                <div className="space-y-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+                          {isFa ? plan.nameFa : plan.nameEn}
+                        </span>
+                        {(isFa ? plan.badgeFa : plan.badgeEn) && (
+                          <span className="px-2 py-0.5 text-[10.5px] font-semibold rounded-full bg-[#0071e3]/10 text-[#0071e3]">
+                            {isFa ? plan.badgeFa : plan.badgeEn}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11.5px] font-mono text-[#86868b] mt-0.5">
+                        code: {plan.code} · tier: {plan.tier}
+                        {!plan.isActive && ` · ${isFa ? 'غیرفعال' : 'inactive'}`}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditPlan(plan)}
+                        title={isFa ? 'ویرایش پلن' : 'Edit plan'}
+                        className="p-2 rounded-full text-[#424245] hover:bg-[#f5f5f7] hover:text-[#0071e3]"
+                      >
+                        <Edit3 className="w-4 h-4" />
+                      </button>
+                      {!plan.isSystem && (
+                        <button
+                          type="button"
+                          disabled={deletingPlanId === plan.id}
+                          onClick={() => void handleDeletePlan(plan)}
+                          title={isFa ? 'حذف پلن' : 'Delete plan'}
+                          className="p-2 rounded-full text-[#6e6e73] hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <p className="text-[12.5px] text-[#6e6e73] leading-relaxed">
+                    {isFa ? plan.descriptionFa : plan.descriptionEn}
+                  </p>
+
+                  {/* Dual-Market Price Boxes */}
+                  <div className="space-y-2.5">
+                    <div className="p-3.5 rounded-[14px] bg-[#f5f5f7] border border-[#e5e5ea] space-y-1">
+                      <div className="text-[11px] font-semibold text-[#6e6e73] flex items-center justify-between">
+                        <span>{isFa ? 'بازار فارسی (تومان · زیبال)' : 'Persian Market (IRT · Zibal)'}</span>
+                        <span className="font-mono text-[10.5px]">IRT</span>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-[15px] font-semibold text-[#1d1d1f] tabular-nums">
+                          {formatBillingAmount(plan.priceMonthlyIrt, 'IRT', isFa)}
+                          {plan.priceMonthlyIrt > 0 && (
+                            <span className="text-[11.5px] font-normal text-[#6e6e73]">
+                              /{isFa ? 'ماه' : 'mo'}
+                            </span>
+                          )}
+                        </span>
+                        {plan.priceAnnualIrt > 0 && (
+                          <span className="text-[11.5px] text-[#0071e3] font-medium tabular-nums">
+                            {formatBillingAmount(plan.priceAnnualIrt, 'IRT', isFa)}/{isFa ? 'سال' : 'yr'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 rounded-[14px] bg-[#f5f5f7] border border-[#e5e5ea] space-y-1">
+                      <div className="text-[11px] font-semibold text-[#6e6e73] flex items-center justify-between">
+                        <span className="flex items-center gap-1">
+                          <Globe className="w-3 h-3" />
+                          {isFa ? 'بازار جهانی (Stripe / PayPal)' : 'Global Market (Stripe / PayPal)'}
+                        </span>
+                        <span className="font-mono text-[10.5px]">USD / EUR</span>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-[15px] font-semibold text-[#1d1d1f] tabular-nums">
+                          {formatBillingAmount(plan.priceMonthlyUsdCents, 'USD', isFa)}
+                          {plan.priceMonthlyUsdCents > 0 && (
+                            <span className="text-[11.5px] font-normal text-[#6e6e73]">
+                              /{isFa ? 'ماه' : 'mo'}
+                            </span>
+                          )}
+                        </span>
+                        {plan.priceAnnualUsdCents > 0 && (
+                          <span className="text-[11.5px] text-[#0071e3] font-medium tabular-nums">
+                            {formatBillingAmount(plan.priceAnnualUsdCents, 'USD', isFa)}/{isFa ? 'سال' : 'yr'}
+                          </span>
+                        )}
+                      </div>
+                      {(plan.priceMonthlyEurCents > 0 || plan.priceAnnualEurCents > 0) && (
+                        <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
+                          EUR: {formatBillingAmount(plan.priceMonthlyEurCents, 'EUR', isFa)}/mo ·{' '}
+                          {formatBillingAmount(plan.priceAnnualEurCents, 'EUR', isFa)}/yr
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Quotas & Entitlements */}
+                  <div className="flex flex-wrap gap-1.5 text-[11px]">
+                    <span className="px-2.5 py-1 rounded-full bg-[#f5f5f7] text-[#1d1d1f] font-medium">
+                      {isFa ? `تا ${plan.maxSeats} کاربر` : `Up to ${plan.maxSeats} seats`}
+                    </span>
+                    {plan.allowsDesktopOnline && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-medium">
+                        <Cloud className="w-3 h-3" />
+                        {isFa ? 'دسکتاپ ابری (پیش‌فرض)' : 'Desktop Cloud Default'}
+                      </span>
+                    )}
+                    {plan.allowsStorefront && (
+                      <span className="px-2.5 py-1 rounded-full bg-[#0071e3]/10 text-[#0071e3] font-medium">
+                        {isFa ? 'فروشگاه آنلاین' : 'Storefront'}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Features */}
+                  <ul className="space-y-1.5 pt-1">
+                    {(isFa ? plan.featuresFa : plan.featuresEn).slice(0, 5).map((feat, idx) => (
+                      <li
+                        key={idx}
+                        className="flex items-start gap-2 text-[12px] text-[#424245]"
+                      >
+                        <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                        <span>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => openEditPlan(plan)}
+                  className="w-full py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b]"
+                >
+                  {isFa ? 'ویرایش قیمت و امکانات' : 'Edit Pricing & Features'}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* VIEW B: Platform Payment Gateways (Zibal, Stripe, PayPal) + Billing Ledger */}
+      {view === 'gateways' && billing && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {billing.gateways.map((gw) => {
+              const draft = gwDrafts[gw.provider];
+              const isZibal = gw.provider === 'zibal';
+              const isStripe = gw.provider === 'stripe';
+              const isPayPal = gw.provider === 'paypal';
+              const busy = savingGw === gw.provider;
+
+              return (
+                <div
+                  key={gw.provider}
+                  className="bg-white border border-[#d2d2d7]/70 rounded-[20px] p-6 space-y-4 flex flex-col justify-between"
+                >
+                  <div className="space-y-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <div
+                          className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                            isZibal
+                              ? 'bg-indigo-50 text-indigo-700'
+                              : isStripe
+                                ? 'bg-[#0071e3]/10 text-[#0071e3]'
+                                : 'bg-amber-50 text-amber-700'
+                          }`}
+                        >
+                          <CreditCard className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <div className="font-display text-[15.5px] font-semibold text-[#1d1d1f]">
+                            {isZibal
+                              ? isFa
+                                ? 'زیبال (Zibal)'
+                                : 'Zibal'
+                              : isStripe
+                                ? 'Stripe'
+                                : 'PayPal'}
+                          </div>
+                          <div className="text-[11.5px] text-[#6e6e73]">
+                            {isZibal
+                              ? isFa
+                                ? 'بازار فارسی · تومان (IRT)'
+                                : 'Persian Market · IRT (Toman)'
+                              : isFa
+                                ? 'بازار جهانی · USD / EUR'
+                                : 'Global Market · USD / EUR'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setGwDrafts((prev) => ({
+                            ...prev,
+                            [gw.provider]: {
+                              ...prev[gw.provider],
+                              enabled: !prev[gw.provider].enabled,
+                            },
+                          }))
+                        }
+                        className={`px-3 py-1 text-[11.5px] font-semibold rounded-full transition-colors ${
+                          draft.enabled
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-[#f5f5f7] text-[#6e6e73] border border-[#d2d2d7]'
+                        }`}
+                      >
+                        {draft.enabled
+                          ? isFa
+                            ? 'فعال'
+                            : 'Enabled'
+                          : isFa
+                            ? 'غیرفعال'
+                            : 'Disabled'}
+                      </button>
+                    </div>
+
+                    {/* Mode Switcher: Sandbox vs Live */}
+                    <div className="inline-flex w-full p-1 bg-[#f5f5f7] rounded-full">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setGwDrafts((prev) => ({
+                            ...prev,
+                            [gw.provider]: { ...prev[gw.provider], sandbox: true },
+                          }))
+                        }
+                        className={`flex-1 py-1.5 text-[12px] font-medium rounded-full transition-all ${
+                          draft.sandbox
+                            ? 'bg-white text-[#1d1d1f] shadow-sm'
+                            : 'text-[#6e6e73]'
+                        }`}
+                      >
+                        {isFa ? 'آزمایشی (Sandbox)' : 'Sandbox Test'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setGwDrafts((prev) => ({
+                            ...prev,
+                            [gw.provider]: { ...prev[gw.provider], sandbox: false },
+                          }))
+                        }
+                        className={`flex-1 py-1.5 text-[12px] font-medium rounded-full transition-all ${
+                          !draft.sandbox
+                            ? 'bg-[#1d1d1f] text-white shadow-sm'
+                            : 'text-[#6e6e73]'
+                        }`}
+                      >
+                        {isFa ? 'عملیاتی (Live)' : 'Live Production'}
+                      </button>
+                    </div>
+
+                    {/* Credential Status Chips */}
+                    <div className="flex flex-wrap gap-1.5 text-[11px]">
+                      {gw.merchantIdPreview && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-mono">
+                          <KeyRound className="w-3 h-3" />
+                          {gw.merchantIdPreview}
+                        </span>
+                      )}
+                      {gw.hasSecretKey && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
+                          <ShieldCheck className="w-3 h-3" />
+                          {isFa ? 'کلید محرمانه رمزنگاری‌شده' : 'Secret Encrypted'}
+                        </span>
+                      )}
+                      {gw.envConfigured && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#0071e3]/10 text-[#0071e3] font-medium">
+                          ENV Active
+                        </span>
+                      )}
+                      {!gw.hasMerchantId && !gw.hasSecretKey && !gw.envConfigured && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800">
+                          {isFa
+                            ? 'شبیه‌ساز تست داخلی (Sandbox)'
+                            : 'Local Sandbox Simulator'}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Gateway Credential Inputs */}
+                    <div className="space-y-2.5 pt-1">
+                      <div>
+                        <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                          {isZibal
+                            ? isFa
+                              ? 'کد پذیرنده زیبال (Merchant ID)'
+                              : 'Zibal Merchant ID'
+                            : isStripe
+                              ? isFa
+                                ? 'کلید عمومی استرایپ (اختیاری)'
+                                : 'Stripe Publishable Key (Optional)'
+                              : isFa
+                                ? 'شناسه کلاینت پی‌پال (PayPal Client ID)'
+                                : 'PayPal Client ID'}
+                        </label>
+                        <input
+                          dir="ltr"
+                          value={draft.merchantId}
+                          onChange={(e) =>
+                            setGwDrafts((prev) => ({
+                              ...prev,
+                              [gw.provider]: {
+                                ...prev[gw.provider],
+                                merchantId: e.target.value,
+                              },
+                            }))
+                          }
+                          placeholder={
+                            gw.merchantIdPreview ||
+                            (isZibal
+                              ? 'zibal / merchant-key'
+                              : isStripe
+                                ? 'pk_live_...'
+                                : 'AeA1QIZXiflr1...')
+                          }
+                          className="w-full px-3.5 py-2 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                        />
+                      </div>
+
+                      {(isStripe || isPayPal) && (
+                        <div>
+                          <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                            {isStripe
+                              ? isFa
+                                ? 'کلید محرمانه استرایپ (Stripe Secret Key)'
+                                : 'Stripe Secret Key'
+                              : isFa
+                                ? 'کلید محرمانه پی‌پال (PayPal Client Secret)'
+                                : 'PayPal Client Secret'}
+                          </label>
+                          <input
+                            type="password"
+                            dir="ltr"
+                            value={draft.secretKey}
+                            onChange={(e) =>
+                              setGwDrafts((prev) => ({
+                                ...prev,
+                                [gw.provider]: {
+                                  ...prev[gw.provider],
+                                  secretKey: e.target.value,
+                                },
+                              }))
+                            }
+                            placeholder={
+                              gw.hasSecretKey
+                                ? '•••••••••••••••• (stored)'
+                                : isStripe
+                                  ? 'sk_live_... or sk_test_...'
+                                  : 'PayPal Secret'
+                            }
+                            className="w-full px-3.5 py-2 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-2 border-t border-[#f5f5f7]">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleSaveGateway(gw.provider, false)}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-[12.5px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60"
+                    >
+                      {busy ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Save className="w-3.5 h-3.5" />
+                      )}
+                      <span>{isFa ? 'ذخیره درگاه' : 'Save Gateway'}</span>
+                    </button>
+                    {(gw.hasMerchantId || gw.hasSecretKey) && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleSaveGateway(gw.provider, true)}
+                        className="px-3 py-2 text-[12px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full hover:bg-rose-100 disabled:opacity-50"
+                      >
+                        {isFa ? 'پاک‌سازی کلید' : 'Clear'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Platform Subscription Payment Ledger */}
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+              <h3 className="font-display text-[15.5px] font-semibold text-[#1d1d1f] flex items-center gap-2">
+                <Receipt className="w-4 h-4 text-[#0071e3]" />
+                <span>
+                  {isFa
+                    ? 'تاریخچه پرداخت‌های اشتراک پلتفرم'
+                    : 'Platform Subscription Payments Ledger'}
+                </span>
+              </h3>
+              <span className="text-[12px] text-[#6e6e73] tabular-nums">
+                {billing.payments.length} {isFa ? 'تراکنش' : 'records'}
+              </span>
+            </div>
+            {billing.payments.length === 0 ? (
+              <div className="p-8 text-center text-[13px] text-[#6e6e73]">
+                {isFa
+                  ? 'هنوز هیچ تراکنش پرداخت اشتراکی ثبت نشده است.'
+                  : 'No subscription payments recorded yet.'}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-[13px]">
+                  <thead>
+                    <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                      <th className="text-start font-medium px-6 py-3">
+                        {isFa ? 'کاربر' : 'Subscriber'}
+                      </th>
+                      <th className="text-start font-medium px-4 py-3">
+                        {isFa ? 'پلن و دوره' : 'Plan & Cycle'}
+                      </th>
+                      <th className="text-start font-medium px-4 py-3">
+                        {isFa ? 'درگاه' : 'Gateway'}
+                      </th>
+                      <th className="text-end font-medium px-4 py-3">
+                        {isFa ? 'مبلغ' : 'Amount'}
+                      </th>
+                      <th className="text-start font-medium px-4 py-3">
+                        {isFa ? 'وضعیت' : 'Status'}
+                      </th>
+                      <th className="text-start font-medium px-6 py-3">
+                        {isFa ? 'کد رهگیری / تاریخ' : 'Ref / Date'}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#f5f5f7]">
+                    {billing.payments.map((tx) => (
+                      <tr key={tx.id} className="hover:bg-[#f5f5f7]/60">
+                        <td className="px-6 py-3">
+                          <div className="font-medium text-[#1d1d1f]">
+                            {tx.userName || tx.userId}
+                          </div>
+                          {tx.userEmail && (
+                            <div className="text-[11.5px] font-mono text-[#6e6e73]">
+                              {tx.userEmail}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="font-medium text-[#1d1d1f] uppercase">
+                            {tx.planCode}
+                          </span>
+                          <span className="text-[11.5px] text-[#6e6e73] ms-1.5">
+                            ({tx.billingCycle === 'annual' ? (isFa ? 'سالانه' : 'Annual') : isFa ? 'ماهانه' : 'Monthly'})
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="px-2.5 py-0.5 text-[11.5px] font-medium rounded-full bg-[#f5f5f7] text-[#1d1d1f] uppercase">
+                            {tx.provider}
+                          </span>
+                          {tx.sandbox && (
+                            <span className="text-[10.5px] text-amber-700 ms-1">
+                              (test)
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-end font-semibold tabular-nums text-[#1d1d1f]">
+                          {formatBillingAmount(tx.amountMinor, tx.currency, isFa)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex px-2.5 py-0.5 text-[11.5px] font-medium rounded-full ${
+                              tx.status === 'paid'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : tx.status === 'pending'
+                                  ? 'bg-amber-50 text-amber-700'
+                                  : 'bg-rose-50 text-rose-700'
+                            }`}
+                          >
+                            {tx.status === 'paid'
+                              ? isFa
+                                ? 'موفق'
+                                : 'Paid'
+                              : tx.status === 'pending'
+                                ? isFa
+                                  ? 'در انتظار'
+                                  : 'Pending'
+                                : tx.status === 'cancelled'
+                                  ? isFa
+                                    ? 'لغو شده'
+                                    : 'Cancelled'
+                                  : isFa
+                                    ? 'ناموفق'
+                                    : 'Failed'}
+                          </span>
+                        </td>
+                        <td className="px-6 py-3 text-[12px] text-[#6e6e73] tabular-nums">
+                          {tx.refId && <div className="font-mono">{tx.refId}</div>}
+                          <div>{formatDate(tx.createdAt, calendar, locale)}</div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Create / Edit Subscription Plan */}
+      {planModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-[22px] max-w-2xl w-full p-6 sm:p-7 space-y-5 shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f] flex items-center gap-2">
+                  <Crown className="w-5 h-5 text-[#0071e3]" />
+                  <span>
+                    {editingPlan
+                      ? isFa
+                        ? `ویرایش پلن (${editingPlan.nameFa})`
+                        : `Edit Plan (${editingPlan.nameEn})`
+                      : isFa
+                        ? 'تعریف پلن اشتراک جدید'
+                        : 'Create Subscription Plan'}
+                  </span>
+                </h3>
+                <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                  {isFa
+                    ? 'قیمت‌گذاری همزمان به تومان (زیبال) و ارز جهانی (Stripe / PayPal)'
+                    : 'Dual-market pricing in Iranian Toman (Zibal) and Global USD / EUR (Stripe / PayPal)'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPlanModalOpen(false)}
+                className="p-1.5 rounded-full hover:bg-[#f5f5f7] text-[#6e6e73]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSavePlan} className="space-y-5">
+              {/* Identity */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'کد یکتا (Slug)' : 'Plan Code'}
+                  </label>
+                  <input
+                    dir="ltr"
+                    required
+                    disabled={Boolean(editingPlan)}
+                    value={pCode}
+                    onChange={(e) => setPCode(e.target.value)}
+                    placeholder="pro-plus"
+                    className="w-full px-3.5 py-2 text-[13px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] disabled:opacity-60"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'سطح دسترسی (Tier)' : 'Entitlement Tier'}
+                  </label>
+                  <select
+                    value={pTier}
+                    onChange={(e) => {
+                      const next = e.target.value as SubscriptionPlan;
+                      setPTier(next);
+                      if (next !== 'free') {
+                        setPDesktopOnline(true);
+                        setPCloudSync(true);
+                      }
+                    }}
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                  >
+                    <option value="free">{isFa ? 'رایگان (Free)' : 'Free'}</option>
+                    <option value="pro">{isFa ? 'پرو (Pro)' : 'Pro'}</option>
+                    <option value="enterprise">
+                      {isFa ? 'سازمانی (Enterprise)' : 'Enterprise'}
+                    </option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'ترتیب نمایش' : 'Sort Order'}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={1000}
+                    value={pSortOrder}
+                    onChange={(e) => setPSortOrder(e.target.value)}
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'نام پلن (فارسی)' : 'Plan Name (Persian)'}
+                  </label>
+                  <input
+                    required
+                    value={pNameFa}
+                    onChange={(e) => setPNameFa(e.target.value)}
+                    placeholder="حرفه‌ای پلاس"
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'نام پلن (انگلیسی / جهانی)' : 'Plan Name (Global EN)'}
+                  </label>
+                  <input
+                    required
+                    dir="ltr"
+                    value={pNameEn}
+                    onChange={(e) => setPNameEn(e.target.value)}
+                    placeholder="Pro Plus"
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'توضیح کوتاه (فارسی)' : 'Description (Persian)'}
+                  </label>
+                  <input
+                    value={pDescFa}
+                    onChange={(e) => setPDescFa(e.target.value)}
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'توضیح کوتاه (انگلیسی)' : 'Description (English)'}
+                  </label>
+                  <input
+                    dir="ltr"
+                    value={pDescEn}
+                    onChange={(e) => setPDescEn(e.target.value)}
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'برچسب نمایشی فارسی (اختیاری)' : 'Badge (Persian, optional)'}
+                  </label>
+                  <input
+                    value={pBadgeFa}
+                    onChange={(e) => setPBadgeFa(e.target.value)}
+                    placeholder="محبوب‌ترین"
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'برچسب نمایشی انگلیسی (اختیاری)' : 'Badge (English, optional)'}
+                  </label>
+                  <input
+                    dir="ltr"
+                    value={pBadgeEn}
+                    onChange={(e) => setPBadgeEn(e.target.value)}
+                    placeholder="Most Popular"
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                  />
+                </div>
+              </div>
+
+              {/* Dual-Market Pricing Section */}
+              <div className="p-4 rounded-[16px] bg-[#f5f5f7] border border-[#e5e5ea] space-y-4">
+                <div className="text-[13px] font-semibold text-[#1d1d1f]">
+                  {isFa
+                    ? 'قیمت‌گذاری بازار فارسی‌زبان (تومان · درگاه زیبال)'
+                    : 'Persian Market Pricing (Toman / IRT · Zibal)'}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                      {isFa ? 'قیمت ماهانه (تومان)' : 'Monthly Price (IRT Toman)'}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      dir="ltr"
+                      value={pMonthlyIrt}
+                      onChange={(e) => setPMonthlyIrt(e.target.value)}
+                      className="w-full px-3.5 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                      {isFa ? 'قیمت سالانه (تومان)' : 'Annual Price (IRT Toman)'}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      dir="ltr"
+                      value={pAnnualIrt}
+                      onChange={(e) => setPAnnualIrt(e.target.value)}
+                      className="w-full px-3.5 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-[#d2d2d7]/60 text-[13px] font-semibold text-[#1d1d1f]">
+                  {isFa
+                    ? 'قیمت‌گذاری بازار جهانی (دلار و یورو · Stripe و PayPal)'
+                    : 'Global Market Pricing (USD & EUR · Stripe & PayPal)'}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                      Monthly USD ($)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min={0}
+                      dir="ltr"
+                      value={pMonthlyUsd}
+                      onChange={(e) => setPMonthlyUsd(e.target.value)}
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                      Annual USD ($)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min={0}
+                      dir="ltr"
+                      value={pAnnualUsd}
+                      onChange={(e) => setPAnnualUsd(e.target.value)}
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                      Monthly EUR (€)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min={0}
+                      dir="ltr"
+                      value={pMonthlyEur}
+                      onChange={(e) => setPMonthlyEur(e.target.value)}
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                      Annual EUR (€)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min={0}
+                      dir="ltr"
+                      value={pAnnualEur}
+                      onChange={(e) => setPAnnualEur(e.target.value)}
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Quotas & Toggles */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'سقف تعداد کاربران (Seats)' : 'Max Active Seats'}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={10000}
+                    value={pMaxSeats}
+                    onChange={(e) => setPMaxSeats(e.target.value)}
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'دوره آزمایشی رایگان (روز)' : 'Free Trial Days'}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={365}
+                    value={pTrialDays}
+                    onChange={(e) => setPTrialDays(e.target.value)}
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[12.5px]">
+                <label className="flex items-center gap-2 p-2.5 rounded-[12px] bg-[#f5f5f7]/70 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={pDesktopOnline}
+                    onChange={(e) => setPDesktopOnline(e.target.checked)}
+                    className="rounded"
+                  />
+                  <span>
+                    {isFa
+                      ? 'دسترسی آنلاین ابری دسکتاپ (پیش‌فرض کلود)'
+                      : 'Desktop Online Cloud Mode (Cloud-default)'}
+                  </span>
+                </label>
+                <label className="flex items-center gap-2 p-2.5 rounded-[12px] bg-[#f5f5f7]/70 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={pCloudSync}
+                    onChange={(e) => setPCloudSync(e.target.checked)}
+                    className="rounded"
+                  />
+                  <span>
+                    {isFa ? 'انتقال دیتا بین کلود و محلی' : 'Cloud-to-Local Data Migration'}
+                  </span>
+                </label>
+                <label className="flex items-center gap-2 p-2.5 rounded-[12px] bg-[#f5f5f7]/70 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={pStorefront}
+                    onChange={(e) => setPStorefront(e.target.checked)}
+                    className="rounded"
+                  />
+                  <span>
+                    {isFa ? 'فروشگاه اینترنتی و سایت‌ساز' : 'Online Storefront & Website'}
+                  </span>
+                </label>
+                <label className="flex items-center gap-2 p-2.5 rounded-[12px] bg-[#f5f5f7]/70 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={pIsFeatured}
+                    onChange={(e) => setPIsFeatured(e.target.checked)}
+                    className="rounded"
+                  />
+                  <span>{isFa ? 'نمایش به‌عنوان پلن پیشنهادی' : 'Highlight as Featured'}</span>
+                </label>
+                <label className="flex items-center gap-2 p-2.5 rounded-[12px] bg-[#f5f5f7]/70 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={pIsActive}
+                    onChange={(e) => setPIsActive(e.target.checked)}
+                    className="rounded"
+                  />
+                  <span>{isFa ? 'فعال و قابل خرید توسط کاربران' : 'Active & Purchasable'}</span>
+                </label>
+              </div>
+
+              {/* Feature lists */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'لیست امکانات فارسی (هر خط یک مورد)' : 'Features (Persian, 1 per line)'}
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={pFeaturesFaText}
+                    onChange={(e) => setPFeaturesFaText(e.target.value)}
+                    className="w-full px-3.5 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                    {isFa ? 'لیست امکانات انگلیسی (هر خط یک مورد)' : 'Features (English, 1 per line)'}
+                  </label>
+                  <textarea
+                    rows={4}
+                    dir="ltr"
+                    value={pFeaturesEnText}
+                    onChange={(e) => setPFeaturesEnText(e.target.value)}
+                    className="w-full px-3.5 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#f5f5f7]">
+                <button
+                  type="button"
+                  onClick={() => setPlanModalOpen(false)}
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full"
+                >
+                  {isFa ? 'انصراف' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingPlan}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60"
+                >
+                  {savingPlan && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{isFa ? 'ذخیره پلن' : 'Save Plan'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

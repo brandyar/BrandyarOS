@@ -54,6 +54,7 @@ const createCatalogItemSchema = z.object({
   stockOnHand: z.number().int().min(0).max(1_000_000).optional(),
   reorderPoint: z.number().int().min(0).max(100_000).optional(),
   warehouseId: z.string().trim().max(80).optional(),
+  imageUrl: z.string().trim().max(500).nullable().optional(),
 });
 
 const createProductCategorySchema = z.object({
@@ -75,6 +76,7 @@ const updateCatalogItemSchema = z.object({
   unitPriceUsd: z.number().finite().min(0).max(100_000_000).optional(),
   reorderPoint: z.number().int().min(0).max(100_000).optional(),
   isPublished: z.boolean().optional(),
+  imageUrl: z.string().trim().max(500).nullable().optional(),
 });
 
 const bulkCatalogActionSchema = z.object({

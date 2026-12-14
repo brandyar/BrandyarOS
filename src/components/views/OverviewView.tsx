@@ -6,7 +6,7 @@ import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { NavSection } from '../../types/os';
 
 const HERO_IMAGE_PATH =
-  '/src/assets/images/hero_brandyar_workspace_1796713790028.jpg';
+  '/assets/images/hero_brandyar_workspace_1796713790028.jpg';
 
 interface OverviewViewProps {
   onNavigate: (section: NavSection) => void;

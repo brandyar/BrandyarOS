@@ -33,6 +33,8 @@ import { registerGrowthOpsRoutes } from './src/server/routes/growthOpsRoutes.ts'
 import { registerWebsiteRoutes } from './src/server/routes/websiteRoutes.ts';
 import { registerPlatformMcpRoutes } from './src/server/routes/platformMcpRoutes.ts';
 import { registerDesktopRoutes } from './src/server/routes/desktopRoutes.ts';
+import { registerBillingRoutes } from './src/server/routes/billingRoutes.ts';
+import { registerMediaRoutes } from './src/server/routes/mediaRoutes.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -62,11 +64,28 @@ async function startServer() {
     });
   }
 
-  // Allow larger base64 payloads strictly on file upload endpoints; keep all other endpoints capped at 1mb.
+  // Allow larger payloads strictly on file upload & desktop workspace migration import endpoints;
+  // preserve raw Buffer on Stripe webhook for HMAC signature verification; keep all others capped at 1mb.
   const uploadJsonParser = express.json({ limit: '16mb' });
   const defaultJsonParser = express.json({ limit: '1mb' });
+  const stripeWebhookRawParser = express.raw({
+    type: 'application/json',
+    limit: '2mb',
+  });
   app.use((req, res, next) => {
-    if (req.path.startsWith('/api/workspace/files') && req.method === 'POST') {
+    if (
+      req.path === '/api/public/billing/webhook/stripe' &&
+      req.method === 'POST'
+    ) {
+      stripeWebhookRawParser(req, res, next);
+      return;
+    }
+    if (
+      (req.path.startsWith('/api/workspace/files') ||
+        req.path === '/api/workspace/media/upload' ||
+        req.path === '/api/workspace/desktop/import-bundle') &&
+      req.method === 'POST'
+    ) {
       uploadJsonParser(req, res, next);
       return;
     }
@@ -117,6 +136,7 @@ async function startServer() {
       '/api/workspace',
       '/api/workspaces',
       '/api/platform',
+      '/api/billing',
       '/api/mcp',
       '/api/system',
     ],
@@ -146,6 +166,8 @@ async function startServer() {
   registerWebsiteRoutes(app);
   registerPlatformMcpRoutes(app);
   registerDesktopRoutes(app);
+  registerBillingRoutes(app);
+  registerMediaRoutes(app);
 
   // --- Frontend Serving (Vite Middleware in Dev / Static Dist in Prod) + Dynamic Storefront SEO Injection ---
   const tryInjectStorefrontSeo = async (

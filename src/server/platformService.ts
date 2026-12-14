@@ -10,6 +10,7 @@ import {
   organizations,
   platformSettings,
   sessions,
+  subscriptionPlans,
   users,
   workspaces,
 } from '../db/schema.ts';
@@ -621,6 +622,88 @@ export async function getWorkspaceGovernance(workspaceId: string) {
   };
 }
 
+async function enforceOrganizationSeatLimit(
+  organizationId: string,
+  candidateEmail: string,
+  includePendingInvites: boolean,
+): Promise<void> {
+  const [org] = await db
+    .select({
+      id: organizations.id,
+      maxSeats: organizations.maxSeats,
+      subscriptionPlan: organizations.subscriptionPlan,
+      subscriptionPlanId: organizations.subscriptionPlanId,
+    })
+    .from(organizations)
+    .where(eq(organizations.id, organizationId))
+    .limit(1);
+  if (!org) return;
+
+  let seatLimit = Number(org.maxSeats || 0);
+  if (org.subscriptionPlanId) {
+    const [plan] = await db
+      .select({ maxSeats: subscriptionPlans.maxSeats })
+      .from(subscriptionPlans)
+      .where(eq(subscriptionPlans.id, org.subscriptionPlanId))
+      .limit(1);
+    if (plan && Number(plan.maxSeats) > 0) {
+      seatLimit = Math.max(seatLimit, Number(plan.maxSeats));
+    }
+  }
+  if (seatLimit <= 0) {
+    seatLimit =
+      org.subscriptionPlan === 'enterprise'
+        ? 50
+        : org.subscriptionPlan === 'pro'
+          ? 15
+          : 3;
+  }
+
+  // Count distinct active member emails across all workspaces in this organization
+  const activeMembers = await db
+    .select({ email: users.email })
+    .from(memberships)
+    .innerJoin(workspaces, eq(memberships.workspaceId, workspaces.id))
+    .innerJoin(users, eq(memberships.userId, users.id))
+    .where(
+      and(
+        eq(workspaces.organizationId, organizationId),
+        eq(memberships.status, 'active'),
+        eq(users.status, 'active'),
+      ),
+    );
+
+  const occupiedEmails = new Set<string>(
+    activeMembers.map((m) => m.email.trim().toLowerCase()),
+  );
+  const normalizedCandidate = candidateEmail.trim().toLowerCase();
+  if (occupiedEmails.has(normalizedCandidate)) {
+    return;
+  }
+
+  if (includePendingInvites) {
+    const pendingInvs = await db
+      .select({ email: invitations.email })
+      .from(invitations)
+      .where(
+        and(
+          eq(invitations.organizationId, organizationId),
+          eq(invitations.status, 'pending'),
+          gt(invitations.expiresAt, new Date()),
+        ),
+      );
+    for (const inv of pendingInvs) {
+      occupiedEmails.add(inv.email.trim().toLowerCase());
+    }
+  }
+
+  if (occupiedEmails.size >= seatLimit) {
+    throw new Error(
+      `Organization seat limit reached (${seatLimit} seats on your current plan). Upgrade your subscription in Settings > Billing to add more team members.`,
+    );
+  }
+}
+
 export async function createWorkspaceInvitation(
   auth: AuthContext,
   input: { email: string; role: WorkspaceRole },
@@ -659,6 +742,8 @@ export async function createWorkspaceInvitation(
         `Desktop edition seat limit reached (${maxSeats} active users). Upgrade to Cloud / Server edition for unlimited seats.`,
       );
     }
+  } else if (auth.organizationId) {
+    await enforceOrganizationSeatLimit(auth.organizationId, normalizedEmail, true);
   }
 
   const rawToken = crypto.randomBytes(24).toString('base64url');
@@ -999,6 +1084,8 @@ export async function acceptInviteToken(input: {
           `Desktop edition seat limit reached (${maxSeats} active users). Upgrade to Cloud / Server edition for unlimited seats.`,
         );
       }
+    } else if (inv.organizationId) {
+      await enforceOrganizationSeatLimit(inv.organizationId, inv.email, false);
     }
     userId = uid('usr');
     fullName = input.fullName.trim();
@@ -1009,7 +1096,29 @@ export async function acceptInviteToken(input: {
       passwordHash: hashPassword(input.password),
       isPlatformAdmin: false,
       status: 'active',
+      registeredVia: isDesktopEdition() ? 'desktop_offline' : 'web',
     });
+
+    // In Desktop LAN mode, opportunistically mirror new teammate registration to central cloud server
+    // using a short non-blocking timeout so pure-offline office onboarding is never disrupted.
+    if (isDesktopEdition()) {
+      const cloudUrl = getDesktopCloudServerUrl();
+      void fetch(`${cloudUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          fullName,
+          email: inv.email,
+          password: input.password,
+          organizationName: `${fullName} (LAN Team)`,
+          workspaceName: `${fullName} Desktop`,
+          preset: 'iran',
+          includeDemoData: false,
+          registeredVia: 'desktop_offline',
+        }),
+        signal: AbortSignal.timeout(4000),
+      }).catch(() => {});
+    }
   }
 
   await db.transaction(async (tx) => {

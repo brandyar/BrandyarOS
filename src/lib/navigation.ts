@@ -38,6 +38,7 @@ export type FinanceTab =
   | 'ledger';
 export type SettingsTab =
   | 'general'
+  | 'billing'
   | 'customization'
   | 'apiKeys'
   | 'team'
@@ -171,6 +172,7 @@ export function getSectionSubmenus(
     case 'settings':
       return [
         { id: 'general', labelKey: 'settingsGeneral' },
+        { id: 'billing', labelKey: 'settingsBilling' },
         ...(opts?.canManageSettings
           ? [
               { id: 'customization', labelKey: 'settingsCustomization' as UiKey },

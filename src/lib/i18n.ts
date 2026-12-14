@@ -547,6 +547,7 @@ export const UI_STRINGS = {
 
     // --- Settings, Team, RBAC, Security & Audit ---
     settingsGeneral: 'عمومی',
+    settingsBilling: 'اشتراک و پرداخت',
     settingsTeam: 'تیم',
     settingsSecurity: 'امنیت',
     settingsRbac: 'نقش‌ها و دسترسی',
@@ -2526,6 +2527,7 @@ export const UI_STRINGS = {
 
     // --- Settings, Team, RBAC, Security & Audit ---
     settingsGeneral: 'General',
+    settingsBilling: 'Billing & Plans',
     settingsTeam: 'Team',
     settingsSecurity: 'Security',
     settingsRbac: 'Roles & Access',

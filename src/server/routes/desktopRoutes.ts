@@ -19,11 +19,20 @@ import {
   getRuntimeEdition,
   getUpdaterConfig,
   isDesktopEdition,
+  isDesktopOfflineOptIn,
   isLanSharingEnabled,
   setDesktopCloudServerUrl,
   setDesktopConnectionMode,
   toggleDesktopLanSharing,
 } from '../edition.ts';
+import {
+  applyPendingCloudMigration,
+  discardPendingCloudMigration,
+  exportCloudMigrationBundle,
+  importCloudMigrationBundle,
+  inspectPendingCloudMigration,
+  pullCloudDataDirectlyToLocal,
+} from '../desktopMigrationService.ts';
 import {
   getUserEffectiveSubscription,
   normalizeSubscriptionPlan,
@@ -31,7 +40,7 @@ import {
   type UserSubscriptionSummary,
 } from '../platformService.ts';
 import { requirePermission } from '../rbac.ts';
-import { SERVER_PORT } from './shared.ts';
+import { getClientIp, SERVER_PORT } from './shared.ts';
 
 export interface TauriReleasePlatformArtifact {
   signature: string;
@@ -155,6 +164,10 @@ export function registerDesktopRoutes(app: express.Express): void {
         cloudOnlyModules: desktop ? [...CLOUD_ONLY_MODULES] : [],
         connectionMode: getDesktopConnectionMode(),
         cloudServerUrl: getDesktopCloudServerUrl(),
+        offlineOptIn: isDesktopOfflineOptIn(),
+        hasPendingMigration: desktop
+          ? inspectPendingCloudMigration().hasPending
+          : false,
         updater: getUpdaterConfig(),
       });
     } catch (err) {
@@ -207,6 +220,7 @@ export function registerDesktopRoutes(app: express.Express): void {
         .object({
           cloudServerUrl: z.string().trim().min(8).max(240).optional(),
           connectionMode: z.enum(['offline', 'online']).optional(),
+          offlineOptIn: z.boolean().optional(),
         })
         .safeParse(req.body);
       if (!parsed.success) {
@@ -235,12 +249,16 @@ export function registerDesktopRoutes(app: express.Express): void {
               return;
             }
           }
-          nextMode = setDesktopConnectionMode(parsed.data.connectionMode);
+          nextMode = setDesktopConnectionMode(
+            parsed.data.connectionMode,
+            parsed.data.offlineOptIn ?? parsed.data.connectionMode === 'offline',
+          );
         }
 
         res.json({
           cloudServerUrl: nextCloudUrl,
           connectionMode: nextMode,
+          offlineOptIn: isDesktopOfflineOptIn(),
         });
       } catch (err) {
         res.status(400).json({
@@ -248,6 +266,138 @@ export function registerDesktopRoutes(app: express.Express): void {
             err instanceof Error
               ? err.message
               : 'Failed to save desktop cloud configuration.',
+        });
+      }
+    },
+  );
+
+  // --- Cloud-to-Local Workspace Data Migration Bundle (Pro Online -> Offline Transfer) ---
+  app.get(
+    '/api/workspace/desktop/migration-bundle',
+    requireAuth,
+    requirePermission('settings:manage'),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const bundle = await exportCloudMigrationBundle(req.auth!);
+        res.setHeader('Cache-Control', 'no-store');
+        res.json(bundle);
+      } catch (err) {
+        console.error('Export cloud migration bundle error:', err);
+        res.status(500).json({
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Failed to export cloud workspace data.',
+        });
+      }
+    },
+  );
+
+  app.get(
+    '/api/workspace/desktop/pending-migration',
+    requireAuth,
+    (_req, res) => {
+      if (!isDesktopEdition()) {
+        res.json({ hasPending: false });
+        return;
+      }
+      res.json(inspectPendingCloudMigration());
+    },
+  );
+
+  app.post(
+    '/api/workspace/desktop/apply-pending-migration',
+    requireAuth,
+    requirePermission('settings:manage'),
+    async (req: AuthenticatedRequest, res) => {
+      if (!isDesktopEdition()) {
+        res.status(400).json({
+          error: 'Pending cloud migration is only available in Brandyar Desktop.',
+        });
+        return;
+      }
+      try {
+        const result = await applyPendingCloudMigration(
+          req.auth!,
+          getClientIp(req),
+        );
+        res.json(result);
+      } catch (err) {
+        res.status(400).json({
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Failed to import staged cloud data.',
+        });
+      }
+    },
+  );
+
+  app.delete(
+    '/api/workspace/desktop/pending-migration',
+    requireAuth,
+    (_req, res) => {
+      if (isDesktopEdition()) {
+        discardPendingCloudMigration();
+      }
+      res.json({ discarded: true });
+    },
+  );
+
+  app.post(
+    '/api/workspace/desktop/import-bundle',
+    requireAuth,
+    requirePermission('settings:manage'),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const result = await importCloudMigrationBundle(
+          req.auth!,
+          req.body?.bundle ?? req.body,
+          getClientIp(req),
+        );
+        res.json(result);
+      } catch (err) {
+        res.status(400).json({
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Failed to import workspace migration bundle.',
+        });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/desktop/pull-cloud-data',
+    requireAuth,
+    requirePermission('settings:manage'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = z
+        .object({
+          password: z.string().min(1).max(128),
+          cloudServerUrl: z.string().trim().min(8).max(240).optional(),
+        })
+        .safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: 'Please enter your account password to pull data from Brandyar Cloud.',
+        });
+        return;
+      }
+      try {
+        const result = await pullCloudDataDirectlyToLocal(
+          req.auth!,
+          parsed.data.password,
+          parsed.data.cloudServerUrl,
+          getClientIp(req),
+        );
+        res.json(result);
+      } catch (err) {
+        res.status(400).json({
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Unable to pull workspace data from Brandyar Cloud.',
         });
       }
     },

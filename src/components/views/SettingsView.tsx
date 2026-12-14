@@ -36,6 +36,8 @@ import {
 import type { SettingsTab } from '../../lib/navigation';
 import { PERMISSION_GROUPS } from '../../lib/permissions';
 import { useWorkspace } from '../../store/useWorkspaceStore';
+import { resolveShareableAppOrigin } from '../../lib/desktopBridge';
+import { BillingPlansPanel } from '../BillingPlansPanel';
 import { DesktopEditionPanel } from '../DesktopEditionPanel';
 import type {
   ApiKeySummary,
@@ -409,7 +411,8 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
         role: inviteRole,
       });
       setGovernance(res.governance);
-      const url = `${window.location.origin}/?invite=${encodeURIComponent(res.inviteToken)}`;
+      const { origin } = await resolveShareableAppOrigin();
+      const url = `${origin}/?invite=${encodeURIComponent(res.inviteToken)}`;
       setGeneratedInvite({
         email: res.inviteEmail,
         role: res.inviteRole,
@@ -616,6 +619,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
           (
             {
               general: 'settingsGeneral',
+              billing: 'settingsBilling',
               customization: 'settingsCustomization',
               apiKeys: 'settingsApiKeys',
               team: 'settingsTeam',
@@ -632,6 +636,8 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
           {translateError(locale, govError)}
         </div>
       )}
+
+      {tab === 'billing' && <BillingPlansPanel />}
 
       {tab === 'general' && (
         <div className="space-y-6">
@@ -1135,10 +1141,11 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                                       setGovError(null);
                                       try {
                                         const res = await issueMemberResetLink(m.membershipId);
+                                        const { origin } = await resolveShareableAppOrigin();
                                         setGeneratedReset({
                                           email: res.email,
                                           fullName: res.fullName,
-                                          url: `${window.location.origin}/?reset=${encodeURIComponent(res.resetToken)}`,
+                                          url: `${origin}/?reset=${encodeURIComponent(res.resetToken)}`,
                                           expiresAt: res.expiresAt,
                                         });
                                       } catch (err) {

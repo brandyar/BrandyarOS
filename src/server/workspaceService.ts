@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
+import { sanitizeSafeUrl } from '../lib/storefrontThemes.ts';
 import { isModuleAllowedInEdition } from './edition.ts';
 import {
   activities,
@@ -4004,6 +4005,7 @@ export async function createCatalogItemRecord(
     stockOnHand?: number;
     reorderPoint?: number;
     warehouseId?: string;
+    imageUrl?: string | null;
   },
 ): Promise<WorkspaceState> {
   const cleanSku = input.sku.trim().toUpperCase();
@@ -4060,7 +4062,7 @@ export async function createCatalogItemRecord(
       stockOnHand: initialStock,
       stockReserved: 0,
       reorderPoint: trackInv ? Math.max(0, Math.floor(input.reorderPoint ?? 5)) : 0,
-      imageUrl: null,
+      imageUrl: sanitizeSafeUrl(input.imageUrl) ?? null,
       projectTemplateTasks: null,
     });
 

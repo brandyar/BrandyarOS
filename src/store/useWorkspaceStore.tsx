@@ -210,6 +210,7 @@ interface CreateCatalogItemInput {
   stockOnHand?: number;
   reorderPoint?: number;
   warehouseId?: string;
+  imageUrl?: string | null;
 }
 
 interface UpdateCatalogItemInput {
@@ -219,6 +220,7 @@ interface UpdateCatalogItemInput {
   unitPriceUsd?: number;
   reorderPoint?: number;
   isPublished?: boolean;
+  imageUrl?: string | null;
 }
 
 export interface BulkCatalogActionInput {

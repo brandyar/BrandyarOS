@@ -57,6 +57,7 @@ export interface DesktopConfigFile {
   autoCheckUpdates?: boolean;
   connectionMode?: DesktopConnectionMode;
   cloudServerUrl?: string;
+  offlineOptIn?: boolean;
 }
 
 const DEFAULT_CLOUD_SERVER_URL = 'https://app.brandyar.ir';
@@ -69,6 +70,10 @@ export function getDesktopDataDir(): string {
 
 export function getDesktopConfigPath(): string {
   return path.join(getDesktopDataDir(), 'desktop-config.json');
+}
+
+export function getPendingCloudMigrationPath(): string {
+  return path.join(getDesktopDataDir(), 'pending-cloud-migration.json');
 }
 
 export function readDesktopConfigFile(): DesktopConfigFile {
@@ -95,6 +100,7 @@ export function writeDesktopConfigFile(
     autoCheckUpdates: current.autoCheckUpdates ?? true,
     connectionMode: current.connectionMode ?? 'offline',
     cloudServerUrl: current.cloudServerUrl ?? getDefaultCloudServerUrl(),
+    offlineOptIn: current.offlineOptIn ?? false,
     ...patch,
   };
   fs.writeFileSync(getDesktopConfigPath(), JSON.stringify(next, null, 2), 'utf-8');
@@ -258,14 +264,26 @@ export function getDesktopConnectionMode(): DesktopConnectionMode {
 
 export function setDesktopConnectionMode(
   mode: DesktopConnectionMode,
+  offlineOptIn?: boolean,
 ): DesktopConnectionMode {
   runtimeConnectionModeOverride = mode;
   try {
-    writeDesktopConfigFile({ connectionMode: mode });
+    writeDesktopConfigFile({
+      connectionMode: mode,
+      offlineOptIn:
+        typeof offlineOptIn === 'boolean'
+          ? offlineOptIn
+          : mode === 'offline',
+    });
   } catch (err) {
     console.warn('[desktop-mode] Failed to write desktop-config.json:', err);
   }
   return mode;
+}
+
+export function isDesktopOfflineOptIn(): boolean {
+  if (!isDesktopEdition()) return false;
+  return Boolean(readDesktopConfigFile().offlineOptIn);
 }
 
 export function getServerBindHost(): string {
@@ -297,6 +315,18 @@ export interface UpdaterConfig {
   autoCheckOnStartup: boolean;
 }
 
+export function normalizeOriginScheme(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  const lower = trimmed.toLowerCase();
+  const isLocal =
+    lower.startsWith('localhost') ||
+    lower.startsWith('127.0.0.1') ||
+    lower.startsWith('[::1]');
+  return `${isLocal ? 'http' : 'https'}://${trimmed}`;
+}
+
 export function getUpdaterConfig(): UpdaterConfig {
   const channel =
     (process.env.BRANDYAR_UPDATE_CHANNEL || 'stable').toLowerCase().trim() ===
@@ -304,9 +334,9 @@ export function getUpdaterConfig(): UpdaterConfig {
       ? 'beta'
       : 'stable';
   const configured = process.env.BRANDYAR_UPDATE_ENDPOINT?.trim();
-  const appUrl = process.env.APP_URL?.trim()?.replace(/\/$/, '');
+  const appUrl = normalizeOriginScheme(process.env.APP_URL || '');
   const endpoint =
-    configured ||
+    (configured ? normalizeOriginScheme(configured) : '') ||
     (appUrl
       ? `${appUrl}/api/public/desktop/latest.json`
       : 'https://updates.brandyar.ir/desktop/latest.json');

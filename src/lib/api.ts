@@ -814,6 +814,8 @@ export interface SystemRuntimeInfo {
   cloudOnlyModules: string[];
   connectionMode?: 'offline' | 'online';
   cloudServerUrl?: string;
+  offlineOptIn?: boolean;
+  hasPendingMigration?: boolean;
   updater: {
     endpoint: string;
     channel: string;
@@ -832,6 +834,7 @@ export interface DesktopLanToggleResponse {
 export interface DesktopCloudConfigResponse {
   cloudServerUrl: string;
   connectionMode: 'offline' | 'online';
+  offlineOptIn?: boolean;
 }
 
 export interface DesktopSyncEntitlementResponse {
@@ -870,7 +873,11 @@ export function apiSetDesktopLan(token: string, enabled: boolean) {
 
 export function apiUpdateDesktopCloudConfig(
   token: string,
-  payload: { cloudServerUrl?: string; connectionMode?: 'offline' | 'online' },
+  payload: {
+    cloudServerUrl?: string;
+    connectionMode?: 'offline' | 'online';
+    offlineOptIn?: boolean;
+  },
 ) {
   return apiRequest<DesktopCloudConfigResponse>(
     '/api/workspace/desktop/cloud-config',
@@ -879,6 +886,70 @@ export function apiUpdateDesktopCloudConfig(
       token,
       body: payload,
     },
+  );
+}
+
+export interface PendingCloudMigrationInfo {
+  hasPending: boolean;
+  exportedAt?: string;
+  exportedByEmail?: string;
+  workspaceNameFa?: string;
+  workspaceNameEn?: string;
+  totalRecords?: number;
+}
+
+export interface CloudMigrationImportResult {
+  importedRecords: number;
+  importedTables: number;
+  exportedAt: string;
+  state: import('../data/seed').WorkspaceState;
+}
+
+export function apiExportCloudMigrationBundle(token: string) {
+  return apiRequest<Record<string, unknown>>(
+    '/api/workspace/desktop/migration-bundle',
+    { method: 'GET', token },
+  );
+}
+
+export function apiGetPendingCloudMigration(token: string) {
+  return apiRequest<PendingCloudMigrationInfo>(
+    '/api/workspace/desktop/pending-migration',
+    { method: 'GET', token },
+  );
+}
+
+export function apiApplyPendingCloudMigration(token: string) {
+  return apiRequest<CloudMigrationImportResult>(
+    '/api/workspace/desktop/apply-pending-migration',
+    { method: 'POST', token },
+  );
+}
+
+export function apiDiscardPendingCloudMigration(token: string) {
+  return apiRequest<{ discarded: boolean }>(
+    '/api/workspace/desktop/pending-migration',
+    { method: 'DELETE', token },
+  );
+}
+
+export function apiImportCloudMigrationBundle(
+  token: string,
+  bundle: Record<string, unknown>,
+) {
+  return apiRequest<CloudMigrationImportResult>(
+    '/api/workspace/desktop/import-bundle',
+    { method: 'POST', token, body: { bundle } },
+  );
+}
+
+export function apiPullCloudDataToLocal(
+  token: string,
+  payload: { password: string; cloudServerUrl?: string },
+) {
+  return apiRequest<CloudMigrationImportResult>(
+    '/api/workspace/desktop/pull-cloud-data',
+    { method: 'POST', token, body: payload },
   );
 }
 
@@ -1265,5 +1336,310 @@ export async function apiDownloadEInvoiceFile(
   return { filename, blob };
 }
 
+// --- Platform Subscription Plans, Payment Gateways (Zibal / Stripe / PayPal) & Billing Checkout ---
 
+export type PlatformPaymentProvider = 'zibal' | 'stripe' | 'paypal';
+export type BillingCycle = 'monthly' | 'annual';
+export type BillingCurrency = 'IRT' | 'USD' | 'EUR';
+export type BillingMarket = 'iran' | 'global';
+
+export interface SubscriptionPlanItem {
+  id: string;
+  code: string;
+  tier: SubscriptionPlan;
+  nameFa: string;
+  nameEn: string;
+  descriptionFa: string;
+  descriptionEn: string;
+  badgeFa: string | null;
+  badgeEn: string | null;
+  priceMonthlyIrt: number;
+  priceAnnualIrt: number;
+  priceMonthlyUsdCents: number;
+  priceAnnualUsdCents: number;
+  priceMonthlyEurCents: number;
+  priceAnnualEurCents: number;
+  maxSeats: number;
+  allowsDesktopOnline: boolean;
+  allowsCloudSync: boolean;
+  allowsStorefront: boolean;
+  trialDays: number;
+  featuresFa: string[];
+  featuresEn: string[];
+  isActive: boolean;
+  isFeatured: boolean;
+  isSystem: boolean;
+  sortOrder: number;
+  updatedAt: string;
+}
+
+export interface PlatformPaymentGatewayItem {
+  provider: PlatformPaymentProvider;
+  market: BillingMarket;
+  enabled: boolean;
+  sandbox: boolean;
+  labelFa: string;
+  labelEn: string;
+  supportedCurrencies: BillingCurrency[];
+  merchantIdPreview: string | null;
+  hasMerchantId: boolean;
+  hasSecretKey: boolean;
+  hasWebhookSecret: boolean;
+  envConfigured: boolean;
+  updatedAt: string;
+}
+
+export interface SubscriptionPaymentItem {
+  id: string;
+  userId: string;
+  userEmail?: string;
+  userName?: string;
+  organizationId: string | null;
+  planId: string;
+  planCode: string;
+  billingCycle: BillingCycle;
+  market: BillingMarket;
+  provider: PlatformPaymentProvider;
+  currency: BillingCurrency;
+  amountMinor: number;
+  status: 'pending' | 'paid' | 'failed' | 'cancelled';
+  refId: string | null;
+  sandbox: boolean;
+  verifiedAt: string | null;
+  createdAt: string;
+}
+
+export interface PlatformBillingOverview {
+  plans: SubscriptionPlanItem[];
+  gateways: PlatformPaymentGatewayItem[];
+  payments: SubscriptionPaymentItem[];
+}
+
+export interface UpsertPlanPayload {
+  code?: string;
+  tier: SubscriptionPlan;
+  nameFa: string;
+  nameEn: string;
+  descriptionFa?: string;
+  descriptionEn?: string;
+  badgeFa?: string | null;
+  badgeEn?: string | null;
+  priceMonthlyIrt: number;
+  priceAnnualIrt: number;
+  priceMonthlyUsdCents: number;
+  priceAnnualUsdCents: number;
+  priceMonthlyEurCents: number;
+  priceAnnualEurCents: number;
+  maxSeats: number;
+  allowsDesktopOnline: boolean;
+  allowsCloudSync: boolean;
+  allowsStorefront: boolean;
+  trialDays: number;
+  featuresFa: string[];
+  featuresEn: string[];
+  isActive: boolean;
+  isFeatured: boolean;
+  sortOrder: number;
+}
+
+export interface UserBillingCatalog {
+  plans: SubscriptionPlanItem[];
+  gateways: Array<{
+    provider: PlatformPaymentProvider;
+    market: BillingMarket;
+    sandbox: boolean;
+    labelFa: string;
+    labelEn: string;
+    supportedCurrencies: BillingCurrency[];
+  }>;
+  subscription: UserSubscriptionSummary;
+  payments: SubscriptionPaymentItem[];
+}
+
+export function apiGetPlatformBilling(token: string) {
+  return apiRequest<PlatformBillingOverview>('/api/platform/billing', {
+    method: 'GET',
+    token,
+  });
+}
+
+export function apiCreatePlatformPlan(token: string, payload: UpsertPlanPayload) {
+  return apiRequest<{ plans: SubscriptionPlanItem[] }>('/api/platform/plans', {
+    method: 'POST',
+    token,
+    body: payload,
+  });
+}
+
+export function apiUpdatePlatformPlan(
+  token: string,
+  planId: string,
+  payload: Partial<UpsertPlanPayload>,
+) {
+  return apiRequest<{ plans: SubscriptionPlanItem[] }>(
+    `/api/platform/plans/${encodeURIComponent(planId)}`,
+    {
+      method: 'PATCH',
+      token,
+      body: payload,
+    },
+  );
+}
+
+export function apiDeletePlatformPlan(token: string, planId: string) {
+  return apiRequest<{ plans: SubscriptionPlanItem[] }>(
+    `/api/platform/plans/${encodeURIComponent(planId)}`,
+    {
+      method: 'DELETE',
+      token,
+    },
+  );
+}
+
+export function apiUpdatePlatformGateway(
+  token: string,
+  provider: PlatformPaymentProvider,
+  payload: {
+    enabled?: boolean;
+    sandbox?: boolean;
+    labelFa?: string;
+    labelEn?: string;
+    merchantId?: string | null;
+    secretKey?: string | null;
+    webhookSecret?: string | null;
+    clearCredentials?: boolean;
+  },
+) {
+  return apiRequest<{ gateways: PlatformPaymentGatewayItem[] }>(
+    `/api/platform/gateways/${encodeURIComponent(provider)}`,
+    {
+      method: 'PATCH',
+      token,
+      body: payload,
+    },
+  );
+}
+
+export function apiGetBillingCatalog(token: string) {
+  return apiRequest<UserBillingCatalog>('/api/billing/plans', {
+    method: 'GET',
+    token,
+  });
+}
+
+export function apiInitiateSubscriptionCheckout(
+  token: string,
+  payload: {
+    planId: string;
+    billingCycle: BillingCycle;
+    provider: PlatformPaymentProvider;
+    currency: BillingCurrency;
+  },
+) {
+  return apiRequest<{
+    activatedImmediately: boolean;
+    subscription?: UserSubscriptionSummary;
+    paymentId?: string;
+    paymentUrl?: string;
+    provider?: PlatformPaymentProvider;
+    isLocalSandbox?: boolean;
+    amountMinor?: number;
+    currency?: BillingCurrency;
+  }>('/api/billing/checkout', {
+    method: 'POST',
+    token,
+    body: payload,
+  });
+}
+
+export function apiInspectSandboxSubscriptionPayment(paymentId: string) {
+  return apiRequest<{
+    id: string;
+    planCode: string;
+    planNameFa: string;
+    planNameEn: string;
+    billingCycle: string;
+    provider: PlatformPaymentProvider;
+    currency: BillingCurrency;
+    amountMinor: number;
+    status: string;
+  }>(`/api/public/billing/sandbox/${encodeURIComponent(paymentId)}`, {
+    method: 'GET',
+  });
+}
+
+export function apiCompleteSandboxSubscriptionPayment(
+  paymentId: string,
+  outcome: 'success' | 'fail',
+) {
+  return apiRequest<{
+    status: 'paid' | 'failed';
+    planCode: string;
+    tier?: SubscriptionPlan;
+    refId?: string | null;
+  }>(`/api/public/billing/sandbox/${encodeURIComponent(paymentId)}/complete`, {
+    method: 'POST',
+    body: { outcome },
+  });
+}
+
+// --- Organization Media Library & Image Uploads ---
+
+export type MediaCategory =
+  | 'logos'
+  | 'products'
+  | 'blog'
+  | 'sections'
+  | 'seo'
+  | 'general';
+
+export interface WorkspaceMediaItem {
+  url: string;
+  storageKey: string;
+  category: MediaCategory;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  updatedAt: string;
+}
+
+export interface WorkspaceMediaListResponse {
+  organizationFolder: string;
+  items: WorkspaceMediaItem[];
+}
+
+export function apiUploadWorkspaceMedia(
+  token: string,
+  payload: {
+    category: MediaCategory;
+    fileName?: string;
+    mimeType?: string;
+    base64Content: string;
+  },
+) {
+  return apiRequest<WorkspaceMediaItem>('/api/workspace/media/upload', {
+    method: 'POST',
+    token,
+    body: payload,
+  });
+}
+
+export function apiListWorkspaceMedia(
+  token: string,
+  category?: MediaCategory,
+) {
+  const qs = category ? `?category=${encodeURIComponent(category)}` : '';
+  return apiRequest<WorkspaceMediaListResponse>(`/api/workspace/media${qs}`, {
+    method: 'GET',
+    token,
+  });
+}
+
+export function apiDeleteWorkspaceMedia(token: string, storageKey: string) {
+  return apiRequest<{ ok: boolean }>('/api/workspace/media', {
+    method: 'DELETE',
+    token,
+    body: { storageKey },
+  });
+}
 

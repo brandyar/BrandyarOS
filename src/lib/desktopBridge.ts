@@ -8,6 +8,7 @@ export interface TauriDesktopInfo {
   autoCheckUpdates: boolean;
   connectionMode: DesktopConnectionMode;
   cloudServerUrl: string;
+  offlineOptIn?: boolean;
   dataDir: string;
 }
 
@@ -18,6 +19,7 @@ export interface TauriDesktopConfig {
   autoCheckUpdates: boolean;
   connectionMode: DesktopConnectionMode;
   cloudServerUrl: string;
+  offlineOptIn?: boolean;
 }
 
 export interface TauriUpdateCheckResult {
@@ -84,11 +86,22 @@ export function setLanSharing(enabled: boolean): Promise<TauriDesktopConfig> {
 export function setDesktopConnectionModeTauri(
   mode: DesktopConnectionMode,
   cloudUrl?: string,
+  offlineOptIn?: boolean,
 ): Promise<TauriDesktopConfig> {
   return invokeTauri<TauriDesktopConfig>('set_desktop_connection_mode', {
     mode,
     cloudUrl: cloudUrl ?? null,
+    offlineOptIn: typeof offlineOptIn === 'boolean' ? offlineOptIn : null,
   });
+}
+
+export function stageCloudMigrationAndSwitchOfflineTauri(
+  bundleJson: string,
+): Promise<TauriDesktopConfig> {
+  return invokeTauri<TauriDesktopConfig>(
+    'stage_cloud_migration_and_switch_offline',
+    { bundleJson },
+  );
 }
 
 export function setAutoCheckUpdates(
@@ -125,3 +138,57 @@ export async function downloadAndInstallTauriUpdate(
 export function restartDesktopApp(): Promise<void> {
   return invokeTauri<void>('restart_desktop_app');
 }
+
+/**
+ * Resolves the shareable origin URL for invite and password-reset links.
+ * When opened from a local Desktop host (127.0.0.1 / localhost) with LAN sharing enabled,
+ * automatically substitutes the host's first reachable LAN IP URL so teammates on other
+ * computers in the office can open the link directly.
+ */
+export async function resolveShareableAppOrigin(): Promise<{
+  origin: string;
+  usedLanUrl: boolean;
+  isDesktopLoopbackOnly: boolean;
+}> {
+  const fallback =
+    typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:38420';
+  if (typeof window === 'undefined') {
+    return { origin: fallback, usedLanUrl: false, isDesktopLoopbackOnly: false };
+  }
+  const host = window.location.hostname.toLowerCase();
+  const isLoopback = host === '127.0.0.1' || host === 'localhost' || host === '::1';
+  if (!isLoopback) {
+    return { origin: fallback, usedLanUrl: false, isDesktopLoopbackOnly: false };
+  }
+  try {
+    const res = await fetch('/api/system/runtime', {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+    if (res.ok) {
+      const rt = (await res.json()) as {
+        isDesktop?: boolean;
+        lanEnabled?: boolean;
+        lanUrls?: string[];
+      };
+      if (rt.isDesktop && rt.lanEnabled && Array.isArray(rt.lanUrls) && rt.lanUrls.length > 0) {
+        return {
+          origin: rt.lanUrls[0].replace(/\/+$/, ''),
+          usedLanUrl: true,
+          isDesktopLoopbackOnly: false,
+        };
+      }
+      if (rt.isDesktop && !rt.lanEnabled) {
+        return {
+          origin: fallback,
+          usedLanUrl: false,
+          isDesktopLoopbackOnly: true,
+        };
+      }
+    }
+  } catch {
+    // fallback to current origin
+  }
+  return { origin: fallback, usedLanUrl: false, isDesktopLoopbackOnly: false };
+}
+
