@@ -386,7 +386,10 @@ export function registerAuthRoutes(app: express.Express): void {
           subscription,
         },
         workspaces: userWorkspaces,
-        state: redactWorkspaceStateForAuth(rawState, ownerPermissions),
+        state: redactWorkspaceStateForAuth(
+          rawState,
+          subscription.hasCloudPanelAccess ? ownerPermissions : [],
+        ),
       });
     } catch (err) {
       console.error('Register error:', err);
@@ -559,7 +562,10 @@ export function registerAuthRoutes(app: express.Express): void {
           subscription,
         },
         workspaces: userWorkspaces,
-        state: redactWorkspaceStateForAuth(rawState, permissions),
+        state: redactWorkspaceStateForAuth(
+          rawState,
+          subscription.hasCloudPanelAccess ? permissions : [],
+        ),
       });
     } catch (err) {
       console.error('Login error:', err);
@@ -676,7 +682,10 @@ export function registerAuthRoutes(app: express.Express): void {
           subscription,
         },
         workspaces: userWorkspaces,
-        state: redactWorkspaceStateForAuth(rawState, auth.permissions),
+        state: redactWorkspaceStateForAuth(
+          rawState,
+          subscription.hasCloudPanelAccess ? auth.permissions : [],
+        ),
       });
     } catch (err) {
       console.error('Session hydrate error:', err);

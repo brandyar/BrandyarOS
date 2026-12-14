@@ -73,8 +73,22 @@ function gatewayDisplayLabel(
   return labelEn || provider;
 }
 
-export function BillingPlansPanel() {
-  const { state, authToken, user, updateCurrentUserSubscription } = useWorkspace();
+interface BillingPlansPanelProps {
+  hideSummaryBanner?: boolean;
+  onChooseDesktopFree?: () => void;
+}
+
+export function BillingPlansPanel({
+  hideSummaryBanner = false,
+  onChooseDesktopFree,
+}: BillingPlansPanelProps = {}) {
+  const {
+    state,
+    authToken,
+    user,
+    updateCurrentUserSubscription,
+    refreshWorkspaceSession,
+  } = useWorkspace();
   const locale = state.config.locale;
   const calendar = state.config.calendar;
   const isFa = locale === 'fa';
@@ -98,7 +112,12 @@ export function BillingPlansPanel() {
       const data = await apiGetBillingCatalog(authToken);
       setCatalog(data);
       if (data.subscription) {
+        const wasLocked =
+          user?.subscription && !user.subscription.hasCloudPanelAccess;
         updateCurrentUserSubscription(data.subscription);
+        if (wasLocked && data.subscription.hasCloudPanelAccess) {
+          void refreshWorkspaceSession();
+        }
       }
     } catch (err) {
       setError(
@@ -111,7 +130,14 @@ export function BillingPlansPanel() {
     } finally {
       setLoading(false);
     }
-  }, [authToken, isFa, locale, updateCurrentUserSubscription]);
+  }, [
+    authToken,
+    isFa,
+    locale,
+    refreshWorkspaceSession,
+    updateCurrentUserSubscription,
+    user?.subscription,
+  ]);
 
   useEffect(() => {
     void loadCatalog();
@@ -182,9 +208,16 @@ export function BillingPlansPanel() {
   };
 
   const statusBadge = (status?: string) => {
+    if (status === 'trial') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-semibold rounded-md bg-blue-50 text-[#0071e3] border border-blue-200/80">
+          {isFa ? 'دوره آزمایشی رایگان' : 'Free Trial'}
+        </span>
+      );
+    }
     if (status === 'paid' || status === 'active') {
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-semibold rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
           <CheckCircle2 className="w-3 h-3" />
           {status === 'paid'
             ? isFa
@@ -198,13 +231,27 @@ export function BillingPlansPanel() {
     }
     if (status === 'pending') {
       return (
-        <span className="inline-flex items-center px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+        <span className="inline-flex items-center px-2.5 py-0.5 text-[11px] font-semibold rounded-md bg-amber-50 text-amber-800 border border-amber-200">
           {isFa ? 'در انتظار پرداخت' : 'Pending'}
         </span>
       );
     }
+    if (status === 'expired') {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 text-[11px] font-semibold rounded-md bg-rose-50 text-rose-700 border border-rose-200">
+          {isFa ? 'منقضی‌شده' : 'Expired'}
+        </span>
+      );
+    }
+    if (status === 'cancelled') {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 text-[11px] font-semibold rounded-md bg-[#f5f5f7] text-[#6e6e73] border border-[#d2d2d7]">
+          {isFa ? 'لغوشده' : 'Cancelled'}
+        </span>
+      );
+    }
     return (
-      <span className="inline-flex items-center px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+      <span className="inline-flex items-center px-2.5 py-0.5 text-[11px] font-semibold rounded-md bg-rose-50 text-rose-700 border border-rose-200">
         {isFa ? 'ناموفق' : 'Failed'}
       </span>
     );
@@ -213,6 +260,7 @@ export function BillingPlansPanel() {
   return (
     <div className="space-y-6 max-w-5xl">
       {/* Current Subscription Summary Banner */}
+      {!hideSummaryBanner && (
       <div className="bg-white border border-[#d2d2d7]/60 rounded-[20px] p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-start gap-3.5">
           <div className="w-11 h-11 rounded-2xl bg-[#1d1d1f] text-white flex items-center justify-center shrink-0">
@@ -260,6 +308,7 @@ export function BillingPlansPanel() {
           <span>{isFa ? 'بروزرسانی وضعیت' : 'Refresh'}</span>
         </button>
       </div>
+      )}
 
       {/* Market / Currency & Billing Cycle Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4">
@@ -469,29 +518,45 @@ export function BillingPlansPanel() {
                 {/* Checkout / Action Buttons */}
                 <div className="pt-6 space-y-2">
                   {isFree ? (
-                    <button
-                      type="button"
-                      disabled={isCurrentTier || checkoutKey !== null}
-                      onClick={() =>
-                        void handleCheckout(
-                          plan,
-                          currency === 'IRT' ? 'zibal' : 'stripe',
-                        )
-                      }
-                      className={`w-full py-2.5 px-4 rounded-full text-[13px] font-medium transition-colors disabled:opacity-50 ${
-                        plan.isFeatured
-                          ? 'bg-white text-[#1d1d1f] hover:bg-[#f5f5f7]'
-                          : 'bg-[#f5f5f7] text-[#1d1d1f] border border-[#d2d2d7] hover:border-[#86868b]'
-                      }`}
-                    >
-                      {isCurrentTier
-                        ? isFa
-                          ? 'طرح فعال فعلی'
-                          : 'Current Active Plan'
-                        : isFa
-                          ? 'انتخاب طرح رایگان'
-                          : 'Switch to Free'}
-                    </button>
+                    onChooseDesktopFree ? (
+                      <button
+                        type="button"
+                        onClick={onChooseDesktopFree}
+                        className={`w-full py-2.5 px-4 rounded-xl text-[13px] font-medium transition-colors ${
+                          plan.isFeatured
+                            ? 'bg-white text-[#1d1d1f] hover:bg-[#f5f5f7]'
+                            : 'bg-[#f5f5f7] text-[#1d1d1f] border border-[#d2d2d7] hover:border-[#86868b]'
+                        }`}
+                      >
+                        {isFa
+                          ? 'دریافت نسخه رایگان دسکتاپ'
+                          : 'Get Free Desktop Edition'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isCurrentTier || checkoutKey !== null}
+                        onClick={() =>
+                          void handleCheckout(
+                            plan,
+                            currency === 'IRT' ? 'zibal' : 'stripe',
+                          )
+                        }
+                        className={`w-full py-2.5 px-4 rounded-xl text-[13px] font-medium transition-colors disabled:opacity-50 ${
+                          plan.isFeatured
+                            ? 'bg-white text-[#1d1d1f] hover:bg-[#f5f5f7]'
+                            : 'bg-[#f5f5f7] text-[#1d1d1f] border border-[#d2d2d7] hover:border-[#86868b]'
+                        }`}
+                      >
+                        {isCurrentTier
+                          ? isFa
+                            ? 'طرح رایگان (دسکتاپ)'
+                            : 'Free Plan (Desktop)'
+                          : isFa
+                            ? 'انتخاب طرح رایگان'
+                            : 'Switch to Free'}
+                      </button>
+                    )
                   ) : activeGatewaysForCurrency.length === 0 ? (
                     <div
                       className={`p-3 rounded-[12px] text-[12px] text-center ${
@@ -507,13 +572,17 @@ export function BillingPlansPanel() {
                   ) : (
                     activeGatewaysForCurrency.map((gw) => {
                       const busy = checkoutKey === `${plan.id}:${gw.provider}`;
+                      const isActivePaidCurrent =
+                        isCurrentTier &&
+                        currentSub?.status === 'active' &&
+                        !currentSub?.isExpired;
                       return (
                         <button
                           key={gw.provider}
                           type="button"
                           disabled={checkoutKey !== null}
                           onClick={() => void handleCheckout(plan, gw.provider)}
-                          className={`w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-full text-[13px] font-medium transition-colors disabled:opacity-60 ${
+                          className={`w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-[13px] font-medium transition-colors disabled:opacity-60 ${
                             plan.isFeatured
                               ? 'bg-[#0071e3] text-white hover:bg-[#0077ed]'
                               : 'bg-[#1d1d1f] text-white hover:bg-[#333336]'
@@ -525,16 +594,16 @@ export function BillingPlansPanel() {
                             <ShieldCheck className="w-4 h-4" />
                           )}
                           <span>
-                            {isCurrentTier
+                            {isActivePaidCurrent
                               ? isFa
                                 ? `تمدید با ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, isFa)}`
                                 : `Renew via ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, isFa)}`
                               : isFa
-                                ? `پرداخت با ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, isFa)}`
-                                : `Pay with ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, isFa)}`}
+                                ? `ارتقا با ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, isFa)}`
+                                : `Upgrade via ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, isFa)}`}
                           </span>
                           {gw.sandbox && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-white/20">
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/20">
                               {isFa ? 'تست' : 'Test'}
                             </span>
                           )}

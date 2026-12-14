@@ -7,6 +7,7 @@ import {
 } from '../auth.ts';
 import { requirePermission } from '../rbac.ts';
 import {
+  activateOrganizationCloudTrial,
   completeSandboxSubscriptionPayment,
   createSubscriptionPlan,
   deleteSubscriptionPlan,
@@ -221,6 +222,28 @@ export function registerBillingRoutes(app: express.Express): void {
       res.status(500).json({ error: 'Unable to load subscription plans.' });
     }
   });
+
+  app.post(
+    '/api/billing/activate-trial',
+    requireAuth,
+    requirePermission('settings:manage'),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const result = await activateOrganizationCloudTrial(
+          req.auth!,
+          getClientIp(req),
+        );
+        res.status(200).json(result);
+      } catch (err) {
+        res.status(400).json({
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Failed to activate 14-day free trial.',
+        });
+      }
+    },
+  );
 
   app.post(
     '/api/billing/checkout',

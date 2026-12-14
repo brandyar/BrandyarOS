@@ -34,8 +34,18 @@ function toCents(usd: number): number {
   return Math.max(0, Math.round(usd * 100));
 }
 
-function taxRateBpsForPack(pack: string): number {
-  return pack === 'pack-ir-essentials' ? 1000 : 850;
+function resolveTaxRateBps(ws: {
+  countryPack: string;
+  defaultTaxRateBps?: number | null;
+}): number {
+  if (
+    typeof ws.defaultTaxRateBps === 'number' &&
+    ws.defaultTaxRateBps >= 0 &&
+    ws.defaultTaxRateBps <= 5000
+  ) {
+    return Math.round(ws.defaultTaxRateBps);
+  }
+  return ws.countryPack === 'pack-ir-essentials' ? 1000 : 850;
 }
 
 export async function createProjectRecord(
@@ -555,7 +565,7 @@ export async function generateInvoiceFromBillableTime(
     const totalMinutes = eligible.reduce((sum, e) => sum + e.durationMinutes, 0);
     const totalHoursLabel = (totalMinutes / 60).toFixed(1);
 
-    const taxRateBps = taxRateBpsForPack(ws.countryPack);
+    const taxRateBps = resolveTaxRateBps(ws);
     const taxCents = Math.round((subtotalCents * taxRateBps) / 10000);
     const totalCents = subtotalCents + taxCents;
 

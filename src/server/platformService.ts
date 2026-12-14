@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { and, asc, desc, eq, gt, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, ilike, or, sql, type SQL } from 'drizzle-orm';
 import { db, getPool } from '../db/index.ts';
 import {
   activities,
@@ -63,6 +63,11 @@ export interface UserSubscriptionSummary {
   isExpired: boolean;
   desktopOnlineAccess: boolean;
   canUseDesktopOnline: boolean;
+  hasCloudPanelAccess: boolean;
+  trialUsed: boolean;
+  canStartTrial: boolean;
+  trialDays: number;
+  trialDaysRemaining: number | null;
   maxSeats: number;
   registeredVia: RegisteredVia;
   lastDesktopSyncAt: string | null;
@@ -99,9 +104,11 @@ export function normalizeRegisteredVia(raw?: string | null): RegisteredVia {
 
 export function resolveUserSubscription(
   userRow: {
+    isPlatformAdmin?: boolean | null;
     subscriptionPlan?: string | null;
     subscriptionStatus?: string | null;
     subscriptionExpiresAt?: Date | null;
+    trialUsedAt?: Date | null;
     desktopOnlineAccess?: boolean | null;
     maxSeatsOverride?: number | null;
     registeredVia?: string | null;
@@ -111,8 +118,12 @@ export function resolveUserSubscription(
     subscriptionPlan?: string | null;
     subscriptionStatus?: string | null;
     subscriptionExpiresAt?: Date | null;
+    trialUsedAt?: Date | null;
     maxSeats?: number | null;
   } | null,
+  options?: {
+    defaultTrialDays?: number;
+  },
 ): UserSubscriptionSummary {
   const nowMs = Date.now();
   const userPlan = normalizeSubscriptionPlan(userRow.subscriptionPlan);
@@ -129,11 +140,16 @@ export function resolveUserSubscription(
       : userStatus;
   let effectiveExp: Date | null = userExp;
 
+  let orgPlan: SubscriptionPlan = 'free';
+  let orgStatus: SubscriptionStatus = 'active';
+  let orgExp: Date | null = null;
+  let orgExpired = false;
+
   if (orgRow) {
-    const orgPlan = normalizeSubscriptionPlan(orgRow.subscriptionPlan);
-    const orgStatus = normalizeSubscriptionStatus(orgRow.subscriptionStatus);
-    const orgExp = orgRow.subscriptionExpiresAt ?? null;
-    const orgExpired = orgExp !== null && orgExp.getTime() < nowMs;
+    orgPlan = normalizeSubscriptionPlan(orgRow.subscriptionPlan);
+    orgStatus = normalizeSubscriptionStatus(orgRow.subscriptionStatus);
+    orgExp = orgRow.subscriptionExpiresAt ?? null;
+    orgExpired = orgExp !== null && orgExp.getTime() < nowMs;
     const orgActive =
       !orgExpired && (orgStatus === 'active' || orgStatus === 'trial');
     if (
@@ -142,6 +158,14 @@ export function resolveUserSubscription(
     ) {
       effectivePlan = orgPlan;
       effectiveStatus = orgStatus;
+      effectiveExp = orgExp;
+    } else if (
+      effectivePlan === 'free' &&
+      orgPlan !== 'free' &&
+      (orgExpired || orgStatus === 'expired')
+    ) {
+      effectivePlan = orgPlan;
+      effectiveStatus = 'expired';
       effectiveExp = orgExp;
     }
   }
@@ -157,6 +181,38 @@ export function resolveUserSubscription(
     (desktopOnlineAccess ||
       effectivePlan === 'pro' ||
       effectivePlan === 'enterprise');
+  const isPlatformAdmin = Boolean(userRow.isPlatformAdmin);
+  const hasCloudPanelAccess =
+    isDesktopEdition() ||
+    isPlatformAdmin ||
+    (isEntitledStatus &&
+      (effectivePlan === 'pro' ||
+        effectivePlan === 'enterprise' ||
+        desktopOnlineAccess));
+
+  const trialUsed = Boolean(
+    userRow.trialUsedAt ||
+      orgRow?.trialUsedAt ||
+      userStatus === 'trial' ||
+      (orgRow && orgStatus === 'trial') ||
+      (userStatus === 'expired' && userPlan !== 'free') ||
+      (orgRow && (orgStatus === 'expired' || orgExpired) && orgPlan !== 'free'),
+  );
+  const canStartTrial = !hasCloudPanelAccess && !trialUsed;
+  const trialDays = Math.max(
+    1,
+    Math.min(90, Math.round(options?.defaultTrialDays ?? 14)),
+  );
+  const trialDaysRemaining =
+    effectiveStatus === 'trial' && effectiveExp && !isExpired
+      ? Math.max(
+          1,
+          Math.ceil((effectiveExp.getTime() - nowMs) / (24 * 60 * 60 * 1000)),
+        )
+      : effectiveStatus === 'trial' && isExpired
+        ? 0
+        : null;
+
   const defaultSeats =
     effectivePlan === 'enterprise' ? 50 : effectivePlan === 'pro' ? 15 : 3;
   const maxSeats =
@@ -173,6 +229,11 @@ export function resolveUserSubscription(
     isExpired,
     desktopOnlineAccess,
     canUseDesktopOnline,
+    hasCloudPanelAccess,
+    trialUsed,
+    canStartTrial,
+    trialDays,
+    trialDaysRemaining,
     maxSeats,
     registeredVia: normalizeRegisteredVia(userRow.registeredVia),
     lastDesktopSyncAt: userRow.lastDesktopSyncAt
@@ -209,7 +270,22 @@ export async function getUserEffectiveSubscription(
       .limit(1);
     orgRow = ownedOrg ?? null;
   }
-  return resolveUserSubscription(userRow, orgRow);
+
+  let defaultTrialDays = 14;
+  try {
+    const [proPlan] = await db
+      .select({ trialDays: subscriptionPlans.trialDays })
+      .from(subscriptionPlans)
+      .where(eq(subscriptionPlans.code, 'pro'))
+      .limit(1);
+    if (proPlan && typeof proPlan.trialDays === 'number' && proPlan.trialDays > 0) {
+      defaultTrialDays = proPlan.trialDays;
+    }
+  } catch {
+    defaultTrialDays = 14;
+  }
+
+  return resolveUserSubscription(userRow, orgRow, { defaultTrialDays });
 }
 
 function uid(prefix: string): string {
@@ -457,9 +533,10 @@ export async function createWorkspaceInOrganization(
   });
 
   const ownerPermissions = getPermissionsForRole('owner');
-  const [rawState, availableWorkspaces] = await Promise.all([
+  const [rawState, availableWorkspaces, subscription] = await Promise.all([
     getWorkspaceState(workspaceId),
     getUserWorkspaces(auth.userId),
+    getUserEffectiveSubscription(auth.userId, orgId),
   ]);
 
   return {
@@ -470,9 +547,13 @@ export async function createWorkspaceInOrganization(
       role: 'owner' as WorkspaceRole,
       permissions: ownerPermissions,
       isPlatformAdmin: auth.isPlatformAdmin,
+      subscription,
     },
     workspaces: availableWorkspaces,
-    state: redactWorkspaceStateForAuth(rawState, ownerPermissions),
+    state: redactWorkspaceStateForAuth(
+      rawState,
+      subscription.hasCloudPanelAccess ? ownerPermissions : [],
+    ),
   };
 }
 
@@ -520,10 +601,11 @@ export async function switchUserActiveWorkspace(
   });
 
   const role = mem.role as WorkspaceRole;
-  const [rawState, availableWorkspaces, permissions] = await Promise.all([
+  const [rawState, availableWorkspaces, permissions, subscription] = await Promise.all([
     getWorkspaceState(targetWorkspaceId),
     getUserWorkspaces(auth.userId),
     resolveEffectiveWorkspacePermissions(targetWorkspaceId, auth.email, role),
+    getUserEffectiveSubscription(auth.userId, mem.organizationId),
   ]);
 
   return {
@@ -534,9 +616,13 @@ export async function switchUserActiveWorkspace(
       role,
       permissions,
       isPlatformAdmin: auth.isPlatformAdmin,
+      subscription,
     },
     workspaces: availableWorkspaces,
-    state: redactWorkspaceStateForAuth(rawState, permissions),
+    state: redactWorkspaceStateForAuth(
+      rawState,
+      subscription.hasCloudPanelAccess ? permissions : [],
+    ),
   };
 }
 
@@ -692,6 +778,118 @@ export async function getWorkspaceGovernance(workspaceId: string) {
       createdAt: log.createdAt.toISOString(),
     })),
     rbacMatrix: getRbacMatrixSummary(),
+  };
+}
+
+export interface PaginatedAuditLogItem {
+  id: string;
+  workspaceId: string | null;
+  organizationId: string | null;
+  actorType: 'USER' | 'MCP_AGENT';
+  apiKeyId: string | null;
+  actorName: string;
+  actorEmail: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  ipAddress: string | null;
+  beforeJson: Record<string, unknown> | null;
+  afterJson: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export interface PaginatedAuditLogsResult {
+  items: PaginatedAuditLogItem[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+function escapeIlikePattern(raw: string): string {
+  return raw.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+export async function queryAuditLogsPaginated(options: {
+  workspaceId?: string | null;
+  page?: number;
+  pageSize?: number;
+  q?: string;
+  actorType?: 'USER' | 'MCP_AGENT' | 'all';
+  entityType?: string;
+}): Promise<PaginatedAuditLogsResult> {
+  const pageSize = Math.max(5, Math.min(100, Math.floor(options.pageSize ?? 20)));
+  const requestedPage = Math.max(1, Math.min(10000, Math.floor(options.page ?? 1)));
+
+  const conditions: SQL[] = [];
+  if (options.workspaceId) {
+    conditions.push(eq(auditLogs.workspaceId, options.workspaceId));
+  }
+  if (options.actorType === 'USER' || options.actorType === 'MCP_AGENT') {
+    conditions.push(eq(auditLogs.actorType, options.actorType));
+  }
+  const cleanEntityType = options.entityType?.trim();
+  if (cleanEntityType && cleanEntityType !== 'all') {
+    conditions.push(eq(auditLogs.entityType, cleanEntityType));
+  }
+  const cleanQ = options.q?.trim();
+  if (cleanQ) {
+    const pattern = `%${escapeIlikePattern(cleanQ.slice(0, 100))}%`;
+    const searchCond = or(
+      ilike(auditLogs.action, pattern),
+      ilike(auditLogs.actorName, pattern),
+      ilike(auditLogs.actorEmail, pattern),
+      ilike(auditLogs.entityType, pattern),
+      ilike(auditLogs.entityId, pattern),
+    );
+    if (searchCond) {
+      conditions.push(searchCond);
+    }
+  }
+
+  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+  const [countRow] = await db
+    .select({ total: count() })
+    .from(auditLogs)
+    .where(whereClause);
+
+  const total = Number(countRow?.total ?? 0);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(requestedPage, totalPages);
+  const offset = (page - 1) * pageSize;
+
+  const rows = await db
+    .select()
+    .from(auditLogs)
+    .where(whereClause)
+    .orderBy(desc(auditLogs.createdAt))
+    .limit(pageSize)
+    .offset(offset);
+
+  return {
+    items: rows.map((log) => ({
+      id: log.id,
+      workspaceId: log.workspaceId ?? null,
+      organizationId: log.organizationId ?? null,
+      actorType: (log.actorType === 'MCP_AGENT' ? 'MCP_AGENT' : 'USER') as
+        | 'USER'
+        | 'MCP_AGENT',
+      apiKeyId: log.apiKeyId ?? null,
+      actorName: log.actorName,
+      actorEmail: log.actorEmail,
+      action: log.action,
+      entityType: log.entityType,
+      entityId: log.entityId,
+      ipAddress: log.ipAddress ?? null,
+      beforeJson: (log.beforeJson as Record<string, unknown> | null) ?? null,
+      afterJson: (log.afterJson as Record<string, unknown> | null) ?? null,
+      createdAt: log.createdAt.toISOString(),
+    })),
+    page,
+    pageSize,
+    total,
+    totalPages,
   };
 }
 
@@ -1576,10 +1774,16 @@ export async function acceptInviteToken(input: {
     deviceId: input.deviceId,
   });
   const role = inv.role as WorkspaceRole;
-  const [rawState, availableWorkspaces, permissions] = await Promise.all([
+  const [wsRow] = await db
+    .select({ organizationId: workspaces.organizationId })
+    .from(workspaces)
+    .where(eq(workspaces.id, inv.workspaceId))
+    .limit(1);
+  const [rawState, availableWorkspaces, permissions, subscription] = await Promise.all([
     getWorkspaceState(inv.workspaceId),
     getUserWorkspaces(userId),
     resolveEffectiveWorkspacePermissions(inv.workspaceId, inv.email, role),
+    getUserEffectiveSubscription(userId, wsRow?.organizationId ?? null),
   ]);
 
   return {
@@ -1591,9 +1795,13 @@ export async function acceptInviteToken(input: {
       role,
       permissions,
       isPlatformAdmin,
+      subscription,
     },
     workspaces: availableWorkspaces,
-    state: redactWorkspaceStateForAuth(rawState, permissions),
+    state: redactWorkspaceStateForAuth(
+      rawState,
+      subscription.hasCloudPanelAccess ? permissions : [],
+    ),
   };
 }
 

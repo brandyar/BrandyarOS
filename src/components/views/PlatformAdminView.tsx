@@ -32,6 +32,7 @@ import type { PlatformTab } from '../../lib/navigation';
 import { PlatformLanguagesTab } from './PlatformLanguagesTab';
 import { PlatformPlansGatewaysPanel } from './PlatformPlansGatewaysPanel';
 import { PlatformEmailTab } from './PlatformEmailTab';
+import { AuditLogPanel } from '../AuditLogPanel';
 
 interface PlatformAdminViewProps {
   activeTab?: PlatformTab;
@@ -57,6 +58,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
   const {
     state,
     user,
+    authToken,
     fetchPlatformOverview,
     fetchPlatformReadiness,
     updatePlatformSettings,
@@ -1600,55 +1602,19 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
       {tab === 'languages' && <PlatformLanguagesTab />}
 
       {/* Tab 6: Global Audit */}
-      {tab === 'audit' && overview && (
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7]">
-          {overview.auditLogs.length === 0 ? (
-            <div className="p-6 text-[13px] text-[#6e6e73]">
-              {t(locale, 'noPlatformAudit')}
-            </div>
-          ) : (
-            overview.auditLogs.map((log) => (
-              <div
-                key={log.id}
-                className="px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-              >
-                <div className="space-y-0.5">
-                  <div className="text-[13px] flex flex-wrap items-center gap-2">
-                    <span className="font-mono font-medium text-[#0066cc]">
-                      {log.action}
-                    </span>
-                    {log.actorType === 'MCP_AGENT' && (
-                      <>
-                        <span aria-hidden="true" className="text-[#86868b]">
-                          ·
-                        </span>
-                        <span className="font-mono text-[11.5px] font-semibold text-amber-700">
-                          {t(locale, 'auditActorMcpAgent')}
-                        </span>
-                      </>
-                    )}
-                    <span aria-hidden="true" className="text-[#86868b]">
-                      ·
-                    </span>
-                    <span className="text-[#1d1d1f] font-medium">
-                      {log.actorName}
-                    </span>
-                    <span className="text-[12px] font-mono text-[#6e6e73]">
-                      ({log.actorEmail})
-                    </span>
-                  </div>
-                  <div className="text-[12px] font-mono text-[#6e6e73]">
-                    {log.entityType} / {log.entityId}
-                    {log.workspaceId ? ` · ws:${log.workspaceId}` : ''}
-                  </div>
-                </div>
-                <div className="text-[12px] text-[#6e6e73] tabular-nums whitespace-nowrap shrink-0">
-                  {formatDate(log.createdAt, calendar, locale, true)}
-                </div>
-              </div>
-            ))
-          )}
-        </div>
+      {tab === 'audit' && (
+        <AuditLogPanel
+          mode="platform"
+          authToken={authToken}
+          locale={locale}
+          calendar={calendar}
+          title={isFa ? 'لاگ ممیزی سراسری پلتفرم' : 'Global Platform Audit Log'}
+          subtitle={
+            isFa
+              ? 'جستجو، فیلتر و صفحه‌بندی تمام رویدادهای امنیتی و عملیاتی در همه سازمان‌ها و فضاهای کاری.'
+              : 'Search, filter, and paginate security and operational events across all organizations and workspaces.'
+          }
+        />
       )}
 
       {/* Modal: Edit User & Subscription */}

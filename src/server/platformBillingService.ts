@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   organizations,
@@ -9,6 +9,7 @@ import {
   users,
 } from '../db/schema.ts';
 import type { AuthContext } from './auth.ts';
+import { getAppVersion } from './edition.ts';
 import {
   decryptGatewaySecret,
   encryptGatewaySecret,
@@ -16,9 +17,13 @@ import {
 } from './paymentGateways.ts';
 import {
   getUserEffectiveSubscription,
+  getUserWorkspaces,
   recordAuditLog,
+  resolveUserSubscription,
   type SubscriptionPlan,
 } from './platformService.ts';
+import { redactWorkspaceStateForAuth } from './rbac.ts';
+import { getWorkspaceState } from './workspaceService.ts';
 
 export type PlatformPaymentProvider = 'zibal' | 'stripe' | 'paypal';
 export type BillingCycle = 'monthly' | 'annual';
@@ -744,6 +749,194 @@ export async function listPlatformBillingPayments(
   }));
 }
 
+export interface DesktopDownloadLinks {
+  version: string;
+  releasesUrl: string;
+  windowsUrl: string;
+  macArmUrl: string;
+  macIntelUrl: string;
+  linuxUrl: string;
+}
+
+function sanitizeSafeHttpUrl(raw: string | undefined, fallback: string): string {
+  const trimmed = raw?.trim();
+  if (!trimmed) return fallback;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return trimmed.replace(/\/+$/, '');
+    }
+  } catch {
+    // fallback below
+  }
+  return fallback;
+}
+
+export function getDesktopDownloadLinks(): DesktopDownloadLinks {
+  const version = getAppVersion();
+  const baseDownloadUrl = sanitizeSafeHttpUrl(
+    process.env.BRANDYAR_DESKTOP_DOWNLOAD_BASE_URL,
+    'https://github.com/brandyar/brandyar-desktop/releases/latest/download',
+  );
+  const derivedReleasesUrl = baseDownloadUrl.endsWith('/download')
+    ? baseDownloadUrl.slice(0, -'/download'.length)
+    : baseDownloadUrl;
+  const releasesUrl = sanitizeSafeHttpUrl(
+    process.env.BRANDYAR_DESKTOP_RELEASES_URL,
+    derivedReleasesUrl,
+  );
+
+  return {
+    version,
+    releasesUrl,
+    windowsUrl: `${baseDownloadUrl}/Brandyar_${version}_x64-setup.exe`,
+    macArmUrl: `${baseDownloadUrl}/Brandyar_${version}_aarch64.dmg`,
+    macIntelUrl: `${baseDownloadUrl}/Brandyar_${version}_x64.dmg`,
+    linuxUrl: `${baseDownloadUrl}/Brandyar_${version}_amd64.AppImage`,
+  };
+}
+
+export async function activateOrganizationCloudTrial(
+  auth: AuthContext,
+  ipAddress: string | null,
+) {
+  await ensureDefaultSubscriptionPlans();
+
+  const [userRow] = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, auth.userId))
+    .limit(1);
+  if (!userRow) {
+    throw new Error('User account not found.');
+  }
+
+  let orgRow: typeof organizations.$inferSelect | null = null;
+  if (auth.organizationId) {
+    const [foundOrg] = await db
+      .select()
+      .from(organizations)
+      .where(eq(organizations.id, auth.organizationId))
+      .limit(1);
+    orgRow = foundOrg ?? null;
+  }
+
+  const allPlans = await listSubscriptionPlans({ activeOnly: true });
+  const proPlan =
+    allPlans.find((p) => p.code === 'pro') ??
+    allPlans.find((p) => p.tier === 'pro') ??
+    null;
+  const trialDays = Math.max(
+    1,
+    Math.min(90, proPlan && proPlan.trialDays > 0 ? proPlan.trialDays : 14),
+  );
+  const targetMaxSeats = proPlan && proPlan.maxSeats > 0 ? proPlan.maxSeats : 15;
+
+  const currentSub = resolveUserSubscription(userRow, orgRow, {
+    defaultTrialDays: trialDays,
+  });
+
+  if (currentSub.hasCloudPanelAccess) {
+    throw new Error('Your cloud workspace subscription or trial is already active.');
+  }
+  if (currentSub.trialUsed) {
+    throw new Error(
+      'The 14-day free cloud trial has already been used for this organization or account. Please upgrade to Pro or use the free Desktop edition.',
+    );
+  }
+
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + trialDays * 24 * 60 * 60 * 1000);
+
+  // Atomic conditional update to prevent concurrent double-activation of the one-time trial
+  if (orgRow) {
+    const updatedOrg = await db
+      .update(organizations)
+      .set({
+        subscriptionPlan: 'pro',
+        subscriptionPlanId: proPlan?.id ?? 'plan_pro',
+        subscriptionStatus: 'trial',
+        subscriptionExpiresAt: expiresAt,
+        trialUsedAt: now,
+        maxSeats: targetMaxSeats,
+      })
+      .where(
+        and(eq(organizations.id, orgRow.id), isNull(organizations.trialUsedAt)),
+      )
+      .returning({ id: organizations.id });
+
+    if (updatedOrg.length === 0) {
+      throw new Error(
+        'The 14-day free cloud trial has already been activated for this organization.',
+      );
+    }
+
+    await db
+      .update(users)
+      .set({
+        subscriptionPlan: 'pro',
+        subscriptionPlanId: proPlan?.id ?? 'plan_pro',
+        subscriptionStatus: 'trial',
+        subscriptionExpiresAt: expiresAt,
+        trialUsedAt: userRow.trialUsedAt ?? now,
+        desktopOnlineAccess: true,
+        maxSeatsOverride: targetMaxSeats,
+      })
+      .where(eq(users.id, auth.userId));
+  } else {
+    const updatedUser = await db
+      .update(users)
+      .set({
+        subscriptionPlan: 'pro',
+        subscriptionPlanId: proPlan?.id ?? 'plan_pro',
+        subscriptionStatus: 'trial',
+        subscriptionExpiresAt: expiresAt,
+        trialUsedAt: now,
+        desktopOnlineAccess: true,
+        maxSeatsOverride: targetMaxSeats,
+      })
+      .where(and(eq(users.id, auth.userId), isNull(users.trialUsedAt)))
+      .returning({ id: users.id });
+
+    if (updatedUser.length === 0) {
+      throw new Error(
+        'The 14-day free cloud trial has already been activated for this account.',
+      );
+    }
+  }
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'billing.trial.activated',
+    entityType: 'organization',
+    entityId: auth.organizationId ?? auth.userId,
+    afterJson: {
+      planCode: proPlan?.code ?? 'pro',
+      trialDays,
+      expiresAt: expiresAt.toISOString(),
+    },
+    ipAddress,
+  });
+
+  const [subscription, userWorkspaces, rawState] = await Promise.all([
+    getUserEffectiveSubscription(auth.userId, auth.organizationId),
+    getUserWorkspaces(auth.userId),
+    getWorkspaceState(auth.workspaceId),
+  ]);
+
+  return {
+    subscription,
+    workspaces: userWorkspaces,
+    state: redactWorkspaceStateForAuth(rawState, auth.permissions),
+    trialDays,
+    expiresAt: expiresAt.toISOString(),
+  };
+}
+
 export async function getBillingCatalogForUser(auth: AuthContext) {
   const [plans, gateways, subscription, myPayments] = await Promise.all([
     listSubscriptionPlans({ activeOnly: true }),
@@ -770,6 +963,7 @@ export async function getBillingCatalogForUser(auth: AuthContext) {
         supportedCurrencies: g.supportedCurrencies,
       })),
     subscription,
+    desktopDownloadLinks: getDesktopDownloadLinks(),
     payments: myPayments.map((p) => ({
       id: p.id,
       userId: p.userId,

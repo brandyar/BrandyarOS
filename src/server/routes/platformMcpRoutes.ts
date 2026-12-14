@@ -12,6 +12,7 @@ import {
   adminUpdateUserAccount,
   getPlatformAdminOverview,
   getPlatformReadinessReport,
+  queryAuditLogsPaginated,
   updatePlatformSettings,
 } from '../platformService.ts';
 import { requirePermission } from '../rbac.ts';
@@ -367,6 +368,43 @@ export function registerPlatformMcpRoutes(app: express.Express) {
       } catch (err) {
         console.error('Platform overview error:', err);
         res.status(500).json({ error: 'Failed to load platform administration.' });
+      }
+    },
+  );
+
+  app.get(
+    '/api/platform/audit-logs',
+    requireAuth,
+    requirePlatformAdmin,
+    async (req, res) => {
+      try {
+        const page = Number(req.query.page) || 1;
+        const pageSize = Number(req.query.pageSize) || 25;
+        const q = typeof req.query.q === 'string' ? req.query.q : '';
+        const actorTypeRaw =
+          typeof req.query.actorType === 'string' ? req.query.actorType : 'all';
+        const actorType =
+          actorTypeRaw === 'USER' || actorTypeRaw === 'MCP_AGENT'
+            ? actorTypeRaw
+            : 'all';
+        const entityType =
+          typeof req.query.entityType === 'string' ? req.query.entityType : '';
+        const workspaceId =
+          typeof req.query.workspaceId === 'string' && req.query.workspaceId.trim()
+            ? req.query.workspaceId.trim()
+            : null;
+        const result = await queryAuditLogsPaginated({
+          workspaceId,
+          page,
+          pageSize,
+          q,
+          actorType,
+          entityType,
+        });
+        res.json(result);
+      } catch (err) {
+        console.error('Platform audit logs fetch error:', err);
+        res.status(500).json({ error: 'Failed to load global audit logs.' });
       }
     },
   );

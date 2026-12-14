@@ -2,12 +2,10 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   ArrowDown,
   ArrowUp,
-  Bot,
   Check,
   ChevronLeft,
   ChevronRight,
   Copy,
-  Download,
   Edit3,
   Eye,
   EyeOff,
@@ -44,12 +42,11 @@ import { useWorkspace } from '../../store/useWorkspaceStore';
 import { resolveShareableAppOrigin } from '../../lib/desktopBridge';
 import { BillingPlansPanel } from '../BillingPlansPanel';
 import { DesktopEditionPanel } from '../DesktopEditionPanel';
+import { GeneralSettingsPanel } from '../GeneralSettingsPanel';
+import { AuditLogPanel } from '../AuditLogPanel';
 import type {
   ApiKeySummary,
   BusinessMode,
-  CalendarSystem,
-  CountryPackId,
-  CurrencyCode,
   DealConversionTarget,
   HrCustomRole,
   NavSection,
@@ -102,14 +99,8 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
   const {
     state,
     user,
-    languages,
+    authToken,
     hasPermission,
-    setLocale,
-    setCalendar,
-    setCurrency,
-    setCountryPack,
-    resetWorkspaceData,
-    exportWorkspaceBackup,
     fetchGovernance,
     createInvitation,
     revokeInvitation,
@@ -131,7 +122,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
     deleteCustomRole,
   } = useWorkspace();
 
-  const { locale, calendar, currency, countryPack, uiConfig } = state.config;
+  const { locale, calendar, uiConfig } = state.config;
 
   const [localTab] = useState<SettingsTab>('general');
   const rawTab = activeTab ?? localTab;
@@ -324,45 +315,15 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
     state.modules.find((m) => m.id === 'hr')?.enabled !== false;
   const canWriteHr = hasPermission('hr:write') && isHrEnabled;
 
-  const [pendingResetMode, setPendingResetMode] = useState<'clean' | 'demo' | null>(null);
-  const [resetBusy, setResetBusy] = useState(false);
-  const [exportingBackup, setExportingBackup] = useState(false);
-  const [backupError, setBackupError] = useState<string | null>(null);
-
-  const handleConfirmReset = async () => {
-    if (!pendingResetMode) return;
-    setResetBusy(true);
-    await resetWorkspaceData(pendingResetMode === 'demo');
-    setResetBusy(false);
-    setPendingResetMode(null);
-  };
-
-  const handleDownloadBackup = async () => {
-    setExportingBackup(true);
-    setBackupError(null);
-    try {
-      const snapshot = await exportWorkspaceBackup();
-      const jsonText = JSON.stringify(snapshot, null, 2);
-      const blob = new Blob([jsonText], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `brandyar-backup-${state.config.id}-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      setBackupError(
-        err instanceof Error ? err.message : 'Failed to export workspace backup.',
-      );
-    } finally {
-      setExportingBackup(false);
-    }
-  };
+  const [activityPage, setActivityPage] = useState(1);
+  const ACTIVITIES_PAGE_SIZE = 10;
 
   useEffect(() => {
-    if (canReadMembers && (tab === 'team' || tab === 'rbac' || tab === 'audit')) {
+    setActivityPage(1);
+  }, [state.config.id]);
+
+  useEffect(() => {
+    if (canReadMembers && (tab === 'team' || tab === 'rbac')) {
       setGovLoading(true);
       setGovError(null);
       fetchGovernance()
@@ -701,227 +662,8 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
 
       {tab === 'general' && (
         <div className="space-y-6">
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7] max-w-3xl">
-          <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <div className="text-[15px] font-semibold text-[#1d1d1f]">
-                {t(locale, 'languageLabel')}
-              </div>
-              <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
-                LTR / RTL · CSS Logical Properties
-              </div>
-            </div>
-            <div className="inline-flex flex-wrap gap-1 p-1 bg-[#f5f5f7] rounded-2xl self-start">
-              {languages.map((lang) => (
-                <button
-                  key={lang.code}
-                  type="button"
-                  disabled={!canManageSettings}
-                  onClick={() => setLocale(lang.code)}
-                  className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all disabled:opacity-60 whitespace-nowrap ${
-                    locale === lang.code
-                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
-                  }`}
-                >
-                  {lang.nameNative} ({lang.direction.toUpperCase()})
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <div className="text-[15px] font-semibold text-[#1d1d1f]">
-                {t(locale, 'calendarLabel')}
-              </div>
-              <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
-                UTC TIMESTAMPTZ → CalendarEngine
-              </div>
-            </div>
-            <div className="inline-flex p-1 bg-[#f5f5f7] rounded-full self-start">
-              {(
-                [
-                  ['jalali', t(locale, 'jalali')],
-                  ['gregorian', t(locale, 'gregorian')],
-                ] as [CalendarSystem, string][]
-              ).map(([cal, label]) => (
-                <button
-                  key={cal}
-                  type="button"
-                  disabled={!canManageSettings}
-                  onClick={() => setCalendar(cal)}
-                  className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all disabled:opacity-60 ${
-                    calendar === cal
-                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <div className="text-[15px] font-semibold text-[#1d1d1f]">
-                {t(locale, 'currencyLabel')}
-              </div>
-              <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
-                ISO 4217 · Minor-unit BIGINT storage
-              </div>
-            </div>
-            <div className="inline-flex p-1 bg-[#f5f5f7] rounded-full self-start">
-              {(['IRT', 'USD', 'EUR'] as CurrencyCode[]).map((cur) => (
-                <button
-                  key={cur}
-                  type="button"
-                  disabled={!canManageSettings}
-                  onClick={() => setCurrency(cur)}
-                  className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all disabled:opacity-60 ${
-                    currency === cur
-                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
-                  }`}
-                >
-                  {cur}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <div className="text-[15px] font-semibold text-[#1d1d1f]">
-                {t(locale, 'countryPackLabel')}
-              </div>
-              <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
-                Pluggable TaxEngine & PaymentGateway
-              </div>
-            </div>
-            <div className="inline-flex p-1 bg-[#f5f5f7] rounded-full self-start">
-              {(
-                [
-                  ['pack-ir-essentials', t(locale, 'packIranShort')],
-                  ['pack-global-standard', t(locale, 'packGlobalShort')],
-                ] as [CountryPackId, string][]
-              ).map(([packId, label]) => (
-                <button
-                  key={packId}
-                  type="button"
-                  disabled={!canManageSettings}
-                  onClick={() => setCountryPack(packId)}
-                  className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all disabled:opacity-60 ${
-                    countryPack === packId
-                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {canManageSettings && (
-            <div className="p-6 space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <div className="text-[15px] font-semibold text-[#1d1d1f]">
-                    {t(locale, 'wsBackupTitle')}
-                  </div>
-                  <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
-                    {t(locale, 'wsBackupDesc')}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={exportingBackup}
-                  onClick={() => void handleDownloadBackup()}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-60 shrink-0 self-start"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>
-                    {exportingBackup
-                      ? t(locale, 'wsExportingBackup')
-                      : t(locale, 'wsDownloadBackupBtn')}
-                  </span>
-                </button>
-              </div>
-
-              {backupError && (
-                <div className="p-3 text-[12.5px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[12px]">
-                  {translateError(locale, backupError)}
-                </div>
-              )}
-
-              <div className="pt-4 border-t border-[#f5f5f7] space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div>
-                    <div className="text-[15px] font-semibold text-[#1d1d1f]">
-                      {t(locale, 'wsCleanStartTitle')}
-                    </div>
-                    <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
-                      {t(locale, 'wsCleanStartDesc')}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 shrink-0 self-start">
-                    <button
-                      type="button"
-                      onClick={() => setPendingResetMode('clean')}
-                      className="px-4 py-1.5 text-[12.5px] font-medium text-rose-700 bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-rose-400 transition-colors"
-                    >
-                      {t(locale, 'wsStartCleanBtn')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPendingResetMode('demo')}
-                      className="px-4 py-1.5 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] transition-colors"
-                    >
-                      {t(locale, 'resetDemo')}
-                    </button>
-                  </div>
-                </div>
-
-                {pendingResetMode && (
-                  <div className="p-4 bg-rose-50 border border-rose-200 rounded-[14px] space-y-3">
-                    <p className="text-[12.5px] text-rose-800 leading-relaxed">
-                      {pendingResetMode === 'clean'
-                        ? t(locale, 'wsConfirmCleanMsg')
-                        : t(locale, 'wsConfirmLoadDemoMsg')}
-                    </p>
-                    <div className="flex flex-wrap items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        disabled={resetBusy}
-                        onClick={() => setPendingResetMode(null)}
-                        className="px-3.5 py-1.5 text-[12px] font-medium text-[#424245] bg-white border border-[#d2d2d7] rounded-full"
-                      >
-                        {t(locale, 'cancel')}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={resetBusy}
-                        onClick={() => void handleConfirmReset()}
-                        className="px-4 py-1.5 text-[12px] font-medium text-white bg-rose-700 rounded-full hover:bg-rose-800 disabled:opacity-60"
-                      >
-                        {t(locale, 'wsConfirmProceedBtn')}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          <div className="px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-            <div className="text-[12px] text-[#6e6e73] font-mono">
-              workspace_id: {state.config.id} · role: {user?.role}
-            </div>
-          </div>
-        </div>
-        <DesktopEditionPanel />
+          <GeneralSettingsPanel />
+          <DesktopEditionPanel />
         </div>
       )}
 
@@ -1627,112 +1369,128 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
         </div>
       )}
 
-      {tab === 'audit' && (
-        <div className="space-y-6">
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
-              <div>
-                <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f]">
-                  {t(locale, 'auditTrailTitle')}
-                </h3>
-                <p className="text-[12px] text-[#6e6e73] mt-0.5">
-                  {t(locale, 'auditTrailDesc')}
-                </p>
-              </div>
-              <span className="text-[12px] text-[#6e6e73] tabular-nums">
-                {governance?.auditLogs.length ?? 0}
-              </span>
-            </div>
-
+      {tab === 'audit' && (() => {
+        const totalActivities = state.activities.length;
+        const totalActivityPages = Math.max(
+          1,
+          Math.ceil(totalActivities / ACTIVITIES_PAGE_SIZE),
+        );
+        const safeActivityPage = Math.min(activityPage, totalActivityPages);
+        const activityStart = (safeActivityPage - 1) * ACTIVITIES_PAGE_SIZE;
+        const pagedActivities = state.activities.slice(
+          activityStart,
+          activityStart + ACTIVITIES_PAGE_SIZE,
+        );
+        const isFaLocale = locale === 'fa';
+        return (
+          <div className="space-y-6">
             {!canReadAudit ? (
-              <div className="p-6 text-[13px] text-[#6e6e73]">
+              <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 text-[13px] text-[#6e6e73]">
                 {t(locale, 'noAuditPermission')}
               </div>
-            ) : (governance?.auditLogs.length ?? 0) === 0 ? (
-              <div className="p-6 text-[13px] text-[#6e6e73]">
-                {t(locale, 'noAuditEntries')}
-              </div>
             ) : (
-              <div className="divide-y divide-[#f5f5f7]">
-                {governance!.auditLogs.map((log) => (
-                  <div
-                    key={log.id}
-                    className="px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                  >
-                    <div className="space-y-0.5">
-                      <div className="text-[13px] flex flex-wrap items-center gap-2">
-                        <span className="font-mono font-medium text-[#0066cc]">
-                          {log.action}
-                        </span>
-                        {log.actorType === 'MCP_AGENT' && (
-                          <>
-                            <span aria-hidden="true" className="text-[#86868b]">
-                              ·
-                            </span>
-                            <span className="inline-flex items-center gap-1 font-mono text-[11.5px] font-semibold text-amber-700">
-                              <Bot className="h-3.5 w-3.5" />
-                              <span>{t(locale, 'auditActorMcpAgent')}</span>
-                            </span>
-                          </>
-                        )}
-                        <span aria-hidden="true" className="text-[#86868b]">
-                          ·
-                        </span>
-                        <span className="text-[#1d1d1f] font-medium">
-                          {log.actorName}
-                        </span>
-                        <span className="text-[12px] font-mono text-[#6e6e73]">
-                          ({log.actorEmail})
-                        </span>
-                      </div>
-                      <div className="text-[12px] text-[#6e6e73] font-mono">
-                        {log.entityType} / {log.entityId}
-                      </div>
-                    </div>
-                    <div className="text-[12px] text-[#6e6e73] tabular-nums whitespace-nowrap shrink-0">
-                      {formatDate(log.createdAt, calendar, locale, true)}
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <AuditLogPanel
+                key={state.config.id}
+                mode="workspace"
+                authToken={authToken}
+                locale={locale}
+                calendar={calendar}
+                title={t(locale, 'auditTrailTitle')}
+                subtitle={t(locale, 'auditTrailDesc')}
+              />
             )}
-          </div>
 
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7]">
-            <div className="px-6 py-4">
-              <h3 className="font-display text-[15px] font-semibold text-[#1d1d1f]">
-                {t(locale, 'operationalEventStreamTitle')}
-              </h3>
-            </div>
-            {state.activities.map((act) => (
-              <div
-                key={act.id}
-                className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-              >
-                <div className="space-y-1">
-                  <div className="text-[12.5px] text-[#6e6e73] flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-[#0066cc] font-medium">
-                      {act.eventName}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span>{pickText(act.actorName, locale)}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono text-[#86868b]">
-                      {act.actorType}
-                    </span>
-                  </div>
-                  <div className="text-[14px] text-[#1d1d1f]">
-                    {pickText(act.summary, locale)}
-                  </div>
-                </div>
-                <div className="text-[12px] text-[#6e6e73] tabular-nums whitespace-nowrap shrink-0">
-                  {formatDate(act.createdAt, calendar, locale, true)}
-                </div>
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+              <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between gap-3">
+                <h3 className="font-display text-[15px] font-semibold text-[#1d1d1f]">
+                  {t(locale, 'operationalEventStreamTitle')}
+                </h3>
+                <span className="text-[12px] text-[#6e6e73] tabular-nums">
+                  {formatNumber(totalActivities, locale)}
+                </span>
               </div>
-            ))}
+
+              {pagedActivities.length === 0 ? (
+                <div className="p-6 text-[13px] text-[#6e6e73]">
+                  {isFaLocale ? 'رویدادی ثبت نشده است.' : 'No operational events recorded yet.'}
+                </div>
+              ) : (
+                <div className="divide-y divide-[#f5f5f7]">
+                  {pagedActivities.map((act) => (
+                    <div
+                      key={act.id}
+                      className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    >
+                      <div className="space-y-1">
+                        <div className="text-[12.5px] text-[#6e6e73] flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-[#0066cc] font-medium">
+                            {act.eventName}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{pickText(act.actorName, locale)}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono text-[#86868b]">
+                            {act.actorType}
+                          </span>
+                        </div>
+                        <div className="text-[14px] text-[#1d1d1f]">
+                          {pickText(act.summary, locale)}
+                        </div>
+                      </div>
+                      <div className="text-[12px] text-[#6e6e73] tabular-nums whitespace-nowrap shrink-0">
+                        {formatDate(act.createdAt, calendar, locale, true)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {totalActivityPages > 1 && (
+                <div className="px-6 py-3 border-t border-[#f5f5f7] bg-[#fafafa] flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-[12px] text-[#6e6e73] tabular-nums">
+                    {isFaLocale
+                      ? `نمایش ${formatNumber(activityStart + 1, locale)} تا ${formatNumber(Math.min(activityStart + ACTIVITIES_PAGE_SIZE, totalActivities), locale)} از ${formatNumber(totalActivities, locale)}`
+                      : `Showing ${activityStart + 1}–${Math.min(activityStart + ACTIVITIES_PAGE_SIZE, totalActivities)} of ${totalActivities}`}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={safeActivityPage <= 1}
+                      onClick={() => setActivityPage((p) => Math.max(1, p - 1))}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-40"
+                    >
+                      {isFaLocale ? (
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                      )}
+                      <span>{isFaLocale ? 'قبلی' : 'Prev'}</span>
+                    </button>
+                    <span className="text-[12px] text-[#6e6e73] tabular-nums px-2">
+                      {formatNumber(safeActivityPage, locale)} / {formatNumber(totalActivityPages, locale)}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safeActivityPage >= totalActivityPages}
+                      onClick={() =>
+                        setActivityPage((p) => Math.min(totalActivityPages, p + 1))
+                      }
+                      className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-40"
+                    >
+                      <span>{isFaLocale ? 'بعدی' : 'Next'}</span>
+                      {isFaLocale ? (
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {tab === 'security' && (
         <div className="space-y-6 max-w-3xl">

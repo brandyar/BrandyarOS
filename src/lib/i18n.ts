@@ -106,11 +106,11 @@ export const UI_STRINGS = {
     packIranDesc:
       'تنظیم خودکار نرخ مالیات بر ارزش افزوده، استاندارد فاکتور داخلی و سال مالی فروردین بدون تغییر در هسته.',
     packGlobalName: 'بسته استاندارد جهانی (Global Pack)',
-    packGlobalMeta: 'مالیات ۸.۵٪ · تقویم میلادی · USD/EUR · آماده Stripe و ISO',
+    packGlobalMeta: 'نرخ مالیات دلخواه · تقویم میلادی · USD/EUR · آماده Stripe و ISO',
     packGlobalDesc:
-      'تنظیم نرخ مالیات بین‌المللی، شماره‌گذاری استاندارد ISO و تطابق با درگاه‌های پرداخت جهانی.',
-    packIranShort: 'بسته ایران (۱۰٪)',
-    packGlobalShort: 'بسته جهانی (۸.۵٪)',
+      'پشتیبانی از نرخ مالیات دلخواه (۰٪ تا ۵۰٪)، شماره‌گذاری استاندارد ISO و تطابق با درگاه‌های پرداخت جهانی.',
+    packIranShort: 'بسته ایران',
+    packGlobalShort: 'بسته جهانی',
 
     // --- Auth & Onboarding ---
     authTagline: 'سیستم‌عامل جامع کسب‌وکار',
@@ -2118,11 +2118,11 @@ export const UI_STRINGS = {
     packIranDesc:
       'Configures 10% VAT, domestic tax-invoice schema, and Farvardin fiscal year via pluggable core providers.',
     packGlobalName: 'Global Standard Pack',
-    packGlobalMeta: '8.5% Sales Tax · Gregorian · USD/EUR · Stripe & ISO invoicing',
+    packGlobalMeta: 'Custom Tax Rate · Gregorian · USD/EUR · Stripe & ISO invoicing',
     packGlobalDesc:
-      'Configures international sales tax/VAT calculation, ISO invoice rules, and global payment adapters.',
-    packIranShort: 'Iran Pack (10%)',
-    packGlobalShort: 'Global Pack (8.5%)',
+      'Supports custom VAT/sales tax rates (0%–50%), ISO invoice numbering, and global payment adapters.',
+    packIranShort: 'Iran Pack',
+    packGlobalShort: 'Global Pack',
 
     // --- Auth & Onboarding ---
     authTagline: 'Business Operating System',

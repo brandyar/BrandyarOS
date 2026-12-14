@@ -63,6 +63,7 @@ export const users = pgTable('users', {
   subscriptionPlanId: text('subscription_plan_id'),
   subscriptionStatus: text('subscription_status').notNull().default('active'), // 'active' | 'trial' | 'expired' | 'cancelled'
   subscriptionExpiresAt: timestamp('subscription_expires_at', { withTimezone: true }),
+  trialUsedAt: timestamp('trial_used_at', { withTimezone: true }),
   desktopOnlineAccess: boolean('desktop_online_access').notNull().default(false),
   maxSeatsOverride: integer('max_seats_override'),
   registeredVia: text('registered_via').notNull().default('web'), // 'web' | 'desktop_offline' | 'desktop_online' | 'admin'
@@ -82,6 +83,7 @@ export const organizations = pgTable('organizations', {
   subscriptionPlanId: text('subscription_plan_id'),
   subscriptionStatus: text('subscription_status').notNull().default('active'), // 'active' | 'trial' | 'expired' | 'cancelled'
   subscriptionExpiresAt: timestamp('subscription_expires_at', { withTimezone: true }),
+  trialUsedAt: timestamp('trial_used_at', { withTimezone: true }),
   maxSeats: integer('max_seats').notNull().default(3),
   ownerUserId: text('owner_user_id').references(() => users.id, {
     onDelete: 'set null',
@@ -109,6 +111,21 @@ export const workspaces = pgTable(
     fiscalYearStartEn: text('fiscal_year_start_en')
       .notNull()
       .default('January (FY26)'),
+    defaultTaxRateBps: integer('default_tax_rate_bps'),
+    taxLabelFa: text('tax_label_fa'),
+    taxLabelEn: text('tax_label_en'),
+    taxInclusive: boolean('tax_inclusive').notNull().default(false),
+    timezone: text('timezone').notNull().default('Asia/Tehran'),
+    invoicePrefix: text('invoice_prefix').notNull().default('INV'),
+    defaultPaymentTermsDays: integer('default_payment_terms_days')
+      .notNull()
+      .default(14),
+    businessLegalName: text('business_legal_name'),
+    businessTaxId: text('business_tax_id'),
+    businessPhone: text('business_phone'),
+    businessEmail: text('business_email'),
+    businessAddress: text('business_address'),
+    invoiceFooterNote: text('invoice_footer_note'),
     status: text('status').notNull().default('active'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .defaultNow()

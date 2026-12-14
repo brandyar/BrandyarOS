@@ -535,13 +535,23 @@ export async function convertDealToQuote(
     }
 
     const [ws] = await tx
-      .select({ countryPack: workspaces.countryPack })
+      .select({
+        countryPack: workspaces.countryPack,
+        defaultTaxRateBps: workspaces.defaultTaxRateBps,
+      })
       .from(workspaces)
       .where(eq(workspaces.id, workspaceId))
       .limit(1);
-    const taxRate = (ws?.countryPack ?? 'pack-ir-essentials') === 'pack-ir-essentials' ? 0.1 : 0;
+    const taxRateBps =
+      typeof ws?.defaultTaxRateBps === 'number' &&
+      ws.defaultTaxRateBps >= 0 &&
+      ws.defaultTaxRateBps <= 5000
+        ? Math.round(ws.defaultTaxRateBps)
+        : (ws?.countryPack ?? 'pack-ir-essentials') === 'pack-ir-essentials'
+          ? 1000
+          : 0;
     const subtotalCents = Math.max(0, deal.valueCents);
-    const taxCents = Math.round(subtotalCents * taxRate);
+    const taxCents = Math.round((subtotalCents * taxRateBps) / 10000);
     const totalCents = subtotalCents + taxCents;
 
     quoteId = uid('qt');
@@ -562,7 +572,7 @@ export async function convertDealToQuote(
         },
       ],
       subtotalCents,
-      taxRateBps: Math.round(taxRate * 10000),
+      taxRateBps,
       taxCents,
       totalCents,
       validUntil,
@@ -810,7 +820,14 @@ export async function convertDealToDraftOrder(
 
     const subtotalCents =
       deal.valueCents > 0 ? deal.valueCents : firstCat.unitPriceCents;
-    const taxRateBps = ws.countryPack === 'pack-ir-essentials' ? 1000 : 850;
+    const taxRateBps =
+      typeof ws.defaultTaxRateBps === 'number' &&
+      ws.defaultTaxRateBps >= 0 &&
+      ws.defaultTaxRateBps <= 5000
+        ? Math.round(ws.defaultTaxRateBps)
+        : ws.countryPack === 'pack-ir-essentials'
+          ? 1000
+          : 850;
     const taxCents = Math.round((subtotalCents * taxRateBps) / 10000);
     const totalCents = subtotalCents + taxCents;
 

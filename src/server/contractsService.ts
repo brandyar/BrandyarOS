@@ -452,18 +452,29 @@ export async function convertMilestoneToInvoiceTransactional(
     }
 
     const [ws] = await tx
-      .select({ countryPack: workspaces.countryPack })
+      .select({
+        countryPack: workspaces.countryPack,
+        defaultTaxRateBps: workspaces.defaultTaxRateBps,
+        invoicePrefix: workspaces.invoicePrefix,
+      })
       .from(workspaces)
       .where(eq(workspaces.id, workspaceId))
       .limit(1);
     const countryPack = ws?.countryPack ?? 'pack-ir-essentials';
-    const taxRate = countryPack === 'pack-ir-essentials' ? 0.1 : 0;
+    const taxRateBps =
+      typeof ws?.defaultTaxRateBps === 'number' &&
+      ws.defaultTaxRateBps >= 0 &&
+      ws.defaultTaxRateBps <= 5000
+        ? Math.round(ws.defaultTaxRateBps)
+        : countryPack === 'pack-ir-essentials'
+          ? 1000
+          : 0;
     const subtotalCents = milestone.amountCents;
-    const taxCents = Math.round(subtotalCents * taxRate);
+    const taxCents = Math.round((subtotalCents * taxRateBps) / 10000);
     const totalCents = subtotalCents + taxCents;
 
     invoiceId = uid('inv');
-    const invNumber = generateDocNumber('INV');
+    const invNumber = generateDocNumber(ws?.invoicePrefix || 'INV');
 
     await tx.insert(invoices).values({
       id: invoiceId,
@@ -473,7 +484,7 @@ export async function convertMilestoneToInvoiceTransactional(
       projectId: contract.projectId ?? null,
       status: 'unpaid',
       subtotalCents,
-      taxRateBps: Math.round(taxRate * 10000),
+      taxRateBps,
       taxCents,
       totalCents,
       paidCents: 0,

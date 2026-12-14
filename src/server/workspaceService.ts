@@ -116,6 +116,20 @@ function fromCents(cents: number): number {
   return Number((cents / 100).toFixed(2));
 }
 
+export function resolveWorkspaceTaxRateBps(
+  ws?: { countryPack?: string | null; defaultTaxRateBps?: number | null } | null,
+): number {
+  if (
+    typeof ws?.defaultTaxRateBps === 'number' &&
+    Number.isFinite(ws.defaultTaxRateBps) &&
+    ws.defaultTaxRateBps >= 0 &&
+    ws.defaultTaxRateBps <= 5000
+  ) {
+    return Math.round(ws.defaultTaxRateBps);
+  }
+  return ws?.countryPack === 'pack-ir-essentials' ? 1000 : 850;
+}
+
 function taxRateBpsForPack(pack: string): number {
   return pack === 'pack-ir-essentials' ? 1000 : 850;
 }
@@ -1614,6 +1628,14 @@ export async function getWorkspaceState(
     updatedAt: s.updatedAt.toISOString(),
   }));
 
+  const effectiveTaxRateBps = resolveWorkspaceTaxRateBps(ws);
+  const defaultTaxLabelFa =
+    ws.countryPack === 'pack-ir-essentials'
+      ? 'مالیات بر ارزش افزوده'
+      : 'مالیات فروش';
+  const defaultTaxLabelEn =
+    ws.countryPack === 'pack-ir-essentials' ? 'VAT' : 'Sales Tax';
+
   return {
     config: {
       id: ws.id,
@@ -1624,6 +1646,24 @@ export async function getWorkspaceState(
       currency: ws.currency as CurrencyCode,
       countryPack: ws.countryPack as CountryPackId,
       fiscalYearStart: { fa: ws.fiscalYearStartFa, en: ws.fiscalYearStartEn },
+      defaultTaxRateBps: effectiveTaxRateBps,
+      taxLabel: {
+        fa: ws.taxLabelFa?.trim() || defaultTaxLabelFa,
+        en: ws.taxLabelEn?.trim() || defaultTaxLabelEn,
+      },
+      taxInclusive: Boolean(ws.taxInclusive),
+      timezone: ws.timezone || 'Asia/Tehran',
+      invoicePrefix: ws.invoicePrefix || 'INV',
+      defaultPaymentTermsDays:
+        typeof ws.defaultPaymentTermsDays === 'number'
+          ? ws.defaultPaymentTermsDays
+          : 14,
+      businessLegalName: ws.businessLegalName ?? '',
+      businessTaxId: ws.businessTaxId ?? '',
+      businessPhone: ws.businessPhone ?? '',
+      businessEmail: ws.businessEmail ?? '',
+      businessAddress: ws.businessAddress ?? '',
+      invoiceFooterNote: ws.invoiceFooterNote ?? '',
       uiConfig: resolvedUiConfig,
     },
     modules: MODULE_MANIFEST_DEFINITIONS.map((def) => ({
@@ -2296,18 +2336,72 @@ export async function getWorkspaceState(
 export async function updateWorkspaceSettings(
   workspaceId: string,
   patch: Partial<{
+    nameFa: string;
+    nameEn: string;
     locale: Locale;
     calendar: CalendarSystem;
     currency: CurrencyCode;
     countryPack: CountryPackId;
     fiscalYearStartFa: string;
     fiscalYearStartEn: string;
+    defaultTaxRateBps: number | null;
+    taxLabelFa: string | null;
+    taxLabelEn: string | null;
+    taxInclusive: boolean;
+    timezone: string;
+    invoicePrefix: string;
+    defaultPaymentTermsDays: number;
+    businessLegalName: string | null;
+    businessTaxId: string | null;
+    businessPhone: string | null;
+    businessEmail: string | null;
+    businessAddress: string | null;
+    invoiceFooterNote: string | null;
   }>,
 ): Promise<WorkspaceState> {
-  await db
-    .update(workspaces)
-    .set(patch)
-    .where(eq(workspaces.id, workspaceId));
+  const cleanPatch: Record<string, unknown> = {};
+  if (patch.nameFa !== undefined) cleanPatch.nameFa = patch.nameFa.trim();
+  if (patch.nameEn !== undefined) cleanPatch.nameEn = patch.nameEn.trim();
+  if (patch.locale !== undefined) cleanPatch.locale = patch.locale;
+  if (patch.calendar !== undefined) cleanPatch.calendar = patch.calendar;
+  if (patch.currency !== undefined) cleanPatch.currency = patch.currency;
+  if (patch.countryPack !== undefined) cleanPatch.countryPack = patch.countryPack;
+  if (patch.fiscalYearStartFa !== undefined)
+    cleanPatch.fiscalYearStartFa = patch.fiscalYearStartFa.trim();
+  if (patch.fiscalYearStartEn !== undefined)
+    cleanPatch.fiscalYearStartEn = patch.fiscalYearStartEn.trim();
+  if (patch.defaultTaxRateBps !== undefined)
+    cleanPatch.defaultTaxRateBps = patch.defaultTaxRateBps;
+  if (patch.taxLabelFa !== undefined)
+    cleanPatch.taxLabelFa = patch.taxLabelFa?.trim() || null;
+  if (patch.taxLabelEn !== undefined)
+    cleanPatch.taxLabelEn = patch.taxLabelEn?.trim() || null;
+  if (patch.taxInclusive !== undefined)
+    cleanPatch.taxInclusive = Boolean(patch.taxInclusive);
+  if (patch.timezone !== undefined) cleanPatch.timezone = patch.timezone.trim();
+  if (patch.invoicePrefix !== undefined)
+    cleanPatch.invoicePrefix = patch.invoicePrefix.trim().toUpperCase();
+  if (patch.defaultPaymentTermsDays !== undefined)
+    cleanPatch.defaultPaymentTermsDays = patch.defaultPaymentTermsDays;
+  if (patch.businessLegalName !== undefined)
+    cleanPatch.businessLegalName = patch.businessLegalName?.trim() || null;
+  if (patch.businessTaxId !== undefined)
+    cleanPatch.businessTaxId = patch.businessTaxId?.trim() || null;
+  if (patch.businessPhone !== undefined)
+    cleanPatch.businessPhone = patch.businessPhone?.trim() || null;
+  if (patch.businessEmail !== undefined)
+    cleanPatch.businessEmail = patch.businessEmail?.trim() || null;
+  if (patch.businessAddress !== undefined)
+    cleanPatch.businessAddress = patch.businessAddress?.trim() || null;
+  if (patch.invoiceFooterNote !== undefined)
+    cleanPatch.invoiceFooterNote = patch.invoiceFooterNote?.trim() || null;
+
+  if (Object.keys(cleanPatch).length > 0) {
+    await db
+      .update(workspaces)
+      .set(cleanPatch)
+      .where(eq(workspaces.id, workspaceId));
+  }
   return getWorkspaceState(workspaceId);
 }
 
@@ -2768,7 +2862,7 @@ export async function confirmOrderTransactional(
       });
     };
 
-    const taxRateBps = taxRateBpsForPack(ws.countryPack);
+    const taxRateBps = resolveWorkspaceTaxRateBps(ws);
     const taxCents = Math.round((order.subtotalCents * taxRateBps) / 10000);
     const totalCents = order.subtotalCents + taxCents;
     const reactions: BilingualText[] = [];
@@ -3167,7 +3261,7 @@ export async function createOrderRecord(
       (sum, l) => sum + l.quantity * l.unitPriceCents,
       0,
     );
-    const taxRateBps = taxRateBpsForPack(ws.countryPack);
+    const taxRateBps = resolveWorkspaceTaxRateBps(ws);
     const taxCents = Math.round((subtotalCents * taxRateBps) / 10000);
     const totalCents = subtotalCents + taxCents;
 

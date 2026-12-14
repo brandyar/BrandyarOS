@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Cloud, CloudDownload, Loader2, Trash2, X } from 'lucide-react';
+import { CheckCircle2, Clock, Cloud, CloudDownload, Loader2, Trash2, X } from 'lucide-react';
 import { CascadeBanner } from './components/CascadeBanner';
 import { CommandPalette } from './components/CommandPalette';
 import { DesktopUpdateBanner } from './components/DesktopUpdateBanner';
@@ -52,6 +52,11 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
 
 const AuthScreen = lazyWithRetry(() =>
   import('./components/AuthScreen').then((m) => ({ default: m.AuthScreen })),
+);
+const CloudAccessGate = lazyWithRetry(() =>
+  import('./components/CloudAccessGate').then((m) => ({
+    default: m.CloudAccessGate,
+  })),
 );
 const AutomationView = lazyWithRetry(() =>
   import('./components/views/AutomationView').then((m) => ({
@@ -168,12 +173,14 @@ function BrandyarShell() {
     sessionRestoring,
     authToken,
     user,
+    publicPlatformConfig,
     state,
     isModuleEnabled,
     hasPermission,
     actionError,
     clearActionError,
     updateCurrentUserSubscription,
+    refreshWorkspaceSession,
   } = useWorkspace();
   const { locale } = state.config;
   const isFa = locale === 'fa';
@@ -449,10 +456,19 @@ function BrandyarShell() {
     setSubTabs((prev) => ({ ...prev, settings: 'billing' }));
     if (billingBanner.status === 'paid') {
       apiGetUserEntitlement(authToken)
-        .then((res) => updateCurrentUserSubscription(res.subscription))
+        .then((res) => {
+          updateCurrentUserSubscription(res.subscription);
+          return refreshWorkspaceSession();
+        })
         .catch(() => {});
     }
-  }, [authenticated, authToken, billingBanner, updateCurrentUserSubscription]);
+  }, [
+    authenticated,
+    authToken,
+    billingBanner,
+    updateCurrentUserSubscription,
+    refreshWorkspaceSession,
+  ]);
 
   // Pro Cloud-First Auto-Routing & Pending Cloud-to-Local Migration Inspection on Desktop Sidecar
   useEffect(() => {
@@ -529,9 +545,18 @@ function BrandyarShell() {
     };
   }, [authenticated, authToken, user?.subscription?.canUseDesktopOnline, isFa]);
 
+  const isCloudPanelLocked = Boolean(
+    authenticated &&
+      user &&
+      !user.isPlatformAdmin &&
+      !publicPlatformConfig?.isDesktop &&
+      user.subscription &&
+      !user.subscription.hasCloudPanelAccess,
+  );
+
   // Global Cmd+K / Ctrl+K shortcut
   useEffect(() => {
-    if (!authenticated) return;
+    if (!authenticated || isCloudPanelLocked) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -540,7 +565,7 @@ function BrandyarShell() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [authenticated]);
+  }, [authenticated, isCloudPanelLocked]);
 
   useEffect(() => {
     if (
@@ -671,6 +696,17 @@ function BrandyarShell() {
     );
   }
 
+  if (isCloudPanelLocked) {
+    return (
+      <Suspense fallback={<ScreenLoadingFallback fullPage />}>
+        <CloudAccessGate
+          billingBanner={billingBanner}
+          onDismissBillingBanner={() => setBillingBanner(null)}
+        />
+      </Suspense>
+    );
+  }
+
   const handleNavigate = (section: NavSection, partyId?: string) => {
     if (
       !canAccessNavSection(
@@ -761,6 +797,56 @@ function BrandyarShell() {
         />
 
         <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-8 lg:py-10">
+          {!publicPlatformConfig?.isDesktop &&
+            !user?.isPlatformAdmin &&
+            user?.subscription?.status === 'trial' &&
+            typeof user.subscription.trialDaysRemaining === 'number' && (
+              <div className="mb-6 bg-white border border-[#d2d2d7]/70 rounded-[14px] px-4 py-3 text-[13px] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 text-[#1d1d1f]">
+                  <Clock className="w-4 h-4 text-[#0071e3] shrink-0" />
+                  <span>
+                    {isFa ? (
+                      <>
+                        دوره آزمایشی رایگان نسخه ابری فعال است —{' '}
+                        <strong className="font-semibold tabular-nums">
+                          {user.subscription.trialDaysRemaining.toLocaleString('fa-IR')} روز
+                        </strong>{' '}
+                        باقی‌مانده.
+                      </>
+                    ) : (
+                      <>
+                        Free cloud trial active —{' '}
+                        <strong className="font-semibold tabular-nums">
+                          {user.subscription.trialDaysRemaining}{' '}
+                          {user.subscription.trialDaysRemaining === 1 ? 'day' : 'days'}
+                        </strong>{' '}
+                        remaining.
+                      </>
+                    )}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {hasPermission('settings:manage') && (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectSubTab('settings', 'billing')}
+                      className="h-8 px-3.5 rounded-lg bg-[#0071e3] hover:bg-[#0077ed] text-white text-[12px] font-medium transition-colors"
+                    >
+                      {isFa ? 'ارتقا به پرو' : 'Upgrade to Pro'}
+                    </button>
+                  )}
+                  {hasPermission('settings:manage') && (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectSubTab('settings', 'desktop')}
+                      className="h-8 px-3 rounded-lg bg-[#f5f5f7] hover:bg-[#e8e8ed] border border-[#d2d2d7] text-[#1d1d1f] text-[12px] font-medium transition-colors"
+                    >
+                      {isFa ? 'نسخه رایگان دسکتاپ' : 'Free Desktop'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
           {billingBanner && (
             <div
               className={`mb-6 rounded-[14px] px-4 py-3 text-[13px] flex items-center justify-between gap-4 border ${

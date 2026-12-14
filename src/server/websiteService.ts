@@ -101,8 +101,18 @@ function toCents(usd: number): number {
   return Math.round(usd * 100);
 }
 
-function taxRateBpsForPack(pack: string): number {
-  return pack === 'pack-ir-essentials' ? 1000 : 850;
+function resolveTaxRateBps(ws: {
+  countryPack: string;
+  defaultTaxRateBps?: number | null;
+}): number {
+  if (
+    typeof ws.defaultTaxRateBps === 'number' &&
+    ws.defaultTaxRateBps >= 0 &&
+    ws.defaultTaxRateBps <= 5000
+  ) {
+    return Math.round(ws.defaultTaxRateBps);
+  }
+  return ws.countryPack === 'pack-ir-essentials' ? 1000 : 850;
 }
 
 function normalizeSlug(raw: string): string {
@@ -2591,7 +2601,7 @@ export async function checkoutPublicStorefront(
       shippingCents = qualifiesFree ? 0 : Math.max(0, selectedShipping.feeCents);
     }
 
-    const taxRateBps = taxRateBpsForPack(ws.countryPack);
+    const taxRateBps = resolveTaxRateBps(ws);
     const taxableBaseCents = subtotalCents + shippingCents;
     const taxCents = Math.round((taxableBaseCents * taxRateBps) / 10000);
     const totalCents = taxableBaseCents + taxCents;

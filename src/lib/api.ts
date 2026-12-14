@@ -21,6 +21,11 @@ export interface UserSubscriptionSummary {
   isExpired: boolean;
   desktopOnlineAccess: boolean;
   canUseDesktopOnline: boolean;
+  hasCloudPanelAccess: boolean;
+  trialUsed: boolean;
+  canStartTrial: boolean;
+  trialDays: number;
+  trialDaysRemaining: number | null;
   maxSeats: number;
   registeredVia: RegisteredVia;
   lastDesktopSyncAt: string | null;
@@ -142,6 +147,7 @@ export interface WorkspaceInvitationRecord {
 export interface AuditLogRecord {
   id: string;
   workspaceId?: string | null;
+  organizationId?: string | null;
   actorType?: 'USER' | 'MCP_AGENT';
   apiKeyId?: string | null;
   actorName: string;
@@ -149,9 +155,51 @@ export interface AuditLogRecord {
   action: string;
   entityType: string;
   entityId: string;
+  ipAddress?: string | null;
   beforeJson?: Record<string, unknown> | null;
   afterJson?: Record<string, unknown> | null;
   createdAt: string;
+}
+
+export interface PaginatedAuditLogsResponse {
+  items: AuditLogRecord[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface AuditLogsQueryParams {
+  page?: number;
+  pageSize?: number;
+  q?: string;
+  actorType?: 'all' | 'USER' | 'MCP_AGENT';
+  entityType?: string;
+  workspaceId?: string;
+}
+
+export interface WorkspaceGeneralSettingsPatch {
+  nameFa?: string;
+  nameEn?: string;
+  locale?: string;
+  calendar?: 'jalali' | 'gregorian';
+  currency?: 'IRT' | 'USD' | 'EUR';
+  countryPack?: 'pack-ir-essentials' | 'pack-global-standard';
+  fiscalYearStartFa?: string;
+  fiscalYearStartEn?: string;
+  defaultTaxRateBps?: number | null;
+  taxLabelFa?: string | null;
+  taxLabelEn?: string | null;
+  taxInclusive?: boolean;
+  timezone?: string;
+  invoicePrefix?: string;
+  defaultPaymentTermsDays?: number;
+  businessLegalName?: string | null;
+  businessTaxId?: string | null;
+  businessPhone?: string | null;
+  businessEmail?: string | null;
+  businessAddress?: string | null;
+  invoiceFooterNote?: string | null;
 }
 
 export interface WorkspaceGovernance {
@@ -1455,6 +1503,15 @@ export interface UpsertPlanPayload {
   sortOrder: number;
 }
 
+export interface DesktopDownloadLinks {
+  version: string;
+  releasesUrl: string;
+  windowsUrl: string;
+  macArmUrl: string;
+  macIntelUrl: string;
+  linuxUrl: string;
+}
+
 export interface UserBillingCatalog {
   plans: SubscriptionPlanItem[];
   gateways: Array<{
@@ -1466,6 +1523,7 @@ export interface UserBillingCatalog {
     supportedCurrencies: BillingCurrency[];
   }>;
   subscription: UserSubscriptionSummary;
+  desktopDownloadLinks?: DesktopDownloadLinks;
   payments: SubscriptionPaymentItem[];
 }
 
@@ -1538,6 +1596,61 @@ export function apiGetBillingCatalog(token: string) {
     method: 'GET',
     token,
   });
+}
+
+export function apiActivateCloudTrial(token: string) {
+  return apiRequest<{
+    subscription: UserSubscriptionSummary;
+    workspaces: WorkspaceSummary[];
+    state: WorkspaceState;
+    trialDays: number;
+    expiresAt: string;
+  }>('/api/billing/activate-trial', {
+    method: 'POST',
+    token,
+  });
+}
+
+function buildAuditQueryString(params: AuditLogsQueryParams): string {
+  const sp = new URLSearchParams();
+  if (params.page && params.page > 0) sp.set('page', String(params.page));
+  if (params.pageSize && params.pageSize > 0)
+    sp.set('pageSize', String(params.pageSize));
+  if (params.q && params.q.trim()) sp.set('q', params.q.trim());
+  if (params.actorType && params.actorType !== 'all')
+    sp.set('actorType', params.actorType);
+  if (params.entityType && params.entityType !== 'all')
+    sp.set('entityType', params.entityType);
+  if (params.workspaceId && params.workspaceId.trim())
+    sp.set('workspaceId', params.workspaceId.trim());
+  const qs = sp.toString();
+  return qs ? `?${qs}` : '';
+}
+
+export function apiFetchWorkspaceAuditLogs(
+  token: string,
+  params: AuditLogsQueryParams = {},
+) {
+  return apiRequest<PaginatedAuditLogsResponse>(
+    `/api/workspace/audit-logs${buildAuditQueryString(params)}`,
+    {
+      method: 'GET',
+      token,
+    },
+  );
+}
+
+export function apiFetchPlatformAuditLogs(
+  token: string,
+  params: AuditLogsQueryParams = {},
+) {
+  return apiRequest<PaginatedAuditLogsResponse>(
+    `/api/platform/audit-logs${buildAuditQueryString(params)}`,
+    {
+      method: 'GET',
+      token,
+    },
+  );
 }
 
 export function apiInitiateSubscriptionCheckout(

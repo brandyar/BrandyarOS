@@ -34,6 +34,20 @@ export function getTaxRateForPack(pack: CountryPackId): number {
   return pack === 'pack-ir-essentials' ? 0.1 : 0.085;
 }
 
+export function getTaxRateForConfig(config?: {
+  countryPack: CountryPackId;
+  defaultTaxRateBps?: number;
+}): number {
+  if (
+    typeof config?.defaultTaxRateBps === 'number' &&
+    Number.isFinite(config.defaultTaxRateBps) &&
+    config.defaultTaxRateBps >= 0
+  ) {
+    return config.defaultTaxRateBps / 10000;
+  }
+  return getTaxRateForPack(config?.countryPack ?? 'pack-ir-essentials');
+}
+
 function resolveIntlLocale(locale: Locale): string {
   const code = locale.toLowerCase();
   if (code === 'fa') return 'fa-IR';

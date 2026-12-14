@@ -22,6 +22,8 @@ import {
   setLanToggleController,
 } from './src/server/edition.ts';
 import { assertProductionSessionSecret } from './src/server/sessionSecret.ts';
+import { requireAuth, type AuthenticatedRequest } from './src/server/auth.ts';
+import { getUserEffectiveSubscription } from './src/server/platformService.ts';
 import { IS_PROD, SERVER_PORT } from './src/server/routes/shared.ts';
 import { registerAuthRoutes } from './src/server/routes/authRoutes.ts';
 import { registerCrmSalesRoutes } from './src/server/routes/crmSalesRoutes.ts';
@@ -188,6 +190,52 @@ async function startServer() {
           error:
             'Unable to connect to PostgreSQL. Verify DATABASE_URL and network access in Secrets.',
         });
+      }
+    },
+  );
+
+  // Server-side Cloud Panel Entitlement Gate:
+  // On Web/Cloud, organizations must activate their 14-day free trial or hold an active Pro/Enterprise plan
+  // to access workspace data and mutations. Desktop Offline edition, Platform Admins, and data export/migration routes bypass this gate.
+  const CLOUD_LOCK_ALLOWED_WORKSPACE_PATHS = new Set([
+    '/backup/export',
+    '/desktop/export-bundle',
+    '/desktop/pull-cloud',
+  ]);
+
+  app.use(
+    '/api/workspace',
+    requireAuth,
+    async (req: AuthenticatedRequest, res, next) => {
+      if (isDesktopEdition() || req.auth?.isPlatformAdmin) {
+        next();
+        return;
+      }
+      if (CLOUD_LOCK_ALLOWED_WORKSPACE_PATHS.has(req.path)) {
+        next();
+        return;
+      }
+      try {
+        const subscription = await getUserEffectiveSubscription(
+          req.auth!.userId,
+          req.auth!.organizationId,
+        );
+        if (!subscription.hasCloudPanelAccess) {
+          res.status(402).json({
+            error: subscription.trialUsed
+              ? 'Your 14-day free cloud trial has ended. Upgrade to Pro or continue for free with Brandyar Desktop.'
+              : 'Activate your free 14-day cloud trial or upgrade to Pro to access the cloud workspace panel.',
+            code: 'CLOUD_TRIAL_OR_PRO_REQUIRED',
+            subscription,
+          });
+          return;
+        }
+        next();
+      } catch (err) {
+        console.error('Cloud entitlement check error:', err);
+        res
+          .status(500)
+          .json({ error: 'Unable to verify cloud subscription status.' });
       }
     },
   );

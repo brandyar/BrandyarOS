@@ -346,6 +346,11 @@ export async function requireAuth(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
+  if (req.auth) {
+    next();
+    return;
+  }
+
   let rawToken: string | null = null;
   let authSource: 'bearer' | 'cookie' | null = null;
 

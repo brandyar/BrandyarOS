@@ -121,6 +121,18 @@ export interface WorkspaceConfig {
   currency: CurrencyCode;
   countryPack: CountryPackId;
   fiscalYearStart: BilingualText;
+  defaultTaxRateBps?: number;
+  taxLabel?: BilingualText;
+  taxInclusive?: boolean;
+  timezone?: string;
+  invoicePrefix?: string;
+  defaultPaymentTermsDays?: number;
+  businessLegalName?: string;
+  businessTaxId?: string;
+  businessPhone?: string;
+  businessEmail?: string;
+  businessAddress?: string;
+  invoiceFooterNote?: string;
   uiConfig: WorkspaceUiConfig;
 }
 

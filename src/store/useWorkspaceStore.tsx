@@ -7,6 +7,7 @@ import React, {
 } from 'react';
 import { createInitialWorkspaceState, type WorkspaceState } from '../data/seed';
 import {
+  apiActivateCloudTrial,
   apiFetchBlob,
   apiRequest,
   type ActiveSessionSummary,
@@ -29,6 +30,7 @@ import {
   type SubscriptionStatus,
   type SwitchWorkspaceResponse,
   type UserSubscriptionSummary,
+  type WorkspaceGeneralSettingsPatch,
   type WorkspaceGovernance,
   type WorkspaceSummary,
 } from '../lib/api';
@@ -506,6 +508,8 @@ interface WorkspaceContextValue {
     },
   ) => Promise<PlatformOverview>;
   updateCurrentUserSubscription: (subscription: UserSubscriptionSummary) => void;
+  activateCloudTrial: () => Promise<boolean>;
+  refreshWorkspaceSession: () => Promise<void>;
   adminProvisionOrganization: (input: {
     organizationName: string;
     workspaceName: string;
@@ -572,6 +576,9 @@ interface WorkspaceContextValue {
   setCalendar: (calendar: CalendarSystem) => void;
   setCurrency: (currency: CurrencyCode) => void;
   setCountryPack: (pack: CountryPackId) => void;
+  updateGeneralSettings: (
+    patch: WorkspaceGeneralSettingsPatch,
+  ) => Promise<boolean>;
   applyMarketPreset: (preset: 'iran' | 'global') => void;
   createParty: (input: CreatePartyInput) => void;
   updatePartyProfile: (partyId: string, patch: UpdatePartyPatch) => void;
@@ -1155,8 +1162,16 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  const isCloudPanelLocked = Boolean(
+    user &&
+      !user.isPlatformAdmin &&
+      !publicPlatformConfig?.isDesktop &&
+      user.subscription &&
+      !user.subscription.hasCloudPanelAccess,
+  );
+
   const refreshUnreadCount = useCallback(async () => {
-    if (!token) {
+    if (!token || isCloudPanelLocked) {
       setUnreadNotificationCount(0);
       return;
     }
@@ -1169,10 +1184,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore transient polling errors
     }
-  }, [token]);
+  }, [token, isCloudPanelLocked]);
 
   useEffect(() => {
-    if (!token) {
+    if (!token || isCloudPanelLocked) {
       setUnreadNotificationCount(0);
       return;
     }
@@ -1183,7 +1198,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }
     }, 30000);
     return () => window.clearInterval(timer);
-  }, [token, stateVersion, refreshUnreadCount]);
+  }, [token, stateVersion, isCloudPanelLocked, refreshUnreadCount]);
 
   const hasPermission = useCallback(
     (permission: PermissionKey) => {
@@ -1619,6 +1634,31 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  const activateCloudTrial = useCallback(async (): Promise<boolean> => {
+    if (!token) return false;
+    setActionError(null);
+    try {
+      const res = await apiActivateCloudTrial(token);
+      if (res?.subscription) {
+        setUser((prev) => (prev ? { ...prev, subscription: res.subscription } : prev));
+      }
+      if (Array.isArray(res?.workspaces)) {
+        setWorkspaces(res.workspaces);
+      }
+      if (res?.state) {
+        applyValidState(res.state);
+      }
+      return true;
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to activate 14-day free trial.',
+      );
+      return false;
+    }
+  }, [token, applyValidState]);
+
   const adminProvisionOrganization = async (input: {
     organizationName: string;
     workspaceName: string;
@@ -1847,6 +1887,16 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const setCountryPack = (countryPack: CountryPackId) => {
     void runMutation('/api/workspace/settings', 'PATCH', { countryPack });
+  };
+
+  const updateGeneralSettings = async (
+    patch: WorkspaceGeneralSettingsPatch,
+  ): Promise<boolean> => {
+    const ok = await runMutation('/api/workspace/settings', 'PATCH', patch);
+    if (ok && (patch.nameFa !== undefined || patch.nameEn !== undefined)) {
+      void refreshWorkspaceSession();
+    }
+    return ok;
   };
 
   const applyMarketPreset = (preset: 'iran' | 'global') => {
@@ -3138,6 +3188,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         adminCreateUser,
         adminUpdateOrganizationSubscription,
         updateCurrentUserSubscription,
+        activateCloudTrial,
+        refreshWorkspaceSession,
         adminProvisionOrganization,
         fetchAdminLanguages,
         createPlatformLanguage,
@@ -3163,6 +3215,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         setCalendar,
         setCurrency,
         setCountryPack,
+        updateGeneralSettings,
         applyMarketPreset,
         createParty,
         updatePartyProfile,

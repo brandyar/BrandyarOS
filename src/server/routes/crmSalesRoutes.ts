@@ -3,8 +3,10 @@ import { z } from 'zod';
 import { requireAuth, type AuthenticatedRequest } from '../auth.ts';
 import {
   createWorkspaceInvitation,
+  getUserEffectiveSubscription,
   getUserWorkspaces,
   getWorkspaceGovernance,
+  queryAuditLogsPaginated,
   recordAuditLog,
   removeWorkspaceMember,
   revokeWorkspaceInvitation,
@@ -12,7 +14,7 @@ import {
   updateWorkspaceMember,
 } from '../platformService.ts';
 import { searchWorkspaceGlobal } from '../accountAndSearchService.ts';
-import { requirePermission } from '../rbac.ts';
+import { redactWorkspaceStateForAuth, requirePermission } from '../rbac.ts';
 import {
   applyBusinessModePreset,
   cancelOrderTransactional,
@@ -80,6 +82,8 @@ const updateMemberSchema = z.object({
 });
 
 const settingsSchema = z.object({
+  nameFa: z.string().trim().min(1).max(120).optional(),
+  nameEn: z.string().trim().min(1).max(120).optional(),
   locale: z
     .string()
     .trim()
@@ -89,8 +93,35 @@ const settingsSchema = z.object({
   calendar: z.enum(['jalali', 'gregorian']).optional(),
   currency: z.enum(['IRT', 'USD', 'EUR']).optional(),
   countryPack: z.enum(['pack-ir-essentials', 'pack-global-standard']).optional(),
-  fiscalYearStartFa: z.string().min(1).max(80).optional(),
-  fiscalYearStartEn: z.string().min(1).max(80).optional(),
+  fiscalYearStartFa: z.string().trim().min(1).max(80).optional(),
+  fiscalYearStartEn: z.string().trim().min(1).max(80).optional(),
+  defaultTaxRateBps: z.number().int().min(0).max(5000).nullable().optional(),
+  taxLabelFa: z.string().trim().max(60).nullable().optional(),
+  taxLabelEn: z.string().trim().max(60).nullable().optional(),
+  taxInclusive: z.boolean().optional(),
+  timezone: z.string().trim().min(2).max(64).optional(),
+  invoicePrefix: z
+    .string()
+    .trim()
+    .min(1)
+    .max(12)
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .optional(),
+  defaultPaymentTermsDays: z.number().int().min(0).max(365).optional(),
+  businessLegalName: z.string().trim().max(160).nullable().optional(),
+  businessTaxId: z.string().trim().max(60).nullable().optional(),
+  businessPhone: z.string().trim().max(40).nullable().optional(),
+  businessEmail: z
+    .string()
+    .trim()
+    .max(160)
+    .refine((v) => v === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), {
+      message: 'Invalid business email address.',
+    })
+    .nullable()
+    .optional(),
+  businessAddress: z.string().trim().max(320).nullable().optional(),
+  invoiceFooterNote: z.string().trim().max(500).nullable().optional(),
 });
 
 const moduleToggleSchema = z.object({
@@ -601,9 +632,10 @@ export function registerCrmSalesRoutes(app: express.Express) {
   // --- Protected Workspace API Routes (with Server-Side RBAC) ---
   app.get('/api/workspace', requireAuth, async (req: AuthenticatedRequest, res) => {
     try {
-      const [state, userWorkspaces] = await Promise.all([
+      const [rawState, userWorkspaces, subscription] = await Promise.all([
         getWorkspaceState(req.auth!.workspaceId),
         getUserWorkspaces(req.auth!.userId),
+        getUserEffectiveSubscription(req.auth!.userId, req.auth!.organizationId),
       ]);
       res.json({
         user: {
@@ -613,9 +645,13 @@ export function registerCrmSalesRoutes(app: express.Express) {
           role: req.auth!.role,
           permissions: req.auth!.permissions,
           isPlatformAdmin: req.auth!.isPlatformAdmin,
+          subscription,
         },
         workspaces: userWorkspaces,
-        state,
+        state: redactWorkspaceStateForAuth(
+          rawState,
+          subscription.hasCloudPanelAccess ? req.auth!.permissions : [],
+        ),
       });
     } catch (err) {
       console.error('Fetch workspace error:', err);
@@ -653,6 +689,39 @@ export function registerCrmSalesRoutes(app: express.Express) {
       } catch (err) {
         console.error('Governance fetch error:', err);
         res.status(500).json({ error: 'Failed to load workspace team & governance.' });
+      }
+    },
+  );
+
+  app.get(
+    '/api/workspace/audit-logs',
+    requireAuth,
+    requirePermission('audit:read'),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const page = Number(req.query.page) || 1;
+        const pageSize = Number(req.query.pageSize) || 20;
+        const q = typeof req.query.q === 'string' ? req.query.q : '';
+        const actorTypeRaw =
+          typeof req.query.actorType === 'string' ? req.query.actorType : 'all';
+        const actorType =
+          actorTypeRaw === 'USER' || actorTypeRaw === 'MCP_AGENT'
+            ? actorTypeRaw
+            : 'all';
+        const entityType =
+          typeof req.query.entityType === 'string' ? req.query.entityType : '';
+        const result = await queryAuditLogsPaginated({
+          workspaceId: req.auth!.workspaceId,
+          page,
+          pageSize,
+          q,
+          actorType,
+          entityType,
+        });
+        res.json(result);
+      } catch (err) {
+        console.error('Workspace audit logs fetch error:', err);
+        res.status(500).json({ error: 'Failed to load workspace audit logs.' });
       }
     },
   );
