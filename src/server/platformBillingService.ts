@@ -238,7 +238,7 @@ export async function ensureDefaultSubscriptionPlans(): Promise<void> {
       allowsDesktopOnline: true,
       allowsCloudSync: true,
       allowsStorefront: true,
-      trialDays: 14,
+      trialDays: 30,
       featuresFa: [
         'ذخیره‌سازی آنلاین روی سرور ابری به‌صورت پیش‌فرض',
         'امکان جابه‌جایی به حالت آفلاین با انتقال کامل دیتا به دیتابیس محلی',
@@ -278,7 +278,7 @@ export async function ensureDefaultSubscriptionPlans(): Promise<void> {
       allowsDesktopOnline: true,
       allowsCloudSync: true,
       allowsStorefront: true,
-      trialDays: 14,
+      trialDays: 30,
       featuresFa: [
         'تمامی امکانات طرح حرفه‌ای (Pro) به‌صورت نامحدود',
         'تا ۱۰۰ کاربر فعال در سازمان و فضاهای کاری متعدد',
@@ -828,7 +828,7 @@ export async function activateOrganizationCloudTrial(
     null;
   const trialDays = Math.max(
     1,
-    Math.min(90, proPlan && proPlan.trialDays > 0 ? proPlan.trialDays : 14),
+    Math.min(90, proPlan && proPlan.trialDays > 0 ? proPlan.trialDays : 30),
   );
   const targetMaxSeats = proPlan && proPlan.maxSeats > 0 ? proPlan.maxSeats : 15;
 
@@ -841,7 +841,7 @@ export async function activateOrganizationCloudTrial(
   }
   if (currentSub.trialUsed) {
     throw new Error(
-      'The 14-day free cloud trial has already been used for this organization or account. Please upgrade to Pro or use the free Desktop edition.',
+      `The ${trialDays}-day free cloud trial has already been used for this organization or account. Please upgrade to Pro or use the free Desktop edition.`,
     );
   }
 
@@ -867,7 +867,7 @@ export async function activateOrganizationCloudTrial(
 
     if (updatedOrg.length === 0) {
       throw new Error(
-        'The 14-day free cloud trial has already been activated for this organization.',
+        `The ${trialDays}-day free cloud trial has already been activated for this organization.`,
       );
     }
 
@@ -900,7 +900,7 @@ export async function activateOrganizationCloudTrial(
 
     if (updatedUser.length === 0) {
       throw new Error(
-        'The 14-day free cloud trial has already been activated for this account.',
+        `The ${trialDays}-day free cloud trial has already been activated for this account.`,
       );
     }
   }

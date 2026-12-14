@@ -239,7 +239,7 @@ export function registerBillingRoutes(app: express.Express): void {
           error:
             err instanceof Error
               ? err.message
-              : 'Failed to activate 14-day free trial.',
+              : 'Failed to activate 30-day free trial.',
         });
       }
     },

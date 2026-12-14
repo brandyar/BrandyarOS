@@ -91,7 +91,15 @@ const settingsSchema = z.object({
     .regex(/^[a-z]{2,8}(-[a-z0-9]{2,4})?$/)
     .optional(),
   calendar: z.enum(['jalali', 'gregorian']).optional(),
-  currency: z.enum(['IRT', 'USD', 'EUR']).optional(),
+  currency: z
+    .enum(['IRT', 'USD', 'EUR', 'GBP', 'AED', 'SAR', 'TRY', 'CAD', 'AUD'])
+    .optional(),
+  countryCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{2,8}$/)
+    .optional(),
   countryPack: z.enum(['pack-ir-essentials', 'pack-global-standard']).optional(),
   fiscalYearStartFa: z.string().trim().min(1).max(80).optional(),
   fiscalYearStartEn: z.string().trim().min(1).max(80).optional(),

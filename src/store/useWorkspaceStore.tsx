@@ -58,6 +58,7 @@ import {
   registerPlatformLanguages,
   registerWorkspaceLabelOverrides,
 } from '../lib/i18n';
+import type { OnboardingBusinessTemplateId } from '../lib/countries';
 import type {
   AccountType,
   ApiKeySummary,
@@ -176,7 +177,11 @@ interface RegisterInput {
   password: string;
   organizationName?: string;
   workspaceName: string;
-  preset: 'iran' | 'global';
+  preset?: 'iran' | 'global';
+  countryCode?: string;
+  locale?: string;
+  businessTemplate?: OnboardingBusinessTemplateId;
+  enabledModules?: ModuleId[];
   includeDemoData?: boolean;
   cloudServerUrl?: string;
 }
@@ -195,7 +200,11 @@ interface AcceptInviteInput {
 interface CreateWorkspaceInput {
   nameFa: string;
   nameEn: string;
-  preset: 'iran' | 'global';
+  preset?: 'iran' | 'global';
+  countryCode?: string;
+  locale?: string;
+  businessTemplate?: OnboardingBusinessTemplateId;
+  enabledModules?: ModuleId[];
   includeDemoData?: boolean;
 }
 
@@ -1653,7 +1662,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setActionError(
         err instanceof Error
           ? err.message
-          : 'Failed to activate 14-day free trial.',
+          : 'Failed to activate 30-day free trial.',
       );
       return false;
     }

@@ -2,6 +2,11 @@ import crypto from 'node:crypto';
 import { and, asc, count, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import { sanitizeSafeUrl } from '../lib/storefrontThemes.ts';
+import {
+  getCountryProfile,
+  resolveOnboardingModules,
+  type OnboardingBusinessTemplateId,
+} from '../lib/countries.ts';
 import { isModuleAllowedInEdition } from './edition.ts';
 import {
   activities,
@@ -29,6 +34,7 @@ import {
   ledgerAccounts,
   marketingLeadForms,
   memberships,
+  organizations,
   parties,
   partyNotes,
   productCategories,
@@ -142,6 +148,10 @@ export async function seedWorkspaceData(
     nameFa: string;
     nameEn: string;
     preset: 'iran' | 'global';
+    countryCode?: string;
+    locale?: Locale;
+    businessTemplate?: OnboardingBusinessTemplateId;
+    enabledModules?: ModuleId[];
     organizationId?: string | null;
     ownerUserId?: string;
     skipWorkspaceInsert?: boolean;
@@ -150,14 +160,26 @@ export async function seedWorkspaceData(
 ): Promise<void> {
   const seed = createInitialWorkspaceState();
   const includeDemo = options.includeDemoData ?? true;
-  const isIran = options.preset === 'iran';
-  const locale: Locale = isIran ? 'fa' : 'en';
-  const calendar: CalendarSystem = isIran ? 'jalali' : 'gregorian';
-  const currency: CurrencyCode = isIran ? 'IRT' : 'USD';
-  const countryPack: CountryPackId = isIran
-    ? 'pack-ir-essentials'
-    : 'pack-global-standard';
-  const taxBps = taxRateBpsForPack(countryPack);
+  const resolvedCountryCode =
+    options.countryCode?.trim().toUpperCase() ||
+    (options.preset === 'iran' ? 'IR' : 'US');
+  const countryProfile = getCountryProfile(resolvedCountryCode);
+  const isIran = countryProfile.code === 'IR';
+  const locale: Locale =
+    options.locale?.trim().toLowerCase() || (isIran ? 'fa' : 'en');
+  const calendar: CalendarSystem = countryProfile.calendar;
+  const currency: CurrencyCode = countryProfile.currency;
+  const countryPack: CountryPackId = countryProfile.countryPack;
+  const taxBps = countryProfile.defaultTaxRateBps;
+  const hasModulePreferences =
+    Boolean(options.businessTemplate) ||
+    Boolean(options.enabledModules && options.enabledModules.length > 0);
+  const onboardingPlan = hasModulePreferences
+    ? resolveOnboardingModules(options.businessTemplate, options.enabledModules)
+    : null;
+  const enabledModuleSet = onboardingPlan
+    ? new Set<ModuleId>(onboardingPlan.enabledModules)
+    : null;
 
   await db.transaction(async (tx) => {
     if (!options.skipWorkspaceInsert) {
@@ -174,11 +196,45 @@ export async function seedWorkspaceData(
         locale,
         calendar,
         currency,
+        countryCode: countryProfile.code,
         countryPack,
-        fiscalYearStartFa: isIran ? 'فروردین (۱۴۰۵)' : 'ژانویه (۲۰۲۶)',
-        fiscalYearStartEn: isIran ? 'Farvardin (1405)' : 'January (FY26)',
+        fiscalYearStartFa: countryProfile.fiscalYearStartFa,
+        fiscalYearStartEn: countryProfile.fiscalYearStartEn,
+        defaultTaxRateBps: taxBps,
+        taxLabelFa: countryProfile.taxLabelFa,
+        taxLabelEn: countryProfile.taxLabelEn,
+        timezone: countryProfile.timezone,
         status: 'active',
       });
+
+      if (onboardingPlan) {
+        const primaryActionMode =
+          onboardingPlan.businessMode === 'service'
+            ? 'project'
+            : onboardingPlan.businessMode === 'commerce'
+              ? 'order'
+              : 'quick_menu';
+        const dealConversionTargets =
+          onboardingPlan.businessMode === 'service'
+            ? ['project', 'contract', 'quote']
+            : onboardingPlan.businessMode === 'commerce'
+              ? ['order', 'quote']
+              : ['project', 'contract', 'quote', 'order'];
+        await tx
+          .insert(workspaceUiConfig)
+          .values({
+            id: uid('uic'),
+            workspaceId,
+            businessMode: onboardingPlan.businessMode,
+            primaryActionMode,
+            dealConversionTargets,
+            hiddenNavSections: [],
+            sidebarOrder: [],
+            labelOverrides: {},
+            updatedAt: new Date(),
+          })
+          .onConflictDoNothing({ target: workspaceUiConfig.workspaceId });
+      }
 
       if (options.ownerUserId) {
         await tx.insert(memberships).values({
@@ -234,13 +290,13 @@ export async function seedWorkspaceData(
         .where(eq(workspaceModules.workspaceId, workspaceId));
     }
 
-    // 1. Modules (always initialized)
+    // 1. Modules (always initialized; respect onboarding selection when provided)
     await tx.insert(workspaceModules).values(
       seed.modules.map((m) => ({
         id: uid('wmod'),
         workspaceId,
         moduleId: m.id,
-        enabled: m.enabled,
+        enabled: enabledModuleSet ? enabledModuleSet.has(m.id) : m.enabled,
       })),
     );
 
@@ -265,8 +321,8 @@ export async function seedWorkspaceData(
         code: 'WH-MAIN',
         nameFa: 'انبار مرکزی',
         nameEn: 'Main Warehouse',
-        cityFa: isIran ? 'تهران' : 'Central',
-        cityEn: isIran ? 'Tehran' : 'Central',
+        cityFa: countryProfile.defaultCityFa,
+        cityEn: countryProfile.defaultCityEn,
         address: null,
         isDefault: true,
         status: 'active',
@@ -1644,6 +1700,9 @@ export async function getWorkspaceState(
       locale: ws.locale as Locale,
       calendar: ws.calendar as CalendarSystem,
       currency: ws.currency as CurrencyCode,
+      countryCode:
+        ws.countryCode?.trim().toUpperCase() ||
+        (ws.countryPack === 'pack-ir-essentials' ? 'IR' : 'US'),
       countryPack: ws.countryPack as CountryPackId,
       fiscalYearStart: { fa: ws.fiscalYearStartFa, en: ws.fiscalYearStartEn },
       defaultTaxRateBps: effectiveTaxRateBps,
@@ -2341,6 +2400,7 @@ export async function updateWorkspaceSettings(
     locale: Locale;
     calendar: CalendarSystem;
     currency: CurrencyCode;
+    countryCode: string;
     countryPack: CountryPackId;
     fiscalYearStartFa: string;
     fiscalYearStartEn: string;
@@ -2365,6 +2425,9 @@ export async function updateWorkspaceSettings(
   if (patch.locale !== undefined) cleanPatch.locale = patch.locale;
   if (patch.calendar !== undefined) cleanPatch.calendar = patch.calendar;
   if (patch.currency !== undefined) cleanPatch.currency = patch.currency;
+  if (patch.countryCode !== undefined) {
+    cleanPatch.countryCode = getCountryProfile(patch.countryCode).code;
+  }
   if (patch.countryPack !== undefined) cleanPatch.countryPack = patch.countryPack;
   if (patch.fiscalYearStartFa !== undefined)
     cleanPatch.fiscalYearStartFa = patch.fiscalYearStartFa.trim();
@@ -2397,10 +2460,21 @@ export async function updateWorkspaceSettings(
     cleanPatch.invoiceFooterNote = patch.invoiceFooterNote?.trim() || null;
 
   if (Object.keys(cleanPatch).length > 0) {
-    await db
+    const [updatedWs] = await db
       .update(workspaces)
       .set(cleanPatch)
-      .where(eq(workspaces.id, workspaceId));
+      .where(eq(workspaces.id, workspaceId))
+      .returning({ organizationId: workspaces.organizationId });
+
+    if (
+      typeof cleanPatch.countryCode === 'string' &&
+      updatedWs?.organizationId
+    ) {
+      await db
+        .update(organizations)
+        .set({ country: cleanPatch.countryCode })
+        .where(eq(organizations.id, updatedWs.organizationId));
+    }
   }
   return getWorkspaceState(workspaceId);
 }

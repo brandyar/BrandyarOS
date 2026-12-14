@@ -73,7 +73,7 @@ export function CloudAccessGate({
 
   const subscription = user?.subscription;
   const canStartTrial = Boolean(subscription?.canStartTrial);
-  const trialDays = subscription?.trialDays ?? 14;
+  const trialDays = subscription?.trialDays ?? 30;
   const canManageBilling = hasPermission('settings:manage');
 
   // Prefer user's explicit UI toggle or workspace locale
@@ -137,7 +137,7 @@ export function CloudAccessGate({
       setTrialError(
         isFa
           ? 'فعال‌سازی دوره آزمایشی انجام نشد. لطفاً مجدداً تلاش کنید یا با پشتیبانی تماس بگیرید.'
-          : 'Could not activate the 14-day free trial. Please try again.',
+          : `Could not activate the ${trialDays}-day free trial. Please try again.`,
       );
     }
   };
@@ -439,8 +439,8 @@ export function CloudAccessGate({
                 ) : (
                   <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[13px] leading-relaxed">
                     {isFa
-                      ? 'فقط مالک یا مدیر سازمان می‌تواند دوره آزمایشی ۱۴ روزه را فعال یا اشتراک را ارتقا دهد. لطفاً از مدیر سازمان بخواهید وارد حساب خود شده و دوره آزمایشی را فعال کند.'
-                      : 'Only an organization owner or administrator can activate the free trial or upgrade the plan. Please ask your organization admin to activate access.'}
+                      ? `فقط مالک یا مدیر سازمان می‌تواند دوره آزمایشی ${trialDays} روزه را فعال یا اشتراک را ارتقا دهد. لطفاً از مدیر سازمان بخواهید وارد حساب خود شده و دوره آزمایشی را فعال کند.`
+                      : `Only an organization owner or administrator can activate the ${trialDays}-day free trial or upgrade the plan. Please ask your organization admin to activate access.`}
                   </div>
                 )}
               </div>
@@ -527,8 +527,8 @@ export function CloudAccessGate({
                   <span>
                     {isExpiredState
                       ? isFa
-                        ? 'دوره آزمایشی ۱۴ روزه به پایان رسید'
-                        : '14-Day Cloud Trial Ended'
+                        ? `دوره آزمایشی ${trialDays} روزه به پایان رسید`
+                        : `${trialDays}-Day Cloud Trial Ended`
                       : activeView === 'upgrade'
                         ? isFa
                           ? 'ارتقا به نسخه ابری پرو'
@@ -610,6 +610,7 @@ export function CloudAccessGate({
 
                 <BillingPlansPanel
                   hideSummaryBanner
+                  localeOverride={localLocale}
                   onChooseDesktopFree={() => setActiveView('desktop')}
                 />
               </div>

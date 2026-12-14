@@ -75,11 +75,13 @@ function gatewayDisplayLabel(
 
 interface BillingPlansPanelProps {
   hideSummaryBanner?: boolean;
+  localeOverride?: 'fa' | 'en';
   onChooseDesktopFree?: () => void;
 }
 
 export function BillingPlansPanel({
   hideSummaryBanner = false,
+  localeOverride,
   onChooseDesktopFree,
 }: BillingPlansPanelProps = {}) {
   const {
@@ -89,11 +91,10 @@ export function BillingPlansPanel({
     updateCurrentUserSubscription,
     refreshWorkspaceSession,
   } = useWorkspace();
-  const locale = state.config.locale;
+  const locale = localeOverride ?? state.config.locale;
   const calendar = state.config.calendar;
   const isFa = locale === 'fa';
-  const defaultCurrency: BillingCurrency =
-    isFa || state.config.countryPack === 'pack-ir-essentials' ? 'IRT' : 'USD';
+  const defaultCurrency: BillingCurrency = isFa ? 'IRT' : 'USD';
 
   const [catalog, setCatalog] = useState<UserBillingCatalog | null>(null);
   const [loading, setLoading] = useState(true);
@@ -103,6 +104,20 @@ export function BillingPlansPanel({
   const [cycle, setCycle] = useState<BillingCycle>('monthly');
   const [currency, setCurrency] = useState<BillingCurrency>(defaultCurrency);
   const [checkoutKey, setCheckoutKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isFa) {
+      setCurrency('IRT');
+    } else {
+      setCurrency((prev) => (prev === 'IRT' ? 'USD' : prev));
+    }
+  }, [isFa]);
+
+  const effectiveCurrency: BillingCurrency = isFa
+    ? 'IRT'
+    : currency === 'IRT'
+      ? 'USD'
+      : currency;
 
   const loadCatalog = useCallback(async () => {
     if (!authToken) return;
@@ -157,7 +172,7 @@ export function BillingPlansPanel({
         planId: plan.id,
         billingCycle: cycle,
         provider,
-        currency,
+        currency: effectiveCurrency,
       });
 
       if (res.activatedImmediately) {
@@ -197,9 +212,15 @@ export function BillingPlansPanel({
   };
 
   const currentSub = catalog?.subscription ?? user?.subscription;
-  const activeGatewaysForCurrency = (catalog?.gateways ?? []).filter((gw) =>
-    gw.supportedCurrencies.includes(currency),
-  );
+  const activeGatewaysForCurrency = (catalog?.gateways ?? []).filter((gw) => {
+    if (isFa) {
+      return gw.provider === 'zibal' && gw.supportedCurrencies.includes('IRT');
+    }
+    return (
+      (gw.provider === 'stripe' || gw.provider === 'paypal') &&
+      gw.supportedCurrencies.includes(effectiveCurrency)
+    );
+  });
 
   const planTierLabel = (tier?: string) => {
     if (tier === 'enterprise') return isFa ? 'سازمانی (Enterprise)' : 'Enterprise';
@@ -313,31 +334,39 @@ export function BillingPlansPanel({
       {/* Market / Currency & Billing Cycle Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[12px] font-medium text-[#6e6e73] px-1">
-            {isFa ? 'بازار و ارز پرداخت:' : 'Market & Currency:'}
-          </span>
-          <div className="inline-flex p-1 bg-[#f5f5f7] rounded-full">
-            {(
-              [
-                ['IRT', isFa ? 'ایران · تومان (زیبال)' : 'Iran · IRT (Zibal)'],
-                ['USD', isFa ? 'جهانی · دلار (Stripe / PayPal)' : 'Global · USD'],
-                ['EUR', isFa ? 'اروپا · یورو (Stripe / PayPal)' : 'Europe · EUR'],
-              ] as const
-            ).map(([cur, label]) => (
-              <button
-                key={cur}
-                type="button"
-                onClick={() => setCurrency(cur)}
-                className={`px-3.5 py-1.5 text-[12px] font-medium rounded-full transition-all ${
-                  currency === cur
-                    ? 'bg-white text-[#1d1d1f] shadow-sm'
-                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          {isFa ? (
+            <div className="flex items-center gap-2 text-[12.5px] text-[#424245] px-1">
+              <ShieldCheck className="w-4 h-4 text-[#0071e3] shrink-0" />
+              <span>پرداخت ریالی با کارت‌های شتاب از طریق درگاه زیبال (تومان)</span>
+            </div>
+          ) : (
+            <>
+              <span className="text-[12px] font-medium text-[#6e6e73] px-1">
+                Currency:
+              </span>
+              <div className="inline-flex p-1 bg-[#f5f5f7] rounded-full">
+                {(
+                  [
+                    ['USD', 'Global · USD'],
+                    ['EUR', 'Europe · EUR'],
+                  ] as const
+                ).map(([cur, label]) => (
+                  <button
+                    key={cur}
+                    type="button"
+                    onClick={() => setCurrency(cur)}
+                    className={`px-3.5 py-1.5 text-[12px] font-medium rounded-full transition-all ${
+                      effectiveCurrency === cur
+                        ? 'bg-white text-[#1d1d1f] shadow-sm'
+                        : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
 
         <div className="inline-flex p-1 bg-[#f5f5f7] rounded-full self-start">
@@ -389,7 +418,7 @@ export function BillingPlansPanel({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {(catalog?.plans ?? []).map((plan) => {
-            const priceMinor = getPlanPriceMinor(plan, currency, cycle);
+            const priceMinor = getPlanPriceMinor(plan, effectiveCurrency, cycle);
             const isFree = priceMinor <= 0;
             const isCurrentTier = currentSub?.plan === plan.tier;
             const features = isFa ? plan.featuresFa : plan.featuresEn;
@@ -434,7 +463,7 @@ export function BillingPlansPanel({
                   {/* Price */}
                   <div className="pt-2 pb-3 border-b border-current/10">
                     <div className="text-[28px] font-bold tracking-tight tabular-nums">
-                      {formatPlanPrice(priceMinor, currency, isFa)}
+                      {formatPlanPrice(priceMinor, effectiveCurrency, isFa)}
                     </div>
                     {!isFree && (
                       <div
@@ -539,7 +568,7 @@ export function BillingPlansPanel({
                         onClick={() =>
                           void handleCheckout(
                             plan,
-                            currency === 'IRT' ? 'zibal' : 'stripe',
+                            isFa ? 'zibal' : 'stripe',
                           )
                         }
                         className={`w-full py-2.5 px-4 rounded-xl text-[13px] font-medium transition-colors disabled:opacity-50 ${

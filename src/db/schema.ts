@@ -104,6 +104,7 @@ export const workspaces = pgTable(
     locale: text('locale').notNull().default('fa'),
     calendar: text('calendar').notNull().default('jalali'),
     currency: text('currency').notNull().default('IRT'),
+    countryCode: text('country_code').notNull().default('IR'),
     countryPack: text('country_pack').notNull().default('pack-ir-essentials'),
     fiscalYearStartFa: text('fiscal_year_start_fa')
       .notNull()

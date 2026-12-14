@@ -9,6 +9,12 @@ import type {
 const EXCHANGE_RATES: Record<CurrencyCode, number> = {
   USD: 1,
   EUR: 0.92,
+  GBP: 0.79,
+  AED: 3.67,
+  SAR: 3.75,
+  TRY: 34.5,
+  CAD: 1.38,
+  AUD: 1.52,
   IRT: 68000, // Toman per USD for realistic Iranian market display
 };
 

@@ -69,6 +69,7 @@ const SCHEMA_STATEMENTS: string[] = [
   );`,
   `ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS organization_id TEXT REFERENCES organizations(id) ON DELETE CASCADE;`,
   `ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';`,
+  `ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS country_code TEXT NOT NULL DEFAULT 'IR';`,
   `ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS default_tax_rate_bps INTEGER;`,
   `ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS tax_label_fa TEXT;`,
   `ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS tax_label_en TEXT;`,
@@ -1455,6 +1456,20 @@ export function ensureDatabaseSchema(): Promise<void> {
              SELECT 1 FROM workspace_modules wm
              WHERE wm.workspace_id = w.id AND wm.module_id = 'website'
            )`,
+        );
+
+        // Upgrade legacy default 14-day trial on seeded Pro/Enterprise plans to 30 days
+        await client.query(
+          `UPDATE subscription_plans
+           SET trial_days = 30, updated_at = NOW()
+           WHERE id IN ('plan_pro', 'plan_enterprise') AND trial_days = 14`,
+        );
+
+        // Backfill country_code for existing non-Iran workspaces using pack-global-standard
+        await client.query(
+          `UPDATE workspaces
+           SET country_code = 'US'
+           WHERE country_code = 'IR' AND country_pack = 'pack-global-standard'`,
         );
       } finally {
         client.release();

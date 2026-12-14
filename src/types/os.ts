@@ -1,7 +1,16 @@
 export type Locale = string;
 export type TextDirection = 'rtl' | 'ltr';
 export type CalendarSystem = 'jalali' | 'gregorian';
-export type CurrencyCode = 'IRT' | 'USD' | 'EUR';
+export type CurrencyCode =
+  | 'IRT'
+  | 'USD'
+  | 'EUR'
+  | 'GBP'
+  | 'AED'
+  | 'SAR'
+  | 'TRY'
+  | 'CAD'
+  | 'AUD';
 export type CountryPackId = 'pack-ir-essentials' | 'pack-global-standard';
 
 export interface PlatformLanguage {
@@ -119,6 +128,7 @@ export interface WorkspaceConfig {
   locale: Locale;
   calendar: CalendarSystem;
   currency: CurrencyCode;
+  countryCode?: string;
   countryPack: CountryPackId;
   fiscalYearStart: BilingualText;
   defaultTaxRateBps?: number;

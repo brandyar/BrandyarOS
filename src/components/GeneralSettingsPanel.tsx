@@ -11,6 +11,11 @@ import {
   Save,
 } from 'lucide-react';
 import { t, translateError } from '../lib/i18n';
+import {
+  COUNTRY_PROFILES,
+  SUPPORTED_CURRENCIES,
+  getCountryProfile,
+} from '../lib/countries';
 import { useWorkspace } from '../store/useWorkspaceStore';
 import type { CalendarSystem, CountryPackId, CurrencyCode } from '../types/os';
 
@@ -83,13 +88,19 @@ const TIMEZONE_OPTIONS = [
   { value: 'Asia/Tehran', labelFa: 'تهران (UTC+3:30)', labelEn: 'Asia/Tehran (UTC+3:30)' },
   { value: 'Asia/Dubai', labelFa: 'دبی / ابوظبی (UTC+4)', labelEn: 'Asia/Dubai (UTC+4)' },
   { value: 'Asia/Riyadh', labelFa: 'ریاض (UTC+3)', labelEn: 'Asia/Riyadh (UTC+3)' },
+  { value: 'Asia/Qatar', labelFa: 'دوحه (UTC+3)', labelEn: 'Asia/Qatar (UTC+3)' },
+  { value: 'Asia/Muscat', labelFa: 'مسقط (UTC+4)', labelEn: 'Asia/Muscat (UTC+4)' },
+  { value: 'Asia/Baghdad', labelFa: 'بغداد (UTC+3)', labelEn: 'Asia/Baghdad (UTC+3)' },
   { value: 'Europe/Istanbul', labelFa: 'استانبول (UTC+3)', labelEn: 'Europe/Istanbul (UTC+3)' },
   { value: 'Europe/Berlin', labelFa: 'برلین / اروپای مرکزی', labelEn: 'Europe/Berlin (CET)' },
+  { value: 'Europe/Paris', labelFa: 'پاریس (CET)', labelEn: 'Europe/Paris (CET)' },
+  { value: 'Europe/Amsterdam', labelFa: 'آمستردام (CET)', labelEn: 'Europe/Amsterdam (CET)' },
   { value: 'Europe/London', labelFa: 'لندن (GMT/BST)', labelEn: 'Europe/London (GMT)' },
   { value: 'America/New_York', labelFa: 'نیویورک (EST/EDT)', labelEn: 'America/New_York (ET)' },
   { value: 'America/Los_Angeles', labelFa: 'لس‌آنجلس (PST/PDT)', labelEn: 'America/Los_Angeles (PT)' },
   { value: 'America/Toronto', labelFa: 'تورنتو (ET)', labelEn: 'America/Toronto (ET)' },
   { value: 'Asia/Singapore', labelFa: 'سنگاپور (UTC+8)', labelEn: 'Asia/Singapore (SGT)' },
+  { value: 'Australia/Sydney', labelFa: 'سیدنی (AEST)', labelEn: 'Australia/Sydney (AEST)' },
   { value: 'UTC', labelFa: 'ساعت هماهنگ جهانی (UTC)', labelEn: 'UTC' },
 ];
 
@@ -121,6 +132,9 @@ export function GeneralSettingsPanel() {
   const [nameFa, setNameFa] = useState(cfg.name.fa);
   const [nameEn, setNameEn] = useState(cfg.name.en);
   const [selectedLocale, setSelectedLocale] = useState(cfg.locale);
+  const [countryCode, setCountryCode] = useState<string>(
+    cfg.countryCode || (cfg.countryPack === 'pack-ir-essentials' ? 'IR' : 'US'),
+  );
   const [calendar, setCalendar] = useState<CalendarSystem>(cfg.calendar);
   const [currency, setCurrency] = useState<CurrencyCode>(cfg.currency);
   const [countryPack, setCountryPack] = useState<CountryPackId>(cfg.countryPack);
@@ -181,6 +195,9 @@ export function GeneralSettingsPanel() {
     setNameFa(cfg.name.fa);
     setNameEn(cfg.name.en);
     setSelectedLocale(cfg.locale);
+    setCountryCode(
+      cfg.countryCode || (cfg.countryPack === 'pack-ir-essentials' ? 'IR' : 'US'),
+    );
     setCalendar(cfg.calendar);
     setCurrency(cfg.currency);
     setCountryPack(cfg.countryPack);
@@ -214,6 +231,22 @@ export function GeneralSettingsPanel() {
     setBusinessAddress(cfg.businessAddress || '');
     setInvoiceFooterNote(cfg.invoiceFooterNote || '');
   }, [cfg]);
+
+  const activeCountryProfile = getCountryProfile(countryCode);
+
+  const handleApplyCountryDefaults = (targetCode: string) => {
+    const profile = getCountryProfile(targetCode);
+    setCountryCode(profile.code);
+    setCurrency(profile.currency);
+    setCalendar(profile.calendar);
+    setTimezone(profile.timezone);
+    setCountryPack(profile.countryPack);
+    setFiscalFa(profile.fiscalYearStartFa);
+    setFiscalEn(profile.fiscalYearStartEn);
+    setTaxRatePercentStr(String(Number((profile.defaultTaxRateBps / 100).toFixed(2))));
+    setTaxLabelFa(profile.taxLabelFa);
+    setTaxLabelEn(profile.taxLabelEn);
+  };
 
   const parsedTaxPercent = Math.max(
     0,
@@ -259,6 +292,7 @@ export function GeneralSettingsPanel() {
       nameFa: nameFa.trim() || cfg.name.fa,
       nameEn: nameEn.trim() || cfg.name.en,
       locale: selectedLocale,
+      countryCode,
       calendar,
       currency,
       countryPack,
@@ -412,7 +446,9 @@ export function GeneralSettingsPanel() {
 
           <label className="space-y-1.5">
             <span className="text-[12.5px] font-medium text-[#424245]">
-              {isFa ? 'شناسه ملی / کد اقتصادی / VAT ID' : 'Tax ID / VAT / EIN Number'}
+              {isFa
+                ? activeCountryProfile.taxIdLabelFa
+                : activeCountryProfile.taxIdLabelEn}
             </span>
             <input
               type="text"
@@ -420,7 +456,13 @@ export function GeneralSettingsPanel() {
               disabled={!canManageSettings}
               value={businessTaxId}
               onChange={(e) => setBusinessTaxId(e.target.value)}
-              placeholder={isFa ? 'مثلاً 14001234567' : 'e.g. EU123456789 / EIN'}
+              placeholder={
+                activeCountryProfile.code === 'IR'
+                  ? '14001234567'
+                  : activeCountryProfile.code === 'AE'
+                    ? '100012345600003'
+                    : 'VAT / EIN / Tax ID'
+              }
               className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] font-mono text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
             />
           </label>
@@ -509,6 +551,43 @@ export function GeneralSettingsPanel() {
           </div>
         </div>
 
+        {/* Country / Jurisdiction Profile (independent from UI language) */}
+        <div className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-0.5 max-w-lg">
+            <div className="text-[14px] font-semibold text-[#1d1d1f]">
+              {isFa ? 'کشور فعالیت سازمان' : 'Organization Country / Jurisdiction'}
+            </div>
+            <div className="text-[12px] text-[#6e6e73] leading-relaxed">
+              {isFa
+                ? 'مستقل از زبان پنل است؛ می‌توانید پیش‌فرض‌های ارز، تقویم، منطقه زمانی و مالیات کشور انتخابی را با یک کلیک پر کرده و هر کدام را جداگانه تغییر دهید.'
+                : 'Independent from UI language — optionally apply this country’s default currency, calendar, timezone, and tax rate, then customize any field.'}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <select
+              disabled={!canManageSettings}
+              value={activeCountryProfile.code}
+              onChange={(e) => setCountryCode(e.target.value)}
+              className="h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+            >
+              {COUNTRY_PROFILES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {isFa ? `${c.nameFa} (${c.currency})` : `${c.nameEn} (${c.currency})`}
+                </option>
+              ))}
+            </select>
+            {canManageSettings && (
+              <button
+                type="button"
+                onClick={() => handleApplyCountryDefaults(activeCountryProfile.code)}
+                className="h-10 px-3.5 rounded-xl bg-[#f5f5f7] hover:bg-[#e8e8ed] border border-[#d2d2d7] text-[12px] font-medium text-[#1d1d1f] whitespace-nowrap transition-colors"
+              >
+                {isFa ? 'اعمال پیش‌فرض‌های این کشور' : 'Apply country defaults'}
+              </button>
+            )}
+          </div>
+        </div>
+
         {/* Language */}
         <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -517,8 +596,8 @@ export function GeneralSettingsPanel() {
             </div>
             <div className="text-[12px] text-[#6e6e73] mt-0.5">
               {isFa
-                ? 'زبان و جهت (راست‌به‌چپ یا چپ‌به‌راست) رابط کاربری فضای کاری.'
-                : 'Workspace interface language and text direction.'}
+                ? 'زبان و جهت (راست‌به‌چپ یا چپ‌به‌راست) رابط کاربری فضای کاری — مستقل از کشور.'
+                : 'Workspace interface language and text direction — independent from country.'}
             </div>
           </div>
           <div className="inline-flex flex-wrap gap-1 p-1 bg-[#f5f5f7] rounded-xl self-start">
@@ -588,23 +667,18 @@ export function GeneralSettingsPanel() {
                   : 'Primary display currency for sales, invoices, and accounting.'}
               </div>
             </div>
-            <div className="inline-flex p-1 bg-[#f5f5f7] rounded-xl">
-              {(['IRT', 'USD', 'EUR'] as CurrencyCode[]).map((cur) => (
-                <button
-                  key={cur}
-                  type="button"
-                  disabled={!canManageSettings}
-                  onClick={() => setCurrency(cur)}
-                  className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-lg transition-all disabled:opacity-60 ${
-                    currency === cur
-                      ? 'bg-white text-[#1d1d1f] shadow-xs'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
-                  }`}
-                >
-                  {cur === 'IRT' && isFa ? 'تومان (IRT)' : cur}
-                </button>
+            <select
+              disabled={!canManageSettings}
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+              className="w-full max-w-xs h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+            >
+              {SUPPORTED_CURRENCIES.map((cur) => (
+                <option key={cur.code} value={cur.code}>
+                  {isFa ? cur.labelFa : cur.labelEn}
+                </option>
               ))}
-            </div>
+            </select>
           </div>
         </div>
 

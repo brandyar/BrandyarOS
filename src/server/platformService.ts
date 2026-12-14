@@ -36,6 +36,11 @@ import {
   type WorkspaceRole,
 } from './rbac.ts';
 import { getWorkspaceState, seedWorkspaceData } from './workspaceService.ts';
+import {
+  getCountryProfile,
+  type OnboardingBusinessTemplateId,
+} from '../lib/countries.ts';
+import type { ModuleId } from '../types/os.ts';
 import { sendWorkspaceInviteEmail } from './emailService.ts';
 import { getSessionSecretStatus } from './sessionSecret.ts';
 import {
@@ -201,7 +206,7 @@ export function resolveUserSubscription(
   const canStartTrial = !hasCloudPanelAccess && !trialUsed;
   const trialDays = Math.max(
     1,
-    Math.min(90, Math.round(options?.defaultTrialDays ?? 14)),
+    Math.min(90, Math.round(options?.defaultTrialDays ?? 30)),
   );
   const trialDaysRemaining =
     effectiveStatus === 'trial' && effectiveExp && !isExpired
@@ -271,7 +276,7 @@ export async function getUserEffectiveSubscription(
     orgRow = ownedOrg ?? null;
   }
 
-  let defaultTrialDays = 14;
+  let defaultTrialDays = 30;
   try {
     const [proPlan] = await db
       .select({ trialDays: subscriptionPlans.trialDays })
@@ -282,7 +287,7 @@ export async function getUserEffectiveSubscription(
       defaultTrialDays = proPlan.trialDays;
     }
   } catch {
-    defaultTrialDays = 14;
+    defaultTrialDays = 30;
   }
 
   return resolveUserSubscription(userRow, orgRow, { defaultTrialDays });
@@ -428,13 +433,21 @@ export async function createOrganizationAndWorkspaceForUser(input: {
   fullName: string;
   organizationName: string;
   workspaceName: string;
-  preset: 'iran' | 'global';
+  preset?: 'iran' | 'global';
+  countryCode?: string;
+  locale?: string;
+  businessTemplate?: OnboardingBusinessTemplateId;
+  enabledModules?: ModuleId[];
   includeDemoData?: boolean;
   ipAddress?: string | null;
 }) {
   const orgId = uid('org');
   const workspaceId = uid('ws');
-  const country = input.preset === 'iran' ? 'IR' : 'US';
+  const resolvedCountryCode = getCountryProfile(
+    input.countryCode || (input.preset === 'global' ? 'US' : 'IR'),
+  ).code;
+  const resolvedPreset: 'iran' | 'global' =
+    resolvedCountryCode === 'IR' ? 'iran' : 'global';
   const includeDemo = input.includeDemoData ?? true;
 
   await db.insert(organizations).values({
@@ -442,7 +455,7 @@ export async function createOrganizationAndWorkspaceForUser(input: {
     slug: makeSlug(input.organizationName, 'org'),
     nameFa: input.organizationName,
     nameEn: input.organizationName,
-    country,
+    country: resolvedCountryCode,
     status: 'active',
     ownerUserId: input.userId,
   });
@@ -451,7 +464,11 @@ export async function createOrganizationAndWorkspaceForUser(input: {
     organizationId: orgId,
     nameFa: input.workspaceName,
     nameEn: input.workspaceName,
-    preset: input.preset,
+    preset: resolvedPreset,
+    countryCode: resolvedCountryCode,
+    locale: input.locale,
+    businessTemplate: input.businessTemplate,
+    enabledModules: input.enabledModules,
     ownerUserId: input.userId,
     includeDemoData: includeDemo,
   });
@@ -468,7 +485,10 @@ export async function createOrganizationAndWorkspaceForUser(input: {
     afterJson: {
       organizationName: input.organizationName,
       workspaceName: input.workspaceName,
-      preset: input.preset,
+      countryCode: resolvedCountryCode,
+      locale: input.locale,
+      businessTemplate: input.businessTemplate,
+      enabledModules: input.enabledModules,
       includeDemoData: includeDemo,
     },
     ipAddress: input.ipAddress,
@@ -482,11 +502,21 @@ export async function createWorkspaceInOrganization(
   input: {
     nameFa: string;
     nameEn: string;
-    preset: 'iran' | 'global';
+    preset?: 'iran' | 'global';
+    countryCode?: string;
+    locale?: string;
+    businessTemplate?: OnboardingBusinessTemplateId;
+    enabledModules?: ModuleId[];
     includeDemoData?: boolean;
   },
   ipAddress?: string | null,
 ) {
+  const resolvedCountryCode = getCountryProfile(
+    input.countryCode || (input.preset === 'global' ? 'US' : 'IR'),
+  ).code;
+  const resolvedPreset: 'iran' | 'global' =
+    resolvedCountryCode === 'IR' ? 'iran' : 'global';
+
   let orgId = auth.organizationId;
   if (!orgId) {
     orgId = uid('org');
@@ -495,7 +525,7 @@ export async function createWorkspaceInOrganization(
       slug: makeSlug(input.nameEn, 'org'),
       nameFa: input.nameFa,
       nameEn: input.nameEn,
-      country: input.preset === 'iran' ? 'IR' : 'US',
+      country: resolvedCountryCode,
       status: 'active',
       ownerUserId: auth.userId,
     });
@@ -507,7 +537,11 @@ export async function createWorkspaceInOrganization(
     organizationId: orgId,
     nameFa: input.nameFa,
     nameEn: input.nameEn,
-    preset: input.preset,
+    preset: resolvedPreset,
+    countryCode: resolvedCountryCode,
+    locale: input.locale,
+    businessTemplate: input.businessTemplate,
+    enabledModules: input.enabledModules,
     ownerUserId: auth.userId,
     includeDemoData: includeDemo,
   });
@@ -526,7 +560,10 @@ export async function createWorkspaceInOrganization(
     afterJson: {
       nameFa: input.nameFa,
       nameEn: input.nameEn,
-      preset: input.preset,
+      countryCode: resolvedCountryCode,
+      locale: input.locale,
+      businessTemplate: input.businessTemplate,
+      enabledModules: input.enabledModules,
       includeDemoData: includeDemo,
     },
     ipAddress,

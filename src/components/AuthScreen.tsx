@@ -7,8 +7,13 @@ import {
 } from '../lib/desktopBridge';
 import { pickText } from '../lib/format';
 import { t, tRoleName, translateError } from '../lib/i18n';
+import {
+  BUSINESS_TEMPLATES,
+  type OnboardingBusinessTemplateId,
+} from '../lib/countries';
+import { OnboardingSetupFields } from './OnboardingSetupFields';
 import { useWorkspace } from '../store/useWorkspaceStore';
-import type { Locale } from '../types/os';
+import type { Locale, ModuleId } from '../types/os';
 
 const HERO_IMAGE_PATH =
   '/assets/images/hero_brandyar_workspace_1796713790028.jpg';
@@ -39,10 +44,15 @@ export function AuthScreen() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [organizationName, setOrganizationName] = useState('');
   const [workspaceName, setWorkspaceName] = useState('');
-  const [preset, setPreset] = useState<'iran' | 'global'>(
-    authLocale === 'fa' ? 'iran' : 'global',
+  const [countryCode, setCountryCode] = useState<string>(
+    authLocale === 'fa' ? 'IR' : 'US',
   );
-  const [userTouchedPreset, setUserTouchedPreset] = useState(false);
+  const [userTouchedCountry, setUserTouchedCountry] = useState(false);
+  const [businessTemplate, setBusinessTemplate] =
+    useState<OnboardingBusinessTemplateId>('service');
+  const [selectedModules, setSelectedModules] = useState<ModuleId[]>([
+    ...BUSINESS_TEMPLATES[0].modules,
+  ]);
   const [includeDemoData, setIncludeDemoData] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
   const [inviteDetails, setInviteDetails] = useState<InviteInspection | null>(null);
@@ -146,15 +156,16 @@ export function AuthScreen() {
   }, [publicPlatformConfig, mode, userTouchedMode]);
 
   useEffect(() => {
-    if (!userTouchedPreset) {
-      setPreset(authLocale === 'fa' ? 'iran' : 'global');
+    if (!userTouchedCountry) {
+      setCountryCode(authLocale === 'fa' ? 'IR' : 'US');
     }
-  }, [authLocale, userTouchedPreset]);
+  }, [authLocale, userTouchedCountry]);
 
   const handleLanguageSwitch = (loc: Locale) => {
     setAuthLocale(loc);
-    setUserTouchedPreset(false);
-    setPreset(loc === 'fa' ? 'iran' : 'global');
+    if (!userTouchedCountry) {
+      setCountryCode(loc === 'fa' ? 'IR' : 'US');
+    }
   };
 
   const handleModeChange = (
@@ -199,7 +210,11 @@ export function AuthScreen() {
         password,
         organizationName: organizationName.trim() || workspaceName.trim(),
         workspaceName: workspaceName.trim(),
-        preset,
+        preset: countryCode === 'IR' ? 'iran' : 'global',
+        countryCode,
+        locale: authLocale,
+        businessTemplate,
+        enabledModules: selectedModules,
         includeDemoData,
         cloudServerUrl:
           isDesktopLocal && cloudServerUrl.trim()
@@ -319,7 +334,7 @@ export function AuthScreen() {
       </div>
 
       {/* End Clean Pale Stage + White 24px Auth Card */}
-      <div className="lg:col-span-7 flex items-center justify-center p-6 sm:p-12">
+      <div className="lg:col-span-7 flex flex-col items-center justify-center p-6 sm:p-12">
         <div className="w-full max-w-md bg-white border border-[#d2d2d7]/80 rounded-[24px] p-7 sm:p-8 space-y-6 shadow-[0_12px_40px_rgba(0,0,0,0.06)]">
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-3">
@@ -730,42 +745,20 @@ export function AuthScreen() {
               )}
 
               {mode === 'register' && (
-                <div className="space-y-3">
-                  <div className="space-y-1.5">
-                    <label className="block text-[12.5px] font-medium text-[#1d1d1f]">
-                      {t(authLocale, 'authStartingPresetLabel')}
-                    </label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setUserTouchedPreset(true);
-                          setPreset('iran');
-                        }}
-                        className={`px-3.5 py-2 text-[12.5px] font-medium rounded-full border transition-colors ${
-                          preset === 'iran'
-                            ? 'border-[#0071e3] bg-[#0071e3]/5 text-[#0066cc]'
-                            : 'border-[#d2d2d7] text-[#6e6e73] hover:border-[#86868b]'
-                        }`}
-                      >
-                        {t(authLocale, 'iranPresetShort')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setUserTouchedPreset(true);
-                          setPreset('global');
-                        }}
-                        className={`px-3.5 py-2 text-[12.5px] font-medium rounded-full border transition-colors ${
-                          preset === 'global'
-                            ? 'border-[#0071e3] bg-[#0071e3]/5 text-[#0066cc]'
-                            : 'border-[#d2d2d7] text-[#6e6e73] hover:border-[#86868b]'
-                        }`}
-                      >
-                        {t(authLocale, 'globalPresetShort')}
-                      </button>
-                    </div>
-                  </div>
+                <div className="space-y-4">
+                  <OnboardingSetupFields
+                    locale={authLocale}
+                    countryCode={countryCode}
+                    onCountryCodeChange={(code) => {
+                      setUserTouchedCountry(true);
+                      setCountryCode(code);
+                    }}
+                    businessTemplate={businessTemplate}
+                    onBusinessTemplateChange={setBusinessTemplate}
+                    selectedModules={selectedModules}
+                    onSelectedModulesChange={setSelectedModules}
+                    compact
+                  />
 
                   <div className="space-y-1.5">
                     <label className="block text-[12.5px] font-medium text-[#1d1d1f]">

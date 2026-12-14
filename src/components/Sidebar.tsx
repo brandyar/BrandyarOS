@@ -26,6 +26,11 @@ import {
 } from 'lucide-react';
 import { pickText } from '../lib/format';
 import { t, tModuleName, tRoleName } from '../lib/i18n';
+import {
+  BUSINESS_TEMPLATES,
+  type OnboardingBusinessTemplateId,
+} from '../lib/countries';
+import { OnboardingSetupFields } from './OnboardingSetupFields';
 import { getSectionSubmenus, hasSubTabSupport } from '../lib/navigation';
 import { canAccessNavSection } from '../lib/permissions';
 import { useWorkspace } from '../store/useWorkspaceStore';
@@ -170,9 +175,14 @@ export function Sidebar({
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [newWsModalOpen, setNewWsModalOpen] = useState(false);
   const [newWsName, setNewWsName] = useState('');
-  const [newWsPreset, setNewWsPreset] = useState<'iran' | 'global'>(
-    locale === 'fa' ? 'iran' : 'global',
+  const [newWsCountryCode, setNewWsCountryCode] = useState<string>(
+    state.config.countryCode || (locale === 'fa' ? 'IR' : 'US'),
   );
+  const [newWsBusinessTemplate, setNewWsBusinessTemplate] =
+    useState<OnboardingBusinessTemplateId>('service');
+  const [newWsModules, setNewWsModules] = useState<ModuleId[]>([
+    ...BUSINESS_TEMPLATES[0].modules,
+  ]);
   const [newWsIncludeDemo, setNewWsIncludeDemo] = useState(false);
   const [creatingWs, setCreatingWs] = useState(false);
 
@@ -253,7 +263,11 @@ export function Sidebar({
     const ok = await createWorkspace({
       nameFa: newWsName.trim(),
       nameEn: newWsName.trim(),
-      preset: newWsPreset,
+      preset: newWsCountryCode === 'IR' ? 'iran' : 'global',
+      countryCode: newWsCountryCode,
+      locale,
+      businessTemplate: newWsBusinessTemplate,
+      enabledModules: newWsModules,
       includeDemoData: newWsIncludeDemo,
     });
     setCreatingWs(false);
@@ -640,7 +654,7 @@ export function Sidebar({
 
       {newWsModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]">
-          <div className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[22px] p-6 space-y-5 shadow-[0_20px_50px_rgba(0,0,0,0.18)]">
+          <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-white border border-[#d2d2d7] rounded-[22px] p-6 space-y-5 shadow-[0_20px_50px_rgba(0,0,0,0.18)]">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
                 {t(locale, 'createWorkspaceTitle')}
@@ -668,33 +682,19 @@ export function Sidebar({
                   value={newWsName}
                   onChange={(e) => setNewWsName(e.target.value)}
                   placeholder={t(locale, 'workspaceBranchPlaceholder')}
-                  className="w-full px-4 py-2.5 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  className="w-full px-4 py-2.5 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setNewWsPreset('iran')}
-                  className={`px-3.5 py-2 text-[12.5px] font-medium rounded-full border transition-colors ${
-                    newWsPreset === 'iran'
-                      ? 'border-[#0071e3] bg-[#0071e3]/5 text-[#0066cc]'
-                      : 'border-[#d2d2d7] text-[#6e6e73] hover:border-[#86868b]'
-                  }`}
-                >
-                  {t(locale, 'iranPresetShort')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setNewWsPreset('global')}
-                  className={`px-3.5 py-2 text-[12.5px] font-medium rounded-full border transition-colors ${
-                    newWsPreset === 'global'
-                      ? 'border-[#0071e3] bg-[#0071e3]/5 text-[#0066cc]'
-                      : 'border-[#d2d2d7] text-[#6e6e73] hover:border-[#86868b]'
-                  }`}
-                >
-                  {t(locale, 'globalPresetShort')}
-                </button>
-              </div>
+              <OnboardingSetupFields
+                locale={locale}
+                countryCode={newWsCountryCode}
+                onCountryCodeChange={setNewWsCountryCode}
+                businessTemplate={newWsBusinessTemplate}
+                onBusinessTemplateChange={setNewWsBusinessTemplate}
+                selectedModules={newWsModules}
+                onSelectedModulesChange={setNewWsModules}
+                compact
+              />
               <div className="space-y-1.5">
                 <label className="block text-[12px] font-medium text-[#1d1d1f]">
                   {t(locale, 'wsDataModeLabel')}

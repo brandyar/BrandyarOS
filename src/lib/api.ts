@@ -183,7 +183,8 @@ export interface WorkspaceGeneralSettingsPatch {
   nameEn?: string;
   locale?: string;
   calendar?: 'jalali' | 'gregorian';
-  currency?: 'IRT' | 'USD' | 'EUR';
+  currency?: 'IRT' | 'USD' | 'EUR' | 'GBP' | 'AED' | 'SAR' | 'TRY' | 'CAD' | 'AUD';
+  countryCode?: string;
   countryPack?: 'pack-ir-essentials' | 'pack-global-standard';
   fiscalYearStartFa?: string;
   fiscalYearStartEn?: string;

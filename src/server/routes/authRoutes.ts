@@ -66,13 +66,48 @@ import {
   validateCloudServerUrl,
 } from '../edition.ts';
 
+const onboardingModuleEnum = z.enum([
+  'crm',
+  'sales',
+  'inventory',
+  'projects',
+  'finance',
+  'automation',
+  'hr',
+  'marketing',
+  'website',
+]);
+
+const onboardingBusinessTemplateEnum = z.enum([
+  'service',
+  'commerce',
+  'operations',
+  'full',
+  'custom',
+]);
+
+const countryCodeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z]{2,8}$/);
+
 const registerSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   email: z.string().trim().email().max(180),
   password: z.string().min(8).max(128),
   organizationName: z.string().trim().min(2).max(140).optional(),
   workspaceName: z.string().trim().min(2).max(140),
-  preset: z.enum(['iran', 'global']).default('iran'),
+  preset: z.enum(['iran', 'global']).optional(),
+  countryCode: countryCodeSchema.optional(),
+  locale: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z]{2,8}(-[a-z0-9]{2,4})?$/)
+    .optional(),
+  businessTemplate: onboardingBusinessTemplateEnum.optional(),
+  enabledModules: z.array(onboardingModuleEnum).max(9).optional(),
   includeDemoData: z.boolean().default(true),
   registeredVia: z.enum(['web', 'desktop_offline', 'desktop_online']).optional(),
   cloudServerUrl: z.string().trim().max(240).optional(),
@@ -153,7 +188,16 @@ const acceptInviteSchema = z.object({
 const createWorkspaceSchema = z.object({
   nameFa: z.string().trim().min(2).max(140),
   nameEn: z.string().trim().min(2).max(140),
-  preset: z.enum(['iran', 'global']).default('iran'),
+  preset: z.enum(['iran', 'global']).optional(),
+  countryCode: countryCodeSchema.optional(),
+  locale: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z]{2,8}(-[a-z0-9]{2,4})?$/)
+    .optional(),
+  businessTemplate: onboardingBusinessTemplateEnum.optional(),
+  enabledModules: z.array(onboardingModuleEnum).max(9).optional(),
   includeDemoData: z.boolean().default(true),
 });
 
@@ -203,8 +247,14 @@ export function registerAuthRoutes(app: express.Express): void {
       password,
       workspaceName,
       preset,
+      countryCode,
+      locale,
+      businessTemplate,
+      enabledModules,
       includeDemoData,
     } = parsed.data;
+    const effectivePreset: 'iran' | 'global' =
+      countryCode ? (countryCode === 'IR' ? 'iran' : 'global') : preset ?? 'iran';
     const organizationName = parsed.data.organizationName?.trim() || workspaceName;
     const normalizedEmail = email.toLowerCase();
 
@@ -280,7 +330,11 @@ export function registerAuthRoutes(app: express.Express): void {
               password,
               organizationName,
               workspaceName,
-              preset,
+              preset: effectivePreset,
+              countryCode,
+              locale,
+              businessTemplate,
+              enabledModules,
               includeDemoData,
               registeredVia: 'desktop_offline',
             }),
@@ -354,7 +408,11 @@ export function registerAuthRoutes(app: express.Express): void {
         fullName,
         organizationName,
         workspaceName,
-        preset,
+        preset: effectivePreset,
+        countryCode,
+        locale,
+        businessTemplate,
+        enabledModules,
         includeDemoData,
         ipAddress: getClientIp(req),
       });

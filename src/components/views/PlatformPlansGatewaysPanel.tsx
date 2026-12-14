@@ -87,7 +87,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
   const [pMonthlyEur, setPMonthlyEur] = useState('18');
   const [pAnnualEur, setPAnnualEur] = useState('180');
   const [pMaxSeats, setPMaxSeats] = useState('15');
-  const [pTrialDays, setPTrialDays] = useState('14');
+  const [pTrialDays, setPTrialDays] = useState('30');
   const [pDesktopOnline, setPDesktopOnline] = useState(true);
   const [pCloudSync, setPCloudSync] = useState(true);
   const [pStorefront, setPStorefront] = useState(true);
@@ -200,7 +200,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
     setPMonthlyEur('27');
     setPAnnualEur('270');
     setPMaxSeats('25');
-    setPTrialDays('14');
+    setPTrialDays('30');
     setPDesktopOnline(true);
     setPCloudSync(true);
     setPStorefront(true);
