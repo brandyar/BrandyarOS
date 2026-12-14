@@ -17,9 +17,18 @@ export function OverviewView({
   onNavigate,
   onOpenNewOrder,
 }: OverviewViewProps) {
-  const { state, isModuleEnabled, confirmOrder } = useWorkspace();
+  const { state, hasPermission, isModuleEnabled, confirmOrder } = useWorkspace();
   const { locale, calendar, currency } = state.config;
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+
+  const canReadFinance = isModuleEnabled('finance') && hasPermission('finance:read');
+  const canReadProjects = isModuleEnabled('projects') && hasPermission('projects:read');
+  const canReadInventory = isModuleEnabled('inventory') && hasPermission('inventory:read');
+  const canReadSales = isModuleEnabled('sales') && hasPermission('sales:read');
+  const canReadCrm = isModuleEnabled('crm') && hasPermission('crm:read');
+  const canWriteSales = isModuleEnabled('sales') && hasPermission('sales:write');
+  const canConfirmSales = isModuleEnabled('sales') && hasPermission('sales:confirm');
+  const canOpenModules = hasPermission('modules:manage') || hasPermission('settings:manage');
 
   const settledRevenueUsd = state.invoices.reduce(
     (sum, i) => sum + (i.paidUsd || 0),
@@ -59,7 +68,7 @@ export function OverviewView({
             {t(locale, 'hybridFlowDesc')}
           </p>
           <div className="flex flex-wrap items-center gap-3 pt-2">
-            {draftOrder ? (
+            {draftOrder && canConfirmSales ? (
               <button
                 type="button"
                 onClick={() => confirmOrder(draftOrder.id)}
@@ -67,7 +76,7 @@ export function OverviewView({
               >
                 {t(locale, 'confirmOrder')} ({draftOrder.number})
               </button>
-            ) : isModuleEnabled('sales') ? (
+            ) : canWriteSales ? (
               <button
                 type="button"
                 onClick={onOpenNewOrder}
@@ -75,24 +84,32 @@ export function OverviewView({
               >
                 {t(locale, 'newOrder')}
               </button>
-            ) : (
+            ) : canReadProjects ? (
               <button
                 type="button"
-                onClick={() =>
-                  onNavigate(isModuleEnabled('projects') ? 'projects' : 'crm')
-                }
+                onClick={() => onNavigate('projects')}
                 className="px-5 py-2.5 text-[14px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all whitespace-nowrap"
               >
-                {t(locale, isModuleEnabled('projects') ? 'mod_projects' : 'mod_crm')}
+                {t(locale, 'mod_projects')}
+              </button>
+            ) : canReadCrm ? (
+              <button
+                type="button"
+                onClick={() => onNavigate('crm')}
+                className="px-5 py-2.5 text-[14px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all whitespace-nowrap"
+              >
+                {t(locale, 'mod_crm')}
+              </button>
+            ) : null}
+            {canOpenModules && (
+              <button
+                type="button"
+                onClick={() => onNavigate('modules')}
+                className="px-5 py-2.5 text-[14px] font-medium text-white bg-[#272729] rounded-full hover:bg-[#2a2a2c] border border-[#424245]/70 active:scale-[0.98] transition-all whitespace-nowrap"
+              >
+                {t(locale, 'modules')}
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => onNavigate('modules')}
-              className="px-5 py-2.5 text-[14px] font-medium text-white bg-[#272729] rounded-full hover:bg-[#2a2a2c] border border-[#424245]/70 active:scale-[0.98] transition-all whitespace-nowrap"
-            >
-              {t(locale, 'modules')}
-            </button>
           </div>
         </div>
 
@@ -122,16 +139,19 @@ export function OverviewView({
             {t(locale, 'kpiRevenue')}
           </div>
           <div className="mt-3 font-display text-[26px] font-semibold text-[#1d1d1f] tabular-nums leading-tight">
-            {isModuleEnabled('finance')
+            {canReadFinance
               ? formatMoney(settledRevenueUsd, currency, locale)
-              : t(locale, 'disabledModuleNotice')}
+              : isModuleEnabled('finance')
+                ? '—'
+                : t(locale, 'disabledModuleNotice')}
           </div>
           <div className="mt-2.5 text-[12.5px] text-[#0066cc] tabular-nums">
-            {formatNumber(
-              state.invoices.filter((i) => i.status === 'paid').length,
-              locale,
-            )}{' '}
-            {t(locale, 'markPaid')}
+            {canReadFinance
+              ? `${formatNumber(
+                  state.invoices.filter((i) => i.status === 'paid').length,
+                  locale,
+                )} ${t(locale, 'markPaid')}`
+              : '—'}
           </div>
         </div>
 
@@ -140,16 +160,19 @@ export function OverviewView({
             {t(locale, 'kpiReceivable')}
           </div>
           <div className="mt-3 font-display text-[26px] font-semibold text-[#1d1d1f] tabular-nums leading-tight">
-            {isModuleEnabled('finance')
+            {canReadFinance
               ? formatMoney(receivableUsd, currency, locale)
-              : t(locale, 'disabledModuleNotice')}
+              : isModuleEnabled('finance')
+                ? '—'
+                : t(locale, 'disabledModuleNotice')}
           </div>
           <div className="mt-2.5 text-[12.5px] text-[#6e6e73] tabular-nums">
-            {formatNumber(
-              state.invoices.filter((i) => i.status === 'unpaid').length,
-              locale,
-            )}{' '}
-            {t(locale, 'unpaid')}
+            {canReadFinance
+              ? `${formatNumber(
+                  state.invoices.filter((i) => i.status === 'unpaid').length,
+                  locale,
+                )} ${t(locale, 'unpaid')}`
+              : '—'}
           </div>
         </div>
 
@@ -158,14 +181,16 @@ export function OverviewView({
             {t(locale, 'kpiActiveProjects')}
           </div>
           <div className="mt-3 font-display text-[26px] font-semibold text-[#1d1d1f] tabular-nums leading-tight">
-            {isModuleEnabled('projects')
+            {canReadProjects
               ? formatNumber(activeProjectsCount, locale)
               : '—'}
           </div>
           <div className="mt-2.5 text-[12.5px] text-[#6e6e73]">
-            {isModuleEnabled('projects')
+            {canReadProjects
               ? `${formatNumber(state.projects.length, locale)} ${t(locale, 'linkedProjects')}`
-              : t(locale, 'disabledModuleNotice')}
+              : isModuleEnabled('projects')
+                ? '—'
+                : t(locale, 'disabledModuleNotice')}
           </div>
         </div>
 
@@ -174,42 +199,45 @@ export function OverviewView({
             {t(locale, 'kpiLowStock')}
           </div>
           <div className="mt-3 font-display text-[26px] font-semibold text-[#1d1d1f] tabular-nums leading-tight">
-            {isModuleEnabled('inventory')
+            {canReadInventory
               ? formatNumber(lowStockCount, locale)
               : '—'}
           </div>
           <div
             className={`mt-2.5 text-[12.5px] ${
-              lowStockCount > 0 && isModuleEnabled('inventory')
+              lowStockCount > 0 && canReadInventory
                 ? 'text-amber-700 font-medium'
                 : 'text-[#6e6e73]'
             }`}
           >
-            {isModuleEnabled('inventory')
+            {canReadInventory
               ? lowStockCount > 0
                 ? t(locale, 'lowStockAlert')
                 : t(locale, 'healthyStock')
-              : t(locale, 'disabledModuleNotice')}
+              : isModuleEnabled('inventory')
+                ? '—'
+                : t(locale, 'disabledModuleNotice')}
           </div>
         </div>
       </section>
 
       {/* Chapter 3: Dual-Surface Operational Grid (Pure White Orders + Dark Graphite Event Bus) */}
       <section className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        <div className="xl:col-span-7 bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-          <div className="px-6 py-4 border-b border-[#d2d2d7]/60 flex items-center justify-between gap-4">
-            <h2 className="text-[17px] font-semibold text-[#1d1d1f]">
-              {t(locale, 'recentOrders')}
-            </h2>
-            <button
-              type="button"
-              onClick={() => onNavigate('sales')}
-              className="text-[13px] font-medium text-[#0066cc] hover:underline flex items-center gap-1 whitespace-nowrap"
-            >
-              <span>{t(locale, 'viewAll')}</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
+        {canReadSales && (
+          <div className="xl:col-span-7 bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#d2d2d7]/60 flex items-center justify-between gap-4">
+              <h2 className="text-[17px] font-semibold text-[#1d1d1f]">
+                {t(locale, 'recentOrders')}
+              </h2>
+              <button
+                type="button"
+                onClick={() => onNavigate('sales')}
+                className="text-[13px] font-medium text-[#0066cc] hover:underline flex items-center gap-1 whitespace-nowrap"
+              >
+                <span>{t(locale, 'viewAll')}</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
           <div className="overflow-x-auto">
             <table className="w-full text-[14px]">
               <thead>
@@ -271,8 +299,13 @@ export function OverviewView({
             </table>
           </div>
         </div>
+        )}
 
-        <div className="xl:col-span-5 bg-[#1d1d1f] text-white rounded-[18px] overflow-hidden">
+        <div
+          className={`${
+            canReadSales ? 'xl:col-span-5' : 'xl:col-span-12'
+          } bg-[#1d1d1f] text-white rounded-[18px] overflow-hidden`}
+        >
           <div className="px-6 py-4 border-b border-[#2a2a2c] flex items-center justify-between gap-4">
             <h2 className="text-[17px] font-semibold text-white">
               {t(locale, 'recentEvents')}

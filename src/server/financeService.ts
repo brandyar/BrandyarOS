@@ -30,7 +30,7 @@ import type {
 } from '../types/os.ts';
 import type { AuthContext } from './auth.ts';
 import { recordAuditLog } from './platformService.ts';
-import { hasPermission } from './rbac.ts';
+import { hasEffectivePermission } from './rbac.ts';
 import { getWorkspaceState } from './workspaceService.ts';
 
 function uid(prefix: string): string {
@@ -740,7 +740,8 @@ export async function createExpenseRecord(
   const parsedDate = input.expenseDate ? new Date(input.expenseDate) : new Date();
   const safeDate = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
   const shouldApprove =
-    Boolean(input.approveImmediately) && hasPermission(auth.role, 'finance:pay');
+    Boolean(input.approveImmediately) &&
+    hasEffectivePermission(auth, 'finance:pay');
   let cascade: CascadeNotice | null = null;
 
   await db.transaction(async (tx) => {

@@ -100,9 +100,16 @@ export function hasSubTabSupport(section: NavSection): section is keyof SubTabMa
   );
 }
 
+export interface SectionSubmenuOptions {
+  canManageSettings?: boolean;
+  canReadMembers?: boolean;
+  canManageCustomRoles?: boolean;
+  canReadAudit?: boolean;
+}
+
 export function getSectionSubmenus(
   section: NavSection,
-  opts?: { canManageSettings?: boolean },
+  opts?: SectionSubmenuOptions,
 ): NavSubmenuItem[] {
   switch (section) {
     case 'crm':
@@ -173,17 +180,23 @@ export function getSectionSubmenus(
     case 'settings':
       return [
         { id: 'general', labelKey: 'settingsGeneral' },
-        { id: 'billing', labelKey: 'settingsBilling' },
         ...(opts?.canManageSettings
           ? [
+              { id: 'billing', labelKey: 'settingsBilling' as UiKey },
               { id: 'customization', labelKey: 'settingsCustomization' as UiKey },
               { id: 'apiKeys', labelKey: 'settingsApiKeys' as UiKey },
             ]
           : []),
-        { id: 'team', labelKey: 'settingsTeam' },
+        ...(opts?.canReadMembers
+          ? [{ id: 'team', labelKey: 'settingsTeam' as UiKey }]
+          : []),
         { id: 'security', labelKey: 'settingsSecurity' },
-        { id: 'rbac', labelKey: 'settingsRbac' },
-        { id: 'audit', labelKey: 'settingsAudit' },
+        ...(opts?.canReadMembers || opts?.canManageCustomRoles
+          ? [{ id: 'rbac', labelKey: 'settingsRbac' as UiKey }]
+          : []),
+        ...(opts?.canReadAudit
+          ? [{ id: 'audit', labelKey: 'settingsAudit' as UiKey }]
+          : []),
       ];
     case 'platform':
       return [
@@ -203,7 +216,7 @@ export function getSectionSubmenus(
 export function getSubmenuLabelKey(
   section: NavSection,
   subTab: string | undefined,
-  opts?: { canManageSettings?: boolean },
+  opts?: SectionSubmenuOptions,
 ): UiKey | null {
   if (!subTab) return null;
   const item = getSectionSubmenus(section, opts).find((s) => s.id === subTab);

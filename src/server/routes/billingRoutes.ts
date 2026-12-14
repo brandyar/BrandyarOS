@@ -5,6 +5,7 @@ import {
   requirePlatformAdmin,
   type AuthenticatedRequest,
 } from '../auth.ts';
+import { requirePermission } from '../rbac.ts';
 import {
   completeSandboxSubscriptionPayment,
   createSubscriptionPlan,
@@ -224,6 +225,7 @@ export function registerBillingRoutes(app: express.Express): void {
   app.post(
     '/api/billing/checkout',
     requireAuth,
+    requirePermission('settings:manage'),
     async (req: AuthenticatedRequest, res) => {
       const parsed = checkoutSchema.safeParse(req.body);
       if (!parsed.success) {

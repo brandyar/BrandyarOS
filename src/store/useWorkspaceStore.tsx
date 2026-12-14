@@ -1202,6 +1202,22 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     return false;
   }, []);
 
+  const refreshWorkspaceSession = useCallback(async () => {
+    if (!token) return;
+    try {
+      const res = await apiRequest<{
+        user?: AuthUser;
+        workspaces?: WorkspaceSummary[];
+        state?: WorkspaceState;
+      }>('/api/workspace', { token });
+      if (res?.user) setUser(res.user);
+      if (Array.isArray(res?.workspaces)) setWorkspaces(res.workspaces);
+      if (res?.state) applyValidState(res.state);
+    } catch {
+      // Ignore background refresh error
+    }
+  }, [token, applyValidState]);
+
   const runMutation = async (
     path: string,
     method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
@@ -1423,6 +1439,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       body: patch,
     });
     if (res.state) applyValidState(res.state);
+    void refreshWorkspaceSession();
     return res.governance;
   };
 
@@ -2650,7 +2667,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const updateEmployee = (
+  const updateEmployee = async (
     employeeId: string,
     patch: {
       nameFa?: string;
@@ -2676,11 +2693,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       annualLeaveQuotaDays?: number;
     },
   ) => {
-    return runMutation(
+    const ok = await runMutation(
       `/api/workspace/hr/employees/${encodeURIComponent(employeeId)}`,
       'PATCH',
       patch,
     );
+    if (ok) void refreshWorkspaceSession();
+    return ok;
   };
 
   const deleteEmployee = (employeeId: string) => {
@@ -2736,7 +2755,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     return runMutation('/api/workspace/hr/custom-roles', 'POST', input);
   };
 
-  const updateCustomRole = (
+  const updateCustomRole = async (
     roleId: string,
     patch: {
       nameFa?: string;
@@ -2746,18 +2765,22 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       permissions?: PermissionKey[];
     },
   ) => {
-    return runMutation(
+    const ok = await runMutation(
       `/api/workspace/hr/custom-roles/${encodeURIComponent(roleId)}`,
       'PATCH',
       patch,
     );
+    if (ok) void refreshWorkspaceSession();
+    return ok;
   };
 
-  const deleteCustomRole = (roleId: string) => {
-    return runMutation(
+  const deleteCustomRole = async (roleId: string) => {
+    const ok = await runMutation(
       `/api/workspace/hr/custom-roles/${encodeURIComponent(roleId)}`,
       'DELETE',
     );
+    if (ok) void refreshWorkspaceSession();
+    return ok;
   };
 
   const createCompensationPlan = (input: {

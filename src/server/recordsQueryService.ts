@@ -81,7 +81,7 @@ import type {
   WorkspaceFile,
 } from '../types/os.ts';
 import type { AuthContext } from './auth.ts';
-import { hasPermission } from './rbac.ts';
+import { hasAnyEffectivePermission } from './rbac.ts';
 
 export type PaginatedResource =
   | 'parties'
@@ -143,7 +143,7 @@ function fromCents(cents: number): number {
 }
 
 function assertAnyPermission(auth: AuthContext, perms: PermissionKey[]): void {
-  const ok = perms.some((p) => hasPermission(auth.role, p));
+  const ok = hasAnyEffectivePermission(auth, ...perms);
   if (!ok) {
     throw new Error(`Insufficient permissions: requires ${perms[0]}.`);
   }

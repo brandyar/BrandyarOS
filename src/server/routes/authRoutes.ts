@@ -44,6 +44,7 @@ import {
 } from '../platformService.ts';
 import {
   getPermissionsForRole,
+  redactWorkspaceStateForAuth,
   requirePermission,
   type WorkspaceRole,
 } from '../rbac.ts';
@@ -365,7 +366,8 @@ export function registerAuthRoutes(app: express.Express): void {
         deviceId,
       });
       setSessionCookies(req, res, token, deviceId);
-      const [state, userWorkspaces, subscription] = await Promise.all([
+      const ownerPermissions = getPermissionsForRole('owner');
+      const [rawState, userWorkspaces, subscription] = await Promise.all([
         getWorkspaceState(workspaceId),
         getUserWorkspaces(userId),
         getUserEffectiveSubscription(userId, orgId),
@@ -379,12 +381,12 @@ export function registerAuthRoutes(app: express.Express): void {
           email: normalizedEmail,
           fullName,
           role: 'owner' as WorkspaceRole,
-          permissions: getPermissionsForRole('owner'),
+          permissions: ownerPermissions,
           isPlatformAdmin: isFirstUser,
           subscription,
         },
         workspaces: userWorkspaces,
-        state,
+        state: redactWorkspaceStateForAuth(rawState, ownerPermissions),
       });
     } catch (err) {
       console.error('Register error:', err);
@@ -523,7 +525,7 @@ export function registerAuthRoutes(app: express.Express): void {
         deviceId,
       });
       setSessionCookies(req, res, token, deviceId);
-      const [state, subscription, permissions] = await Promise.all([
+      const [rawState, subscription, permissions] = await Promise.all([
         getWorkspaceState(initialWs.id),
         getUserEffectiveSubscription(user.id, initialWs.organizationId),
         resolveEffectiveWorkspacePermissions(
@@ -557,7 +559,7 @@ export function registerAuthRoutes(app: express.Express): void {
           subscription,
         },
         workspaces: userWorkspaces,
-        state,
+        state: redactWorkspaceStateForAuth(rawState, permissions),
       });
     } catch (err) {
       console.error('Login error:', err);
@@ -655,7 +657,7 @@ export function registerAuthRoutes(app: express.Express): void {
   app.get('/api/auth/session', requireAuth, async (req: AuthenticatedRequest, res) => {
     try {
       const auth = req.auth!;
-      const [state, userWorkspaces, subscription] = await Promise.all([
+      const [rawState, userWorkspaces, subscription] = await Promise.all([
         getWorkspaceState(auth.workspaceId),
         getUserWorkspaces(auth.userId),
         getUserEffectiveSubscription(auth.userId, auth.organizationId),
@@ -674,7 +676,7 @@ export function registerAuthRoutes(app: express.Express): void {
           subscription,
         },
         workspaces: userWorkspaces,
-        state,
+        state: redactWorkspaceStateForAuth(rawState, auth.permissions),
       });
     } catch (err) {
       console.error('Session hydrate error:', err);

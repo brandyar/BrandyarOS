@@ -2,7 +2,7 @@ import type express from 'express';
 import { z } from 'zod';
 import { requireAuth, type AuthenticatedRequest } from '../auth.ts';
 import { recordAuditLog } from '../platformService.ts';
-import { hasPermission, requirePermission } from '../rbac.ts';
+import { hasEffectivePermission, requirePermission } from '../rbac.ts';
 import {
   exportWorkspaceBackupSnapshot,
   getWorkspaceState,
@@ -475,7 +475,7 @@ export function registerGrowthOpsRoutes(app: express.Express) {
         return;
       }
       const requiredPerm = parsedRes.data === 'parties' ? 'crm:write' : 'inventory:write';
-      if (!hasPermission(req.auth!.role, requiredPerm)) {
+      if (!hasEffectivePermission(req.auth!, requiredPerm)) {
         res.status(403).json({
           error: `Insufficient permissions: requires ${requiredPerm}.`,
         });

@@ -27,6 +27,7 @@ import {
 import { pickText } from '../lib/format';
 import { t, tModuleName, tRoleName } from '../lib/i18n';
 import { getSectionSubmenus, hasSubTabSupport } from '../lib/navigation';
+import { canAccessNavSection } from '../lib/permissions';
 import { useWorkspace } from '../store/useWorkspaceStore';
 import type { ModuleId, NavSection } from '../types/os';
 
@@ -68,12 +69,21 @@ export function Sidebar({
     user,
     workspaces,
     hasPermission,
+    isModuleEnabled,
     switchWorkspace,
     createWorkspace,
     logout,
   } = useWorkspace();
   const { locale, uiConfig } = state.config;
-  const canManageSettings = hasPermission('settings:manage');
+  const submenuOpts = {
+    canManageSettings: hasPermission('settings:manage'),
+    canReadMembers: hasPermission('members:read'),
+    canManageCustomRoles:
+      hasPermission('members:manage') ||
+      hasPermission('settings:manage') ||
+      hasPermission('hr:write'),
+    canReadAudit: hasPermission('audit:read'),
+  };
 
   const hiddenSet = new Set<NavSection>(uiConfig?.hiddenNavSections ?? []);
   const orderList = uiConfig?.sidebarOrder ?? [];
@@ -89,13 +99,19 @@ export function Sidebar({
 
   const workspaceNavItems = sortByOrder([
     ...state.modules
-      .filter((m) => m.enabled && !hiddenSet.has(m.id))
+      .filter(
+        (m) =>
+          m.enabled &&
+          !hiddenSet.has(m.id) &&
+          canAccessNavSection(m.id, hasPermission, isModuleEnabled, user?.isPlatformAdmin),
+      )
       .map((mod) => ({
         id: mod.id as NavSection,
         label: tModuleName(locale, mod.id),
         Icon: MODULE_ICONS[mod.id],
       })),
-    ...(hasPermission('contracts:read') && !hiddenSet.has('contracts')
+    ...(canAccessNavSection('contracts', hasPermission, isModuleEnabled, user?.isPlatformAdmin) &&
+    !hiddenSet.has('contracts')
       ? [
           {
             id: 'contracts' as NavSection,
@@ -104,7 +120,8 @@ export function Sidebar({
           },
         ]
       : []),
-    ...(hasPermission('files:read') && !hiddenSet.has('files')
+    ...(canAccessNavSection('files', hasPermission, isModuleEnabled, user?.isPlatformAdmin) &&
+    !hiddenSet.has('files')
       ? [
           {
             id: 'files' as NavSection,
@@ -120,7 +137,8 @@ export function Sidebar({
     label: string;
     Icon: React.ComponentType<{ className?: string }>;
   }> = [
-    ...(!hiddenSet.has('modules')
+    ...(canAccessNavSection('modules', hasPermission, isModuleEnabled, user?.isPlatformAdmin) &&
+    !hiddenSet.has('modules')
       ? [
           {
             id: 'modules' as NavSection,
@@ -196,7 +214,7 @@ export function Sidebar({
   const userMonogram = (user?.fullName?.trim().charAt(0) || 'U').toUpperCase();
 
   const handleNavParent = (section: NavSection, isCompact: boolean) => {
-    const submenus = getSectionSubmenus(section, { canManageSettings });
+    const submenus = getSectionSubmenus(section, submenuOpts);
     if (isCompact) {
       if (submenus.length > 0) {
         onSelect(section);
@@ -273,7 +291,7 @@ export function Sidebar({
   ) => {
     const { id, label, Icon } = item;
     const active = activeSection === id;
-    const submenus = getSectionSubmenus(id, { canManageSettings });
+    const submenus = getSectionSubmenus(id, submenuOpts);
     const hasSubmenus = submenus.length > 0;
     const isExpanded = !isCompact && hasSubmenus && expandedSection === id;
     const isFlyoutOpen = isCompact && hasSubmenus && flyoutSection === id;

@@ -416,6 +416,15 @@ export function registerWebsiteRoutes(app: express.Express) {
   app.get(
     '/api/workspace/website/overview',
     requireAuth,
+    requireAnyPermission(
+      'settings:manage',
+      'sales:write',
+      'inventory:write',
+      'crm:write',
+      'sales:read',
+      'inventory:read',
+      'crm:read',
+    ),
     async (req: AuthenticatedRequest, res) => {
       try {
         const overview = await getWebsiteStudioOverview(req.auth!);

@@ -2,7 +2,7 @@ import type express from 'express';
 import { z } from 'zod';
 import { requireAuth, type AuthenticatedRequest } from '../auth.ts';
 import { recordAuditLog } from '../platformService.ts';
-import { hasPermission, requirePermission } from '../rbac.ts';
+import { requireAnyPermission, requirePermission } from '../rbac.ts';
 import { recordInvoicePaymentTransactional } from '../workspaceService.ts';
 import {
   convertQuoteToInvoiceTransactional,
@@ -310,16 +310,8 @@ export function registerFinanceRoutes(app: express.Express) {
   app.post(
     '/api/workspace/finance/expenses',
     requireAuth,
+    requireAnyPermission('finance:pay', 'sales:confirm'),
     async (req: AuthenticatedRequest, res) => {
-      if (
-        !hasPermission(req.auth!.role, 'finance:pay') &&
-        !hasPermission(req.auth!.role, 'sales:confirm')
-      ) {
-        res.status(403).json({
-          error: 'Insufficient permissions: requires finance:pay.',
-        });
-        return;
-      }
       const parsed = createExpenseSchema.safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json({ error: 'Invalid expense fields.' });
@@ -567,16 +559,8 @@ export function registerFinanceRoutes(app: express.Express) {
   app.post(
     '/api/workspace/finance/vendor-bills',
     requireAuth,
+    requireAnyPermission('finance:pay', 'inventory:write'),
     async (req: AuthenticatedRequest, res) => {
-      if (
-        !hasPermission(req.auth!.role, 'finance:pay') &&
-        !hasPermission(req.auth!.role, 'inventory:write')
-      ) {
-        res.status(403).json({
-          error: 'Insufficient permissions: requires finance:pay or inventory:write.',
-        });
-        return;
-      }
       const parsed = createVendorBillSchema.safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json({ error: 'Invalid vendor bill payload.' });

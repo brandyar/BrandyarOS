@@ -38,6 +38,7 @@ export function SalesView({
     exportCsvResource,
   } = useWorkspace();
   const { locale, calendar, currency, countryPack } = state.config;
+  const canWriteSales = hasPermission('sales:write');
   const canConfirm = hasPermission('sales:confirm');
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -618,20 +619,22 @@ export function SalesView({
               </button>
               <button
                 type="button"
-                disabled={!partyId || lines.length === 0}
+                disabled={!canWriteSales || !partyId || lines.length === 0}
                 onClick={() => handleSubmitOrder(false)}
                 className="px-5 py-2 text-[13px] font-medium text-white bg-[#1d1d1f] rounded-full hover:bg-[#424245] active:scale-[0.98] disabled:opacity-45 transition-all"
               >
                 {t(locale, 'createHybridOrder')}
               </button>
-              <button
-                type="button"
-                disabled={!partyId || lines.length === 0}
-                onClick={() => handleSubmitOrder(true)}
-                className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] disabled:opacity-45 transition-all"
-              >
-                {t(locale, 'createAndConfirm')}
-              </button>
+              {canConfirm && (
+                <button
+                  type="button"
+                  disabled={!canWriteSales || !partyId || lines.length === 0}
+                  onClick={() => handleSubmitOrder(true)}
+                  className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] disabled:opacity-45 transition-all"
+                >
+                  {t(locale, 'createAndConfirm')}
+                </button>
+              )}
             </div>
           </div>
         </div>

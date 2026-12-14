@@ -336,6 +336,7 @@ export function registerDesktopRoutes(app: express.Express): void {
   app.delete(
     '/api/workspace/desktop/pending-migration',
     requireAuth,
+    requirePermission('settings:manage'),
     (_req, res) => {
       if (isDesktopEdition()) {
         discardPendingCloudMigration();

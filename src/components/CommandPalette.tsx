@@ -3,6 +3,7 @@ import { Loader2, Search, X } from 'lucide-react';
 import type { GlobalSearchResult } from '../lib/api';
 import { formatMoney, pickText } from '../lib/format';
 import { t, tModuleCategory, tModuleName, translateError } from '../lib/i18n';
+import { canAccessNavSection } from '../lib/permissions';
 import { useWorkspace } from '../store/useWorkspaceStore';
 import type { NavSection } from '../types/os';
 
@@ -25,7 +26,8 @@ export function CommandPalette({
   onClose,
   onNavigate,
 }: CommandPaletteProps) {
-  const { state, user, searchGlobal } = useWorkspace();
+  const { state, user, hasPermission, isModuleEnabled, searchGlobal } =
+    useWorkspace();
   const { locale, currency } = state.config;
 
   const [query, setQuery] = useState('');
@@ -90,7 +92,11 @@ export function CommandPalette({
     const q = query.trim().toLowerCase();
     const list: SearchHit[] = [];
 
-    for (const mod of state.modules.filter((m) => m.enabled)) {
+    for (const mod of state.modules.filter(
+      (m) =>
+        m.enabled &&
+        canAccessNavSection(m.id, hasPermission, isModuleEnabled, user?.isPlatformAdmin),
+    )) {
       const label = tModuleName(locale, mod.id);
       if (!q || label.toLowerCase().includes(q) || mod.id.includes(q)) {
         list.push({
@@ -104,9 +110,8 @@ export function CommandPalette({
 
     const contractsLabel = t(locale, 'contractsNav');
     if (
-      !q ||
-      contractsLabel.toLowerCase().includes(q) ||
-      'contracts'.includes(q)
+      canAccessNavSection('contracts', hasPermission, isModuleEnabled, user?.isPlatformAdmin) &&
+      (!q || contractsLabel.toLowerCase().includes(q) || 'contracts'.includes(q))
     ) {
       list.push({
         id: 'nav_contracts',
@@ -117,7 +122,10 @@ export function CommandPalette({
     }
 
     const filesLabel = t(locale, 'filesNav');
-    if (!q || filesLabel.toLowerCase().includes(q) || 'files'.includes(q)) {
+    if (
+      canAccessNavSection('files', hasPermission, isModuleEnabled, user?.isPlatformAdmin) &&
+      (!q || filesLabel.toLowerCase().includes(q) || 'files'.includes(q))
+    ) {
       list.push({
         id: 'nav_files',
         label: filesLabel,
@@ -144,7 +152,7 @@ export function CommandPalette({
     }
 
     return list;
-  }, [query, state.modules, locale, user?.isPlatformAdmin]);
+  }, [query, state.modules, locale, user?.isPlatformAdmin, hasPermission, isModuleEnabled]);
 
   const hits = useMemo<SearchHit[]>(() => {
     const trimmed = query.trim();

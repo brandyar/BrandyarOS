@@ -86,6 +86,12 @@ export function TopBar({
 
   const subLabelKey = getSubmenuLabelKey(activeSection, activeSubTab, {
     canManageSettings: hasPermission('settings:manage'),
+    canReadMembers: hasPermission('members:read'),
+    canManageCustomRoles:
+      hasPermission('members:manage') ||
+      hasPermission('settings:manage') ||
+      hasPermission('hr:write'),
+    canReadAudit: hasPermission('audit:read'),
   });
   const subLabel = subLabelKey ? t(locale, subLabelKey) : null;
 

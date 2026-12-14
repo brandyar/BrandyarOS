@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
-import { and, asc, desc, eq, gt, inArray, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, lte, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   employees,
@@ -10,9 +10,12 @@ import {
   users,
   workspaces,
 } from '../db/schema.ts';
+import type { WorkspaceState } from '../data/seed.ts';
 import {
   ALL_PERMISSIONS,
   getPermissionsForRole,
+  isWorkspaceStateRedacted,
+  redactWorkspaceStateForAuth,
   type PermissionKey,
   type WorkspaceRole,
 } from './rbac.ts';
@@ -125,10 +128,11 @@ function isSameOriginForCsrf(req: Request): boolean {
 
 function sanitizePermissions(raw: unknown): PermissionKey[] {
   if (!Array.isArray(raw)) return [];
-  return raw.filter(
+  const filtered = raw.filter(
     (item): item is PermissionKey =>
       typeof item === 'string' && VALID_PERMISSION_SET.has(item),
   );
+  return Array.from(new Set(filtered));
 }
 
 export async function resolveEffectiveWorkspacePermissions(
@@ -150,9 +154,10 @@ export async function resolveEffectiveWorkspacePermissions(
       .where(
         and(
           eq(employees.workspaceId, workspaceId),
-          eq(employees.email, normalizedEmail),
+          sql`lower(trim(${employees.email})) = ${normalizedEmail}`,
         ),
       )
+      .orderBy(desc(employees.joinedAt))
       .limit(1);
 
     if (emp) {
@@ -480,6 +485,32 @@ export async function requireAuth(
       rawToken,
       deviceId: sess.deviceId ?? null,
     };
+
+    const originalJson = res.json.bind(res);
+    res.json = ((body: unknown) => {
+      if (
+        body &&
+        typeof body === 'object' &&
+        'state' in body &&
+        (body as { state?: unknown }).state &&
+        typeof (body as { state?: unknown }).state === 'object'
+      ) {
+        const candidate = (body as { state: WorkspaceState }).state;
+        if (
+          'config' in candidate &&
+          'modules' in candidate &&
+          !isWorkspaceStateRedacted(candidate)
+        ) {
+          const activePerms = req.auth?.permissions ?? permissions;
+          return originalJson({
+            ...(body as Record<string, unknown>),
+            state: redactWorkspaceStateForAuth(candidate, activePerms),
+          });
+        }
+      }
+      return originalJson(body);
+    }) as Response['json'];
+
     next();
   } catch (err) {
     console.error('Auth verification error:', err);

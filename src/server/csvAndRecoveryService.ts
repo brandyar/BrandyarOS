@@ -22,7 +22,7 @@ import type { CsvImportResult } from '../types/os.ts';
 import { hashPassword, hashToken, type AuthContext } from './auth.ts';
 import { sendPasswordResetEmail } from './emailService.ts';
 import { recordAuditLog } from './platformService.ts';
-import { hasPermission } from './rbac.ts';
+import { hasEffectivePermission } from './rbac.ts';
 
 function uid(prefix: string): string {
   return `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
@@ -350,7 +350,7 @@ export async function exportWorkspaceCsv(
   const dateStamp = new Date().toISOString().slice(0, 10);
 
   if (resource === 'parties') {
-    if (!hasPermission(auth.role, 'crm:read')) {
+    if (!hasEffectivePermission(auth, 'crm:read')) {
       throw new Error('Insufficient permissions: requires crm:read.');
     }
     const rows = await db
@@ -382,7 +382,7 @@ export async function exportWorkspaceCsv(
   }
 
   if (resource === 'catalog') {
-    if (!hasPermission(auth.role, 'inventory:read')) {
+    if (!hasEffectivePermission(auth, 'inventory:read')) {
       throw new Error('Insufficient permissions: requires inventory:read.');
     }
     const rows = await db
@@ -410,7 +410,7 @@ export async function exportWorkspaceCsv(
   }
 
   if (resource === 'orders') {
-    if (!hasPermission(auth.role, 'sales:read')) {
+    if (!hasEffectivePermission(auth, 'sales:read')) {
       throw new Error('Insufficient permissions: requires sales:read.');
     }
     const [orderRows, partyRows] = await Promise.all([
@@ -437,7 +437,7 @@ export async function exportWorkspaceCsv(
   }
 
   if (resource === 'invoices') {
-    if (!hasPermission(auth.role, 'finance:read')) {
+    if (!hasEffectivePermission(auth, 'finance:read')) {
       throw new Error('Insufficient permissions: requires finance:read.');
     }
     const [invRows, partyRows] = await Promise.all([
@@ -465,7 +465,7 @@ export async function exportWorkspaceCsv(
   }
 
   if (resource === 'vendor_bills') {
-    if (!hasPermission(auth.role, 'finance:read')) {
+    if (!hasEffectivePermission(auth, 'finance:read')) {
       throw new Error('Insufficient permissions: requires finance:read.');
     }
     const [billRows, partyRows] = await Promise.all([
@@ -491,7 +491,7 @@ export async function exportWorkspaceCsv(
   }
 
   if (resource === 'expenses') {
-    if (!hasPermission(auth.role, 'finance:read')) {
+    if (!hasEffectivePermission(auth, 'finance:read')) {
       throw new Error('Insufficient permissions: requires finance:read.');
     }
     const expRows = await db
@@ -517,7 +517,7 @@ export async function exportWorkspaceCsv(
   }
 
   // ledger
-  if (!hasPermission(auth.role, 'finance:read')) {
+  if (!hasEffectivePermission(auth, 'finance:read')) {
     throw new Error('Insufficient permissions: requires finance:read.');
   }
   const [entries, lines] = await Promise.all([

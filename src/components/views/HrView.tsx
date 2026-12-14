@@ -23,7 +23,10 @@ import { resolveShareableAppOrigin } from '../../lib/desktopBridge';
 import { formatDate, formatMoney, formatNumber, pickText } from '../../lib/format';
 import { t, tRoleName, type UiKey } from '../../lib/i18n';
 import type { HrTab } from '../../lib/navigation';
-import { PERMISSION_GROUPS } from '../../lib/permissions';
+import {
+  PERMISSION_GROUPS,
+  getPermissionsForWorkspaceRole,
+} from '../../lib/permissions';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type {
   CommissionTier,
@@ -231,8 +234,7 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
     onTabChange?.(nextTab);
   };
 
-  const canManageHr =
-    hasPermission('hr:write') || hasPermission('members:manage');
+  const canManageHr = hasPermission('hr:write');
   const canInviteMembers = hasPermission('members:manage');
   const assignableRoles = INVITABLE_WORKSPACE_ROLES.filter(
     (r) => user?.role === 'owner' || r !== 'owner',
@@ -1232,12 +1234,20 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
                         0,
                         Number((quotaDays - usedDays).toFixed(1)),
                       );
-                      const effectivePermCount =
-                        emp.customPermissions && emp.customPermissions.length > 0
-                          ? emp.customPermissions.length
+                      const linkedWorkspaceRole = emp.access?.workspaceRole;
+                      const isAdminOrOwnerRole =
+                        linkedWorkspaceRole === 'owner' ||
+                        linkedWorkspaceRole === 'admin';
+                      const effectivePerms = isAdminOrOwnerRole
+                        ? getPermissionsForWorkspaceRole(linkedWorkspaceRole)
+                        : emp.customPermissions && emp.customPermissions.length > 0
+                          ? emp.customPermissions
                           : customRole
-                            ? customRole.permissions.length
-                            : 0;
+                            ? customRole.permissions
+                            : linkedWorkspaceRole
+                              ? getPermissionsForWorkspaceRole(linkedWorkspaceRole)
+                              : [];
+                      const effectivePermCount = effectivePerms.length;
                       const accessState = emp.access?.state ?? 'none';
 
                       return (
@@ -1325,18 +1335,26 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
                           </td>
 
                           <td className="px-4 py-3.5 whitespace-nowrap">
-                            {customRole ? (
-                              <div className="text-[12.5px] font-medium text-[#0071e3]">
-                                {pickText(customRole.name, locale)}
+                            {isAdminOrOwnerRole ? (
+                              <div className="text-[12.5px] font-medium text-amber-700">
+                                {t(locale, 'hrEffectiveSourceAdmin')}
                               </div>
                             ) : emp.customPermissions &&
                               emp.customPermissions.length > 0 ? (
                               <div className="text-[12.5px] font-medium text-indigo-700">
                                 {t(locale, 'hrCustomOverrideBadge')}
                               </div>
+                            ) : customRole ? (
+                              <div className="text-[12.5px] font-medium text-[#0071e3]">
+                                {pickText(customRole.name, locale)}
+                              </div>
+                            ) : linkedWorkspaceRole ? (
+                              <div className="text-[12.5px] text-[#424245]">
+                                {tRoleName(locale, linkedWorkspaceRole)}
+                              </div>
                             ) : (
                               <div className="text-[12px] text-[#86868b]">
-                                {t(locale, 'memberRole')}
+                                {t(locale, 'hrNoCustomRoleOption')}
                               </div>
                             )}
                             {effectivePermCount > 0 && (
@@ -2459,10 +2477,50 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
             </div>
 
             {/* Section 2: System Access, Custom RBAC Role & Granular Permissions */}
+            {(() => {
+              const editingEmp = editingEmployeeId
+                ? employeeMap.get(editingEmployeeId)
+                : undefined;
+              const editingRole = editingEmp?.access?.workspaceRole;
+              const isEditingAdminOrOwner =
+                editingRole === 'owner' || editingRole === 'admin';
+              const selectedCustomRole = empCustomRoleId
+                ? customRoleMap.get(empCustomRoleId)
+                : undefined;
+              const effectiveSourceLabel = isEditingAdminOrOwner
+                ? t(locale, 'hrEffectiveSourceAdmin')
+                : empCustomPermissions.length > 0
+                  ? t(locale, 'hrEffectiveSourceDirect')
+                  : selectedCustomRole
+                    ? t(locale, 'hrEffectiveSourceRole')
+                    : t(locale, 'hrEffectiveSourceBase');
+              const effectivePreviewCount = isEditingAdminOrOwner
+                ? getPermissionsForWorkspaceRole(editingRole).length
+                : empCustomPermissions.length > 0
+                  ? empCustomPermissions.length
+                  : selectedCustomRole
+                    ? selectedCustomRole.permissions.length
+                    : getPermissionsForWorkspaceRole(
+                        editingRole ?? (empSendInvite ? empInviteRole : 'member'),
+                      ).length;
+
+              return (
             <div className="space-y-3 border-t border-[#d2d2d7]/60 pt-4">
-              <h4 className="text-[13.5px] font-semibold text-[#1d1d1f]">
-                {t(locale, 'hrSectionPermissions')}
-              </h4>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-[13.5px] font-semibold text-[#1d1d1f]">
+                  {t(locale, 'hrSectionPermissions')}
+                </h4>
+                <span className="text-[11.5px] font-medium px-2.5 py-0.5 rounded-full bg-[#f5f5f7] border border-[#d2d2d7]/70 text-[#1d1d1f] tabular-nums">
+                  {effectiveSourceLabel} · {formatNumber(effectivePreviewCount, locale)}{' '}
+                  {t(locale, 'hrPermissionsCountSuffix')}
+                </span>
+              </div>
+
+              {isEditingAdminOrOwner && (
+                <div className="p-3 rounded-[14px] bg-amber-50 border border-amber-200 text-[12px] text-amber-900 leading-relaxed">
+                  {t(locale, 'hrAdminOverrideWarning')}
+                </div>
+              )}
 
               {!editingEmployeeId && canInviteMembers && (
                 <div className="p-3.5 rounded-[16px] bg-[#f5f5f7]/70 border border-[#d2d2d7]/70 space-y-3">
@@ -2527,7 +2585,7 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                  {empCustomRoleId && (
+                  {empCustomRoleId && empCustomPermissions.length === 0 && (
                     <button
                       type="button"
                       onClick={() => {
@@ -2543,9 +2601,11 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
                     <button
                       type="button"
                       onClick={() => setEmpCustomPermissions([])}
-                      className="px-3.5 py-2 text-[12px] font-medium text-[#6e6e73] bg-[#f5f5f7] rounded-full hover:bg-[#e8e8ed]"
+                      className="px-3.5 py-2 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full hover:bg-[#e8e8ed]"
                     >
-                      {t(locale, 'hrClearCustomPermissionsBtn')}
+                      {empCustomRoleId
+                        ? t(locale, 'hrFollowRoleLiveBtn')
+                        : t(locale, 'hrClearCustomPermissionsBtn')}
                     </button>
                   )}
                 </div>
@@ -2584,6 +2644,8 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
                 ))}
               </div>
             </div>
+              );
+            })()}
 
             {/* Section 3: Compensation Model & Marginal / Non-Marginal Tiers */}
             <div className="space-y-4 border-t border-[#d2d2d7]/60 pt-4">

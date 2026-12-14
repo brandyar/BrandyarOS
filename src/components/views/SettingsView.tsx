@@ -35,7 +35,11 @@ import {
   translateError,
 } from '../../lib/i18n';
 import type { SettingsTab } from '../../lib/navigation';
-import { PERMISSION_GROUPS } from '../../lib/permissions';
+import {
+  ALL_PERMISSIONS,
+  PERMISSION_GROUPS,
+  getPermissionsForWorkspaceRole,
+} from '../../lib/permissions';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import { resolveShareableAppOrigin } from '../../lib/desktopBridge';
 import { BillingPlansPanel } from '../BillingPlansPanel';
@@ -132,12 +136,18 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
   const [localTab] = useState<SettingsTab>('general');
   const rawTab = activeTab ?? localTab;
   const isSettingsManager = hasPermission('settings:manage');
+  const canReadMembers = hasPermission('members:read');
+  const canReadAuditTab = hasPermission('audit:read');
   const canManageCustomRoles =
     hasPermission('members:manage') ||
     hasPermission('settings:manage') ||
     hasPermission('hr:write');
   const tab: SettingsTab =
-    !isSettingsManager && (rawTab === 'customization' || rawTab === 'apiKeys')
+    (!isSettingsManager &&
+      (rawTab === 'billing' || rawTab === 'customization' || rawTab === 'apiKeys')) ||
+    (!canReadMembers && rawTab === 'team') ||
+    (!canReadMembers && !canManageCustomRoles && rawTab === 'rbac') ||
+    (!canReadAuditTab && rawTab === 'audit')
       ? 'general'
       : rawTab;
   const [governance, setGovernance] = useState<WorkspaceGovernance | null>(null);
@@ -352,7 +362,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
   };
 
   useEffect(() => {
-    if (tab === 'team' || tab === 'rbac' || tab === 'audit') {
+    if (canReadMembers && (tab === 'team' || tab === 'rbac' || tab === 'audit')) {
       setGovLoading(true);
       setGovError(null);
       fetchGovernance()
@@ -407,6 +417,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
     sessionsPage,
     state.config.id,
     canManageSettings,
+    canReadMembers,
     fetchGovernance,
     fetchActiveSessions,
     fetchApiKeys,
@@ -1580,7 +1591,18 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#f5f5f7]">
-                  {(governance?.rbacMatrix ?? []).map((row) => (
+                  {(
+                    governance?.rbacMatrix ??
+                    ALL_PERMISSIONS.map((perm) => ({
+                      permission: perm,
+                      roles: Object.fromEntries(
+                        ALL_ROLES.map((r) => [
+                          r,
+                          getPermissionsForWorkspaceRole(r).includes(perm),
+                        ]),
+                      ) as Record<WorkspaceRole, boolean>,
+                    }))
+                  ).map((row) => (
                     <tr key={row.permission} className="hover:bg-[#f5f5f7]/60">
                       <td className="px-6 py-3 font-mono text-[#1d1d1f]">
                         {row.permission}

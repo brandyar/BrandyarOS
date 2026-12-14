@@ -29,6 +29,7 @@ import {
   hasSubTabSupport,
   type SubTabMap,
 } from './lib/navigation';
+import { canAccessNavSection } from './lib/permissions';
 import { WorkspaceProvider, useWorkspace } from './store/useWorkspaceStore';
 import type { ModuleId, NavSection } from './types/os';
 
@@ -414,6 +415,16 @@ function BrandyarShell() {
     : undefined;
 
   const handleSelectSubTab = (section: NavSection, subTab: string) => {
+    if (
+      !canAccessNavSection(
+        section,
+        hasPermission,
+        isModuleEnabled,
+        user?.isPlatformAdmin,
+      )
+    ) {
+      return;
+    }
     setActiveSection(section);
     if (hasSubTabSupport(section)) {
       setSubTabs((prev) => ({ ...prev, [section]: subTab }));
@@ -532,24 +543,24 @@ function BrandyarShell() {
   }, [authenticated]);
 
   useEffect(() => {
-    const moduleSections: ModuleId[] = [
-      'crm',
-      'sales',
-      'inventory',
-      'projects',
-      'finance',
-      'automation',
-      'hr',
-      'marketing',
-      'website',
-    ];
     if (
-      moduleSections.includes(activeSection as ModuleId) &&
-      !isModuleEnabled(activeSection as ModuleId)
+      activeSection !== 'overview' &&
+      !canAccessNavSection(
+        activeSection,
+        hasPermission,
+        isModuleEnabled,
+        user?.isPlatformAdmin,
+      )
     ) {
       setActiveSection('overview');
     }
-  }, [activeSection, state.modules, isModuleEnabled]);
+  }, [
+    activeSection,
+    state.modules,
+    isModuleEnabled,
+    hasPermission,
+    user?.isPlatformAdmin,
+  ]);
 
   if (subPaySimId) {
     return (
@@ -661,6 +672,16 @@ function BrandyarShell() {
   }
 
   const handleNavigate = (section: NavSection, partyId?: string) => {
+    if (
+      !canAccessNavSection(
+        section,
+        hasPermission,
+        isModuleEnabled,
+        user?.isPlatformAdmin,
+      )
+    ) {
+      return;
+    }
     setActiveSection(section);
     if (section === 'crm' && partyId) {
       setSubTab('crm', 'directory');
@@ -669,7 +690,7 @@ function BrandyarShell() {
   };
 
   const openHybridOrder = () => {
-    if (isModuleEnabled('sales')) {
+    if (isModuleEnabled('sales') && hasPermission('sales:write')) {
       setActiveSection('sales');
       setNewOrderModalOpen(true);
     }
@@ -678,24 +699,29 @@ function BrandyarShell() {
   const handleQuickCreate = (target: QuickCreateTarget) => {
     switch (target) {
       case 'party':
+        if (!isModuleEnabled('crm') || !hasPermission('crm:write')) return;
         setActiveSection('crm');
         setSubTab('crm', 'directory');
         setNewPartyModalOpen(true);
         break;
       case 'deal':
+        if (!isModuleEnabled('crm') || !hasPermission('crm:write')) return;
         setActiveSection('crm');
         setSubTab('crm', 'pipeline');
         setNewDealModalOpen(true);
         break;
       case 'project':
+        if (!isModuleEnabled('projects') || !hasPermission('projects:write')) return;
         setActiveSection('projects');
         setNewProjectModalOpen(true);
         break;
       case 'contract':
+        if (!hasPermission('contracts:write')) return;
         setActiveSection('contracts');
         setNewContractModalOpen(true);
         break;
       case 'quote':
+        if (!isModuleEnabled('finance') || !hasPermission('sales:write')) return;
         setActiveSection('finance');
         setSubTab('finance', 'quotes');
         setNewQuoteModalOpen(true);
@@ -704,6 +730,7 @@ function BrandyarShell() {
         openHybridOrder();
         break;
       case 'file':
+        if (!hasPermission('files:write')) return;
         setActiveSection('files');
         setUploadFileModalOpen(true);
         break;
@@ -715,7 +742,7 @@ function BrandyarShell() {
       <Sidebar
         activeSection={activeSection}
         activeSubTab={activeSubTab}
-        onSelect={setActiveSection}
+        onSelect={(next) => handleNavigate(next)}
         onSelectSubTab={handleSelectSubTab}
         collapsed={sidebarCollapsed}
         onToggleCollapse={toggleSidebarCollapse}
@@ -727,7 +754,7 @@ function BrandyarShell() {
         <TopBar
           activeSection={activeSection}
           activeSubTab={activeSubTab}
-          onNavigate={setActiveSection}
+          onNavigate={(next) => handleNavigate(next)}
           onOpenMobileNav={() => setMobileNavOpen(true)}
           onOpenCommand={() => setCommandOpen(true)}
           onQuickCreate={handleQuickCreate}
@@ -861,11 +888,12 @@ function BrandyarShell() {
           <Suspense fallback={<ScreenLoadingFallback />}>
             {activeSection === 'overview' && (
               <OverviewView
-                onNavigate={setActiveSection}
+                onNavigate={(next) => handleNavigate(next)}
                 onOpenNewOrder={openHybridOrder}
               />
             )}
-            {activeSection === 'crm' && (
+            {activeSection === 'crm' &&
+              canAccessNavSection('crm', hasPermission, isModuleEnabled, user?.isPlatformAdmin) && (
               <CrmView
                 activeTab={subTabs.crm}
                 onTabChange={(next) => setSubTab('crm', next)}
@@ -878,19 +906,22 @@ function BrandyarShell() {
                 onCloseNewDealModal={() => setNewDealModalOpen(false)}
               />
             )}
-            {activeSection === 'sales' && (
+            {activeSection === 'sales' &&
+              canAccessNavSection('sales', hasPermission, isModuleEnabled, user?.isPlatformAdmin) && (
               <SalesView
                 newOrderModalOpen={newOrderModalOpen}
                 onCloseNewOrderModal={() => setNewOrderModalOpen(false)}
               />
             )}
-            {activeSection === 'inventory' && (
+            {activeSection === 'inventory' &&
+              canAccessNavSection('inventory', hasPermission, isModuleEnabled, user?.isPlatformAdmin) && (
               <InventoryView
                 activeTab={subTabs.inventory}
                 onTabChange={(next) => setSubTab('inventory', next)}
               />
             )}
-            {activeSection === 'projects' && (
+            {activeSection === 'projects' &&
+              canAccessNavSection('projects', hasPermission, isModuleEnabled, user?.isPlatformAdmin) && (
               <ProjectsView
                 activeTab={subTabs.projects}
                 onTabChange={(next) => setSubTab('projects', next)}
@@ -898,7 +929,8 @@ function BrandyarShell() {
                 onCloseNewProjectModal={() => setNewProjectModalOpen(false)}
               />
             )}
-            {activeSection === 'finance' && (
+            {activeSection === 'finance' &&
+              canAccessNavSection('finance', hasPermission, isModuleEnabled, user?.isPlatformAdmin) && (
               <FinanceView
                 activeTab={subTabs.finance}
                 onTabChange={(next) => setSubTab('finance', next)}
@@ -906,25 +938,29 @@ function BrandyarShell() {
                 onCloseNewQuoteModal={() => setNewQuoteModalOpen(false)}
               />
             )}
-            {activeSection === 'automation' && (
+            {activeSection === 'automation' &&
+              canAccessNavSection('automation', hasPermission, isModuleEnabled, user?.isPlatformAdmin) && (
               <AutomationView
                 activeTab={subTabs.automation}
                 onTabChange={(next) => setSubTab('automation', next)}
               />
             )}
-            {activeSection === 'hr' && (
+            {activeSection === 'hr' &&
+              canAccessNavSection('hr', hasPermission, isModuleEnabled, user?.isPlatformAdmin) && (
               <HrView
                 activeTab={subTabs.hr}
                 onTabChange={(next) => setSubTab('hr', next)}
               />
             )}
-            {activeSection === 'marketing' && (
+            {activeSection === 'marketing' &&
+              canAccessNavSection('marketing', hasPermission, isModuleEnabled, user?.isPlatformAdmin) && (
               <MarketingView
                 activeTab={subTabs.marketing}
                 onTabChange={(next) => setSubTab('marketing', next)}
               />
             )}
-            {activeSection === 'website' && (
+            {activeSection === 'website' &&
+              canAccessNavSection('website', hasPermission, isModuleEnabled, user?.isPlatformAdmin) && (
               <WebsiteView
                 activeTab={subTabs.website}
                 onTabChange={(next) => setSubTab('website', next)}
@@ -932,27 +968,33 @@ function BrandyarShell() {
                 onOpenPortalToken={navigateToPortalToken}
               />
             )}
-            {activeSection === 'contracts' && hasPermission('contracts:read') && (
+            {activeSection === 'contracts' &&
+              canAccessNavSection('contracts', hasPermission, isModuleEnabled, user?.isPlatformAdmin) && (
               <ContractsView
                 newContractModalOpen={newContractModalOpen}
                 onCloseNewContractModal={() => setNewContractModalOpen(false)}
               />
             )}
-            {activeSection === 'files' && hasPermission('files:read') && (
+            {activeSection === 'files' &&
+              canAccessNavSection('files', hasPermission, isModuleEnabled, user?.isPlatformAdmin) && (
               <FilesView
                 uploadModalOpen={uploadFileModalOpen}
                 onOpenUploadModal={() => setUploadFileModalOpen(true)}
                 onCloseUploadModal={() => setUploadFileModalOpen(false)}
               />
             )}
-            {activeSection === 'modules' && <ModulesView />}
+            {activeSection === 'modules' &&
+              canAccessNavSection('modules', hasPermission, isModuleEnabled, user?.isPlatformAdmin) && (
+              <ModulesView />
+            )}
             {activeSection === 'settings' && (
               <SettingsView
                 activeTab={subTabs.settings}
                 onTabChange={(next) => setSubTab('settings', next)}
               />
             )}
-            {activeSection === 'platform' && user?.isPlatformAdmin && (
+            {activeSection === 'platform' &&
+              canAccessNavSection('platform', hasPermission, isModuleEnabled, user?.isPlatformAdmin) && (
               <PlatformAdminView
                 activeTab={subTabs.platform}
                 onTabChange={(next) => setSubTab('platform', next)}

@@ -32,6 +32,7 @@ import {
   canAssignRole,
   getPermissionsForRole,
   getRbacMatrixSummary,
+  redactWorkspaceStateForAuth,
   type WorkspaceRole,
 } from './rbac.ts';
 import { getWorkspaceState, seedWorkspaceData } from './workspaceService.ts';
@@ -455,7 +456,8 @@ export async function createWorkspaceInOrganization(
     ipAddress,
   });
 
-  const [state, availableWorkspaces] = await Promise.all([
+  const ownerPermissions = getPermissionsForRole('owner');
+  const [rawState, availableWorkspaces] = await Promise.all([
     getWorkspaceState(workspaceId),
     getUserWorkspaces(auth.userId),
   ]);
@@ -466,11 +468,11 @@ export async function createWorkspaceInOrganization(
       email: auth.email,
       fullName: auth.fullName,
       role: 'owner' as WorkspaceRole,
-      permissions: getPermissionsForRole('owner'),
+      permissions: ownerPermissions,
       isPlatformAdmin: auth.isPlatformAdmin,
     },
     workspaces: availableWorkspaces,
-    state,
+    state: redactWorkspaceStateForAuth(rawState, ownerPermissions),
   };
 }
 
@@ -518,7 +520,7 @@ export async function switchUserActiveWorkspace(
   });
 
   const role = mem.role as WorkspaceRole;
-  const [state, availableWorkspaces, permissions] = await Promise.all([
+  const [rawState, availableWorkspaces, permissions] = await Promise.all([
     getWorkspaceState(targetWorkspaceId),
     getUserWorkspaces(auth.userId),
     resolveEffectiveWorkspacePermissions(targetWorkspaceId, auth.email, role),
@@ -534,7 +536,7 @@ export async function switchUserActiveWorkspace(
       isPlatformAdmin: auth.isPlatformAdmin,
     },
     workspaces: availableWorkspaces,
-    state,
+    state: redactWorkspaceStateForAuth(rawState, permissions),
   };
 }
 
@@ -1574,7 +1576,7 @@ export async function acceptInviteToken(input: {
     deviceId: input.deviceId,
   });
   const role = inv.role as WorkspaceRole;
-  const [state, availableWorkspaces, permissions] = await Promise.all([
+  const [rawState, availableWorkspaces, permissions] = await Promise.all([
     getWorkspaceState(inv.workspaceId),
     getUserWorkspaces(userId),
     resolveEffectiveWorkspacePermissions(inv.workspaceId, inv.email, role),
@@ -1591,7 +1593,7 @@ export async function acceptInviteToken(input: {
       isPlatformAdmin,
     },
     workspaces: availableWorkspaces,
-    state,
+    state: redactWorkspaceStateForAuth(rawState, permissions),
   };
 }
 

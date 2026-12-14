@@ -1,6 +1,7 @@
 import type express from 'express';
 import { z } from 'zod';
 import { requireAuth, type AuthenticatedRequest } from '../auth.ts';
+import { requireAnyPermission } from '../rbac.ts';
 import {
   deleteWorkspaceMedia,
   listWorkspaceMedia,
@@ -54,6 +55,13 @@ export function registerMediaRoutes(app: express.Express): void {
   app.get(
     '/api/workspace/media',
     requireAuth,
+    requireAnyPermission(
+      'files:read',
+      'inventory:read',
+      'crm:read',
+      'sales:read',
+      'settings:manage',
+    ),
     async (req: AuthenticatedRequest, res) => {
       try {
         const category =
@@ -74,6 +82,13 @@ export function registerMediaRoutes(app: express.Express): void {
   app.post(
     '/api/workspace/media/upload',
     requireAuth,
+    requireAnyPermission(
+      'files:write',
+      'inventory:write',
+      'crm:write',
+      'sales:write',
+      'settings:manage',
+    ),
     async (req: AuthenticatedRequest, res) => {
       const parsed = uploadMediaSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -99,6 +114,13 @@ export function registerMediaRoutes(app: express.Express): void {
   app.delete(
     '/api/workspace/media',
     requireAuth,
+    requireAnyPermission(
+      'files:write',
+      'inventory:write',
+      'crm:write',
+      'sales:write',
+      'settings:manage',
+    ),
     async (req: AuthenticatedRequest, res) => {
       const parsed = deleteMediaSchema.safeParse(req.body);
       if (!parsed.success) {

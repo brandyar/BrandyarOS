@@ -16,7 +16,10 @@ import {
 } from '../db/schema.ts';
 import { hashPassword, verifyPassword, type AuthContext } from './auth.ts';
 import { recordAuditLog } from './platformService.ts';
-import { hasPermission } from './rbac.ts';
+import {
+  hasEffectivePermission,
+  type PermissionKey,
+} from './rbac.ts';
 import type { NavSection } from '../types/os.ts';
 
 function parseDeviceLabel(ua: string | null): string {
@@ -273,9 +276,11 @@ function escapeLikePattern(raw: string): string {
 }
 
 export async function searchWorkspaceGlobal(
-  auth: Pick<AuthContext, 'workspaceId' | 'role'>,
+  auth: Pick<AuthContext, 'workspaceId' | 'role'> & {
+    permissions?: PermissionKey[];
+  },
   rawQuery: string,
-  allowedPermissions?: import('./rbac.ts').PermissionKey[],
+  allowedPermissions?: PermissionKey[],
 ): Promise<GlobalSearchResult[]> {
   const cleaned = rawQuery.trim().slice(0, 100);
   if (!cleaned) return [];
@@ -293,10 +298,10 @@ export async function searchWorkspaceGlobal(
   const isEnabled = (modId: string) =>
     modRows.some((m) => m.moduleId === modId && m.enabled);
 
-  const canPerm = (perm: import('./rbac.ts').PermissionKey) =>
+  const canPerm = (perm: PermissionKey) =>
     allowedPermissions
       ? allowedPermissions.includes(perm)
-      : hasPermission(auth.role, perm);
+      : hasEffectivePermission(auth, perm);
 
   const canCrm = isEnabled('crm') && canPerm('crm:read');
   const canSales = isEnabled('sales') && canPerm('sales:read');

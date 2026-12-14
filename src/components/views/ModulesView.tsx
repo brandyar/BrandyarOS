@@ -29,9 +29,11 @@ const COUNTRY_PACKS: {
 ];
 
 export function ModulesView() {
-  const { state, publicPlatformConfig, toggleModule, setCountryPack } =
+  const { state, hasPermission, publicPlatformConfig, toggleModule, setCountryPack } =
     useWorkspace();
   const { locale, countryPack } = state.config;
+  const canManageModules = hasPermission('modules:manage');
+  const canManageSettings = hasPermission('settings:manage');
   const isFa = locale === 'fa';
   const cloudOnlySet = new Set(
     publicPlatformConfig?.isDesktop
@@ -82,12 +84,12 @@ export function ModulesView() {
 
                     <button
                       type="button"
-                      disabled={lockedOn || lockedCloudOnly}
-                      onClick={() => toggleModule(mod.id)}
+                      disabled={lockedOn || lockedCloudOnly || !canManageModules}
+                      onClick={() => canManageModules && toggleModule(mod.id)}
                       className={`px-4 py-1.5 text-[12.5px] font-medium rounded-full transition-all whitespace-nowrap shrink-0 active:scale-[0.98] ${
                         lockedCloudOnly
                           ? 'bg-[#f5f5f7] text-[#6e6e73] border border-[#d2d2d7] cursor-not-allowed'
-                          : lockedOn
+                          : lockedOn || !canManageModules
                             ? 'bg-[#f5f5f7] text-[#86868b] cursor-not-allowed'
                             : mod.enabled
                               ? 'bg-[#1d1d1f] text-white hover:bg-[#424245]'
@@ -187,8 +189,9 @@ export function ModulesView() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setCountryPack(pack.id)}
-                      className={`px-4 py-1.5 text-[12.5px] font-medium rounded-full transition-all whitespace-nowrap shrink-0 active:scale-[0.98] ${
+                      disabled={!canManageSettings || isActive}
+                      onClick={() => canManageSettings && setCountryPack(pack.id)}
+                      className={`px-4 py-1.5 text-[12.5px] font-medium rounded-full transition-all whitespace-nowrap shrink-0 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed ${
                         isActive
                           ? 'bg-[#2a2a2c] text-white'
                           : 'bg-[#0071e3] text-white hover:bg-[#0077ed]'
