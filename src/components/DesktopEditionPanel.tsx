@@ -45,6 +45,7 @@ import {
   downloadAndInstallTauriUpdate,
   getDesktopInfo,
   isTauriDesktop,
+  probeLanHostTauri,
   restartDesktopApp,
   setAutoCheckUpdates,
   setDesktopConnectionModeTauri,
@@ -93,9 +94,16 @@ export function DesktopEditionPanel() {
   const [savingAutoCheck, setSavingAutoCheck] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
 
-  // Offline / Online Pro Mode & Cloud Sync state
+  // Offline / Online Pro / LAN Client Mode & Cloud Sync state
   const [cloudUrlInput, setCloudUrlInput] = useState('');
   const [savingCloudUrl, setSavingCloudUrl] = useState(false);
+  const [lanHostInput, setLanHostInput] = useState('');
+  const [showLanClientBox, setShowLanClientBox] = useState(false);
+  const [probingLanHost, setProbingLanHost] = useState(false);
+  const [lanProbeMsg, setLanProbeMsg] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
   const [switchingMode, setSwitchingMode] = useState<DesktopConnectionMode | null>(
     null,
   );
@@ -153,6 +161,12 @@ export function DesktopEditionPanel() {
           setDesktopInfo(info);
           if (info.cloudServerUrl) {
             setCloudUrlInput(info.cloudServerUrl);
+          }
+          if (info.lanHostUrl) {
+            setLanHostInput(info.lanHostUrl);
+          }
+          if (info.connectionMode === 'lan_client') {
+            setShowLanClientBox(true);
           }
         })
         .catch(() => {});
@@ -378,16 +392,111 @@ export function DesktopEditionPanel() {
     }
   };
 
-  const isLocalDesktopSidecar = Boolean(runtime?.isDesktop);
-  const currentConnectionMode: DesktopConnectionMode = isLocalDesktopSidecar
-    ? 'offline'
-    : 'online';
+  const isLoopbackOrigin =
+    typeof window !== 'undefined' &&
+    ['127.0.0.1', 'localhost', '::1'].includes(
+      window.location.hostname.toLowerCase(),
+    );
+  const isLanClientActive =
+    insideTauri &&
+    (desktopInfo?.connectionMode === 'lan_client' ||
+      (Boolean(runtime?.isDesktop) && !isLoopbackOrigin));
+  const isLocalDesktopSidecar = Boolean(runtime?.isDesktop) && !isLanClientActive;
+  const currentConnectionMode: DesktopConnectionMode = isLanClientActive
+    ? 'lan_client'
+    : isLocalDesktopSidecar
+      ? 'offline'
+      : 'online';
+
+  const handleProbeLanHost = async () => {
+    if (!insideTauri || !lanHostInput.trim()) return;
+    setProbingLanHost(true);
+    setLanProbeMsg(null);
+    setModeError(null);
+    try {
+      const res = await probeLanHostTauri(lanHostInput.trim());
+      setLanHostInput(res.normalizedUrl);
+      setLanProbeMsg({
+        ok: res.reachable,
+        text: res.reachable
+          ? isFa
+            ? `اتصال به سرور شبکه (${res.normalizedUrl}) با موفقیت تأیید شد.`
+            : `LAN host verified at ${res.normalizedUrl}.`
+          : isFa
+            ? `سیستم میزبان در ${res.normalizedUrl} پاسخ نداد. مطمئن شوید برندیار روی سیستم میزبان باز و شبکه داخلی فعال است.`
+            : `Host at ${res.normalizedUrl} did not respond. Verify Brandyar Desktop is running with LAN sharing enabled.`,
+      });
+    } catch (err) {
+      setLanProbeMsg({
+        ok: false,
+        text:
+          err instanceof Error
+            ? err.message
+            : isFa
+              ? 'آدرس واردشده نامعتبر است.'
+              : 'Invalid LAN address.',
+      });
+    } finally {
+      setProbingLanHost(false);
+    }
+  };
+
+  const handleConnectLanClient = async () => {
+    if (!insideTauri) return;
+    const raw = lanHostInput.trim();
+    if (!raw) {
+      setModeError(
+        isFa
+          ? 'لطفاً آدرس IP سیستم میزبان را وارد کنید (مثلاً 192.168.1.42:38420).'
+          : 'Please enter the LAN host IP address (e.g. 192.168.1.42:38420).',
+      );
+      return;
+    }
+    setSwitchingMode('lan_client');
+    setModeError(null);
+    setModeSuccess(null);
+    setLanProbeMsg(null);
+    try {
+      const probe = await probeLanHostTauri(raw);
+      setLanHostInput(probe.normalizedUrl);
+      if (!probe.reachable) {
+        setLanProbeMsg({
+          ok: false,
+          text: isFa
+            ? `سیستم میزبان در آدرس ${probe.normalizedUrl} در دسترس نیست. لطفاً اتصال شبکه و فعال بودن گزینه شبکه داخلی روی سیستم میزبان را بررسی کنید.`
+            : `Host at ${probe.normalizedUrl} is unreachable. Check your office Wi-Fi/LAN and host settings.`,
+        });
+        setSwitchingMode(null);
+        return;
+      }
+      await setDesktopConnectionModeTauri(
+        'lan_client',
+        undefined,
+        true,
+        probe.normalizedUrl,
+      );
+    } catch (err) {
+      setModeError(
+        err instanceof Error
+          ? err.message
+          : isFa
+            ? 'اتصال به سرور شبکه داخلی ناموفق بود.'
+            : 'Failed to connect to LAN host.',
+      );
+      setSwitchingMode(null);
+    }
+  };
 
   const handleSwitchConnectionMode = async (
     targetMode: DesktopConnectionMode,
   ) => {
     setModeError(null);
     setModeSuccess(null);
+
+    if (targetMode === 'lan_client') {
+      setShowLanClientBox(true);
+      return;
+    }
 
     const canUseOnline = Boolean(user?.subscription?.canUseDesktopOnline);
     if (targetMode === 'online' && !canUseOnline) {
@@ -403,6 +512,24 @@ export function DesktopEditionPanel() {
     if (targetMode === 'offline' && currentConnectionMode === 'online') {
       setTransferCloudData(true);
       setOfflineConfirmOpen(true);
+      return;
+    }
+
+    if (targetMode === 'offline' && currentConnectionMode === 'lan_client') {
+      if (!insideTauri) return;
+      setSwitchingMode('offline');
+      try {
+        await setDesktopConnectionModeTauri('offline', undefined, true);
+      } catch (err) {
+        setModeError(
+          err instanceof Error
+            ? err.message
+            : isFa
+              ? 'بازگشت به حالت آفلاین محلی ناموفق بود.'
+              : 'Failed to switch back to Local Offline mode.',
+        );
+        setSwitchingMode(null);
+      }
       return;
     }
 
@@ -423,7 +550,7 @@ export function DesktopEditionPanel() {
 
     setSwitchingMode('online');
     try {
-      if (authToken && runtime?.isDesktop) {
+      if (authToken && isLocalDesktopSidecar) {
         await apiUpdateDesktopCloudConfig(authToken, {
           cloudServerUrl: targetUrl,
           connectionMode: 'online',
@@ -671,21 +798,25 @@ export function DesktopEditionPanel() {
         ? 'PostgreSQL سرور ابری (آنلاین)'
         : 'Cloud PostgreSQL Server (Online)';
 
-  const editionLabel = isLocalDesktopSidecar
+  const editionLabel = isLanClientActive
     ? isFa
-      ? 'نسخه دسکتاپ (حالت آفلاین)'
-      : 'Desktop Edition (Offline Mode)'
-    : insideTauri
+      ? `نسخه دسکتاپ (کلاینت شبکه داخلی · ${typeof window !== 'undefined' ? window.location.host : ''})`
+      : `Desktop Edition (LAN Client · ${typeof window !== 'undefined' ? window.location.host : ''})`
+    : isLocalDesktopSidecar
       ? isFa
-        ? 'نسخه دسکتاپ (حالت آنلاین ابری · پیش‌فرض پرو)'
-        : 'Desktop Edition (Online Cloud Mode · Pro Default)'
-      : runtime?.edition === 'cloud'
+        ? 'نسخه دسکتاپ (حالت آفلاین · میزبان محلی)'
+        : 'Desktop Edition (Offline Local Host)'
+      : insideTauri
         ? isFa
-          ? 'نسخه ابری (Cloud Online)'
-          : 'Cloud Edition'
-        : isFa
-          ? 'نسخه سرور اختصاصی (Self-Hosted)'
-          : 'Self-Hosted Server';
+          ? 'نسخه دسکتاپ (حالت آنلاین ابری · پیش‌فرض پرو)'
+          : 'Desktop Edition (Online Cloud Mode · Pro Default)'
+        : runtime?.edition === 'cloud'
+          ? isFa
+            ? 'نسخه ابری (Cloud Online)'
+            : 'Cloud Edition'
+          : isFa
+            ? 'نسخه سرور اختصاصی (Self-Hosted)'
+            : 'Self-Hosted Server';
 
   const lanEnabled = runtime?.lanEnabled ?? desktopInfo?.lanEnabled ?? false;
   const maxSeats = desktopInfo?.maxSeats ?? runtime?.maxSeats ?? 3;
@@ -987,8 +1118,10 @@ export function DesktopEditionPanel() {
               </div>
             )}
 
-            {/* Two Mode Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Three Mode Cards: Online Cloud / Offline Local Host / Office LAN Client */}
+            <div
+              className={`grid grid-cols-1 gap-3 ${insideTauri ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}
+            >
               <button
                 type="button"
                 disabled={switchingMode !== null}
@@ -1002,16 +1135,14 @@ export function DesktopEditionPanel() {
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 font-semibold text-[13.5px]">
+                  <div className="flex items-center gap-2 font-semibold text-[13px]">
                     {canUseOnline ? (
                       <Crown className="w-4 h-4 text-amber-400 shrink-0" />
                     ) : (
                       <Lock className="w-4 h-4 shrink-0" />
                     )}
                     <span>
-                      {isFa
-                        ? 'حالت کلود آنلاین (پیش‌فرض پرو)'
-                        : 'Online Cloud (Pro Default)'}
+                      {isFa ? 'کلود آنلاین (پرو)' : 'Online Cloud (Pro)'}
                     </span>
                   </div>
                   {currentConnectionMode === 'online' && (
@@ -1022,7 +1153,7 @@ export function DesktopEditionPanel() {
                   )}
                 </div>
                 <p
-                  className={`text-[12px] mt-1.5 leading-relaxed ${
+                  className={`text-[11.5px] mt-1.5 leading-relaxed ${
                     currentConnectionMode === 'online'
                       ? 'text-white/85'
                       : 'text-[#6e6e73]'
@@ -1030,11 +1161,11 @@ export function DesktopEditionPanel() {
                 >
                   {canUseOnline
                     ? isFa
-                      ? 'ذخیره‌سازی آنی روی سرور ابری، دسترسی همیشگی از همه دستگاه‌ها و وب‌سایت.'
-                      : 'Real-time cloud storage, multi-device team sync & storefront.'
+                      ? 'سرور ابری آنی، همگام‌سازی تیمی و وب‌سایت.'
+                      : 'Real-time cloud sync across devices & storefront.'
                     : isFa
                       ? 'نیازمند اشتراک فعال پرو یا سازمانی.'
-                      : 'Requires an active Pro or Enterprise subscription.'}
+                      : 'Requires an active Pro or Enterprise plan.'}
                 </p>
               </button>
 
@@ -1049,10 +1180,10 @@ export function DesktopEditionPanel() {
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 font-semibold text-[13.5px]">
+                  <div className="flex items-center gap-2 font-semibold text-[13px]">
                     <HardDrive className="w-4 h-4 shrink-0" />
                     <span>
-                      {isFa ? 'حالت آفلاین (دیتابیس محلی)' : 'Offline Mode (Local DB)'}
+                      {isFa ? 'آفلاین محلی (میزبان)' : 'Offline (Local Host)'}
                     </span>
                   </div>
                   {currentConnectionMode === 'offline' && (
@@ -1063,18 +1194,155 @@ export function DesktopEditionPanel() {
                   )}
                 </div>
                 <p
-                  className={`text-[12px] mt-1.5 leading-relaxed ${
+                  className={`text-[11.5px] mt-1.5 leading-relaxed ${
                     currentConnectionMode === 'offline'
                       ? 'text-[#a1a1a6]'
                       : 'text-[#6e6e73]'
                   }`}
                 >
                   {isFa
-                    ? 'ذخیره‌سازی محلی بدون نیاز به اینترنت + امکان انتقال کپی دیتای کلود.'
-                    : 'Local PGlite storage without internet + optional Cloud data transfer.'}
+                    ? 'دیتابیس محلی روی همین سیستم و قابلیت اشتراک روی شبکه دفتر.'
+                    : 'Local PGlite DB on this computer, optional office LAN host.'}
                 </p>
               </button>
+
+              {insideTauri && (
+                <button
+                  type="button"
+                  disabled={switchingMode !== null}
+                  onClick={() => void handleSwitchConnectionMode('lan_client')}
+                  className={`text-start p-4 rounded-[14px] border transition-all ${
+                    currentConnectionMode === 'lan_client'
+                      ? 'bg-emerald-700 text-white border-emerald-700'
+                      : 'bg-[#f5f5f7]/60 text-[#1d1d1f] border-[#d2d2d7] hover:border-emerald-600'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-semibold text-[13px]">
+                      <Wifi className="w-4 h-4 shrink-0" />
+                      <span>
+                        {isFa ? 'کلاینت شبکه دفتر (LAN)' : 'Office LAN Client'}
+                      </span>
+                    </div>
+                    {currentConnectionMode === 'lan_client' && (
+                      <Check className="w-4 h-4 text-white shrink-0" />
+                    )}
+                    {switchingMode === 'lan_client' && (
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    )}
+                  </div>
+                  <p
+                    className={`text-[11.5px] mt-1.5 leading-relaxed ${
+                      currentConnectionMode === 'lan_client'
+                        ? 'text-white/85'
+                        : 'text-[#6e6e73]'
+                    }`}
+                  >
+                    {isFa
+                      ? 'اتصال مستقیم این اپلیکیشن به کامپیوتر میزبان دفتر بدون نیاز به مرورگر.'
+                      : 'Connect this desktop app directly to your office host PC without a browser.'}
+                  </p>
+                </button>
+              )}
             </div>
+
+            {/* Office LAN Client Host Address Form */}
+            {insideTauri && (showLanClientBox || isLanClientActive) && (
+              <div className="p-4 rounded-[14px] bg-emerald-50/60 border border-emerald-200/80 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[12.5px] font-semibold text-emerald-950 flex items-center gap-1.5">
+                    <Wifi className="w-4 h-4 text-emerald-700" />
+                    <span>
+                      {isLanClientActive
+                        ? isFa
+                          ? 'متصل به کامپیوتر میزبان شبکه داخلی'
+                          : 'Connected to Office LAN Host'
+                        : isFa
+                          ? 'اتصال به کامپیوتر میزبان در شبکه داخلی'
+                          : 'Connect to an Office LAN Host Computer'}
+                    </span>
+                  </div>
+                  {!isLanClientActive && (
+                    <button
+                      type="button"
+                      onClick={() => setShowLanClientBox(false)}
+                      className="text-[11.5px] text-emerald-800 hover:underline"
+                    >
+                      {isFa ? 'بستن' : 'Close'}
+                    </button>
+                  )}
+                </div>
+
+                <p className="text-[12px] text-emerald-900/80 leading-relaxed">
+                  {isFa
+                    ? 'آدرس شبکه داخلی نمایش‌داده‌شده روی سیستم میزبان (مثلاً 192.168.1.42:38420) را وارد کنید. در حالت کلاینت، دیتابیس محلی بی‌مورد روی این سیستم اجرا نمی‌شود و مستقیم به میزبان وصل می‌شوید.'
+                    : 'Enter the LAN URL shown on the host computer (e.g. 192.168.1.42:38420). In LAN Client mode, this app skips spawning a local database and connects directly to the host.'}
+                </p>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={lanHostInput}
+                    onChange={(e) => {
+                      setLanHostInput(e.target.value);
+                      setLanProbeMsg(null);
+                    }}
+                    placeholder="http://192.168.1.42:38420"
+                    className="flex-1 px-3.5 py-2 text-[12.5px] font-mono bg-white border border-emerald-300 rounded-full focus:outline-none focus:border-emerald-700"
+                  />
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={probingLanHost || switchingMode !== null || !lanHostInput.trim()}
+                      onClick={() => void handleProbeLanHost()}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[12px] font-medium bg-white text-emerald-900 border border-emerald-300 rounded-full hover:bg-emerald-50 disabled:opacity-50"
+                    >
+                      {probingLanHost && (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      )}
+                      <span>{isFa ? 'تست اتصال' : 'Test Host'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={switchingMode !== null || probingLanHost || !lanHostInput.trim()}
+                      onClick={() => void handleConnectLanClient()}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-[12px] font-medium bg-emerald-700 hover:bg-emerald-800 text-white rounded-full disabled:opacity-50"
+                    >
+                      {switchingMode === 'lan_client' && (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      )}
+                      <span>
+                        {isLanClientActive
+                          ? isFa
+                            ? 'اتصال به آدرس جدید'
+                            : 'Reconnect Host'
+                          : isFa
+                            ? 'اتصال به سرور شبکه'
+                            : 'Connect to LAN Host'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {lanProbeMsg && (
+                  <div
+                    className={`p-2.5 rounded-[12px] text-[12px] flex items-start gap-2 ${
+                      lanProbeMsg.ok
+                        ? 'bg-emerald-100/80 text-emerald-900'
+                        : 'bg-rose-50 border border-rose-200 text-rose-800'
+                    }`}
+                  >
+                    {lanProbeMsg.ok ? (
+                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                    )}
+                    <span>{lanProbeMsg.text}</span>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Central Cloud Server URL + Sync Entitlement + Pull Cloud Data (Local Sidecar) */}
             {isLocalDesktopSidecar && (
@@ -1328,8 +1596,8 @@ export function DesktopEditionPanel() {
               <div className="space-y-2">
                 <div className="text-[12px] font-medium text-[#6e6e73]">
                   {isFa
-                    ? 'آدرس اتصال سایر سیستم‌ها در شبکه شرکت:'
-                    : 'Office LAN URLs for teammates:'}
+                    ? 'آدرس اتصال سایر سیستم‌ها در شبکه شرکت (از طریق اپلیکیشن دسکتاپ برندیار در حالت کلاینت شبکه یا مرورگر):'
+                    : 'Office LAN URLs for teammates (enter in Brandyar Desktop LAN Client mode or open in browser):'}
                 </div>
                 <div className="space-y-2">
                   {runtime.lanUrls.map((url) => (

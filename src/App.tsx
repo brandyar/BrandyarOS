@@ -508,9 +508,13 @@ function BrandyarShell() {
           }
         }
 
-        // Pro users always default to Cloud Online mode unless they explicitly opted into Offline mode
+        // Pro users default to Cloud Online mode on their local loopback sidecar unless they opted into Offline or LAN Client mode
+        const isLoopbackHost = ['127.0.0.1', 'localhost', '::1'].includes(
+          window.location.hostname.toLowerCase(),
+        );
         if (
           isTauriDesktop() &&
+          isLoopbackHost &&
           user?.subscription?.canUseDesktopOnline &&
           !rt.offlineOptIn &&
           !proCloudRouteAttemptedRef.current

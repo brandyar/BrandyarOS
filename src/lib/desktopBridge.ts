@@ -1,4 +1,4 @@
-export type DesktopConnectionMode = 'offline' | 'online';
+export type DesktopConnectionMode = 'offline' | 'online' | 'lan_client';
 
 export interface TauriDesktopInfo {
   version: string;
@@ -8,6 +8,7 @@ export interface TauriDesktopInfo {
   autoCheckUpdates: boolean;
   connectionMode: DesktopConnectionMode;
   cloudServerUrl: string;
+  lanHostUrl?: string;
   offlineOptIn?: boolean;
   dataDir: string;
 }
@@ -19,7 +20,14 @@ export interface TauriDesktopConfig {
   autoCheckUpdates: boolean;
   connectionMode: DesktopConnectionMode;
   cloudServerUrl: string;
+  lanHostUrl?: string;
   offlineOptIn?: boolean;
+}
+
+export interface TauriLanProbeResult {
+  reachable: boolean;
+  normalizedUrl: string;
+  message: string;
 }
 
 export interface TauriUpdateCheckResult {
@@ -83,14 +91,20 @@ export function setLanSharing(enabled: boolean): Promise<TauriDesktopConfig> {
   return invokeTauri<TauriDesktopConfig>('set_lan_sharing', { enabled });
 }
 
+export function probeLanHostTauri(lanUrl: string): Promise<TauriLanProbeResult> {
+  return invokeTauri<TauriLanProbeResult>('probe_lan_host', { lanUrl });
+}
+
 export function setDesktopConnectionModeTauri(
   mode: DesktopConnectionMode,
   cloudUrl?: string,
   offlineOptIn?: boolean,
+  lanUrl?: string,
 ): Promise<TauriDesktopConfig> {
   return invokeTauri<TauriDesktopConfig>('set_desktop_connection_mode', {
     mode,
     cloudUrl: cloudUrl ?? null,
+    lanUrl: lanUrl ?? null,
     offlineOptIn: typeof offlineOptIn === 'boolean' ? offlineOptIn : null,
   });
 }

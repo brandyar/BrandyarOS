@@ -2,7 +2,7 @@ use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -35,6 +35,8 @@ pub struct DesktopConfig {
     #[serde(default = "default_cloud_server_url")]
     pub cloud_server_url: String,
     #[serde(default)]
+    pub lan_host_url: String,
+    #[serde(default)]
     pub offline_opt_in: bool,
 }
 
@@ -47,6 +49,7 @@ impl Default for DesktopConfig {
             auto_check_updates: true,
             connection_mode: default_connection_mode(),
             cloud_server_url: default_cloud_server_url(),
+            lan_host_url: String::new(),
             offline_opt_in: false,
         }
     }
@@ -62,8 +65,17 @@ pub struct DesktopRuntimeInfo {
     pub auto_check_updates: bool,
     pub connection_mode: String,
     pub cloud_server_url: String,
+    pub lan_host_url: String,
     pub offline_opt_in: bool,
     pub data_dir: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LanProbeResult {
+    pub reachable: bool,
+    pub normalized_url: String,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -116,6 +128,94 @@ fn validate_safe_cloud_url(raw: &str) -> Result<String, String> {
         return Err("Cloud server URL is not permitted.".to_string());
     }
     Ok(trimmed.to_string())
+}
+
+fn validate_safe_lan_url(raw: &str) -> Result<String, String> {
+    let mut trimmed = raw.trim().trim_end_matches('/').to_string();
+    if trimmed.is_empty() {
+        return Err("LAN host address is required (e.g. http://192.168.1.42:38420).".to_string());
+    }
+    if trimmed.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("LAN host address cannot contain spaces.".to_string());
+    }
+    if !trimmed.contains("://") {
+        trimmed = format!("http://{}", trimmed);
+    }
+    let lower = trimmed.to_lowercase();
+    let (scheme, rest) = if lower.starts_with("http://") {
+        ("http", &trimmed[7..])
+    } else if lower.starts_with("https://") {
+        ("https", &trimmed[8..])
+    } else {
+        return Err("LAN host address must start with http:// or https://.".to_string());
+    };
+    if lower.contains('@') || lower.contains("169.254.") || lower.contains("metadata.google") {
+        return Err("LAN host address is not permitted.".to_string());
+    }
+    let authority = rest.split('/').next().unwrap_or("").trim();
+    if authority.is_empty() {
+        return Err("LAN host address is missing a host or IP.".to_string());
+    }
+    // If user entered a bare IP/hostname without port over http, default to 38420
+    let normalized_authority = if scheme == "http" && !authority.contains(':') {
+        format!("{}:{}", authority, DEFAULT_DESKTOP_PORT)
+    } else {
+        authority.to_string()
+    };
+    Ok(format!("{}://{}", scheme, normalized_authority))
+}
+
+fn extract_host_port(url: &str) -> Option<(String, u16)> {
+    let lower = url.to_lowercase();
+    let (default_port, rest) = if lower.starts_with("https://") {
+        (443u16, &url[8..])
+    } else if lower.starts_with("http://") {
+        (80u16, &url[7..])
+    } else {
+        return None;
+    };
+    let authority = rest.split('/').next().unwrap_or("").trim();
+    if authority.is_empty() {
+        return None;
+    }
+    if let Some((host, port_str)) = authority.rsplit_once(':') {
+        let port = port_str.parse::<u16>().ok()?;
+        Some((host.to_string(), port))
+    } else {
+        Some((authority.to_string(), default_port))
+    }
+}
+
+fn probe_http_health(url: &str, timeout_ms: u64) -> bool {
+    let Some((host, port)) = extract_host_port(url) else {
+        return false;
+    };
+    let addr_str = format!("{}:{}", host, port);
+    let Ok(mut addrs) = addr_str.to_socket_addrs() else {
+        return false;
+    };
+    let Some(sock_addr) = addrs.next() else {
+        return false;
+    };
+    let timeout = Duration::from_millis(timeout_ms);
+    if let Ok(mut stream) = TcpStream::connect_timeout(&sock_addr, timeout) {
+        let _ = stream.set_read_timeout(Some(timeout));
+        let _ = stream.set_write_timeout(Some(timeout));
+        let req = format!(
+            "GET /api/health HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\n\r\n",
+            host, port
+        );
+        if stream.write_all(req.as_bytes()).is_ok() {
+            let mut buf = [0u8; 512];
+            if let Ok(n) = stream.read(&mut buf) {
+                let head = String::from_utf8_lossy(&buf[..n]);
+                if head.contains("200 OK") || head.contains("503") {
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
 
 fn kill_sidecar_if_running(app: &AppHandle) {
@@ -249,8 +349,28 @@ fn get_desktop_info(
         auto_check_updates: fresh_cfg.auto_check_updates,
         connection_mode: fresh_cfg.connection_mode,
         cloud_server_url: fresh_cfg.cloud_server_url,
+        lan_host_url: fresh_cfg.lan_host_url,
         offline_opt_in: fresh_cfg.offline_opt_in,
         data_dir: state.data_dir.to_string_lossy().to_string(),
+    })
+}
+
+#[tauri::command]
+fn probe_lan_host(lan_url: String) -> Result<LanProbeResult, String> {
+    let normalized_url = validate_safe_lan_url(&lan_url)?;
+    let reachable = probe_http_health(&normalized_url, 2500);
+    let message = if reachable {
+        format!("Connected to Brandyar LAN host at {}", normalized_url)
+    } else {
+        format!(
+            "Could not reach Brandyar LAN host at {}. Make sure Brandyar Desktop is running on the host computer with LAN sharing enabled.",
+            normalized_url
+        )
+    };
+    Ok(LanProbeResult {
+        reachable,
+        normalized_url,
+        message,
     })
 }
 
@@ -269,13 +389,17 @@ fn set_lan_sharing(
 fn set_desktop_connection_mode(
     mode: String,
     cloud_url: Option<String>,
+    lan_url: Option<String>,
     offline_opt_in: Option<bool>,
     app: AppHandle,
     state: tauri::State<'_, SidecarState>,
 ) -> Result<DesktopConfig, String> {
     let normalized_mode = mode.trim().to_lowercase();
-    if normalized_mode != "offline" && normalized_mode != "online" {
-        return Err("Connection mode must be 'offline' or 'online'.".to_string());
+    if normalized_mode != "offline"
+        && normalized_mode != "online"
+        && normalized_mode != "lan_client"
+    {
+        return Err("Connection mode must be 'offline', 'online', or 'lan_client'.".to_string());
     }
 
     let next_cfg = {
@@ -285,18 +409,49 @@ fn set_desktop_connection_mode(
                 cfg.cloud_server_url = validate_safe_cloud_url(&raw_url)?;
             }
         }
+        if let Some(raw_lan) = lan_url {
+            if !raw_lan.trim().is_empty() {
+                cfg.lan_host_url = validate_safe_lan_url(&raw_lan)?;
+            }
+        }
+        if normalized_mode == "lan_client" {
+            cfg.lan_host_url = validate_safe_lan_url(&cfg.lan_host_url)?;
+        }
         cfg.connection_mode = normalized_mode.clone();
-        cfg.offline_opt_in = offline_opt_in.unwrap_or(normalized_mode == "offline");
+        cfg.offline_opt_in = offline_opt_in.unwrap_or(normalized_mode != "online");
         save_config(&state.data_dir, &cfg)?;
         cfg.clone()
     };
 
-    if let Some(window) = app.get_webview_window("main") {
-        let target_url = if normalized_mode == "online" {
-            validate_safe_cloud_url(&next_cfg.cloud_server_url)?
+    if normalized_mode == "lan_client" {
+        // Free local sidecar resources when operating as a pure LAN client
+        kill_sidecar_if_running(&app);
+        if let Some(window) = app.get_webview_window("main") {
+            let target_url = validate_safe_lan_url(&next_cfg.lan_host_url)?;
+            if let Ok(parsed) = target_url.parse() {
+                let _ = window.navigate(parsed);
+            }
+        }
+        return Ok(next_cfg);
+    }
+
+    if normalized_mode == "offline" {
+        if probe_local_server_once(next_cfg.port) {
+            if let Some(window) = app.get_webview_window("main") {
+                let target_url = format!("http://127.0.0.1:{}", next_cfg.port);
+                if let Ok(parsed) = target_url.parse() {
+                    let _ = window.navigate(parsed);
+                }
+            }
         } else {
-            format!("http://127.0.0.1:{}", next_cfg.port)
-        };
+            // Sidecar was not running (e.g. returning from LAN client mode); clean restart boots local DB
+            app.restart();
+        }
+        return Ok(next_cfg);
+    }
+
+    if let Some(window) = app.get_webview_window("main") {
+        let target_url = validate_safe_cloud_url(&next_cfg.cloud_server_url)?;
         if let Ok(parsed) = target_url.parse() {
             let _ = window.navigate(parsed);
         }
@@ -331,11 +486,15 @@ fn stage_cloud_migration_and_switch_offline(
         cfg.clone()
     };
 
-    if let Some(window) = app.get_webview_window("main") {
-        let local_url = format!("http://127.0.0.1:{}/?importCloudMigration=1", next_cfg.port);
-        if let Ok(parsed) = local_url.parse() {
-            let _ = window.navigate(parsed);
+    if probe_local_server_once(next_cfg.port) {
+        if let Some(window) = app.get_webview_window("main") {
+            let local_url = format!("http://127.0.0.1:{}/?importCloudMigration=1", next_cfg.port);
+            if let Ok(parsed) = local_url.parse() {
+                let _ = window.navigate(parsed);
+            }
         }
+    } else {
+        app.restart();
     }
 
     Ok(next_cfg)
@@ -465,9 +624,37 @@ pub fn run() {
             let session_secret = load_or_create_session_secret(&data_dir);
 
             let mut spawned_child: Option<CommandChild> = None;
+            let mut active_lan_client_url: Option<String> = None;
+            let mut lan_host_unreachable = false;
+
+            if cfg.connection_mode == "lan_client" {
+                if let Ok(valid_lan) = validate_safe_lan_url(&cfg.lan_host_url) {
+                    if probe_http_health(&valid_lan, 2500) {
+                        append_log(
+                            &data_dir,
+                            &format!(
+                                "[startup] LAN client mode active; host reachable at {} (skipping local sidecar)",
+                                valid_lan
+                            ),
+                        );
+                        active_lan_client_url = Some(valid_lan);
+                    } else {
+                        append_log(
+                            &data_dir,
+                            &format!(
+                                "[startup] LAN host unreachable at {}; falling back to local sidecar for recovery UI",
+                                valid_lan
+                            ),
+                        );
+                        lan_host_unreachable = true;
+                    }
+                } else {
+                    lan_host_unreachable = true;
+                }
+            }
 
             #[cfg(not(debug_assertions))]
-            {
+            if active_lan_client_url.is_none() {
                 let bind_host = if cfg.lan_enabled {
                     "0.0.0.0"
                 } else {
@@ -484,11 +671,12 @@ pub fn run() {
                 append_log(
                     &data_dir,
                     &format!(
-                        "[startup] port={} bind={} mode={} cloud={} resource_dir={} frontend_dir={} pglite_dir={}",
+                        "[startup] port={} bind={} mode={} cloud={} lan_host={} resource_dir={} frontend_dir={} pglite_dir={}",
                         cfg.port,
                         bind_host,
                         cfg.connection_mode,
                         cfg.cloud_server_url,
+                        cfg.lan_host_url,
                         resource_dir.display(),
                         frontend_dir.display(),
                         pglite_dir.display()
@@ -609,21 +797,30 @@ pub fn run() {
             let app_handle = app.handle().clone();
             let port = cfg.port;
             std::thread::spawn(move || {
-                let ready = wait_for_local_server(port, 30);
-                append_log(
-                    &log_dir_thread,
-                    &format!("[startup] local server ready={}", ready),
-                );
+                let ready = if active_lan_client_url.is_some() {
+                    true
+                } else {
+                    let r = wait_for_local_server(port, 30);
+                    append_log(
+                        &log_dir_thread,
+                        &format!("[startup] local server ready={}", r),
+                    );
+                    r
+                };
                 if let Some(window) = app_handle.get_webview_window("main") {
                     #[cfg(not(debug_assertions))]
                     {
-                        let target_url = if startup_mode == "online" {
+                        let target_url = if let Some(lan_target) = active_lan_client_url.clone() {
+                            lan_target
+                        } else if startup_mode == "online" {
                             validate_safe_cloud_url(&startup_cloud_url)
                                 .unwrap_or_else(|_| format!("http://127.0.0.1:{}", port))
+                        } else if lan_host_unreachable {
+                            format!("http://127.0.0.1:{}/?lanHostUnreachable=1", port)
                         } else {
                             format!("http://127.0.0.1:{}", port)
                         };
-                        if ready || startup_mode == "online" {
+                        if ready || startup_mode == "online" || active_lan_client_url.is_some() {
                             if let Ok(url) = target_url.parse() {
                                 let _ = window.navigate(url);
                             }
@@ -639,6 +836,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_desktop_boot_status,
             get_desktop_info,
+            probe_lan_host,
             set_lan_sharing,
             set_desktop_connection_mode,
             stage_cloud_migration_and_switch_offline,
