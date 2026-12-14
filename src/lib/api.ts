@@ -220,6 +220,15 @@ export interface WorkspaceGovernance {
   }>;
 }
 
+export interface DesktopDownloadsSettings {
+  version: string;
+  releasesUrl: string;
+  windowsUrl: string;
+  macArmUrl: string;
+  macIntelUrl: string;
+  linuxUrl: string;
+}
+
 export interface PlatformOverview {
   settings: {
     instanceNameFa: string;
@@ -227,6 +236,8 @@ export interface PlatformOverview {
     deploymentMode: 'self_hosted' | 'cloud';
     allowPublicRegistration: boolean;
     inviteDeliveryMode: 'link_only' | 'smtp_optional';
+    desktopDownloads?: DesktopDownloadsSettings;
+    resolvedDesktopDownloads?: DesktopDownloadLinks;
   };
   stats: {
     organizations: number;
@@ -921,6 +932,12 @@ export interface DesktopUpdateCheckResult {
 
 export function apiGetSystemRuntime() {
   return apiRequest<SystemRuntimeInfo>('/api/system/runtime', {
+    method: 'GET',
+  });
+}
+
+export function apiGetPublicDesktopDownloads() {
+  return apiRequest<DesktopDownloadLinks>('/api/public/desktop/downloads', {
     method: 'GET',
   });
 }

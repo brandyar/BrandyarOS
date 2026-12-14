@@ -60,7 +60,7 @@ export interface DesktopConfigFile {
   offlineOptIn?: boolean;
 }
 
-const DEFAULT_CLOUD_SERVER_URL = 'https://app.brandyar.ir';
+const DEFAULT_CLOUD_SERVER_URL = 'https://my.brandyar.com';
 
 export function getDesktopDataDir(): string {
   const configured = process.env.BRANDYAR_DATA_DIR?.trim();
@@ -116,7 +116,7 @@ export function validateCloudServerUrl(raw: string): string {
   try {
     parsed = new URL(trimmed);
   } catch {
-    throw new Error('Cloud server URL must be a valid URL (e.g. https://app.brandyar.ir).');
+    throw new Error('Cloud server URL must be a valid URL (e.g. https://my.brandyar.com).');
   }
   if (parsed.username || parsed.password) {
     throw new Error('Cloud server URL must not contain embedded credentials.');
@@ -339,7 +339,7 @@ export function getUpdaterConfig(): UpdaterConfig {
     (configured ? normalizeOriginScheme(configured) : '') ||
     (appUrl
       ? `${appUrl}/api/public/desktop/latest.json`
-      : 'https://updates.brandyar.ir/desktop/latest.json');
+      : 'https://my.brandyar.com/api/public/desktop/latest.json');
 
   return {
     channel,

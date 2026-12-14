@@ -18,6 +18,7 @@ import {
   users,
   workspaceModules,
   workspaces,
+  type DesktopDownloadsConfig,
 } from '../db/schema.ts';
 import {
   createSession,
@@ -1926,6 +1927,13 @@ export async function getPlatformAdminOverview() {
       u.registeredVia === 'desktop_online',
   ).length;
 
+  const storedDesktopDownloads = normalizeStoredDesktopDownloads(
+    settingsRow?.desktopDownloads,
+  );
+  const resolvedDesktopDownloads = resolveDesktopDownloadLinks(
+    storedDesktopDownloads,
+  );
+
   return {
     settings: {
       instanceNameFa: settingsRow?.instanceNameFa ?? 'برندیار',
@@ -1937,6 +1945,8 @@ export async function getPlatformAdminOverview() {
       inviteDeliveryMode: (settingsRow?.inviteDeliveryMode ?? 'link_only') as
         | 'link_only'
         | 'smtp_optional',
+      desktopDownloads: storedDesktopDownloads,
+      resolvedDesktopDownloads,
     },
     stats: {
       organizations: orgRows.length,
@@ -1988,6 +1998,105 @@ export async function getPlatformAdminOverview() {
   };
 }
 
+export interface ResolvedDesktopDownloadLinks {
+  version: string;
+  releasesUrl: string;
+  windowsUrl: string;
+  macArmUrl: string;
+  macIntelUrl: string;
+  linuxUrl: string;
+}
+
+function sanitizeOptionalHttpUrl(raw: string | undefined | null): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return trimmed.replace(/\/+$/, '');
+    }
+  } catch {
+    // ignore invalid URL
+  }
+  return '';
+}
+
+export function normalizeStoredDesktopDownloads(
+  raw: DesktopDownloadsConfig | null | undefined,
+): Required<DesktopDownloadsConfig> {
+  return {
+    version: (raw?.version || '').trim().slice(0, 40),
+    releasesUrl: sanitizeOptionalHttpUrl(raw?.releasesUrl),
+    windowsUrl: sanitizeOptionalHttpUrl(raw?.windowsUrl),
+    macArmUrl: sanitizeOptionalHttpUrl(raw?.macArmUrl),
+    macIntelUrl: sanitizeOptionalHttpUrl(raw?.macIntelUrl),
+    linuxUrl: sanitizeOptionalHttpUrl(raw?.linuxUrl),
+  };
+}
+
+export function resolveDesktopDownloadLinks(
+  stored?: DesktopDownloadsConfig | null,
+): ResolvedDesktopDownloadLinks {
+  const cfg = normalizeStoredDesktopDownloads(stored);
+  const version = cfg.version || getAppVersion();
+
+  const envBaseDownload = sanitizeOptionalHttpUrl(
+    process.env.BRANDYAR_DESKTOP_DOWNLOAD_BASE_URL,
+  );
+  const envReleases = sanitizeOptionalHttpUrl(
+    process.env.BRANDYAR_DESKTOP_RELEASES_URL,
+  );
+
+  let derivedBaseDownload =
+    envBaseDownload ||
+    'https://github.com/brandyar/brandyar-desktop/releases/latest/download';
+
+  if (cfg.releasesUrl) {
+    if (cfg.releasesUrl.endsWith('/download')) {
+      derivedBaseDownload = cfg.releasesUrl;
+    } else if (/\/releases\/latest$/i.test(cfg.releasesUrl)) {
+      derivedBaseDownload = `${cfg.releasesUrl}/download`;
+    } else if (/\/releases\/tag\/[^/]+$/i.test(cfg.releasesUrl)) {
+      derivedBaseDownload = cfg.releasesUrl.replace(
+        /\/releases\/tag\//i,
+        '/releases/download/',
+      );
+    }
+  }
+
+  const defaultReleasesUrl = derivedBaseDownload.endsWith('/download')
+    ? derivedBaseDownload.slice(0, -'/download'.length)
+    : derivedBaseDownload;
+
+  const releasesUrl = cfg.releasesUrl || envReleases || defaultReleasesUrl;
+
+  return {
+    version,
+    releasesUrl,
+    windowsUrl:
+      cfg.windowsUrl || `${derivedBaseDownload}/Brandyar_${version}_x64-setup.exe`,
+    macArmUrl:
+      cfg.macArmUrl || `${derivedBaseDownload}/Brandyar_${version}_aarch64.dmg`,
+    macIntelUrl:
+      cfg.macIntelUrl || `${derivedBaseDownload}/Brandyar_${version}_x64.dmg`,
+    linuxUrl:
+      cfg.linuxUrl || `${derivedBaseDownload}/Brandyar_${version}_amd64.AppImage`,
+  };
+}
+
+export async function getStoredDesktopDownloadLinks(): Promise<ResolvedDesktopDownloadLinks> {
+  try {
+    const [row] = await db
+      .select({ desktopDownloads: platformSettings.desktopDownloads })
+      .from(platformSettings)
+      .where(eq(platformSettings.id, 'default'))
+      .limit(1);
+    return resolveDesktopDownloadLinks(row?.desktopDownloads);
+  } catch {
+    return resolveDesktopDownloadLinks(null);
+  }
+}
+
 export async function updatePlatformSettings(
   auth: AuthContext,
   patch: Partial<{
@@ -1996,12 +2105,44 @@ export async function updatePlatformSettings(
     deploymentMode: 'self_hosted' | 'cloud';
     allowPublicRegistration: boolean;
     inviteDeliveryMode: 'link_only' | 'smtp_optional';
+    desktopDownloads: DesktopDownloadsConfig;
   }>,
   ipAddress?: string | null,
 ) {
+  const updateValues: Partial<typeof platformSettings.$inferInsert> = {
+    updatedAt: new Date(),
+  };
+  if (patch.instanceNameFa !== undefined) {
+    updateValues.instanceNameFa = patch.instanceNameFa;
+  }
+  if (patch.instanceNameEn !== undefined) {
+    updateValues.instanceNameEn = patch.instanceNameEn;
+  }
+  if (patch.deploymentMode !== undefined) {
+    updateValues.deploymentMode = patch.deploymentMode;
+  }
+  if (patch.allowPublicRegistration !== undefined) {
+    updateValues.allowPublicRegistration = patch.allowPublicRegistration;
+  }
+  if (patch.inviteDeliveryMode !== undefined) {
+    updateValues.inviteDeliveryMode = patch.inviteDeliveryMode;
+  }
+  if (patch.desktopDownloads !== undefined) {
+    const [existing] = await db
+      .select({ desktopDownloads: platformSettings.desktopDownloads })
+      .from(platformSettings)
+      .where(eq(platformSettings.id, 'default'))
+      .limit(1);
+    const merged = normalizeStoredDesktopDownloads({
+      ...(existing?.desktopDownloads ?? {}),
+      ...patch.desktopDownloads,
+    });
+    updateValues.desktopDownloads = merged;
+  }
+
   await db
     .update(platformSettings)
-    .set({ ...patch, updatedAt: new Date() })
+    .set(updateValues)
     .where(eq(platformSettings.id, 'default'));
 
   await recordAuditLog({

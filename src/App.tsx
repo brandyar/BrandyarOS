@@ -516,7 +516,7 @@ function BrandyarShell() {
           !proCloudRouteAttemptedRef.current
         ) {
           proCloudRouteAttemptedRef.current = true;
-          const targetCloudUrl = rt.cloudServerUrl || 'https://app.brandyar.ir';
+          const targetCloudUrl = rt.cloudServerUrl || 'https://my.brandyar.com';
           const controller = new AbortController();
           const timer = window.setTimeout(() => controller.abort(), 3500);
           try {

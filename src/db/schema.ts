@@ -234,6 +234,15 @@ export const auditLogs = pgTable(
   ],
 );
 
+export interface DesktopDownloadsConfig {
+  version?: string;
+  releasesUrl?: string;
+  windowsUrl?: string;
+  macArmUrl?: string;
+  macIntelUrl?: string;
+  linuxUrl?: string;
+}
+
 export const platformSettings = pgTable('platform_settings', {
   id: text('id').primaryKey(), // singleton row 'default'
   instanceNameFa: text('instance_name_fa').notNull().default('برندیار'),
@@ -241,6 +250,10 @@ export const platformSettings = pgTable('platform_settings', {
   deploymentMode: text('deployment_mode').notNull().default('self_hosted'), // 'self_hosted' | 'cloud'
   allowPublicRegistration: boolean('allow_public_registration').notNull().default(true),
   inviteDeliveryMode: text('invite_delivery_mode').notNull().default('link_only'), // 'link_only' | 'smtp_optional'
+  desktopDownloads: jsonb('desktop_downloads')
+    .$type<DesktopDownloadsConfig>()
+    .notNull()
+    .default({}),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 

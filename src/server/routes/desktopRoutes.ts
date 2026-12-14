@@ -34,6 +34,7 @@ import {
   pullCloudDataDirectlyToLocal,
 } from '../desktopMigrationService.ts';
 import {
+  getStoredDesktopDownloadLinks,
   getUserEffectiveSubscription,
   normalizeSubscriptionPlan,
   normalizeSubscriptionStatus,
@@ -503,6 +504,18 @@ export function registerDesktopRoutes(app: express.Express): void {
       }
     },
   );
+
+  // --- Public Desktop Installer Download Links (Configurable in Platform Admin) ---
+  app.get('/api/public/desktop/downloads', async (_req, res) => {
+    try {
+      const links = await getStoredDesktopDownloadLinks();
+      res.setHeader('Cache-Control', 'public, max-age=60');
+      res.json(links);
+    } catch (err) {
+      console.error('Desktop downloads fetch error:', err);
+      res.status(500).json({ error: 'Failed to load desktop download links.' });
+    }
+  });
 
   // --- Tauri v2 Static Auto-Updater Manifest (latest.json) ---
   app.get('/api/public/desktop/latest.json', (_req, res) => {

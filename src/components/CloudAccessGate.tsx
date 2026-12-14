@@ -22,6 +22,7 @@ import { useWorkspace } from '../store/useWorkspaceStore';
 import {
   apiExportCloudMigrationBundle,
   apiGetBillingCatalog,
+  apiGetPublicDesktopDownloads,
   type DesktopDownloadLinks,
 } from '../lib/api';
 import {
@@ -105,16 +106,36 @@ export function CloudAccessGate({
   }, [canStartTrial, state.config.id]);
 
   useEffect(() => {
-    if (!authToken) return;
     let active = true;
+    const loadPublicFallback = () => {
+      apiGetPublicDesktopDownloads()
+        .then((links) => {
+          if (active && links) {
+            setDownloadLinks(links);
+          }
+        })
+        .catch(() => {
+          // Keep safe fallback links
+        });
+    };
+
+    if (!authToken) {
+      loadPublicFallback();
+      return () => {
+        active = false;
+      };
+    }
+
     apiGetBillingCatalog(authToken)
       .then((catalog) => {
         if (active && catalog.desktopDownloadLinks) {
           setDownloadLinks(catalog.desktopDownloadLinks);
+        } else if (active) {
+          loadPublicFallback();
         }
       })
       .catch(() => {
-        // Keep safe fallback links
+        if (active) loadPublicFallback();
       });
     return () => {
       active = false;

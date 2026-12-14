@@ -10,6 +10,8 @@ import {
   Copy,
   Crown,
   Database,
+  Download,
+  ExternalLink,
   HardDrive,
   Laptop,
   Loader2,
@@ -28,11 +30,13 @@ import {
   apiDiscardPendingCloudMigration,
   apiExportCloudMigrationBundle,
   apiGetPendingCloudMigration,
+  apiGetPublicDesktopDownloads,
   apiGetSystemRuntime,
   apiPullCloudDataToLocal,
   apiSetDesktopLan,
   apiSyncDesktopEntitlement,
   apiUpdateDesktopCloudConfig,
+  type DesktopDownloadLinks,
   type PendingCloudMigrationInfo,
   type SystemRuntimeInfo,
 } from '../lib/api';
@@ -70,6 +74,9 @@ export function DesktopEditionPanel() {
 
   const [runtime, setRuntime] = useState<SystemRuntimeInfo | null>(null);
   const [desktopInfo, setDesktopInfo] = useState<TauriDesktopInfo | null>(null);
+  const [downloadLinks, setDownloadLinks] = useState<DesktopDownloadLinks | null>(
+    null,
+  );
   const [updateState, setUpdateState] = useState<UpdateState>({
     status: 'idle',
   });
@@ -150,6 +157,12 @@ export function DesktopEditionPanel() {
         })
         .catch(() => {});
     }
+
+    apiGetPublicDesktopDownloads()
+      .then((links) => {
+        if (active) setDownloadLinks(links);
+      })
+      .catch(() => {});
 
     return () => {
       active = false;
@@ -406,7 +419,7 @@ export function DesktopEditionPanel() {
       cloudUrlInput.trim() ||
       desktopInfo?.cloudServerUrl ||
       runtime?.cloudServerUrl ||
-      'https://app.brandyar.ir';
+      'https://my.brandyar.com';
 
     setSwitchingMode('online');
     try {
@@ -446,7 +459,7 @@ export function DesktopEditionPanel() {
       cloudUrlInput.trim() ||
       desktopInfo?.cloudServerUrl ||
       runtime?.cloudServerUrl ||
-      'https://app.brandyar.ir';
+      'https://my.brandyar.com';
 
     try {
       if (transferCloudData && authToken) {
@@ -1076,7 +1089,7 @@ export function DesktopEditionPanel() {
                       dir="ltr"
                       value={cloudUrlInput}
                       onChange={(e) => setCloudUrlInput(e.target.value)}
-                      placeholder="https://app.brandyar.ir"
+                      placeholder="https://my.brandyar.com"
                       className="flex-1 px-3.5 py-1.5 text-[12.5px] font-mono bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
                     />
                     <button
@@ -1356,6 +1369,85 @@ export function DesktopEditionPanel() {
                 {desktopInfo?.dataDir || runtime?.dataDir}
               </div>
             )}
+          </div>
+        )}
+
+        {/* Desktop Installer Downloads (shown when using Web / Cloud) */}
+        {!insideTauri && !isLocalDesktopSidecar && downloadLinks && (
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-[#f5f5f7] flex items-center justify-center shrink-0">
+                  <Download className="w-5 h-5 text-[#1d1d1f]" />
+                </div>
+                <div>
+                  <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                    {isFa
+                      ? `دانلود نسخه دسکتاپ برندیار (نسخه ${downloadLinks.version})`
+                      : `Download Brandyar Desktop (v${downloadLinks.version})`}
+                  </div>
+                  <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                    {isFa
+                      ? 'نسخه نصب‌شونده با دیتابیس آفلاین داخلی و امکان کار در حالت کلود یا آفلاین.'
+                      : 'Native desktop app with embedded offline database and seamless Cloud/Offline switching.'}
+                  </div>
+                </div>
+              </div>
+              {downloadLinks.releasesUrl && (
+                <a
+                  href={downloadLinks.releasesUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#0071e3] hover:underline shrink-0"
+                >
+                  <span>{isFa ? 'همه نسخه‌ها' : 'All releases'}</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {[
+                {
+                  label: 'Windows (64-bit)',
+                  sub: isFa ? 'فایل نصبی (.exe)' : 'Installer (.exe)',
+                  href: downloadLinks.windowsUrl,
+                },
+                {
+                  label: 'macOS (Apple Silicon)',
+                  sub: 'M1 / M2 / M3 / M4 (.dmg)',
+                  href: downloadLinks.macArmUrl,
+                },
+                {
+                  label: 'macOS (Intel)',
+                  sub: isFa ? 'پردازنده اینتل (.dmg)' : 'Intel Mac (.dmg)',
+                  href: downloadLinks.macIntelUrl,
+                },
+                {
+                  label: 'Linux (x64)',
+                  sub: 'AppImage',
+                  href: downloadLinks.linuxUrl,
+                },
+              ].map((item) => (
+                <a
+                  key={item.label}
+                  href={item.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="p-3.5 rounded-[14px] border border-[#d2d2d7]/80 hover:border-[#0071e3] bg-[#f5f5f7]/60 hover:bg-white transition-colors flex items-center justify-between gap-2.5"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[13.5px] font-semibold text-[#1d1d1f] truncate">
+                      {item.label}
+                    </div>
+                    <div className="text-[11.5px] text-[#6e6e73] truncate mt-0.5">
+                      {item.sub}
+                    </div>
+                  </div>
+                  <Download className="w-4 h-4 text-[#0071e3] shrink-0" />
+                </a>
+              ))}
+            </div>
           </div>
         )}
       </div>

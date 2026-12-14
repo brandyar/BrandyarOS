@@ -459,11 +459,11 @@ export function PublicLegalPage({
                     : 'Reach out for subscription billing, invoices, data migration, or technical troubleshooting.'}
                 </p>
                 <a
-                  href="mailto:support@brandyar.ir"
+                  href="mailto:support@brandyar.com"
                   dir="ltr"
                   className="inline-block text-[13.5px] font-mono font-medium text-[#0071e3] hover:underline pt-1"
                 >
-                  support@brandyar.ir
+                  support@brandyar.com
                 </a>
               </div>
 
@@ -478,11 +478,11 @@ export function PublicLegalPage({
                     : 'For responsible security disclosures, privacy inquiries, or data deletion requests.'}
                 </p>
                 <a
-                  href="mailto:security@brandyar.ir"
+                  href="mailto:security@brandyar.com"
                   dir="ltr"
                   className="inline-block text-[13.5px] font-mono font-medium text-[#0071e3] hover:underline pt-1"
                 >
-                  security@brandyar.ir
+                  security@brandyar.com
                 </a>
               </div>
             </div>

@@ -58,12 +58,39 @@ const jsonRpcSingleSchema = z.object({
   params: z.record(z.string(), z.unknown()).optional(),
 });
 
+const optionalDesktopHttpUrl = z
+  .string()
+  .trim()
+  .max(1000)
+  .refine(
+    (v) => {
+      if (v === '') return true;
+      try {
+        const u = new URL(v);
+        return u.protocol === 'https:' || u.protocol === 'http:';
+      } catch {
+        return false;
+      }
+    },
+    { message: 'Installer link must be a valid http:// or https:// URL.' },
+  );
+
 const platformSettingsSchema = z.object({
   instanceNameFa: z.string().trim().min(2).max(120).optional(),
   instanceNameEn: z.string().trim().min(2).max(120).optional(),
   deploymentMode: z.enum(['self_hosted', 'cloud']).optional(),
   allowPublicRegistration: z.boolean().optional(),
   inviteDeliveryMode: z.enum(['link_only', 'smtp_optional']).optional(),
+  desktopDownloads: z
+    .object({
+      version: z.string().trim().max(40).optional(),
+      releasesUrl: optionalDesktopHttpUrl.optional(),
+      windowsUrl: optionalDesktopHttpUrl.optional(),
+      macArmUrl: optionalDesktopHttpUrl.optional(),
+      macIntelUrl: optionalDesktopHttpUrl.optional(),
+      linuxUrl: optionalDesktopHttpUrl.optional(),
+    })
+    .optional(),
 });
 
 const platformEmailSettingsSchema = z.object({

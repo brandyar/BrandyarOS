@@ -66,7 +66,7 @@ GitHub Actions به‌صورت خودکار:
 2. بسته‌های آپدیت را با کلید خصوصی شما امضا می‌کند.
 3. فایل مانیفست `latest.json` را در Release منتشر می‌کند.
 
-### میزبانی سرور آپدیت روی دامنه اختصاصی خودتان (`updates.brandyar.ir`)
+### میزبانی سرور آپدیت روی دامنه اختصاصی خودتان (`my.brandyar.com`)
 سرور ابری برندیار خودش دارای اندپوینت آماده استاندارد Tauri v2 است:
 - `GET /api/public/desktop/latest.json`
 - `GET /api/public/desktop/releases/:target/:arch/:currentVersion`

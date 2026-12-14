@@ -502,7 +502,7 @@ export function AuthScreen() {
                   dir="ltr"
                   value={cloudServerUrl}
                   onChange={(e) => setCloudServerUrl(e.target.value)}
-                  placeholder="https://app.brandyar.ir"
+                  placeholder="https://my.brandyar.com"
                   className="w-full px-3.5 py-2 text-[12.5px] font-mono bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
                 />
               )}

@@ -13,7 +13,7 @@ use tauri_plugin_updater::UpdaterExt;
 
 const DEFAULT_DESKTOP_PORT: u16 = 38420;
 const DEFAULT_MAX_SEATS: u8 = 3;
-const DEFAULT_CLOUD_SERVER_URL: &str = "https://app.brandyar.ir";
+const DEFAULT_CLOUD_SERVER_URL: &str = "https://my.brandyar.com";
 
 fn default_connection_mode() -> String {
     "offline".to_string()

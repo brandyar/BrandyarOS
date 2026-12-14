@@ -7,11 +7,14 @@ import {
   Cloud,
   Copy,
   Crown,
+  Download,
   Edit3,
+  ExternalLink,
   Laptop,
   Link2,
   Plus,
   RefreshCw,
+  Save,
   Search,
   Shield,
   Users,
@@ -81,6 +84,15 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [savingPolicy, setSavingPolicy] = useState(false);
+
+  // Desktop installer download links form state (Platform -> Policies)
+  const [dlVersion, setDlVersion] = useState('');
+  const [dlReleasesUrl, setDlReleasesUrl] = useState('');
+  const [dlWindowsUrl, setDlWindowsUrl] = useState('');
+  const [dlMacArmUrl, setDlMacArmUrl] = useState('');
+  const [dlMacIntelUrl, setDlMacIntelUrl] = useState('');
+  const [dlLinuxUrl, setDlLinuxUrl] = useState('');
+  const [savingDownloads, setSavingDownloads] = useState(false);
 
   // Filters for Users & Subscriptions
   const [subSection, setSubSection] = useState<'plans' | 'gateways' | 'subscribers'>('plans');
@@ -159,11 +171,24 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
       .finally(() => setCheckingReadiness(false));
   }, [fetchPlatformReadiness]);
 
+  const syncDesktopDownloadForm = useCallback((data: PlatformOverview) => {
+    const dl = data.settings.desktopDownloads;
+    setDlVersion(dl?.version ?? '');
+    setDlReleasesUrl(dl?.releasesUrl ?? '');
+    setDlWindowsUrl(dl?.windowsUrl ?? '');
+    setDlMacArmUrl(dl?.macArmUrl ?? '');
+    setDlMacIntelUrl(dl?.macIntelUrl ?? '');
+    setDlLinuxUrl(dl?.linuxUrl ?? '');
+  }, []);
+
   useEffect(() => {
     setLoading(true);
     setError(null);
     fetchPlatformOverview()
-      .then((data) => setOverview(data))
+      .then((data) => {
+        setOverview(data);
+        syncDesktopDownloadForm(data);
+      })
       .catch((err) =>
         setError(
           err instanceof Error ? err.message : 'Unable to load Platform Admin.',
@@ -171,7 +196,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
       )
       .finally(() => setLoading(false));
     loadReadiness();
-  }, [fetchPlatformOverview, loadReadiness]);
+  }, [fetchPlatformOverview, loadReadiness, syncDesktopDownloadForm]);
 
   const openEditUserModal = (u: PlatformUserRow) => {
     setEditingUser(u);
@@ -340,6 +365,75 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
       );
     } finally {
       setSavingPolicy(false);
+    }
+  };
+
+  const handleSaveDesktopDownloads = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingDownloads(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const updated = await updatePlatformSettings({
+        desktopDownloads: {
+          version: dlVersion.trim(),
+          releasesUrl: dlReleasesUrl.trim(),
+          windowsUrl: dlWindowsUrl.trim(),
+          macArmUrl: dlMacArmUrl.trim(),
+          macIntelUrl: dlMacIntelUrl.trim(),
+          linuxUrl: dlLinuxUrl.trim(),
+        },
+      });
+      setOverview(updated);
+      syncDesktopDownloadForm(updated);
+      setSuccessMsg(
+        isFa
+          ? 'لینک‌های دانلود نسخه دسکتاپ با موفقیت ذخیره و فعال شدند.'
+          : 'Desktop installer download links saved and published.',
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : isFa
+            ? 'ذخیره لینک‌های دانلود با خطا مواجه شد. آدرس‌ها باید با https:// یا http:// شروع شوند.'
+            : 'Failed to save desktop download links. URLs must start with https:// or http://.',
+      );
+    } finally {
+      setSavingDownloads(false);
+    }
+  };
+
+  const handleResetDesktopDownloads = async () => {
+    setSavingDownloads(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const updated = await updatePlatformSettings({
+        desktopDownloads: {
+          version: '',
+          releasesUrl: '',
+          windowsUrl: '',
+          macArmUrl: '',
+          macIntelUrl: '',
+          linuxUrl: '',
+        },
+      });
+      setOverview(updated);
+      syncDesktopDownloadForm(updated);
+      setSuccessMsg(
+        isFa
+          ? 'لینک‌های دانلود به حالت پیش‌فرض بازنشانی شدند.'
+          : 'Desktop download links reset to defaults.',
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to reset desktop download links.',
+      );
+    } finally {
+      setSavingDownloads(false);
     }
   };
 
@@ -704,6 +798,185 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
               </div>
             </div>
           </div>
+
+          {/* Desktop Installer Download Links Configuration Card */}
+          <form
+            onSubmit={handleSaveDesktopDownloads}
+            className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-[#f5f5f7] border border-[#d2d2d7]/70 flex items-center justify-center shrink-0">
+                  <Download className="w-5 h-5 text-[#1d1d1f]" />
+                </div>
+                <div>
+                  <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+                    {isFa
+                      ? 'لینک دانلود فایل‌های نصبی نسخه دسکتاپ'
+                      : 'Desktop Installer Download Links'}
+                  </h3>
+                  <p className="text-[12.5px] text-[#6e6e73] mt-0.5 leading-relaxed">
+                    {isFa
+                      ? 'لینک‌های زیر در صفحه دانلود نسخه دسکتاپ (برای کاربران رایگان و تنظیمات) نمایش داده می‌شوند. می‌توانید لینک مستقیم فایل‌ها روی سرور خودتان، S3 یا ریلیز گیت‌هاب را وارد کنید.'
+                      : 'Configured URLs appear across the Free Desktop download gate and Settings. Paste direct installer URLs (self-hosted, S3, CDN, or GitHub Releases).'}
+                  </p>
+                </div>
+              </div>
+              {overview.settings.resolvedDesktopDownloads?.releasesUrl && (
+                <a
+                  href={overview.settings.resolvedDesktopDownloads.releasesUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-[#0071e3] bg-[#0071e3]/10 rounded-full hover:bg-[#0071e3]/15 shrink-0"
+                >
+                  <span>{isFa ? 'مشاهده صفحه انتشارها' : 'Open Releases Page'}</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-[12px] font-medium text-[#424245] mb-1.5">
+                  {isFa ? 'نسخه نمایشی دسکتاپ' : 'Desktop Version'}
+                </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={dlVersion}
+                  onChange={(e) => setDlVersion(e.target.value)}
+                  placeholder={
+                    overview.settings.resolvedDesktopDownloads?.version || '1.0.0'
+                  }
+                  className="w-full px-3.5 py-2 text-[13px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-[12px] font-medium text-[#424245] mb-1.5">
+                  {isFa
+                    ? 'لینک صفحه انتشارها / دانلود کلی (GitHub Releases یا صفحه دانلود)'
+                    : 'Releases / Download Page URL'}
+                </label>
+                <input
+                  type="url"
+                  dir="ltr"
+                  value={dlReleasesUrl}
+                  onChange={(e) => setDlReleasesUrl(e.target.value)}
+                  placeholder="https://github.com/your-org/your-repo/releases/latest"
+                  className="w-full px-3.5 py-2 text-[13px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {[
+                {
+                  id: 'windowsUrl',
+                  label: isFa ? 'فایل نصبی ویندوز (Windows .exe / .msi)' : 'Windows Installer (.exe / .msi)',
+                  value: dlWindowsUrl,
+                  onChange: setDlWindowsUrl,
+                  resolved: overview.settings.resolvedDesktopDownloads?.windowsUrl,
+                  placeholder: 'https://.../Brandyar_1.0.0_x64-setup.exe',
+                },
+                {
+                  id: 'macArmUrl',
+                  label: isFa ? 'فایل نصبی مک اپل سیلیکون (macOS M1–M4 .dmg)' : 'macOS Apple Silicon (.dmg)',
+                  value: dlMacArmUrl,
+                  onChange: setDlMacArmUrl,
+                  resolved: overview.settings.resolvedDesktopDownloads?.macArmUrl,
+                  placeholder: 'https://.../Brandyar_1.0.0_aarch64.dmg',
+                },
+                {
+                  id: 'macIntelUrl',
+                  label: isFa ? 'فایل نصبی مک اینتل (macOS Intel .dmg)' : 'macOS Intel (.dmg)',
+                  value: dlMacIntelUrl,
+                  onChange: setDlMacIntelUrl,
+                  resolved: overview.settings.resolvedDesktopDownloads?.macIntelUrl,
+                  placeholder: 'https://.../Brandyar_1.0.0_x64.dmg',
+                },
+                {
+                  id: 'linuxUrl',
+                  label: isFa ? 'فایل نصبی لینوکس (Linux .AppImage / .deb)' : 'Linux Installer (.AppImage / .deb)',
+                  value: dlLinuxUrl,
+                  onChange: setDlLinuxUrl,
+                  resolved: overview.settings.resolvedDesktopDownloads?.linuxUrl,
+                  placeholder: 'https://.../Brandyar_1.0.0_amd64.AppImage',
+                },
+              ].map((field) => (
+                <div key={field.id} className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-[12px] font-medium text-[#424245]">
+                      {field.label}
+                    </label>
+                    {field.resolved && (
+                      <a
+                        href={field.resolved}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={field.resolved}
+                        className="inline-flex items-center gap-1 text-[11px] text-[#0071e3] hover:underline shrink-0"
+                      >
+                        <span>{isFa ? 'تست لینک' : 'Test'}</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+                  <input
+                    type="url"
+                    dir="ltr"
+                    value={field.value}
+                    onChange={(e) => field.onChange(e.target.value)}
+                    placeholder={field.placeholder}
+                    className="w-full px-3.5 py-2 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  />
+                  {!field.value && field.resolved && (
+                    <div
+                      dir="ltr"
+                      className="text-[11px] font-mono text-[#86868b] truncate px-1"
+                    >
+                      {isFa ? 'لینک فعال فعلی: ' : 'Active fallback: '}
+                      {field.resolved}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#f5f5f7]">
+              <p className="text-[11.5px] text-[#6e6e73] max-w-md">
+                {isFa
+                  ? 'نکته: اگر فقط لینک صفحه انتشارهای گیت‌هاب را وارد کنید و لینک هر سیستم‌عامل را خالی بگذارید، لینک فایل‌های ویندوز، مک و لینوکس به‌صورت خودکار از همان آدرس ساخته می‌شوند.'
+                  : 'Tip: If you only set a GitHub Releases URL and leave OS fields blank, direct installer URLs are automatically derived from it.'}
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={savingDownloads}
+                  onClick={() => void handleResetDesktopDownloads()}
+                  className="px-3.5 py-2 text-[12.5px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] bg-[#f5f5f7] rounded-full transition-colors disabled:opacity-50"
+                >
+                  {isFa ? 'بازنشانی پیش‌فرض' : 'Reset Defaults'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingDownloads}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-[12.5px] font-medium bg-[#0071e3] hover:bg-[#0077ed] text-white rounded-full transition-colors disabled:opacity-60"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>
+                    {savingDownloads
+                      ? isFa
+                        ? 'در حال ذخیره...'
+                        : 'Saving...'
+                      : isFa
+                        ? 'ذخیره لینک‌های دانلود'
+                        : 'Save Download Links'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </form>
 
           {/* Coolify & PostgreSQL Live Production Readiness Card */}
           <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5">

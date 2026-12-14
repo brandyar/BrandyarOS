@@ -16,6 +16,7 @@ import {
   maskCredentialPreview,
 } from './paymentGateways.ts';
 import {
+  getStoredDesktopDownloadLinks,
   getUserEffectiveSubscription,
   getUserWorkspaces,
   recordAuditLog,
@@ -772,28 +773,8 @@ function sanitizeSafeHttpUrl(raw: string | undefined, fallback: string): string 
   return fallback;
 }
 
-export function getDesktopDownloadLinks(): DesktopDownloadLinks {
-  const version = getAppVersion();
-  const baseDownloadUrl = sanitizeSafeHttpUrl(
-    process.env.BRANDYAR_DESKTOP_DOWNLOAD_BASE_URL,
-    'https://github.com/brandyar/brandyar-desktop/releases/latest/download',
-  );
-  const derivedReleasesUrl = baseDownloadUrl.endsWith('/download')
-    ? baseDownloadUrl.slice(0, -'/download'.length)
-    : baseDownloadUrl;
-  const releasesUrl = sanitizeSafeHttpUrl(
-    process.env.BRANDYAR_DESKTOP_RELEASES_URL,
-    derivedReleasesUrl,
-  );
-
-  return {
-    version,
-    releasesUrl,
-    windowsUrl: `${baseDownloadUrl}/Brandyar_${version}_x64-setup.exe`,
-    macArmUrl: `${baseDownloadUrl}/Brandyar_${version}_aarch64.dmg`,
-    macIntelUrl: `${baseDownloadUrl}/Brandyar_${version}_x64.dmg`,
-    linuxUrl: `${baseDownloadUrl}/Brandyar_${version}_amd64.AppImage`,
-  };
+export async function getDesktopDownloadLinks(): Promise<DesktopDownloadLinks> {
+  return getStoredDesktopDownloadLinks();
 }
 
 export async function activateOrganizationCloudTrial(
@@ -938,17 +919,19 @@ export async function activateOrganizationCloudTrial(
 }
 
 export async function getBillingCatalogForUser(auth: AuthContext) {
-  const [plans, gateways, subscription, myPayments] = await Promise.all([
-    listSubscriptionPlans({ activeOnly: true }),
-    listPlatformPaymentGateways(),
-    getUserEffectiveSubscription(auth.userId, auth.organizationId),
-    db
-      .select()
-      .from(subscriptionPayments)
-      .where(eq(subscriptionPayments.userId, auth.userId))
-      .orderBy(desc(subscriptionPayments.createdAt))
-      .limit(20),
-  ]);
+  const [plans, gateways, subscription, myPayments, desktopDownloadLinks] =
+    await Promise.all([
+      listSubscriptionPlans({ activeOnly: true }),
+      listPlatformPaymentGateways(),
+      getUserEffectiveSubscription(auth.userId, auth.organizationId),
+      db
+        .select()
+        .from(subscriptionPayments)
+        .where(eq(subscriptionPayments.userId, auth.userId))
+        .orderBy(desc(subscriptionPayments.createdAt))
+        .limit(20),
+      getDesktopDownloadLinks(),
+    ]);
 
   return {
     plans,
@@ -963,7 +946,7 @@ export async function getBillingCatalogForUser(auth: AuthContext) {
         supportedCurrencies: g.supportedCurrencies,
       })),
     subscription,
-    desktopDownloadLinks: getDesktopDownloadLinks(),
+    desktopDownloadLinks,
     payments: myPayments.map((p) => ({
       id: p.id,
       userId: p.userId,

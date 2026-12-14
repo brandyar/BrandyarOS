@@ -158,8 +158,10 @@ const SCHEMA_STATEMENTS: string[] = [
     deployment_mode TEXT NOT NULL DEFAULT 'self_hosted',
     allow_public_registration BOOLEAN NOT NULL DEFAULT TRUE,
     invite_delivery_mode TEXT NOT NULL DEFAULT 'link_only',
+    desktop_downloads JSONB NOT NULL DEFAULT '{}'::jsonb,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );`,
+  `ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS desktop_downloads JSONB NOT NULL DEFAULT '{}'::jsonb;`,
   `INSERT INTO platform_settings (id) VALUES ('default') ON CONFLICT (id) DO NOTHING;`,
   `CREATE TABLE IF NOT EXISTS platform_languages (
     code TEXT PRIMARY KEY,
