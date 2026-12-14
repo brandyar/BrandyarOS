@@ -666,6 +666,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
           req.auth!,
           parsed.data,
           getClientIp(req),
+          getOriginUrl(req),
         );
         res.status(201).json(result);
       } catch (err) {

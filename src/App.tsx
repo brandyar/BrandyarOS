@@ -3,6 +3,11 @@ import { CheckCircle2, Cloud, CloudDownload, Loader2, Trash2, X } from 'lucide-r
 import { CascadeBanner } from './components/CascadeBanner';
 import { CommandPalette } from './components/CommandPalette';
 import { DesktopUpdateBanner } from './components/DesktopUpdateBanner';
+import {
+  PublicLegalPage,
+  resolveLegalSlugFromLocation,
+  type LegalPageSlug,
+} from './components/PublicLegalPage';
 import { Sidebar } from './components/Sidebar';
 import { TopBar, type QuickCreateTarget } from './components/TopBar';
 import {
@@ -231,6 +236,17 @@ function BrandyarShell() {
       return null;
     }
   });
+  const [publicLegalSlug, setPublicLegalSlug] = useState<LegalPageSlug | null>(
+    () => resolveLegalSlugFromLocation(),
+  );
+
+  useEffect(() => {
+    const syncLegalFromLocation = () => {
+      setPublicLegalSlug(resolveLegalSlugFromLocation());
+    };
+    window.addEventListener('popstate', syncLegalFromLocation);
+    return () => window.removeEventListener('popstate', syncLegalFromLocation);
+  }, []);
   const [billingBanner, setBillingBanner] = useState<{
     status: 'paid' | 'failed';
     message: string;
@@ -270,7 +286,8 @@ function BrandyarShell() {
       publicPortalToken ||
       publicLeadSlug ||
       publicPaymentSimId ||
-      subPaySimId
+      subPaySimId ||
+      publicLegalSlug
     ) {
       return;
     }
@@ -618,6 +635,17 @@ function BrandyarShell() {
           onBackToLogin={exitPublicViews}
         />
       </Suspense>
+    );
+  }
+
+  if (publicLegalSlug) {
+    return (
+      <PublicLegalPage
+        slug={publicLegalSlug}
+        initialLocale={locale}
+        onNavigateSlug={(next) => setPublicLegalSlug(next)}
+        onBackToApp={() => setPublicLegalSlug(null)}
+      />
     );
   }
 

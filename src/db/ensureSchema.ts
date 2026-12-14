@@ -1344,6 +1344,28 @@ const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_sub_payments_user ON subscription_payments(user_id);`,
   `CREATE INDEX IF NOT EXISTS idx_sub_payments_created ON subscription_payments(created_at DESC);`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_sub_payments_authority ON subscription_payments(authority);`,
+
+  `CREATE TABLE IF NOT EXISTS platform_email_settings (
+    id TEXT PRIMARY KEY,
+    enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    provider TEXT NOT NULL DEFAULT 'sender',
+    from_name TEXT NOT NULL DEFAULT 'Brandyar',
+    from_email TEXT NOT NULL DEFAULT '',
+    reply_to_email TEXT,
+    api_key_enc TEXT,
+    api_key_preview TEXT,
+    smtp_host TEXT,
+    smtp_port INTEGER NOT NULL DEFAULT 587,
+    smtp_secure BOOLEAN NOT NULL DEFAULT FALSE,
+    smtp_user TEXT,
+    smtp_pass_enc TEXT,
+    smtp_pass_preview TEXT,
+    last_tested_at TIMESTAMPTZ,
+    last_test_status TEXT,
+    last_test_message TEXT,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );`,
+  `INSERT INTO platform_email_settings (id) VALUES ('default') ON CONFLICT (id) DO NOTHING;`,
 ];
 
 export function ensureDatabaseSchema(): Promise<void> {

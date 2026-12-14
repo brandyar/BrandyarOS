@@ -852,6 +852,33 @@ export function AuthScreen() {
             </form>
           )}
         </div>
+
+        <footer className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[12px] text-[#6e6e73]">
+          {(
+            [
+              { slug: 'terms', fa: 'قوانین و مقررات', en: 'Terms of Service' },
+              { slug: 'privacy', fa: 'حریم خصوصی', en: 'Privacy Policy' },
+              { slug: 'contact', fa: 'تماس با ما', en: 'Contact' },
+            ] as const
+          ).map((item) => (
+            <a
+              key={item.slug}
+              href={`/${item.slug}`}
+              onClick={(e) => {
+                e.preventDefault();
+                try {
+                  window.history.pushState({}, '', `/${item.slug}`);
+                  window.dispatchEvent(new PopStateEvent('popstate'));
+                } catch {
+                  window.location.href = `/${item.slug}`;
+                }
+              }}
+              className="hover:text-[#0071e3] transition-colors"
+            >
+              {authLocale === 'fa' ? item.fa : item.en}
+            </a>
+          ))}
+        </footer>
       </div>
     </div>
   );

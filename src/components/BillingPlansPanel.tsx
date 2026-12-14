@@ -615,6 +615,39 @@ export function BillingPlansPanel() {
           </div>
         </div>
       )}
+      <div className="pt-2 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6e6e73]">
+        <span>
+          {isFa
+            ? 'پرداخت اشتراک به معنای پذیرش قوانین استفاده و سیاست حریم خصوصی برندیار است.'
+            : 'By subscribing, you agree to Brandyar Terms of Service and Privacy Policy.'}
+        </span>
+        <div className="flex items-center gap-3.5">
+          {(
+            [
+              { slug: 'terms', fa: 'قوانین و مقررات', en: 'Terms' },
+              { slug: 'privacy', fa: 'حریم خصوصی', en: 'Privacy' },
+              { slug: 'contact', fa: 'پشتیبانی', en: 'Contact' },
+            ] as const
+          ).map((item) => (
+            <a
+              key={item.slug}
+              href={`/${item.slug}`}
+              onClick={(e) => {
+                e.preventDefault();
+                try {
+                  window.history.pushState({}, '', `/${item.slug}`);
+                  window.dispatchEvent(new PopStateEvent('popstate'));
+                } catch {
+                  window.location.href = `/${item.slug}`;
+                }
+              }}
+              className="text-[#0071e3] hover:underline"
+            >
+              {isFa ? item.fa : item.en}
+            </a>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

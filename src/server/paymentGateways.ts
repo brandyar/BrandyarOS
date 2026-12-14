@@ -1,11 +1,10 @@
 import crypto from 'node:crypto';
 import type { CurrencyCode, PaymentGatewayProvider } from '../types/os.ts';
+import { getSessionSecret } from './sessionSecret.ts';
 
-// Stable AES-256-GCM encryption key derived from server-only SESSION_SECRET (with ephemeral fallback for local dev)
-const FALLBACK_KEY_SEED = crypto.randomBytes(32).toString('hex');
-
+// Stable AES-256-GCM encryption key derived from the shared server-only SESSION_SECRET
 function getEncryptionKey(): Buffer {
-  const secret = process.env.SESSION_SECRET?.trim() || FALLBACK_KEY_SEED;
+  const secret = getSessionSecret();
   return crypto.createHash('sha256').update(`brandyar-pg-v1:${secret}`).digest();
 }
 

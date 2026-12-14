@@ -1643,3 +1643,84 @@ export function apiDeleteWorkspaceMedia(token: string, storageKey: string) {
   });
 }
 
+// --- Platform Super Admin Transactional Email Delivery ---
+
+export type PlatformEmailProvider = 'sender' | 'resend' | 'brevo' | 'smtp';
+
+export interface PlatformEmailSettingsView {
+  enabled: boolean;
+  provider: PlatformEmailProvider;
+  fromName: string;
+  fromEmail: string;
+  replyToEmail: string;
+  hasApiKey: boolean;
+  apiKeyPreview: string | null;
+  apiKeySource: 'database' | 'env' | 'none';
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+  smtpUser: string;
+  hasSmtpPass: boolean;
+  smtpPassPreview: string | null;
+  smtpPassSource: 'database' | 'env' | 'none';
+  lastTestedAt: string | null;
+  lastTestStatus: 'ok' | 'error' | null;
+  lastTestMessage: string | null;
+  updatedAt: string;
+}
+
+export interface UpdatePlatformEmailSettingsPayload {
+  enabled?: boolean;
+  provider?: PlatformEmailProvider;
+  fromName?: string;
+  fromEmail?: string;
+  replyToEmail?: string | null;
+  apiKey?: string;
+  clearApiKey?: boolean;
+  smtpHost?: string | null;
+  smtpPort?: number;
+  smtpSecure?: boolean;
+  smtpUser?: string | null;
+  smtpPass?: string;
+  clearSmtpPass?: boolean;
+}
+
+export function apiGetPlatformEmailSettings(token: string) {
+  return apiRequest<{ settings: PlatformEmailSettingsView }>(
+    '/api/platform/email',
+    {
+      method: 'GET',
+      token,
+    },
+  );
+}
+
+export function apiUpdatePlatformEmailSettings(
+  token: string,
+  payload: UpdatePlatformEmailSettingsPayload,
+) {
+  return apiRequest<{ settings: PlatformEmailSettingsView }>(
+    '/api/platform/email',
+    {
+      method: 'PATCH',
+      token,
+      body: payload,
+    },
+  );
+}
+
+export function apiSendPlatformTestEmail(token: string, toEmail: string) {
+  return apiRequest<{
+    ok: boolean;
+    provider: PlatformEmailProvider;
+    messageId?: string;
+    error?: string;
+    settings: PlatformEmailSettingsView;
+  }>('/api/platform/email/test', {
+    method: 'POST',
+    token,
+    body: { toEmail },
+  });
+}
+
+

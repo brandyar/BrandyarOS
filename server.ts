@@ -21,6 +21,7 @@ import {
   isLanSharingEnabled,
   setLanToggleController,
 } from './src/server/edition.ts';
+import { assertProductionSessionSecret } from './src/server/sessionSecret.ts';
 import { IS_PROD, SERVER_PORT } from './src/server/routes/shared.ts';
 import { registerAuthRoutes } from './src/server/routes/authRoutes.ts';
 import { registerCrmSalesRoutes } from './src/server/routes/crmSalesRoutes.ts';
@@ -39,8 +40,45 @@ import { registerMediaRoutes } from './src/server/routes/mediaRoutes.ts';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 async function startServer() {
+  // Fail fast in Cloud / Self-Hosted Production if SESSION_SECRET is missing or weak
+  assertProductionSessionSecret();
+
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
+
+  // Global HTTP security headers (iframe-safe for previews and compatible with payment redirects)
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader(
+      'Permissions-Policy',
+      'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+    );
+    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    if (IS_PROD && (req.secure || forwardedProto === 'https')) {
+      res.setHeader(
+        'Strict-Transport-Security',
+        'max-age=31536000; includeSubDomains',
+      );
+    }
+
+    // Prevent browsers or intermediate proxies from caching private/dynamic API JSON responses
+    if (
+      req.path.startsWith('/api/') &&
+      !req.path.startsWith('/api/public/media/')
+    ) {
+      res.setHeader('Cache-Control', 'no-store');
+    }
+
+    next();
+  });
 
   // In Desktop edition, immediately enforce loopback-only access whenever LAN sharing is OFF.
   if (isDesktopEdition()) {
@@ -254,14 +292,48 @@ async function startServer() {
     });
   }
 
-  if (IS_PROD) {
-    const secretLen = process.env.SESSION_SECRET?.trim().length ?? 0;
-    if (secretLen < 24) {
-      console.warn(
-        '[security] SESSION_SECRET is missing or shorter than 24 characters. Set a strong random secret in Coolify environment variables so sessions persist across container restarts.',
-      );
-    }
-  }
+  // Clean JSON 404 for unknown /api/* endpoints
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  // Global Express error handler: handles malformed/oversized payloads and hides internal stack traces
+  app.use(
+    (
+      err: unknown,
+      _req: express.Request,
+      res: express.Response,
+      next: express.NextFunction,
+    ) => {
+      if (res.headersSent) {
+        next(err);
+        return;
+      }
+
+      const errObj = err as {
+        type?: string;
+        status?: number;
+        statusCode?: number;
+        message?: string;
+      };
+
+      if (errObj?.type === 'entity.too.large' || errObj?.status === 413) {
+        res.status(413).json({ error: 'Request payload exceeds size limit.' });
+        return;
+      }
+
+      if (
+        errObj?.type === 'entity.parse.failed' ||
+        (err instanceof SyntaxError && errObj?.status === 400)
+      ) {
+        res.status(400).json({ error: 'Invalid JSON request payload.' });
+        return;
+      }
+
+      console.error('[server] Unhandled request error:', err);
+      res.status(500).json({ error: 'Internal server error.' });
+    },
+  );
 
   const bindHost = getServerBindHost();
   const primaryBoundAllInterfaces = bindHost === '0.0.0.0' || bindHost === '::';

@@ -16,8 +16,8 @@ import {
   type PermissionKey,
   type WorkspaceRole,
 } from './rbac.ts';
+import { getSessionSecret } from './sessionSecret.ts';
 
-const FALLBACK_SESSION_KEY = crypto.randomBytes(32).toString('hex');
 const SESSION_TTL_DAYS = 30;
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * SESSION_TTL_DAYS; // 30 days sliding window
 const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * SESSION_TTL_DAYS;
@@ -184,9 +184,7 @@ export async function resolveEffectiveWorkspacePermissions(
 }
 
 function getSigningKey(): string {
-  return process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16
-    ? process.env.SESSION_SECRET.trim()
-    : FALLBACK_SESSION_KEY;
+  return getSessionSecret();
 }
 
 export function hashPassword(password: string): string {

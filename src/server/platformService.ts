@@ -29,6 +29,8 @@ import {
   type WorkspaceRole,
 } from './rbac.ts';
 import { getWorkspaceState, seedWorkspaceData } from './workspaceService.ts';
+import { sendWorkspaceInviteEmail } from './emailService.ts';
+import { getSessionSecretStatus } from './sessionSecret.ts';
 import {
   CLOUD_ONLY_MODULES,
   getAppVersion,
@@ -708,6 +710,7 @@ export async function createWorkspaceInvitation(
   auth: AuthContext,
   input: { email: string; role: WorkspaceRole },
   ipAddress?: string | null,
+  originUrl?: string,
 ) {
   if (!canAssignRole(auth.role, input.role)) {
     throw new Error('You cannot assign a role higher than or equal to Owner.');
@@ -778,11 +781,32 @@ export async function createWorkspaceInvitation(
     ipAddress,
   });
 
+  let emailDelivered = false;
+  const base = (originUrl || process.env.APP_URL || '').trim().replace(/\/$/, '');
+  if (base) {
+    const [wsRow] = await db
+      .select({ nameFa: workspaces.nameFa, nameEn: workspaces.nameEn })
+      .from(workspaces)
+      .where(eq(workspaces.id, auth.workspaceId))
+      .limit(1);
+    const workspaceName = wsRow?.nameFa || wsRow?.nameEn || 'Brandyar';
+    const inviteUrl = `${base}/?invite=${encodeURIComponent(rawToken)}`;
+    const mailRes = await sendWorkspaceInviteEmail({
+      toEmail: normalizedEmail,
+      inviterName: auth.fullName,
+      workspaceName,
+      roleLabel: input.role,
+      inviteUrl,
+    }).catch(() => ({ delivered: false }));
+    emailDelivered = mailRes.delivered;
+  }
+
   const governance = await getWorkspaceGovernance(auth.workspaceId);
   return {
     inviteToken: rawToken,
     inviteEmail: normalizedEmail,
     inviteRole: input.role,
+    emailDelivered,
     governance,
   };
 }
@@ -1738,6 +1762,7 @@ export async function adminProvisionOrganization(
     includeDemoData?: boolean;
   },
   ipAddress?: string | null,
+  originUrl?: string,
 ) {
   const orgId = uid('org');
   const workspaceId = uid('ws');
@@ -1798,10 +1823,25 @@ export async function adminProvisionOrganization(
     ipAddress,
   });
 
+  let emailDelivered = false;
+  const base = (originUrl || process.env.APP_URL || '').trim().replace(/\/$/, '');
+  if (base) {
+    const inviteUrl = `${base}/?invite=${encodeURIComponent(rawToken)}`;
+    const mailRes = await sendWorkspaceInviteEmail({
+      toEmail: normalizedEmail,
+      inviterName: auth.fullName,
+      workspaceName: input.workspaceName,
+      roleLabel: 'owner',
+      inviteUrl,
+    }).catch(() => ({ delivered: false }));
+    emailDelivered = mailRes.delivered;
+  }
+
   const overview = await getPlatformAdminOverview();
   return {
     inviteToken: rawToken,
     ownerEmail: normalizedEmail,
+    emailDelivered,
     overview,
   };
 }
@@ -1855,7 +1895,7 @@ export async function getPlatformReadinessReport(): Promise<PlatformReadinessRep
     dbConnected = false;
   }
 
-  const sessionSecret = process.env.SESSION_SECRET?.trim() ?? '';
+  const sessionStatus = getSessionSecretStatus();
   const appUrl = process.env.APP_URL?.trim() ?? '';
 
   const requestedDriver = (process.env.STORAGE_DRIVER || 'local')
@@ -1890,8 +1930,8 @@ export async function getPlatformReadinessReport(): Promise<PlatformReadinessRep
       pgVectorVersion,
     },
     security: {
-      sessionSecretConfigured: sessionSecret.length > 0,
-      sessionSecretStrong: sessionSecret.length >= 24,
+      sessionSecretConfigured: sessionStatus.configured,
+      sessionSecretStrong: sessionStatus.strong,
       appUrlConfigured: appUrl.length > 0,
       appUrlHttps: appUrl.toLowerCase().startsWith('https://'),
     },

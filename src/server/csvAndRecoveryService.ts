@@ -20,6 +20,7 @@ import {
 } from '../db/schema.ts';
 import type { CsvImportResult } from '../types/os.ts';
 import { hashPassword, hashToken, type AuthContext } from './auth.ts';
+import { sendPasswordResetEmail } from './emailService.ts';
 import { recordAuditLog } from './platformService.ts';
 import { hasPermission } from './rbac.ts';
 
@@ -110,11 +111,19 @@ export async function issuePasswordResetLinkForMember(
   });
 
   const base = originUrl.replace(/\/$/, '');
+  const url = `${base}/?reset=${encodeURIComponent(rawToken)}`;
+  const mailResult = await sendPasswordResetEmail({
+    toEmail: row.email,
+    toName: row.fullName,
+    resetUrl: url,
+  }).catch(() => ({ delivered: false }));
+
   return {
     email: row.email,
     fullName: row.fullName,
     resetToken: rawToken,
-    url: `${base}/?reset=${encodeURIComponent(rawToken)}`,
+    url,
+    emailDelivered: mailResult.delivered,
     expiresAt: expiresAt.toISOString(),
   };
 }
@@ -155,11 +164,19 @@ export async function issuePasswordResetLinkAdmin(
   });
 
   const base = originUrl.replace(/\/$/, '');
+  const url = `${base}/?reset=${encodeURIComponent(rawToken)}`;
+  const mailResult = await sendPasswordResetEmail({
+    toEmail: targetUser.email,
+    toName: targetUser.fullName,
+    resetUrl: url,
+  }).catch(() => ({ delivered: false }));
+
   return {
     email: targetUser.email,
     fullName: targetUser.fullName,
     resetToken: rawToken,
-    url: `${base}/?reset=${encodeURIComponent(rawToken)}`,
+    url,
+    emailDelivered: mailResult.delivered,
     expiresAt: expiresAt.toISOString(),
   };
 }
@@ -167,16 +184,33 @@ export async function issuePasswordResetLinkAdmin(
 export async function requestPublicPasswordReset(
   email: string,
   ipAddress: string | null,
+  originUrl?: string,
 ): Promise<{ ok: true }> {
   const normalized = email.trim().toLowerCase();
   const [target] = await db
-    .select({ id: users.id, email: users.email, status: users.status })
+    .select({
+      id: users.id,
+      email: users.email,
+      fullName: users.fullName,
+      status: users.status,
+    })
     .from(users)
     .where(eq(users.email, normalized))
     .limit(1);
 
   if (target && target.status === 'active') {
-    await createResetTokenForUserId(target.id, null);
+    const { rawToken } = await createResetTokenForUserId(target.id, null);
+    const base = (originUrl || process.env.APP_URL || '').trim().replace(/\/$/, '');
+    let emailDelivered = false;
+    if (base) {
+      const resetUrl = `${base}/?reset=${encodeURIComponent(rawToken)}`;
+      const mailResult = await sendPasswordResetEmail({
+        toEmail: target.email,
+        toName: target.fullName,
+        resetUrl,
+      }).catch(() => ({ delivered: false }));
+      emailDelivered = mailResult.delivered;
+    }
     await recordAuditLog({
       actorUserId: target.id,
       actorEmail: target.email,
@@ -184,6 +218,7 @@ export async function requestPublicPasswordReset(
       action: 'auth.password_reset.requested',
       entityType: 'user',
       entityId: target.id,
+      afterJson: { emailDelivered },
       ipAddress,
     });
   }

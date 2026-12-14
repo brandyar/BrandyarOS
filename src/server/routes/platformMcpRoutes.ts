@@ -34,6 +34,11 @@ import {
   type JsonRpcResponse,
 } from '../mcpService.ts';
 import { issuePasswordResetLinkAdmin } from '../csvAndRecoveryService.ts';
+import {
+  getPlatformEmailSettings,
+  sendPlatformTestEmail,
+  updatePlatformEmailSettings,
+} from '../emailService.ts';
 import type { PermissionKey } from '../../types/os.ts';
 import { getClientIp, getOriginUrl } from './shared.ts';
 
@@ -58,6 +63,41 @@ const platformSettingsSchema = z.object({
   deploymentMode: z.enum(['self_hosted', 'cloud']).optional(),
   allowPublicRegistration: z.boolean().optional(),
   inviteDeliveryMode: z.enum(['link_only', 'smtp_optional']).optional(),
+});
+
+const platformEmailSettingsSchema = z.object({
+  enabled: z.boolean().optional(),
+  provider: z.enum(['sender', 'resend', 'brevo', 'smtp']).optional(),
+  fromName: z.string().trim().min(1).max(120).optional(),
+  fromEmail: z
+    .string()
+    .trim()
+    .max(180)
+    .refine((v) => v === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), {
+      message: 'Invalid sender email address.',
+    })
+    .optional(),
+  replyToEmail: z
+    .string()
+    .trim()
+    .max(180)
+    .refine((v) => v === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), {
+      message: 'Invalid reply-to email address.',
+    })
+    .nullable()
+    .optional(),
+  apiKey: z.string().trim().max(500).optional(),
+  clearApiKey: z.boolean().optional(),
+  smtpHost: z.string().trim().max(253).nullable().optional(),
+  smtpPort: z.number().int().min(1).max(65535).optional(),
+  smtpSecure: z.boolean().optional(),
+  smtpUser: z.string().trim().max(180).nullable().optional(),
+  smtpPass: z.string().max(300).optional(),
+  clearSmtpPass: z.boolean().optional(),
+});
+
+const platformTestEmailSchema = z.object({
+  toEmail: z.string().trim().email().max(180),
 });
 
 const platformUserUpdateSchema = z.object({
@@ -442,6 +482,7 @@ export function registerPlatformMcpRoutes(app: express.Express) {
           req.auth!,
           parsed.data,
           getClientIp(req),
+          getOriginUrl(req),
         );
         res.status(201).json(result);
       } catch (err) {
@@ -564,6 +605,78 @@ export function registerPlatformMcpRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to delete language.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  // --- Platform Super Admin Transactional Email Settings (Sender / Resend / Brevo / SMTP) ---
+  app.get(
+    '/api/platform/email',
+    requireAuth,
+    requirePlatformAdmin,
+    async (_req, res) => {
+      try {
+        const settings = await getPlatformEmailSettings();
+        res.json({ settings });
+      } catch (err) {
+        console.error('Load platform email settings error:', err);
+        res.status(500).json({ error: 'Failed to load email service settings.' });
+      }
+    },
+  );
+
+  app.patch(
+    '/api/platform/email',
+    requireAuth,
+    requirePlatformAdmin,
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = platformEmailSettingsSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error:
+            parsed.error.issues[0]?.message ||
+            'Invalid email service settings payload.',
+        });
+        return;
+      }
+      try {
+        const settings = await updatePlatformEmailSettings(
+          req.auth!,
+          parsed.data,
+          getClientIp(req),
+        );
+        res.json({ settings });
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Failed to save email service settings.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/platform/email/test',
+    requireAuth,
+    requirePlatformAdmin,
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = platformTestEmailSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Please enter a valid recipient email address.' });
+        return;
+      }
+      try {
+        const result = await sendPlatformTestEmail(
+          req.auth!,
+          parsed.data.toEmail,
+          getClientIp(req),
+        );
+        res.json(result);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to send test email.';
         res.status(400).json({ error: msg });
       }
     },

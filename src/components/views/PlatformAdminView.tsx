@@ -31,6 +31,7 @@ import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { PlatformTab } from '../../lib/navigation';
 import { PlatformLanguagesTab } from './PlatformLanguagesTab';
 import { PlatformPlansGatewaysPanel } from './PlatformPlansGatewaysPanel';
+import { PlatformEmailTab } from './PlatformEmailTab';
 
 interface PlatformAdminViewProps {
   activeTab?: PlatformTab;
@@ -570,6 +571,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
             {
               policies: 'platformTabPolicies',
               subscriptions: 'platformTabSubscriptions',
+              email: 'platformTabEmail',
               organizations: 'platformTabOrganizations',
               users: 'platformTabUsers',
               languages: 'platformTabLanguages',
@@ -1593,6 +1595,8 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
       )}
 
       {/* Tab 5: Languages & Translation Studio */}
+      {tab === 'email' && <PlatformEmailTab />}
+
       {tab === 'languages' && <PlatformLanguagesTab />}
 
       {/* Tab 6: Global Audit */}

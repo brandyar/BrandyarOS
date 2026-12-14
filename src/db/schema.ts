@@ -2073,3 +2073,25 @@ export const subscriptionPayments = pgTable(
     uniqueIndex('uq_sub_payments_authority').on(table.authority),
   ],
 );
+
+export const platformEmailSettings = pgTable('platform_email_settings', {
+  id: text('id').primaryKey(), // singleton row 'default'
+  enabled: boolean('enabled').notNull().default(false),
+  provider: text('provider').notNull().default('sender'), // 'sender' | 'resend' | 'brevo' | 'smtp'
+  fromName: text('from_name').notNull().default('Brandyar'),
+  fromEmail: text('from_email').notNull().default(''),
+  replyToEmail: text('reply_to_email'),
+  apiKeyEnc: text('api_key_enc'),
+  apiKeyPreview: text('api_key_preview'),
+  smtpHost: text('smtp_host'),
+  smtpPort: integer('smtp_port').notNull().default(587),
+  smtpSecure: boolean('smtp_secure').notNull().default(false),
+  smtpUser: text('smtp_user'),
+  smtpPassEnc: text('smtp_pass_enc'),
+  smtpPassPreview: text('smtp_pass_preview'),
+  lastTestedAt: timestamp('last_tested_at', { withTimezone: true }),
+  lastTestStatus: text('last_test_status'), // 'ok' | 'error'
+  lastTestMessage: text('last_test_message'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+

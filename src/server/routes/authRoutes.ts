@@ -49,6 +49,7 @@ import {
 import { getWorkspaceState } from '../workspaceService.ts';
 import {
   getClientIp,
+  getOriginUrl,
   getUserAgent,
   inviteRateLimit,
   loginRateLimit,
@@ -700,7 +701,11 @@ export function registerAuthRoutes(app: express.Express): void {
       return;
     }
     try {
-      const result = await requestPublicPasswordReset(parsed.data.email, getClientIp(req));
+      const result = await requestPublicPasswordReset(
+        parsed.data.email,
+        getClientIp(req),
+        getOriginUrl(req),
+      );
       res.json(result);
     } catch {
       res.json({ ok: true });

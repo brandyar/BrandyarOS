@@ -639,6 +639,7 @@ export const UI_STRINGS = {
     platformTabOrganizations: 'سازمان‌ها',
     platformTabUsers: 'کاربران',
     platformTabLanguages: 'زبان‌ها',
+    platformTabEmail: 'سرویس ایمیل',
     platformTabAudit: 'لاگ سراسری',
     policyDeploymentTitle: 'حالت استقرار سرور',
     policyDeploymentDesc:
@@ -2620,6 +2621,7 @@ export const UI_STRINGS = {
     platformTabOrganizations: 'Organizations',
     platformTabUsers: 'Users',
     platformTabLanguages: 'Languages',
+    platformTabEmail: 'Email Delivery',
     platformTabAudit: 'Audit Log',
     policyDeploymentTitle: 'Deployment Mode',
     policyDeploymentDesc:
