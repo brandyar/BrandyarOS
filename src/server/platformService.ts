@@ -1,10 +1,14 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { and, asc, desc, eq, gt } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, sql } from 'drizzle-orm';
 import { db, getPool } from '../db/index.ts';
 import {
+  activities,
   auditLogs,
+  employees,
+  hrCustomRoles,
+  hrDepartments,
   invitations,
   memberships,
   organizations,
@@ -12,12 +16,14 @@ import {
   sessions,
   subscriptionPlans,
   users,
+  workspaceModules,
   workspaces,
 } from '../db/schema.ts';
 import {
   createSession,
   hashPassword,
   hashToken,
+  resolveEffectiveWorkspacePermissions,
   setSessionActiveWorkspace,
   verifyPassword,
   type AuthContext,
@@ -512,9 +518,10 @@ export async function switchUserActiveWorkspace(
   });
 
   const role = mem.role as WorkspaceRole;
-  const [state, availableWorkspaces] = await Promise.all([
+  const [state, availableWorkspaces, permissions] = await Promise.all([
     getWorkspaceState(targetWorkspaceId),
     getUserWorkspaces(auth.userId),
+    resolveEffectiveWorkspacePermissions(targetWorkspaceId, auth.email, role),
   ]);
 
   return {
@@ -523,7 +530,7 @@ export async function switchUserActiveWorkspace(
       email: auth.email,
       fullName: auth.fullName,
       role,
-      permissions: getPermissionsForRole(role),
+      permissions,
       isPlatformAdmin: auth.isPlatformAdmin,
     },
     workspaces: availableWorkspaces,
@@ -546,35 +553,66 @@ export async function getWorkspaceGovernance(workspaceId: string) {
         .limit(1)
     : [];
 
-  const [memberRows, inviteRows, auditRows] = await Promise.all([
-    db
-      .select({
-        membershipId: memberships.id,
-        userId: users.id,
-        fullName: users.fullName,
-        email: users.email,
-        role: memberships.role,
-        status: memberships.status,
-        isPlatformAdmin: users.isPlatformAdmin,
-        joinedAt: memberships.createdAt,
-      })
-      .from(memberships)
-      .innerJoin(users, eq(memberships.userId, users.id))
-      .where(eq(memberships.workspaceId, workspaceId))
-      .orderBy(asc(memberships.createdAt)),
-    db
-      .select()
-      .from(invitations)
-      .where(eq(invitations.workspaceId, workspaceId))
-      .orderBy(desc(invitations.createdAt))
-      .limit(30),
-    db
-      .select()
-      .from(auditLogs)
-      .where(eq(auditLogs.workspaceId, workspaceId))
-      .orderBy(desc(auditLogs.createdAt))
-      .limit(50),
-  ]);
+  const [memberRows, inviteRows, auditRows, employeeRows, customRoleRows] =
+    await Promise.all([
+      db
+        .select({
+          membershipId: memberships.id,
+          userId: users.id,
+          fullName: users.fullName,
+          email: users.email,
+          role: memberships.role,
+          status: memberships.status,
+          isPlatformAdmin: users.isPlatformAdmin,
+          joinedAt: memberships.createdAt,
+        })
+        .from(memberships)
+        .innerJoin(users, eq(memberships.userId, users.id))
+        .where(eq(memberships.workspaceId, workspaceId))
+        .orderBy(asc(memberships.createdAt)),
+      db
+        .select()
+        .from(invitations)
+        .where(eq(invitations.workspaceId, workspaceId))
+        .orderBy(desc(invitations.createdAt))
+        .limit(30),
+      db
+        .select()
+        .from(auditLogs)
+        .where(eq(auditLogs.workspaceId, workspaceId))
+        .orderBy(desc(auditLogs.createdAt))
+        .limit(50),
+      db
+        .select({
+          id: employees.id,
+          employeeCode: employees.employeeCode,
+          email: employees.email,
+          roleFa: employees.roleFa,
+          roleEn: employees.roleEn,
+          departmentFa: employees.departmentFa,
+          departmentEn: employees.departmentEn,
+          status: employees.status,
+          customRoleId: employees.customRoleId,
+          customPermissions: employees.customPermissions,
+        })
+        .from(employees)
+        .where(eq(employees.workspaceId, workspaceId)),
+      db
+        .select({
+          id: hrCustomRoles.id,
+          nameFa: hrCustomRoles.nameFa,
+          nameEn: hrCustomRoles.nameEn,
+          permissions: hrCustomRoles.permissions,
+        })
+        .from(hrCustomRoles)
+        .where(eq(hrCustomRoles.workspaceId, workspaceId)),
+    ]);
+
+  const customRoleMap = new Map(customRoleRows.map((r) => [r.id, r]));
+  const employeeByEmail = new Map<string, (typeof employeeRows)[number]>();
+  for (const emp of employeeRows) {
+    employeeByEmail.set(emp.email.trim().toLowerCase(), emp);
+  }
 
   return {
     organization: orgRow
@@ -586,25 +624,56 @@ export async function getWorkspaceGovernance(workspaceId: string) {
           status: orgRow.status,
         }
       : null,
-    members: memberRows.map((m) => ({
-      membershipId: m.membershipId,
-      userId: m.userId,
-      fullName: m.fullName,
-      email: m.email,
-      role: m.role as WorkspaceRole,
-      status: m.status as 'active' | 'suspended',
-      isPlatformAdmin: m.isPlatformAdmin,
-      joinedAt: m.joinedAt.toISOString(),
-    })),
-    invitations: inviteRows.map((inv) => ({
-      id: inv.id,
-      email: inv.email,
-      role: inv.role as WorkspaceRole,
-      tokenHint: inv.tokenHint,
-      status: inv.status as 'pending' | 'accepted' | 'revoked',
-      expiresAt: inv.expiresAt.toISOString(),
-      createdAt: inv.createdAt.toISOString(),
-    })),
+    members: memberRows.map((m) => {
+      const emp = employeeByEmail.get(m.email.trim().toLowerCase());
+      const customRole = emp?.customRoleId
+        ? customRoleMap.get(emp.customRoleId)
+        : undefined;
+      const directPermCount = Array.isArray(emp?.customPermissions)
+        ? emp.customPermissions.length
+        : 0;
+      const rolePermCount = Array.isArray(customRole?.permissions)
+        ? customRole.permissions.length
+        : 0;
+      return {
+        membershipId: m.membershipId,
+        userId: m.userId,
+        fullName: m.fullName,
+        email: m.email,
+        role: m.role as WorkspaceRole,
+        status: m.status as 'active' | 'suspended',
+        isPlatformAdmin: m.isPlatformAdmin,
+        joinedAt: m.joinedAt.toISOString(),
+        hrEmployee: emp
+          ? {
+              id: emp.id,
+              employeeCode: emp.employeeCode ?? undefined,
+              role: { fa: emp.roleFa, en: emp.roleEn },
+              department: { fa: emp.departmentFa, en: emp.departmentEn },
+              status: emp.status as 'active' | 'on_leave' | 'inactive',
+              customRoleId: emp.customRoleId ?? undefined,
+              customRoleName: customRole
+                ? { fa: customRole.nameFa, en: customRole.nameEn }
+                : undefined,
+              customPermissionsCount:
+                directPermCount > 0 ? directPermCount : rolePermCount,
+            }
+          : null,
+      };
+    }),
+    invitations: inviteRows.map((inv) => {
+      const emp = employeeByEmail.get(inv.email.trim().toLowerCase());
+      return {
+        id: inv.id,
+        email: inv.email,
+        role: inv.role as WorkspaceRole,
+        tokenHint: inv.tokenHint,
+        status: inv.status as 'pending' | 'accepted' | 'revoked',
+        expiresAt: inv.expiresAt.toISOString(),
+        createdAt: inv.createdAt.toISOString(),
+        linkedEmployeeId: emp?.id ?? null,
+      };
+    }),
     auditLogs: auditRows.map((log) => ({
       id: log.id,
       actorType: (log.actorType === 'MCP_AGENT' ? 'MCP_AGENT' : 'USER') as
@@ -697,6 +766,9 @@ async function enforceOrganizationSeatLimit(
     for (const inv of pendingInvs) {
       occupiedEmails.add(inv.email.trim().toLowerCase());
     }
+    if (occupiedEmails.has(normalizedCandidate)) {
+      return;
+    }
   }
 
   if (occupiedEmails.size >= seatLimit) {
@@ -706,18 +778,177 @@ async function enforceOrganizationSeatLimit(
   }
 }
 
-export async function createWorkspaceInvitation(
+const DEFAULT_ROLE_LABELS: Record<WorkspaceRole, { fa: string; en: string }> = {
+  owner: { fa: 'مالک فضای کاری', en: 'Workspace Owner' },
+  admin: { fa: 'مدیر سیستم', en: 'System Admin' },
+  manager: { fa: 'مدیر عملیات', en: 'Operations Manager' },
+  member: { fa: 'کارشناس', en: 'Team Member' },
+  viewer: { fa: 'مشاهده‌گر', en: 'Viewer' },
+};
+
+async function isHrModuleEnabled(workspaceId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ enabled: workspaceModules.enabled })
+    .from(workspaceModules)
+    .where(
+      and(
+        eq(workspaceModules.workspaceId, workspaceId),
+        eq(workspaceModules.moduleId, 'hr'),
+      ),
+    )
+    .limit(1);
+  return row ? row.enabled : true;
+}
+
+async function ensureHrEmployeeForTeamMember(
   auth: AuthContext,
-  input: { email: string; role: WorkspaceRole },
+  input: {
+    email: string;
+    fullName?: string;
+    workspaceRole: WorkspaceRole;
+    roleTitle?: string;
+    departmentId?: string | null;
+    customRoleId?: string | null;
+  },
   ipAddress?: string | null,
-  originUrl?: string,
-) {
-  if (!canAssignRole(auth.role, input.role)) {
-    throw new Error('You cannot assign a role higher than or equal to Owner.');
+): Promise<string> {
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const [existing] = await db
+    .select({ id: employees.id })
+    .from(employees)
+    .where(
+      and(
+        eq(employees.workspaceId, auth.workspaceId),
+        eq(employees.email, normalizedEmail),
+      ),
+    )
+    .limit(1);
+  if (existing) {
+    return existing.id;
   }
 
-  const normalizedEmail = input.email.trim().toLowerCase();
+  let resolvedDeptId: string | null = input.departmentId?.trim() || null;
+  let resolvedDeptFa = 'عملیات';
+  let resolvedDeptEn = 'Operations';
+  if (resolvedDeptId) {
+    const [dept] = await db
+      .select()
+      .from(hrDepartments)
+      .where(
+        and(
+          eq(hrDepartments.workspaceId, auth.workspaceId),
+          eq(hrDepartments.id, resolvedDeptId),
+        ),
+      )
+      .limit(1);
+    if (dept) {
+      resolvedDeptFa = dept.nameFa;
+      resolvedDeptEn = dept.nameEn;
+    } else {
+      resolvedDeptId = null;
+    }
+  }
 
+  let resolvedCustomRoleId: string | null = input.customRoleId?.trim() || null;
+  if (resolvedCustomRoleId) {
+    const [cr] = await db
+      .select({ id: hrCustomRoles.id })
+      .from(hrCustomRoles)
+      .where(
+        and(
+          eq(hrCustomRoles.workspaceId, auth.workspaceId),
+          eq(hrCustomRoles.id, resolvedCustomRoleId),
+        ),
+      )
+      .limit(1);
+    if (!cr) {
+      resolvedCustomRoleId = null;
+    }
+  }
+
+  const [{ totalEmp }] = await db
+    .select({ totalEmp: sql<number>`count(*)::int` })
+    .from(employees)
+    .where(eq(employees.workspaceId, auth.workspaceId));
+
+  const empId = uid('emp');
+  const code = `EMP-${101 + (Number(totalEmp) || 0)}`;
+  const fallbackName = normalizedEmail.split('@')[0] || 'Team Member';
+  const cleanName = input.fullName?.trim() || fallbackName;
+  const roleDefaults =
+    DEFAULT_ROLE_LABELS[input.workspaceRole] ?? DEFAULT_ROLE_LABELS.member;
+  const roleFa = input.roleTitle?.trim() || roleDefaults.fa;
+  const roleEn = input.roleTitle?.trim() || roleDefaults.en;
+
+  await db.insert(employees).values({
+    id: empId,
+    workspaceId: auth.workspaceId,
+    employeeCode: code,
+    nameFa: cleanName,
+    nameEn: cleanName,
+    roleFa,
+    roleEn,
+    departmentFa: resolvedDeptFa,
+    departmentEn: resolvedDeptEn,
+    departmentId: resolvedDeptId,
+    email: normalizedEmail,
+    phone: null,
+    status: 'active',
+    customRoleId: resolvedCustomRoleId,
+    customPermissions: [],
+    compensationPlanId: null,
+    compensationType: 'fixed',
+    commissionTierMode: 'marginal',
+    baseSalaryCents: 0,
+    flatCommissionBps: 0,
+    commissionTiers: [],
+    monthlySalesCents: 0,
+    annualLeaveQuotaDays: 26,
+  });
+
+  await db.insert(activities).values({
+    id: uid('act'),
+    workspaceId: auth.workspaceId,
+    entityType: 'workspace',
+    entityId: empId,
+    actorType: 'USER',
+    actorNameFa: auth.fullName,
+    actorNameEn: auth.fullName,
+    eventName: 'hr.employee.created',
+    summaryFa: `پرونده پرسنل برای «${cleanName}» (${code}) از بخش تیم ایجاد شد.`,
+    summaryEn: `Created HR staff profile for "${cleanName}" (${code}).`,
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'hr.employee.created',
+    entityType: 'employee',
+    entityId: empId,
+    afterJson: {
+      employeeCode: code,
+      email: normalizedEmail,
+      roleEn,
+      source: 'team_sync',
+    },
+    ipAddress,
+  });
+
+  return empId;
+}
+
+export async function assertInvitationSeatEligibility(
+  auth: AuthContext,
+  email: string,
+  role: WorkspaceRole,
+): Promise<{ alreadyMember: boolean; normalizedEmail: string }> {
+  if (!canAssignRole(auth.role, role)) {
+    throw new Error('You cannot assign a role higher than or equal to Owner.');
+  }
+  const normalizedEmail = email.trim().toLowerCase();
   const existingMember = await db
     .select({ id: memberships.id })
     .from(memberships)
@@ -729,9 +960,8 @@ export async function createWorkspaceInvitation(
       ),
     )
     .limit(1);
-
   if (existingMember.length > 0) {
-    throw new Error('This user is already a member of the workspace.');
+    return { alreadyMember: true, normalizedEmail };
   }
 
   const maxSeats = getDesktopMaxSeats();
@@ -740,7 +970,12 @@ export async function createWorkspaceInvitation(
       .select({ id: users.id })
       .from(users)
       .where(eq(users.status, 'active'));
-    if (activeUsers.length >= maxSeats) {
+    const existingAccount = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, normalizedEmail))
+      .limit(1);
+    if (existingAccount.length === 0 && activeUsers.length >= maxSeats) {
       throw new Error(
         `Desktop edition seat limit reached (${maxSeats} active users). Upgrade to Cloud / Server edition for unlimited seats.`,
       );
@@ -748,6 +983,53 @@ export async function createWorkspaceInvitation(
   } else if (auth.organizationId) {
     await enforceOrganizationSeatLimit(auth.organizationId, normalizedEmail, true);
   }
+  return { alreadyMember: false, normalizedEmail };
+}
+
+export async function createWorkspaceInvitation(
+  auth: AuthContext,
+  input: {
+    email: string;
+    role: WorkspaceRole;
+    createEmployee?: boolean;
+    employeeName?: string;
+    employeeRoleTitle?: string;
+    departmentId?: string | null;
+    customRoleId?: string | null;
+  },
+  ipAddress?: string | null,
+  originUrl?: string,
+) {
+  if (input.createEmployee) {
+    if (!auth.permissions.includes('hr:write')) {
+      throw new Error('Insufficient permissions: requires hr:write to add HR employee profile.');
+    }
+    const hrEnabled = await isHrModuleEnabled(auth.workspaceId);
+    if (!hrEnabled) {
+      throw new Error('hr module is disabled in this workspace.');
+    }
+  }
+
+  const { alreadyMember, normalizedEmail } = await assertInvitationSeatEligibility(
+    auth,
+    input.email,
+    input.role,
+  );
+  if (alreadyMember) {
+    throw new Error('This user is already a member of the workspace.');
+  }
+
+  // Revoke any older pending invitations for the same email in this workspace before issuing a fresh token
+  await db
+    .update(invitations)
+    .set({ status: 'revoked' })
+    .where(
+      and(
+        eq(invitations.workspaceId, auth.workspaceId),
+        eq(invitations.email, normalizedEmail),
+        eq(invitations.status, 'pending'),
+      ),
+    );
 
   const rawToken = crypto.randomBytes(24).toString('base64url');
   const tokenHash = hashToken(rawToken);
@@ -768,6 +1050,21 @@ export async function createWorkspaceInvitation(
     expiresAt,
   });
 
+  if (input.createEmployee) {
+    await ensureHrEmployeeForTeamMember(
+      auth,
+      {
+        email: normalizedEmail,
+        fullName: input.employeeName,
+        workspaceRole: input.role,
+        roleTitle: input.employeeRoleTitle,
+        departmentId: input.departmentId,
+        customRoleId: input.customRoleId,
+      },
+      ipAddress,
+    );
+  }
+
   await recordAuditLog({
     organizationId: auth.organizationId,
     workspaceId: auth.workspaceId,
@@ -777,7 +1074,11 @@ export async function createWorkspaceInvitation(
     action: 'invitation.created',
     entityType: 'invitation',
     entityId: inviteId,
-    afterJson: { email: normalizedEmail, role: input.role },
+    afterJson: {
+      email: normalizedEmail,
+      role: input.role,
+      createEmployee: Boolean(input.createEmployee),
+    },
     ipAddress,
   });
 
@@ -801,14 +1102,74 @@ export async function createWorkspaceInvitation(
     emailDelivered = mailRes.delivered;
   }
 
-  const governance = await getWorkspaceGovernance(auth.workspaceId);
+  const [governance, state] = await Promise.all([
+    getWorkspaceGovernance(auth.workspaceId),
+    getWorkspaceState(auth.workspaceId),
+  ]);
   return {
     inviteToken: rawToken,
     inviteEmail: normalizedEmail,
     inviteRole: input.role,
     emailDelivered,
     governance,
+    state,
   };
+}
+
+export async function syncWorkspaceMemberToHr(
+  auth: AuthContext,
+  membershipId: string,
+  input?: {
+    roleTitle?: string;
+    departmentId?: string | null;
+    customRoleId?: string | null;
+  },
+  ipAddress?: string | null,
+) {
+  const hrEnabled = await isHrModuleEnabled(auth.workspaceId);
+  if (!hrEnabled) {
+    throw new Error('hr module is disabled in this workspace.');
+  }
+
+  const [member] = await db
+    .select({
+      membershipId: memberships.id,
+      role: memberships.role,
+      email: users.email,
+      fullName: users.fullName,
+    })
+    .from(memberships)
+    .innerJoin(users, eq(memberships.userId, users.id))
+    .where(
+      and(
+        eq(memberships.id, membershipId),
+        eq(memberships.workspaceId, auth.workspaceId),
+      ),
+    )
+    .limit(1);
+
+  if (!member) {
+    throw new Error('Workspace member not found.');
+  }
+
+  await ensureHrEmployeeForTeamMember(
+    auth,
+    {
+      email: member.email,
+      fullName: member.fullName,
+      workspaceRole: member.role as WorkspaceRole,
+      roleTitle: input?.roleTitle,
+      departmentId: input?.departmentId,
+      customRoleId: input?.customRoleId,
+    },
+    ipAddress,
+  );
+
+  const [governance, state] = await Promise.all([
+    getWorkspaceGovernance(auth.workspaceId),
+    getWorkspaceState(auth.workspaceId),
+  ]);
+  return { governance, state };
 }
 
 export async function revokeWorkspaceInvitation(
@@ -1178,6 +1539,22 @@ export async function acceptInviteToken(input: {
       .where(eq(invitations.id, inv.id));
   });
 
+  // If an HR employee record was pre-created from Team invite with an email-prefix placeholder name,
+  // upgrade its display name to the user's actual fullName upon acceptance.
+  const emailPrefix = inv.email.split('@')[0] || '';
+  if (emailPrefix && fullName !== emailPrefix) {
+    await db
+      .update(employees)
+      .set({ nameFa: fullName, nameEn: fullName })
+      .where(
+        and(
+          eq(employees.workspaceId, inv.workspaceId),
+          eq(employees.email, inv.email.trim().toLowerCase()),
+          eq(employees.nameEn, emailPrefix),
+        ),
+      );
+  }
+
   await recordAuditLog({
     organizationId: inv.organizationId,
     workspaceId: inv.workspaceId,
@@ -1196,11 +1573,12 @@ export async function acceptInviteToken(input: {
     ipAddress: input.ipAddress,
     deviceId: input.deviceId,
   });
-  const [state, availableWorkspaces] = await Promise.all([
+  const role = inv.role as WorkspaceRole;
+  const [state, availableWorkspaces, permissions] = await Promise.all([
     getWorkspaceState(inv.workspaceId),
     getUserWorkspaces(userId),
+    resolveEffectiveWorkspacePermissions(inv.workspaceId, inv.email, role),
   ]);
-  const role = inv.role as WorkspaceRole;
 
   return {
     token: sessionToken,
@@ -1209,7 +1587,7 @@ export async function acceptInviteToken(input: {
       email: inv.email,
       fullName,
       role,
-      permissions: getPermissionsForRole(role),
+      permissions,
       isPlatformAdmin,
     },
     workspaces: availableWorkspaces,

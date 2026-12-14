@@ -6,7 +6,7 @@ import {
   createCompensationPlanRecord,
   createCustomRoleRecord,
   createDepartmentRecord,
-  createEmployeeRecord,
+  createEmployeeWithOptionalInvite,
   createLeaveRequestRecord,
   createPayslipRecord,
   createSalaryAdvanceRecord,
@@ -15,6 +15,7 @@ import {
   deleteDepartmentRecord,
   deleteEmployeeRecord,
   deletePayslipRecord,
+  inviteEmployeeToWorkspace,
   payPayslipTransactional,
   paySalaryAdvanceTransactional,
   reviewLeaveRequestRecord,
@@ -32,8 +33,9 @@ import type {
   LeaveStatus,
   LeaveType,
   PermissionKey,
+  WorkspaceRole,
 } from '../../types/os.ts';
-import { getClientIp } from './shared.ts';
+import { getClientIp, getOriginUrl } from './shared.ts';
 
 const commissionTierSchema = z.object({
   id: z.string().trim().min(1).max(60).optional(),
@@ -75,14 +77,24 @@ export function registerHrRoutes(app: express.Express) {
           commissionTiers: z.array(commissionTierSchema).optional(),
           monthlySalesVolumeUsd: z.number().min(0).optional(),
           annualLeaveQuotaDays: z.number().min(0).max(365).optional(),
+          sendInvite: z.boolean().optional(),
+          inviteRole: z
+            .enum(['owner', 'admin', 'manager', 'member', 'viewer'])
+            .optional(),
         })
         .safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json({ error: 'Invalid employee details.' });
         return;
       }
+      if (parsed.data.sendInvite && !req.auth!.permissions.includes('members:manage')) {
+        res.status(403).json({
+          error: 'Insufficient permissions: requires members:manage.',
+        });
+        return;
+      }
       try {
-        const state = await createEmployeeRecord(
+        const result = await createEmployeeWithOptionalInvite(
           req.auth!,
           {
             ...parsed.data,
@@ -98,12 +110,48 @@ export function registerHrRoutes(app: express.Express) {
               maxSalesUsd: t.maxSalesUsd ?? null,
               ratePercent: t.ratePercent,
             })) as CommissionTier[] | undefined,
+            sendInvite: parsed.data.sendInvite,
+            inviteRole: parsed.data.inviteRole as WorkspaceRole | undefined,
           },
           getClientIp(req),
+          getOriginUrl(req),
         );
-        res.status(201).json({ state });
+        res.status(201).json(result);
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Failed to add employee.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/hr/employees/:employeeId/invite',
+    requireAuth,
+    requirePermission('members:manage'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = z
+        .object({
+          role: z
+            .enum(['owner', 'admin', 'manager', 'member', 'viewer'])
+            .default('member'),
+        })
+        .safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid workspace role.' });
+        return;
+      }
+      try {
+        const result = await inviteEmployeeToWorkspace(
+          req.auth!,
+          String(req.params.employeeId),
+          parsed.data.role as WorkspaceRole,
+          getClientIp(req),
+          getOriginUrl(req),
+        );
+        res.status(201).json(result);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to invite employee.';
         res.status(400).json({ error: msg });
       }
     },

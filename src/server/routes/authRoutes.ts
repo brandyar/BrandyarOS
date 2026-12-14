@@ -16,6 +16,7 @@ import {
   getOrCreateDeviceId,
   hashPassword,
   requireAuth,
+  resolveEffectiveWorkspacePermissions,
   revokeSession,
   setSessionCookies,
   verifyPassword,
@@ -522,9 +523,14 @@ export function registerAuthRoutes(app: express.Express): void {
         deviceId,
       });
       setSessionCookies(req, res, token, deviceId);
-      const [state, subscription] = await Promise.all([
+      const [state, subscription, permissions] = await Promise.all([
         getWorkspaceState(initialWs.id),
         getUserEffectiveSubscription(user.id, initialWs.organizationId),
+        resolveEffectiveWorkspacePermissions(
+          initialWs.id,
+          user.email,
+          initialWs.role as WorkspaceRole,
+        ),
       ]);
 
       await recordAuditLog({
@@ -546,7 +552,7 @@ export function registerAuthRoutes(app: express.Express): void {
           email: user.email,
           fullName: user.fullName,
           role: initialWs.role,
-          permissions: getPermissionsForRole(initialWs.role),
+          permissions,
           isPlatformAdmin: user.isPlatformAdmin,
           subscription,
         },

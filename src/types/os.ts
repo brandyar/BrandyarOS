@@ -699,6 +699,16 @@ export interface HrCustomRole {
   createdAt: string;
 }
 
+export type EmployeeAccessState = 'active' | 'suspended' | 'invited' | 'none';
+
+export interface EmployeeAccessSummary {
+  state: EmployeeAccessState;
+  workspaceRole?: WorkspaceRole;
+  membershipId?: string;
+  invitationId?: string;
+  inviteExpiresAt?: string;
+}
+
 export interface Employee {
   id: string;
   employeeCode?: string;
@@ -720,6 +730,7 @@ export interface Employee {
   monthlySalesVolumeUsd: number;
   annualLeaveQuotaDays: number;
   joinedAt: string;
+  access?: EmployeeAccessSummary;
 }
 
 export type LeaveType = 'annual' | 'sick' | 'unpaid' | 'remote';

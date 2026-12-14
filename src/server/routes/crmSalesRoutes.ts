@@ -8,10 +8,11 @@ import {
   recordAuditLog,
   removeWorkspaceMember,
   revokeWorkspaceInvitation,
+  syncWorkspaceMemberToHr,
   updateWorkspaceMember,
 } from '../platformService.ts';
 import { searchWorkspaceGlobal } from '../accountAndSearchService.ts';
-import { hasPermission, requirePermission } from '../rbac.ts';
+import { requirePermission } from '../rbac.ts';
 import {
   applyBusinessModePreset,
   cancelOrderTransactional,
@@ -66,6 +67,11 @@ import { isModuleAllowedInEdition } from '../edition.ts';
 const createInviteSchema = z.object({
   email: z.string().trim().email().max(180),
   role: z.enum(['owner', 'admin', 'manager', 'member', 'viewer']).default('member'),
+  createEmployee: z.boolean().optional(),
+  employeeName: z.string().trim().max(140).optional(),
+  employeeRoleTitle: z.string().trim().max(120).optional(),
+  departmentId: z.string().trim().max(80).nullable().optional(),
+  customRoleId: z.string().trim().max(80).nullable().optional(),
 });
 
 const updateMemberSchema = z.object({
@@ -639,7 +645,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
     async (req: AuthenticatedRequest, res) => {
       try {
         const gov = await getWorkspaceGovernance(req.auth!.workspaceId);
-        const canReadAudit = hasPermission(req.auth!.role, 'audit:read');
+        const canReadAudit = req.auth!.permissions.includes('audit:read');
         res.json({
           ...gov,
           auditLogs: canReadAudit ? gov.auditLogs : [],
@@ -659,6 +665,12 @@ export function registerCrmSalesRoutes(app: express.Express) {
       const parsed = createInviteSchema.safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json({ error: 'Invalid invitation fields.' });
+        return;
+      }
+      if (parsed.data.createEmployee && !req.auth!.permissions.includes('hr:write')) {
+        res.status(403).json({
+          error: 'Insufficient permissions: requires hr:write.',
+        });
         return;
       }
       try {
@@ -688,7 +700,8 @@ export function registerCrmSalesRoutes(app: express.Express) {
           String(req.params.invitationId),
           getClientIp(req),
         );
-        res.json({ governance });
+        const state = await getWorkspaceState(req.auth!.workspaceId);
+        res.json({ governance, state });
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to revoke invitation.';
@@ -714,7 +727,8 @@ export function registerCrmSalesRoutes(app: express.Express) {
           parsed.data,
           getClientIp(req),
         );
-        res.json({ governance });
+        const state = await getWorkspaceState(req.auth!.workspaceId);
+        res.json({ governance, state });
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to update member.';
@@ -734,10 +748,43 @@ export function registerCrmSalesRoutes(app: express.Express) {
           String(req.params.membershipId),
           getClientIp(req),
         );
-        res.json({ governance });
+        const state = await getWorkspaceState(req.auth!.workspaceId);
+        res.json({ governance, state });
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to remove member.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/members/:membershipId/sync-hr',
+    requireAuth,
+    requirePermission('hr:write'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = z
+        .object({
+          roleTitle: z.string().trim().max(120).optional(),
+          departmentId: z.string().trim().max(80).nullable().optional(),
+          customRoleId: z.string().trim().max(80).nullable().optional(),
+        })
+        .safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid HR sync details.' });
+        return;
+      }
+      try {
+        const result = await syncWorkspaceMemberToHr(
+          req.auth!,
+          String(req.params.membershipId),
+          parsed.data,
+          getClientIp(req),
+        );
+        res.status(201).json(result);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to add member to HR staff.';
         res.status(400).json({ error: msg });
       }
     },
@@ -1233,7 +1280,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
       }
       if (
         parsed.data.confirmImmediately &&
-        !hasPermission(req.auth!.role, 'sales:confirm')
+        !req.auth!.permissions.includes('sales:confirm')
       ) {
         res.status(403).json({
           error: 'Insufficient permissions: requires sales:confirm.',

@@ -15,6 +15,7 @@ import {
   Laptop,
   Link2,
   LogOut,
+  MailCheck,
   Plus,
   RotateCcw,
   ShieldAlert,
@@ -110,6 +111,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
     revokeInvitation,
     updateMember,
     removeMember,
+    syncMemberToHr,
     issueMemberResetLink,
     fetchActiveSessions,
     revokeSessionById,
@@ -258,12 +260,19 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
 
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<WorkspaceRole>('member');
+  const [inviteCreateEmployee, setInviteCreateEmployee] = useState(true);
+  const [inviteEmpName, setInviteEmpName] = useState('');
+  const [inviteEmpJobTitle, setInviteEmpJobTitle] = useState('');
+  const [inviteEmpDeptId, setInviteEmpDeptId] = useState('');
+  const [inviteEmpCustomRoleId, setInviteEmpCustomRoleId] = useState('');
+  const [syncingMemberId, setSyncingMemberId] = useState<string | null>(null);
   const [creatingInvite, setCreatingInvite] = useState(false);
   const [generatedInvite, setGeneratedInvite] = useState<{
     email: string;
     role: WorkspaceRole;
     token: string;
     url: string;
+    emailDelivered?: boolean;
   } | null>(null);
   const [generatedReset, setGeneratedReset] = useState<{
     email: string;
@@ -301,6 +310,9 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
   const canManageSettings = hasPermission('settings:manage');
   const canManageMembers = hasPermission('members:manage');
   const canReadAudit = hasPermission('audit:read');
+  const isHrEnabled =
+    state.modules.find((m) => m.id === 'hr')?.enabled !== false;
+  const canWriteHr = hasPermission('hr:write') && isHrEnabled;
 
   const [pendingResetMode, setPendingResetMode] = useState<'clean' | 'demo' | null>(null);
   const [resetBusy, setResetBusy] = useState(false);
@@ -409,6 +421,23 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
       const res = await createInvitation({
         email: inviteEmail.trim(),
         role: inviteRole,
+        createEmployee: canWriteHr && inviteCreateEmployee,
+        employeeName:
+          canWriteHr && inviteCreateEmployee && inviteEmpName.trim()
+            ? inviteEmpName.trim()
+            : undefined,
+        employeeRoleTitle:
+          canWriteHr && inviteCreateEmployee && inviteEmpJobTitle.trim()
+            ? inviteEmpJobTitle.trim()
+            : undefined,
+        departmentId:
+          canWriteHr && inviteCreateEmployee && inviteEmpDeptId
+            ? inviteEmpDeptId
+            : null,
+        customRoleId:
+          canWriteHr && inviteCreateEmployee && inviteEmpCustomRoleId
+            ? inviteEmpCustomRoleId
+            : null,
       });
       setGovernance(res.governance);
       const { origin } = await resolveShareableAppOrigin();
@@ -418,12 +447,32 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
         role: res.inviteRole,
         token: res.inviteToken,
         url,
+        emailDelivered: res.emailDelivered,
       });
       setInviteEmail('');
+      setInviteEmpName('');
+      setInviteEmpJobTitle('');
+      setInviteEmpDeptId('');
+      setInviteEmpCustomRoleId('');
     } catch (err) {
       setGovError(err instanceof Error ? err.message : 'Failed to create invite.');
     } finally {
       setCreatingInvite(false);
+    }
+  };
+
+  const handleSyncMemberToHr = async (membershipId: string) => {
+    setSyncingMemberId(membershipId);
+    setGovError(null);
+    try {
+      const next = await syncMemberToHr(membershipId);
+      setGovernance(next);
+    } catch (err) {
+      setGovError(
+        err instanceof Error ? err.message : 'Failed to create HR profile.',
+      );
+    } finally {
+      setSyncingMemberId(null);
     }
   };
 
@@ -882,51 +931,124 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                 </div>
               </div>
 
-              <form
-                onSubmit={handleCreateInvite}
-                className="grid grid-cols-1 sm:grid-cols-12 gap-3"
-              >
-                <input
-                  required
-                  type="email"
-                  value={inviteEmail}
-                  onChange={(e) => setInviteEmail(e.target.value)}
-                  placeholder="teammate@company.com"
-                  dir="ltr"
-                  className="sm:col-span-6 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
-                />
-                <select
-                  value={inviteRole}
-                  onChange={(e) => setInviteRole(e.target.value as WorkspaceRole)}
-                  className="sm:col-span-3 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
-                >
-                  {ALL_ROLES.filter(
-                    (r) => user?.role === 'owner' || r !== 'owner',
-                  ).map((role) => (
-                    <option key={role} value={role}>
-                      {tRoleName(locale, role)}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="submit"
-                  disabled={creatingInvite}
-                  className="sm:col-span-3 px-4 py-2.5 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60 whitespace-nowrap"
-                >
-                  {creatingInvite
-                    ? t(locale, 'generatingInvite')
-                    : t(locale, 'generateInviteBtn')}
-                </button>
+              <form onSubmit={handleCreateInvite} className="space-y-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                  <input
+                    required
+                    type="email"
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    placeholder="teammate@company.com"
+                    dir="ltr"
+                    className="sm:col-span-6 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  />
+                  <select
+                    value={inviteRole}
+                    onChange={(e) => setInviteRole(e.target.value as WorkspaceRole)}
+                    className="sm:col-span-3 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  >
+                    {ALL_ROLES.filter(
+                      (r) => user?.role === 'owner' || r !== 'owner',
+                    ).map((role) => (
+                      <option key={role} value={role}>
+                        {tRoleName(locale, role)}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="submit"
+                    disabled={creatingInvite}
+                    className="sm:col-span-3 px-4 py-2.5 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60 whitespace-nowrap"
+                  >
+                    {creatingInvite
+                      ? t(locale, 'generatingInvite')
+                      : t(locale, 'generateInviteBtn')}
+                  </button>
+                </div>
+
+                {canWriteHr && (
+                  <div className="p-3.5 bg-[#f5f5f7]/70 border border-[#d2d2d7]/70 rounded-[16px] space-y-3">
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={inviteCreateEmployee}
+                        onChange={(e) => setInviteCreateEmployee(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded accent-[#0071e3]"
+                      />
+                      <div className="space-y-0.5">
+                        <div className="text-[13px] font-medium text-[#1d1d1f]">
+                          {t(locale, 'teamInviteSyncHrLabel')}
+                        </div>
+                        <div className="text-[12px] text-[#6e6e73]">
+                          {t(locale, 'teamInviteSyncHrHint')}
+                        </div>
+                      </div>
+                    </label>
+
+                    {inviteCreateEmployee && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 ps-6">
+                        <input
+                          type="text"
+                          value={inviteEmpName}
+                          onChange={(e) => setInviteEmpName(e.target.value)}
+                          placeholder={t(locale, 'teamInviteFullNamePh')}
+                          className="px-3.5 py-2 text-[12.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                        />
+                        <input
+                          type="text"
+                          value={inviteEmpJobTitle}
+                          onChange={(e) => setInviteEmpJobTitle(e.target.value)}
+                          placeholder={t(locale, 'teamInviteJobTitlePh')}
+                          className="px-3.5 py-2 text-[12.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                        />
+                        <select
+                          value={inviteEmpDeptId}
+                          onChange={(e) => setInviteEmpDeptId(e.target.value)}
+                          className="px-3.5 py-2 text-[12.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                        >
+                          <option value="">
+                            {t(locale, 'hrSelectDepartmentLabel')}
+                          </option>
+                          {(state.hrDepartments ?? []).map((dept) => (
+                            <option key={dept.id} value={dept.id}>
+                              {pickText(dept.name, locale)} ({dept.code})
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          value={inviteEmpCustomRoleId}
+                          onChange={(e) => setInviteEmpCustomRoleId(e.target.value)}
+                          className="px-3.5 py-2 text-[12.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                        >
+                          <option value="">
+                            {t(locale, 'hrNoCustomRoleOption')}
+                          </option>
+                          {(state.hrCustomRoles ?? []).map((cr) => (
+                            <option key={cr.id} value={cr.id}>
+                              {pickText(cr.name, locale)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+                )}
               </form>
 
               {generatedInvite && (
                 <div className="p-4 bg-[#f5f5f7] border border-[#d2d2d7] rounded-[14px] space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-[13px] font-medium text-[#1d1d1f] flex items-center gap-2">
+                    <div className="text-[13px] font-medium text-[#1d1d1f] flex flex-wrap items-center gap-2">
                       <Link2 className="h-4 w-4 text-[#0071e3]" />
                       <span>
                         {t(locale, 'inviteReadyPrefix')} ({generatedInvite.email})
                       </span>
+                      {generatedInvite.emailDelivered && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full">
+                          <MailCheck className="h-3 w-3" />
+                          <span>{t(locale, 'hrInviteEmailSentTag')}</span>
+                        </span>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -1054,6 +1176,9 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                         {t(locale, 'rbacRoleColHeader')}
                       </th>
                       <th className="text-start font-medium px-4 py-3">
+                        {t(locale, 'teamHrProfileCol')}
+                      </th>
+                      <th className="text-start font-medium px-4 py-3">
                         {t(locale, 'status')}
                       </th>
                       <th className="text-start font-medium px-4 py-3">
@@ -1111,6 +1236,58 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                               <span className="text-[#1d1d1f]">
                                 {tRoleName(locale, m.role)}
                               </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            {m.hrEmployee ? (
+                              <div className="space-y-0.5">
+                                <div className="text-[12.5px] font-medium text-[#1d1d1f] flex items-center gap-1.5">
+                                  <span>{pickText(m.hrEmployee.role, locale)}</span>
+                                  {m.hrEmployee.employeeCode && (
+                                    <span className="text-[10.5px] font-mono text-[#6e6e73] bg-[#f5f5f7] px-1.5 py-0.5 rounded">
+                                      {m.hrEmployee.employeeCode}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11.5px] text-[#6e6e73] flex flex-wrap items-center gap-1.5">
+                                  <span>
+                                    {pickText(m.hrEmployee.department, locale)}
+                                  </span>
+                                  {m.hrEmployee.customRoleName ? (
+                                    <span className="text-[#0071e3] font-medium">
+                                      · {pickText(m.hrEmployee.customRoleName, locale)}
+                                    </span>
+                                  ) : m.hrEmployee.customPermissionsCount > 0 ? (
+                                    <span className="text-indigo-700 font-medium">
+                                      · {m.hrEmployee.customPermissionsCount}{' '}
+                                      {t(locale, 'hrPermissionsCountSuffix')}
+                                    </span>
+                                  ) : null}
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-[12px] text-[#86868b]">
+                                  {t(locale, 'teamNoHrProfileLabel')}
+                                </span>
+                                {canWriteHr && (
+                                  <button
+                                    type="button"
+                                    disabled={syncingMemberId === m.membershipId}
+                                    onClick={() =>
+                                      void handleSyncMemberToHr(m.membershipId)
+                                    }
+                                    className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11.5px] font-medium text-[#0071e3] bg-[#0071e3]/10 rounded-full hover:bg-[#0071e3]/15 disabled:opacity-50"
+                                  >
+                                    <UserPlus className="w-3 h-3" />
+                                    <span>
+                                      {syncingMemberId === m.membershipId
+                                        ? t(locale, 'teamSyncingToHrBtn')
+                                        : t(locale, 'teamSyncToHrBtn')}
+                                    </span>
+                                  </button>
+                                )}
+                              </div>
                             )}
                           </td>
                           <td className="px-4 py-3.5">
@@ -1221,7 +1398,14 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                     className="px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 text-[13px]"
                   >
                     <div className="space-y-0.5">
-                      <div className="font-mono text-[#1d1d1f]">{inv.email}</div>
+                      <div className="font-mono text-[#1d1d1f] flex items-center gap-2">
+                        <span>{inv.email}</span>
+                        {inv.linkedEmployeeId && (
+                          <span className="font-sans text-[11px] font-medium text-[#0071e3] bg-[#0071e3]/10 px-2 py-0.5 rounded-full">
+                            {t(locale, 'teamLinkedToHrBadge')}
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[12px] text-[#6e6e73] flex items-center gap-2">
                         <span>{tRoleName(locale, inv.role)}</span>
                         <span aria-hidden="true">·</span>

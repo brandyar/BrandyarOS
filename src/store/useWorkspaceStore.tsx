@@ -421,10 +421,16 @@ interface WorkspaceContextValue {
   createInvitation: (input: {
     email: string;
     role: WorkspaceRole;
+    createEmployee?: boolean;
+    employeeName?: string;
+    employeeRoleTitle?: string;
+    departmentId?: string | null;
+    customRoleId?: string | null;
   }) => Promise<{
     inviteToken: string;
     inviteEmail: string;
     inviteRole: WorkspaceRole;
+    emailDelivered?: boolean;
     governance: WorkspaceGovernance;
   }>;
   revokeInvitation: (invitationId: string) => Promise<WorkspaceGovernance>;
@@ -433,6 +439,14 @@ interface WorkspaceContextValue {
     patch: { role?: WorkspaceRole; status?: 'active' | 'suspended' },
   ) => Promise<WorkspaceGovernance>;
   removeMember: (membershipId: string) => Promise<WorkspaceGovernance>;
+  syncMemberToHr: (
+    membershipId: string,
+    input?: {
+      roleTitle?: string;
+      departmentId?: string | null;
+      customRoleId?: string | null;
+    },
+  ) => Promise<WorkspaceGovernance>;
   fetchApiKeys: () => Promise<{
     apiKeys: ApiKeySummary[];
     availableScopes: PermissionKey[];
@@ -793,7 +807,52 @@ interface WorkspaceContextValue {
     commissionTiers?: CommissionTier[];
     monthlySalesVolumeUsd?: number;
     annualLeaveQuotaDays?: number;
+    sendInvite?: boolean;
+    inviteRole?: WorkspaceRole;
   }) => Promise<boolean>;
+  createEmployeeWithInvite: (input: {
+    nameFa: string;
+    nameEn: string;
+    employeeCode?: string;
+    roleFa: string;
+    roleEn: string;
+    departmentFa?: string;
+    departmentEn?: string;
+    departmentId?: string | null;
+    email: string;
+    phone?: string;
+    status?: 'active' | 'on_leave' | 'inactive';
+    customRoleId?: string | null;
+    customPermissions?: PermissionKey[];
+    compensationPlanId?: string | null;
+    compensationType?: CompensationModelType;
+    commissionTierMode?: CommissionTierMode;
+    baseSalaryUsd?: number;
+    flatCommissionPercent?: number;
+    commissionTiers?: CommissionTier[];
+    monthlySalesVolumeUsd?: number;
+    annualLeaveQuotaDays?: number;
+    sendInvite?: boolean;
+    inviteRole?: WorkspaceRole;
+  }) => Promise<{
+    ok: boolean;
+    invite?: {
+      inviteToken: string;
+      inviteEmail: string;
+      inviteRole: WorkspaceRole;
+      emailDelivered: boolean;
+    } | null;
+    alreadyMember?: boolean;
+  }>;
+  inviteEmployee: (
+    employeeId: string,
+    role: WorkspaceRole,
+  ) => Promise<{
+    inviteToken: string;
+    inviteEmail: string;
+    inviteRole: WorkspaceRole;
+    emailDelivered: boolean;
+  } | null>;
   updateEmployee: (
     employeeId: string,
     patch: {
@@ -1317,26 +1376,36 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const createInvitation = async (input: {
     email: string;
     role: WorkspaceRole;
+    createEmployee?: boolean;
+    employeeName?: string;
+    employeeRoleTitle?: string;
+    departmentId?: string | null;
+    customRoleId?: string | null;
   }) => {
     if (!token) throw new Error('Not authenticated.');
-    return apiRequest<{
+    const res = await apiRequest<{
       inviteToken: string;
       inviteEmail: string;
       inviteRole: WorkspaceRole;
+      emailDelivered?: boolean;
       governance: WorkspaceGovernance;
+      state?: WorkspaceState;
     }>('/api/workspace/invitations', {
       method: 'POST',
       token,
       body: input,
     });
+    if (res.state) applyValidState(res.state);
+    return res;
   };
 
   const revokeInvitation = async (invitationId: string) => {
     if (!token) throw new Error('Not authenticated.');
-    const res = await apiRequest<{ governance: WorkspaceGovernance }>(
-      `/api/workspace/invitations/${invitationId}`,
-      { method: 'DELETE', token },
-    );
+    const res = await apiRequest<{
+      governance: WorkspaceGovernance;
+      state?: WorkspaceState;
+    }>(`/api/workspace/invitations/${invitationId}`, { method: 'DELETE', token });
+    if (res.state) applyValidState(res.state);
     return res.governance;
   };
 
@@ -1345,19 +1414,46 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     patch: { role?: WorkspaceRole; status?: 'active' | 'suspended' },
   ) => {
     if (!token) throw new Error('Not authenticated.');
-    const res = await apiRequest<{ governance: WorkspaceGovernance }>(
-      `/api/workspace/members/${membershipId}`,
-      { method: 'PATCH', token, body: patch },
-    );
+    const res = await apiRequest<{
+      governance: WorkspaceGovernance;
+      state?: WorkspaceState;
+    }>(`/api/workspace/members/${membershipId}`, {
+      method: 'PATCH',
+      token,
+      body: patch,
+    });
+    if (res.state) applyValidState(res.state);
     return res.governance;
   };
 
   const removeMember = async (membershipId: string) => {
     if (!token) throw new Error('Not authenticated.');
-    const res = await apiRequest<{ governance: WorkspaceGovernance }>(
-      `/api/workspace/members/${membershipId}`,
-      { method: 'DELETE', token },
-    );
+    const res = await apiRequest<{
+      governance: WorkspaceGovernance;
+      state?: WorkspaceState;
+    }>(`/api/workspace/members/${membershipId}`, { method: 'DELETE', token });
+    if (res.state) applyValidState(res.state);
+    return res.governance;
+  };
+
+  const syncMemberToHr = async (
+    membershipId: string,
+    input?: {
+      roleTitle?: string;
+      departmentId?: string | null;
+      customRoleId?: string | null;
+    },
+  ) => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{
+      governance: WorkspaceGovernance;
+      state?: WorkspaceState;
+    }>(`/api/workspace/members/${encodeURIComponent(membershipId)}/sync-hr`, {
+      method: 'POST',
+      token,
+      body: input ?? {},
+    });
+    if (res.state) applyValidState(res.state);
     return res.governance;
   };
 
@@ -2456,8 +2552,102 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     commissionTiers?: CommissionTier[];
     monthlySalesVolumeUsd?: number;
     annualLeaveQuotaDays?: number;
+    sendInvite?: boolean;
+    inviteRole?: WorkspaceRole;
   }) => {
     return runMutation('/api/workspace/hr/employees', 'POST', input);
+  };
+
+  const createEmployeeWithInvite = async (input: {
+    nameFa: string;
+    nameEn: string;
+    employeeCode?: string;
+    roleFa: string;
+    roleEn: string;
+    departmentFa?: string;
+    departmentEn?: string;
+    departmentId?: string | null;
+    email: string;
+    phone?: string;
+    status?: 'active' | 'on_leave' | 'inactive';
+    customRoleId?: string | null;
+    customPermissions?: PermissionKey[];
+    compensationPlanId?: string | null;
+    compensationType?: CompensationModelType;
+    commissionTierMode?: CommissionTierMode;
+    baseSalaryUsd?: number;
+    flatCommissionPercent?: number;
+    commissionTiers?: CommissionTier[];
+    monthlySalesVolumeUsd?: number;
+    annualLeaveQuotaDays?: number;
+    sendInvite?: boolean;
+    inviteRole?: WorkspaceRole;
+  }) => {
+    if (!token) {
+      setActionError('Please sign in first.');
+      return { ok: false };
+    }
+    setActionError(null);
+    try {
+      const res = await apiRequest<{
+        state: WorkspaceState;
+        invite?: {
+          inviteToken: string;
+          inviteEmail: string;
+          inviteRole: WorkspaceRole;
+          emailDelivered: boolean;
+        } | null;
+        alreadyMember?: boolean;
+      }>('/api/workspace/hr/employees', {
+        method: 'POST',
+        token,
+        body: input,
+      });
+      if (res?.state) applyValidState(res.state);
+      return {
+        ok: true,
+        invite: res?.invite ?? null,
+        alreadyMember: Boolean(res?.alreadyMember),
+      };
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to create employee.',
+      );
+      return { ok: false };
+    }
+  };
+
+  const inviteEmployee = async (employeeId: string, role: WorkspaceRole) => {
+    if (!token) {
+      setActionError('Please sign in first.');
+      return null;
+    }
+    setActionError(null);
+    try {
+      const res = await apiRequest<{
+        inviteToken: string;
+        inviteEmail: string;
+        inviteRole: WorkspaceRole;
+        emailDelivered: boolean;
+        state: WorkspaceState;
+      }>(`/api/workspace/hr/employees/${encodeURIComponent(employeeId)}/invite`, {
+        method: 'POST',
+        token,
+        body: { role },
+      });
+      if (res?.state) applyValidState(res.state);
+      return {
+        inviteToken: res.inviteToken,
+        inviteEmail: res.inviteEmail,
+        inviteRole: res.inviteRole,
+        emailDelivered: res.emailDelivered,
+      };
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to invite employee.',
+      );
+      return null;
+    }
   };
 
   const updateEmployee = (
@@ -2914,6 +3104,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         revokeInvitation,
         updateMember,
         removeMember,
+        syncMemberToHr,
         fetchApiKeys,
         createApiKey,
         revokeApiKey,
@@ -3048,6 +3239,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         fetchDuplicateParties,
         mergeParties,
         createEmployee,
+        createEmployeeWithInvite,
+        inviteEmployee,
         updateEmployee,
         deleteEmployee,
         createDepartment,

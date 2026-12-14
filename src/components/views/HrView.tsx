@@ -6,17 +6,22 @@ import {
   CalendarPlus,
   Check,
   Clock,
+  Copy,
   Edit3,
   FileText,
+  Link2,
+  MailCheck,
   Plus,
   Printer,
   Trash2,
+  UserPlus,
   Users,
   Wallet,
   X,
 } from 'lucide-react';
+import { resolveShareableAppOrigin } from '../../lib/desktopBridge';
 import { formatDate, formatMoney, formatNumber, pickText } from '../../lib/format';
-import { t, type UiKey } from '../../lib/i18n';
+import { t, tRoleName, type UiKey } from '../../lib/i18n';
 import type { HrTab } from '../../lib/navigation';
 import { PERMISSION_GROUPS } from '../../lib/permissions';
 import { useWorkspace } from '../../store/useWorkspaceStore';
@@ -31,6 +36,7 @@ import type {
   LeaveDurationUnit,
   LeaveType,
   PermissionKey,
+  WorkspaceRole,
 } from '../../types/os';
 import { DatePicker } from '../ui/DatePicker';
 import { PayslipPrintModal } from './PayslipPrintModal';
@@ -184,11 +190,21 @@ function createDefaultTiers(): CommissionTier[] {
   ];
 }
 
+const INVITABLE_WORKSPACE_ROLES: WorkspaceRole[] = [
+  'owner',
+  'admin',
+  'manager',
+  'member',
+  'viewer',
+];
+
 export function HrView({ activeTab, onTabChange }: HrViewProps) {
   const {
     state,
+    user,
     hasPermission,
-    createEmployee,
+    createEmployeeWithInvite,
+    inviteEmployee,
     updateEmployee,
     deleteEmployee,
     createDepartment,
@@ -217,6 +233,10 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
 
   const canManageHr =
     hasPermission('hr:write') || hasPermission('members:manage');
+  const canInviteMembers = hasPermission('members:manage');
+  const assignableRoles = INVITABLE_WORKSPACE_ROLES.filter(
+    (r) => user?.role === 'owner' || r !== 'owner',
+  );
 
   const departments = state.hrDepartments ?? [];
   const customRoles = state.hrCustomRoles ?? [];
@@ -376,7 +396,62 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
   const [empFlatCommPercent, setEmpFlatCommPercent] = useState(5);
   const [empCommTiers, setEmpCommTiers] = useState<CommissionTier[]>(createDefaultTiers);
   const [empMonthlySalesUsd, setEmpMonthlySalesUsd] = useState(0);
+  const [empSendInvite, setEmpSendInvite] = useState(false);
+  const [empInviteRole, setEmpInviteRole] = useState<WorkspaceRole>('member');
   const [empBusy, setEmpBusy] = useState(false);
+
+  // Unified HR -> Workspace Invite Link Banner & Quick Invite Modal
+  const [generatedHrInvite, setGeneratedHrInvite] = useState<{
+    email: string;
+    role: WorkspaceRole;
+    token: string;
+    url: string;
+    emailDelivered: boolean;
+  } | null>(null);
+  const [copiedInviteField, setCopiedInviteField] = useState<'url' | 'code' | null>(
+    null,
+  );
+  const [inviteModalEmp, setInviteModalEmp] = useState<Employee | null>(null);
+  const [inviteModalRole, setInviteModalRole] = useState<WorkspaceRole>('member');
+  const [inviteModalBusy, setInviteModalBusy] = useState(false);
+
+  const handleCopyInvite = async (value: string, field: 'url' | 'code') => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedInviteField(field);
+      setTimeout(() => setCopiedInviteField(null), 1800);
+    } catch {
+      // Clipboard blocked in restricted iframe
+    }
+  };
+
+  const openInviteEmployeeModal = (emp: Employee) => {
+    setInviteModalEmp(emp);
+    setInviteModalRole(
+      emp.access?.workspaceRole && assignableRoles.includes(emp.access.workspaceRole)
+        ? emp.access.workspaceRole
+        : 'member',
+    );
+  };
+
+  const handleSubmitInviteEmployeeModal = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!inviteModalEmp) return;
+    setInviteModalBusy(true);
+    const inv = await inviteEmployee(inviteModalEmp.id, inviteModalRole);
+    setInviteModalBusy(false);
+    if (inv) {
+      const { origin } = await resolveShareableAppOrigin();
+      setGeneratedHrInvite({
+        email: inv.inviteEmail,
+        role: inv.inviteRole,
+        token: inv.inviteToken,
+        url: `${origin}/?invite=${encodeURIComponent(inv.inviteToken)}`,
+        emailDelivered: inv.emailDelivered,
+      });
+      setInviteModalEmp(null);
+    }
+  };
 
   const openCreateEmployeeModal = () => {
     setEditingEmployeeId(null);
@@ -407,6 +482,8 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
       setEmpCommTiers(createDefaultTiers());
     }
     setEmpMonthlySalesUsd(0);
+    setEmpSendInvite(false);
+    setEmpInviteRole('member');
     setEmpModalOpen(true);
   };
 
@@ -434,6 +511,8 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
         : createDefaultTiers(),
     );
     setEmpMonthlySalesUsd(emp.monthlySalesVolumeUsd ?? 0);
+    setEmpSendInvite(false);
+    setEmpInviteRole('member');
     setEmpModalOpen(true);
   };
 
@@ -490,12 +569,33 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
       annualLeaveQuotaDays: Number(empLeaveQuota) || 26,
     };
 
-    const ok = editingEmployeeId
-      ? await updateEmployee(editingEmployeeId, payload)
-      : await createEmployee(payload);
+    if (editingEmployeeId) {
+      const ok = await updateEmployee(editingEmployeeId, payload);
+      setEmpBusy(false);
+      if (ok) {
+        setEmpModalOpen(false);
+      }
+      return;
+    }
+
+    const res = await createEmployeeWithInvite({
+      ...payload,
+      sendInvite: canInviteMembers && empSendInvite,
+      inviteRole: empInviteRole,
+    });
     setEmpBusy(false);
-    if (ok) {
+    if (res.ok) {
       setEmpModalOpen(false);
+      if (res.invite) {
+        const { origin } = await resolveShareableAppOrigin();
+        setGeneratedHrInvite({
+          email: res.invite.inviteEmail,
+          role: res.invite.inviteRole,
+          token: res.invite.inviteToken,
+          url: `${origin}/?invite=${encodeURIComponent(res.invite.inviteToken)}`,
+          emailDelivered: res.invite.emailDelivered,
+        });
+      }
     }
   };
 
@@ -1013,218 +1113,348 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
 
       {/* TAB 1: EMPLOYEES */}
       {tab === 'employees' && (
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13.5px]">
-              <thead>
-                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap">
-                  <th className="text-start font-medium px-6 py-3.5">
-                    {t(locale, 'name')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'department')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'hrAssignedCustomRoleLabel')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'hrCompModelTypeLabel')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'hrLeaveBalanceLabel')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'status')}
-                  </th>
-                  {canManageHr && (
-                    <th className="text-end font-medium px-6 py-3.5">
-                      {t(locale, 'actions')}
-                    </th>
+        <div className="space-y-4">
+          {generatedHrInvite && (
+            <div className="p-4 bg-[#f5f5f7] border border-[#d2d2d7] rounded-[18px] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[13px] font-medium text-[#1d1d1f] flex flex-wrap items-center gap-2">
+                  <Link2 className="h-4 w-4 text-[#0071e3]" />
+                  <span>
+                    {t(locale, 'inviteReadyPrefix')} ({generatedHrInvite.email} ·{' '}
+                    {tRoleName(locale, generatedHrInvite.role)})
+                  </span>
+                  {generatedHrInvite.emailDelivered && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full">
+                      <MailCheck className="h-3 w-3" />
+                      <span>{t(locale, 'hrInviteEmailSentTag')}</span>
+                    </span>
                   )}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f5f5f7]">
-                {state.employees.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={canManageHr ? 7 : 6}
-                      className="px-6 py-10 text-center text-[13px] text-[#86868b]"
-                    >
-                      {t(locale, 'hrNoEmployees')}
-                    </td>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGeneratedHrInvite(null)}
+                  className="text-[12px] text-[#6e6e73] hover:text-[#1d1d1f]"
+                >
+                  {t(locale, 'close')}
+                </button>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  readOnly
+                  value={generatedHrInvite.url}
+                  dir="ltr"
+                  className="flex-1 px-4 py-2 text-[12px] font-mono bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3]"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleCopyInvite(generatedHrInvite.url, 'url')}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] rounded-full hover:bg-black whitespace-nowrap"
+                >
+                  {copiedInviteField === 'url' ? (
+                    <Check className="h-3.5 w-3.5" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {copiedInviteField === 'url'
+                      ? t(locale, 'copied')
+                      : t(locale, 'copyFullLink')}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyInvite(generatedHrInvite.token, 'code')}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] whitespace-nowrap"
+                >
+                  {copiedInviteField === 'code'
+                    ? t(locale, 'codeCopied')
+                    : t(locale, 'copyCodeOnly')}
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13.5px]">
+                <thead>
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap">
+                    <th className="text-start font-medium px-6 py-3.5">
+                      {t(locale, 'name')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'department')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'hrSystemAccessCol')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'hrAssignedCustomRoleLabel')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'hrCompModelTypeLabel')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'hrLeaveBalanceLabel')}
+                    </th>
+                    <th className="text-start font-medium px-4 py-3.5">
+                      {t(locale, 'status')}
+                    </th>
+                    {canManageHr && (
+                      <th className="text-end font-medium px-6 py-3.5">
+                        {t(locale, 'actions')}
+                      </th>
+                    )}
                   </tr>
-                ) : (
-                  state.employees.map((emp) => {
-                    const dept = emp.departmentId
-                      ? departmentMap.get(emp.departmentId)
-                      : undefined;
-                    const customRole = emp.customRoleId
-                      ? customRoleMap.get(emp.customRoleId)
-                      : undefined;
-                    const payout = employeePayouts.get(emp.id);
-                    const usedDays = leaveUsageByEmployee.get(emp.id) ?? 0;
-                    const quotaDays = emp.annualLeaveQuotaDays ?? 26;
-                    const remainingDays = Math.max(
-                      0,
-                      Number((quotaDays - usedDays).toFixed(1)),
-                    );
-                    const effectivePermCount =
-                      emp.customPermissions && emp.customPermissions.length > 0
-                        ? emp.customPermissions.length
-                        : customRole
-                          ? customRole.permissions.length
-                          : 0;
+                </thead>
+                <tbody className="divide-y divide-[#f5f5f7]">
+                  {state.employees.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={canManageHr ? 8 : 7}
+                        className="px-6 py-10 text-center text-[13px] text-[#86868b]"
+                      >
+                        {t(locale, 'hrNoEmployees')}
+                      </td>
+                    </tr>
+                  ) : (
+                    state.employees.map((emp) => {
+                      const dept = emp.departmentId
+                        ? departmentMap.get(emp.departmentId)
+                        : undefined;
+                      const customRole = emp.customRoleId
+                        ? customRoleMap.get(emp.customRoleId)
+                        : undefined;
+                      const payout = employeePayouts.get(emp.id);
+                      const usedDays = leaveUsageByEmployee.get(emp.id) ?? 0;
+                      const quotaDays = emp.annualLeaveQuotaDays ?? 26;
+                      const remainingDays = Math.max(
+                        0,
+                        Number((quotaDays - usedDays).toFixed(1)),
+                      );
+                      const effectivePermCount =
+                        emp.customPermissions && emp.customPermissions.length > 0
+                          ? emp.customPermissions.length
+                          : customRole
+                            ? customRole.permissions.length
+                            : 0;
+                      const accessState = emp.access?.state ?? 'none';
 
-                    return (
-                      <tr key={emp.id} className="hover:bg-[#f5f5f7]/60">
-                        <td className="px-6 py-3.5 whitespace-nowrap">
-                          <div className="flex items-center gap-2">
-                            <span className="font-semibold text-[#1d1d1f]">
-                              {pickText(emp.name, locale)}
-                            </span>
-                            {emp.employeeCode && (
-                              <span className="text-[11px] font-mono text-[#6e6e73] bg-[#f5f5f7] px-2 py-0.5 rounded-md">
-                                {emp.employeeCode}
+                      return (
+                        <tr key={emp.id} className="hover:bg-[#f5f5f7]/60">
+                          <td className="px-6 py-3.5 whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <span className="font-semibold text-[#1d1d1f]">
+                                {pickText(emp.name, locale)}
                               </span>
-                            )}
-                          </div>
-                          <div className="text-[12px] text-[#6e6e73] font-mono">
-                            {emp.email}
-                            {emp.phone ? ` · ${emp.phone}` : ''}
-                          </div>
-                        </td>
-
-                        <td className="px-4 py-3.5 whitespace-nowrap">
-                          <div className="font-medium text-[#1d1d1f]">
-                            {pickText(emp.role, locale)}
-                          </div>
-                          <div className="text-[12px] text-[#6e6e73]">
-                            {dept
-                              ? `${pickText(dept.name, locale)} (${dept.code})`
-                              : pickText(emp.department, locale)}
-                          </div>
-                        </td>
-
-                        <td className="px-4 py-3.5 whitespace-nowrap">
-                          {customRole ? (
-                            <div className="text-[12.5px] font-medium text-[#0071e3]">
-                              {pickText(customRole.name, locale)}
-                            </div>
-                          ) : emp.customPermissions &&
-                            emp.customPermissions.length > 0 ? (
-                            <div className="text-[12.5px] font-medium text-indigo-700">
-                              {t(locale, 'hrCustomOverrideBadge')}
-                            </div>
-                          ) : (
-                            <div className="text-[12px] text-[#86868b]">
-                              {t(locale, 'memberRole')}
-                            </div>
-                          )}
-                          {effectivePermCount > 0 && (
-                            <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
-                              {formatNumber(effectivePermCount, locale)}{' '}
-                              {t(locale, 'hrPermissionsCountSuffix')}
-                            </div>
-                          )}
-                        </td>
-
-                        <td className="px-4 py-3.5 whitespace-nowrap">
-                          <div className="text-[12.5px] font-medium text-[#1d1d1f]">
-                            {t(
-                              locale,
-                              `hrCompType_${emp.compensationType ?? 'fixed'}` as UiKey,
-                            )}
-                          </div>
-                          {emp.compensationType !== 'fixed' && (
-                            <div className="text-[11.5px] text-[#6e6e73]">
-                              {t(
-                                locale,
-                                `hrCommMode_${emp.commissionTierMode ?? 'marginal'}` as UiKey,
+                              {emp.employeeCode && (
+                                <span className="text-[11px] font-mono text-[#6e6e73] bg-[#f5f5f7] px-2 py-0.5 rounded-md">
+                                  {emp.employeeCode}
+                                </span>
                               )}
                             </div>
-                          )}
-                          {payout && (
-                            <div className="text-[12.5px] font-semibold text-emerald-700 tabular-nums mt-0.5">
-                              {formatMoney(payout.netPayableUsd, currency, locale)}
-                            </div>
-                          )}
-                        </td>
-
-                        <td className="px-4 py-3.5 whitespace-nowrap">
-                          <div className="text-[12.5px] font-medium text-[#1d1d1f] tabular-nums">
-                            {t(locale, 'hrLeaveRemainingPrefix')}{' '}
-                            {formatNumber(remainingDays, locale)} /{' '}
-                            {formatNumber(quotaDays, locale)} {t(locale, 'hrDaysUnit')}
-                          </div>
-                          <div className="text-[11.5px] text-[#86868b] tabular-nums">
-                            {t(locale, 'hrLeaveUsedPrefix')}{' '}
-                            {formatNumber(usedDays, locale)} {t(locale, 'hrDaysUnit')}
-                          </div>
-                        </td>
-
-                        <td className="px-4 py-3.5 whitespace-nowrap">
-                          {canManageHr ? (
-                            <select
-                              value={emp.status}
-                              onChange={(e) =>
-                                void updateEmployee(emp.id, {
-                                  status: e.target.value as
-                                    | 'active'
-                                    | 'on_leave'
-                                    | 'inactive',
-                                })
-                              }
-                              className="px-3 py-1 text-[12.5px] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3]"
-                            >
-                              {EMP_STATUSES.map((st) => (
-                                <option key={st} value={st}>
-                                  {t(locale, `hrStatus_${st}` as UiKey)}
-                                </option>
-                              ))}
-                            </select>
-                          ) : (
-                            <span
-                              className={`text-[13px] font-medium ${
-                                emp.status === 'active'
-                                  ? 'text-emerald-700'
-                                  : emp.status === 'on_leave'
-                                    ? 'text-amber-700'
-                                    : 'text-[#6e6e73]'
-                              }`}
-                            >
-                              {t(locale, `hrStatus_${emp.status}` as UiKey)}
-                            </span>
-                          )}
-                        </td>
-
-                        {canManageHr && (
-                          <td className="px-6 py-4 text-end whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => openEditEmployeeModal(emp)}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full hover:bg-[#e8e8ed] transition-colors"
-                              >
-                                <Edit3 className="w-3.5 h-3.5 text-[#0071e3]" />
-                                <span>{t(locale, 'hrEditEmployeeBtn')}</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void deleteEmployee(emp.id)}
-                                aria-label={t(locale, 'remove')}
-                                className="p-1.5 text-[#86868b] hover:text-rose-600 transition-colors"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
+                            <div className="text-[12px] text-[#6e6e73] font-mono">
+                              {emp.email}
+                              {emp.phone ? ` · ${emp.phone}` : ''}
                             </div>
                           </td>
-                        )}
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <div className="font-medium text-[#1d1d1f]">
+                              {pickText(emp.role, locale)}
+                            </div>
+                            <div className="text-[12px] text-[#6e6e73]">
+                              {dept
+                                ? `${pickText(dept.name, locale)} (${dept.code})`
+                                : pickText(emp.department, locale)}
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            {accessState === 'active' ? (
+                              <div className="space-y-0.5">
+                                <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                                  {t(locale, 'hrAccessActiveBadge')}
+                                </span>
+                                {emp.access?.workspaceRole && (
+                                  <div className="text-[11.5px] text-[#6e6e73]">
+                                    {tRoleName(locale, emp.access.workspaceRole)}
+                                  </div>
+                                )}
+                              </div>
+                            ) : accessState === 'suspended' ? (
+                              <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full">
+                                {t(locale, 'hrAccessSuspendedBadge')}
+                              </span>
+                            ) : accessState === 'invited' ? (
+                              <div className="space-y-1">
+                                <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">
+                                  {t(locale, 'hrAccessInvitedBadge')}
+                                </span>
+                                {canInviteMembers && (
+                                  <div>
+                                    <button
+                                      type="button"
+                                      onClick={() => openInviteEmployeeModal(emp)}
+                                      className="text-[11.5px] font-medium text-[#0071e3] hover:underline"
+                                    >
+                                      {t(locale, 'hrResendInviteBtn')}
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="space-y-1">
+                                <span className="inline-flex items-center text-[11.5px] text-[#6e6e73] bg-[#f5f5f7] px-2.5 py-0.5 rounded-full">
+                                  {t(locale, 'hrAccessNoneBadge')}
+                                </span>
+                                {canInviteMembers && (
+                                  <div>
+                                    <button
+                                      type="button"
+                                      onClick={() => openInviteEmployeeModal(emp)}
+                                      className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0071e3] hover:underline"
+                                    >
+                                      <UserPlus className="w-3 h-3" />
+                                      <span>{t(locale, 'hrInviteToSystemBtn')}</span>
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            {customRole ? (
+                              <div className="text-[12.5px] font-medium text-[#0071e3]">
+                                {pickText(customRole.name, locale)}
+                              </div>
+                            ) : emp.customPermissions &&
+                              emp.customPermissions.length > 0 ? (
+                              <div className="text-[12.5px] font-medium text-indigo-700">
+                                {t(locale, 'hrCustomOverrideBadge')}
+                              </div>
+                            ) : (
+                              <div className="text-[12px] text-[#86868b]">
+                                {t(locale, 'memberRole')}
+                              </div>
+                            )}
+                            {effectivePermCount > 0 && (
+                              <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
+                                {formatNumber(effectivePermCount, locale)}{' '}
+                                {t(locale, 'hrPermissionsCountSuffix')}
+                              </div>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <div className="text-[12.5px] font-medium text-[#1d1d1f]">
+                              {t(
+                                locale,
+                                `hrCompType_${emp.compensationType ?? 'fixed'}` as UiKey,
+                              )}
+                            </div>
+                            {emp.compensationType !== 'fixed' && (
+                              <div className="text-[11.5px] text-[#6e6e73]">
+                                {t(
+                                  locale,
+                                  `hrCommMode_${emp.commissionTierMode ?? 'marginal'}` as UiKey,
+                                )}
+                              </div>
+                            )}
+                            {payout && (
+                              <div className="text-[12.5px] font-semibold text-emerald-700 tabular-nums mt-0.5">
+                                {formatMoney(payout.netPayableUsd, currency, locale)}
+                              </div>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <div className="text-[12.5px] font-medium text-[#1d1d1f] tabular-nums">
+                              {t(locale, 'hrLeaveRemainingPrefix')}{' '}
+                              {formatNumber(remainingDays, locale)} /{' '}
+                              {formatNumber(quotaDays, locale)} {t(locale, 'hrDaysUnit')}
+                            </div>
+                            <div className="text-[11.5px] text-[#86868b] tabular-nums">
+                              {t(locale, 'hrLeaveUsedPrefix')}{' '}
+                              {formatNumber(usedDays, locale)} {t(locale, 'hrDaysUnit')}
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            {canManageHr ? (
+                              <select
+                                value={emp.status}
+                                onChange={(e) =>
+                                  void updateEmployee(emp.id, {
+                                    status: e.target.value as
+                                      | 'active'
+                                      | 'on_leave'
+                                      | 'inactive',
+                                  })
+                                }
+                                className="px-3 py-1 text-[12.5px] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                              >
+                                {EMP_STATUSES.map((st) => (
+                                  <option key={st} value={st}>
+                                    {t(locale, `hrStatus_${st}` as UiKey)}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <span
+                                className={`text-[13px] font-medium ${
+                                  emp.status === 'active'
+                                    ? 'text-emerald-700'
+                                    : emp.status === 'on_leave'
+                                      ? 'text-amber-700'
+                                      : 'text-[#6e6e73]'
+                                }`}
+                              >
+                                {t(locale, `hrStatus_${emp.status}` as UiKey)}
+                              </span>
+                            )}
+                          </td>
+
+                          {canManageHr && (
+                            <td className="px-6 py-4 text-end whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                {canInviteMembers && accessState === 'none' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openInviteEmployeeModal(emp)}
+                                    className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#0071e3] bg-[#0071e3]/10 rounded-full hover:bg-[#0071e3]/15 transition-colors"
+                                  >
+                                    <UserPlus className="w-3.5 h-3.5" />
+                                    <span>{t(locale, 'hrInviteToSystemBtn')}</span>
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => openEditEmployeeModal(emp)}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full hover:bg-[#e8e8ed] transition-colors"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5 text-[#0071e3]" />
+                                  <span>{t(locale, 'hrEditEmployeeBtn')}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void deleteEmployee(emp.id)}
+                                  aria-label={t(locale, 'remove')}
+                                  className="p-1.5 text-[#86868b] hover:text-rose-600 transition-colors"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
@@ -2228,11 +2458,54 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
               </div>
             </div>
 
-            {/* Section 2: Custom RBAC Role & Granular Permissions */}
+            {/* Section 2: System Access, Custom RBAC Role & Granular Permissions */}
             <div className="space-y-3 border-t border-[#d2d2d7]/60 pt-4">
               <h4 className="text-[13.5px] font-semibold text-[#1d1d1f]">
                 {t(locale, 'hrSectionPermissions')}
               </h4>
+
+              {!editingEmployeeId && canInviteMembers && (
+                <div className="p-3.5 rounded-[16px] bg-[#f5f5f7]/70 border border-[#d2d2d7]/70 space-y-3">
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={empSendInvite}
+                      onChange={(e) => setEmpSendInvite(e.target.checked)}
+                      className="mt-1 h-4 w-4 rounded accent-[#0071e3]"
+                    />
+                    <div className="space-y-0.5">
+                      <div className="text-[13px] font-medium text-[#1d1d1f]">
+                        {t(locale, 'hrSendInviteOnCreateLabel')}
+                      </div>
+                      <div className="text-[12px] text-[#6e6e73]">
+                        {t(locale, 'hrSendInviteOnCreateHint')}
+                      </div>
+                    </div>
+                  </label>
+
+                  {empSendInvite && (
+                    <div className="max-w-xs ps-6">
+                      <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                        {t(locale, 'hrInviteWorkspaceRoleLabel')}
+                      </label>
+                      <select
+                        value={empInviteRole}
+                        onChange={(e) =>
+                          setEmpInviteRole(e.target.value as WorkspaceRole)
+                        }
+                        className="w-full px-4 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                      >
+                        {assignableRoles.map((role) => (
+                          <option key={role} value={role}>
+                            {tRoleName(locale, role)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
                 <div>
                   <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
@@ -2594,6 +2867,89 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
                   : editingEmployeeId
                     ? t(locale, 'saveChanges')
                     : t(locale, 'create')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL: INVITE HR EMPLOYEE TO WORKSPACE */}
+      {inviteModalEmp && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 overflow-y-auto"
+          onClick={() => setInviteModalEmp(null)}
+        >
+          <form
+            onSubmit={handleSubmitInviteEmployeeModal}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6"
+          >
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
+              <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f] flex items-center gap-2">
+                <UserPlus className="h-4.5 w-4.5 text-[#0071e3]" />
+                <span>{t(locale, 'hrInviteModalTitle')}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setInviteModalEmp(null)}
+                aria-label={t(locale, 'close')}
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-3.5 bg-[#f5f5f7]/70 rounded-[14px] space-y-1">
+              <div className="text-[14px] font-semibold text-[#1d1d1f]">
+                {pickText(inviteModalEmp.name, locale)}
+              </div>
+              <div className="text-[12.5px] font-mono text-[#6e6e73]">
+                {inviteModalEmp.email}
+              </div>
+              <div className="text-[12px] text-[#6e6e73]">
+                {pickText(inviteModalEmp.role, locale)}
+              </div>
+            </div>
+
+            <p className="text-[12.5px] text-[#6e6e73] leading-relaxed">
+              {t(locale, 'hrInviteModalDesc')}
+            </p>
+
+            <div>
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                {t(locale, 'hrInviteWorkspaceRoleLabel')}
+              </label>
+              <select
+                value={inviteModalRole}
+                onChange={(e) =>
+                  setInviteModalRole(e.target.value as WorkspaceRole)
+                }
+                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+              >
+                {assignableRoles.map((role) => (
+                  <option key={role} value={role}>
+                    {tRoleName(locale, role)}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#d2d2d7]/60">
+              <button
+                type="button"
+                onClick={() => setInviteModalEmp(null)}
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+              >
+                {t(locale, 'cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={inviteModalBusy}
+                className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60"
+              >
+                {inviteModalBusy
+                  ? t(locale, 'generatingInvite')
+                  : t(locale, 'hrInviteSubmitBtn')}
               </button>
             </div>
           </form>

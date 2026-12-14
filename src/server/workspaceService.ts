@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import { sanitizeSafeUrl } from '../lib/storefrontThemes.ts';
 import { isModuleAllowedInEdition } from './edition.ts';
@@ -21,6 +21,7 @@ import {
   hrLeaveRequests,
   hrPayslips,
   hrSalaryAdvances,
+  invitations,
   invoicePayments,
   invoices,
   journalEntries,
@@ -41,6 +42,7 @@ import {
   salesOrders,
   stockMovements,
   timeEntries,
+  users,
   vendorBillPayments,
   vendorBills,
   warehouseStocks,
@@ -70,6 +72,7 @@ import type {
   CurrencyCode,
   DealConversionTarget,
   DealStage,
+  EmployeeAccessSummary,
   ExpenseStatus,
   InvoiceStatus,
   LeaveDurationUnit,
@@ -95,6 +98,7 @@ import type {
   TaskPriority,
   TaskStatus,
   VendorBillStatus,
+  WorkspaceRole,
   WorkspaceUiConfig,
 } from '../types/os.ts';
 import type { AuthContext } from './auth.ts';
@@ -1100,6 +1104,8 @@ export async function getWorkspaceState(
     payslipRowsInitial,
     campRows,
     leadFormRows,
+    wsMemberAccessRows,
+    wsPendingInviteRows,
   ] = await Promise.all([
     db.select().from(workspaces).where(eq(workspaces.id, workspaceId)).limit(1),
     db
@@ -1334,6 +1340,33 @@ export async function getWorkspaceState(
       .from(marketingLeadForms)
       .where(eq(marketingLeadForms.workspaceId, workspaceId))
       .orderBy(desc(marketingLeadForms.createdAt)),
+    db
+      .select({
+        membershipId: memberships.id,
+        email: users.email,
+        role: memberships.role,
+        status: memberships.status,
+        userStatus: users.status,
+      })
+      .from(memberships)
+      .innerJoin(users, eq(memberships.userId, users.id))
+      .where(eq(memberships.workspaceId, workspaceId)),
+    db
+      .select({
+        id: invitations.id,
+        email: invitations.email,
+        role: invitations.role,
+        expiresAt: invitations.expiresAt,
+      })
+      .from(invitations)
+      .where(
+        and(
+          eq(invitations.workspaceId, workspaceId),
+          eq(invitations.status, 'pending'),
+          gt(invitations.expiresAt, new Date()),
+        ),
+      )
+      .orderBy(desc(invitations.createdAt)),
   ]);
 
   const ws = wsRows[0];
@@ -2086,35 +2119,79 @@ export async function getWorkspaceState(
       durationMs: wfr.durationMs,
       createdAt: wfr.createdAt.toISOString(),
     })),
-    employees: empRowsInitial.map((e, idx) => ({
-      id: e.id,
-      employeeCode: e.employeeCode || `EMP-${101 + idx}`,
-      name: { fa: e.nameFa, en: e.nameEn },
-      role: { fa: e.roleFa, en: e.roleEn },
-      department: { fa: e.departmentFa, en: e.departmentEn },
-      departmentId: e.departmentId ?? undefined,
-      email: e.email,
-      phone: e.phone ?? undefined,
-      status: e.status as 'active' | 'on_leave' | 'inactive',
-      customRoleId: e.customRoleId ?? undefined,
-      customPermissions: Array.isArray(e.customPermissions)
-        ? (e.customPermissions as PermissionKey[])
-        : [],
-      compensationPlanId: e.compensationPlanId ?? undefined,
-      compensationType: ((e.compensationType || 'fixed') as CompensationModelType),
-      commissionTierMode: ((e.commissionTierMode || 'marginal') as CommissionTierMode),
-      baseSalaryUsd:
-        (e.baseSalaryCents ?? 0) > 0
-          ? fromCents(e.baseSalaryCents)
-          : e.compensationType === 'commission_only'
-            ? 0
-            : 2200,
-      flatCommissionPercent: Number(((e.flatCommissionBps ?? 0) / 100).toFixed(2)),
-      commissionTiers: Array.isArray(e.commissionTiers) ? e.commissionTiers : [],
-      monthlySalesVolumeUsd: fromCents(e.monthlySalesCents ?? 0),
-      annualLeaveQuotaDays: e.annualLeaveQuotaDays ?? 26,
-      joinedAt: e.joinedAt.toISOString(),
-    })),
+    employees: (() => {
+      const memberByEmail = new Map<
+        string,
+        (typeof wsMemberAccessRows)[number]
+      >();
+      for (const m of wsMemberAccessRows) {
+        memberByEmail.set(m.email.trim().toLowerCase(), m);
+      }
+      const inviteByEmail = new Map<
+        string,
+        (typeof wsPendingInviteRows)[number]
+      >();
+      for (const inv of wsPendingInviteRows) {
+        const key = inv.email.trim().toLowerCase();
+        if (!inviteByEmail.has(key)) {
+          inviteByEmail.set(key, inv);
+        }
+      }
+      return empRowsInitial.map((e, idx) => {
+        const normalizedEmail = e.email.trim().toLowerCase();
+        const mem = memberByEmail.get(normalizedEmail);
+        const pendingInv = mem ? undefined : inviteByEmail.get(normalizedEmail);
+        const access: EmployeeAccessSummary = mem
+          ? {
+              state:
+                mem.status === 'active' && mem.userStatus === 'active'
+                  ? 'active'
+                  : 'suspended',
+              workspaceRole: mem.role as WorkspaceRole,
+              membershipId: mem.membershipId,
+            }
+          : pendingInv
+            ? {
+                state: 'invited',
+                workspaceRole: pendingInv.role as WorkspaceRole,
+                invitationId: pendingInv.id,
+                inviteExpiresAt: pendingInv.expiresAt.toISOString(),
+              }
+            : {
+                state: 'none',
+              };
+        return {
+          id: e.id,
+          employeeCode: e.employeeCode || `EMP-${101 + idx}`,
+          name: { fa: e.nameFa, en: e.nameEn },
+          role: { fa: e.roleFa, en: e.roleEn },
+          department: { fa: e.departmentFa, en: e.departmentEn },
+          departmentId: e.departmentId ?? undefined,
+          email: e.email,
+          phone: e.phone ?? undefined,
+          status: e.status as 'active' | 'on_leave' | 'inactive',
+          customRoleId: e.customRoleId ?? undefined,
+          customPermissions: Array.isArray(e.customPermissions)
+            ? (e.customPermissions as PermissionKey[])
+            : [],
+          compensationPlanId: e.compensationPlanId ?? undefined,
+          compensationType: ((e.compensationType || 'fixed') as CompensationModelType),
+          commissionTierMode: ((e.commissionTierMode || 'marginal') as CommissionTierMode),
+          baseSalaryUsd:
+            (e.baseSalaryCents ?? 0) > 0
+              ? fromCents(e.baseSalaryCents)
+              : e.compensationType === 'commission_only'
+                ? 0
+                : 2200,
+          flatCommissionPercent: Number(((e.flatCommissionBps ?? 0) / 100).toFixed(2)),
+          commissionTiers: Array.isArray(e.commissionTiers) ? e.commissionTiers : [],
+          monthlySalesVolumeUsd: fromCents(e.monthlySalesCents ?? 0),
+          annualLeaveQuotaDays: e.annualLeaveQuotaDays ?? 26,
+          joinedAt: e.joinedAt.toISOString(),
+          access,
+        };
+      });
+    })(),
     hrDepartments: deptRows.map((d) => ({
       id: d.id,
       code: d.code,

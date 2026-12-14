@@ -35,10 +35,15 @@ import type {
   ModuleId,
   PartySource,
   PermissionKey,
+  WorkspaceRole,
 } from '../types/os.ts';
 import type { AuthContext } from './auth.ts';
 import { notifyWorkspaceMembers } from './notificationsService.ts';
-import { recordAuditLog } from './platformService.ts';
+import {
+  assertInvitationSeatEligibility,
+  createWorkspaceInvitation,
+  recordAuditLog,
+} from './platformService.ts';
 import { ALL_PERMISSIONS } from './rbac.ts';
 import { getWorkspaceState } from './workspaceService.ts';
 
@@ -517,6 +522,100 @@ export async function deleteEmployeeRecord(
   });
 
   return getWorkspaceState(auth.workspaceId);
+}
+
+export async function createEmployeeWithOptionalInvite(
+  auth: AuthContext,
+  input: Parameters<typeof createEmployeeRecord>[1] & {
+    sendInvite?: boolean;
+    inviteRole?: WorkspaceRole;
+  },
+  ipAddress: string | null,
+  originUrl?: string,
+) {
+  let shouldInvite = Boolean(input.sendInvite);
+  const inviteRole: WorkspaceRole = input.inviteRole ?? 'member';
+  let alreadyMember = false;
+
+  if (shouldInvite) {
+    if (!auth.permissions.includes('members:manage')) {
+      throw new Error('Insufficient permissions: requires members:manage.');
+    }
+    const eligibility = await assertInvitationSeatEligibility(
+      auth,
+      input.email,
+      inviteRole,
+    );
+    if (eligibility.alreadyMember) {
+      alreadyMember = true;
+      shouldInvite = false;
+    }
+  }
+
+  let state = await createEmployeeRecord(auth, input, ipAddress);
+  let invite: {
+    inviteToken: string;
+    inviteEmail: string;
+    inviteRole: WorkspaceRole;
+    emailDelivered: boolean;
+  } | null = null;
+
+  if (shouldInvite) {
+    const invRes = await createWorkspaceInvitation(
+      auth,
+      { email: input.email, role: inviteRole },
+      ipAddress,
+      originUrl,
+    );
+    invite = {
+      inviteToken: invRes.inviteToken,
+      inviteEmail: invRes.inviteEmail,
+      inviteRole: invRes.inviteRole,
+      emailDelivered: invRes.emailDelivered,
+    };
+    state = invRes.state;
+  }
+
+  return { state, invite, alreadyMember };
+}
+
+export async function inviteEmployeeToWorkspace(
+  auth: AuthContext,
+  employeeId: string,
+  role: WorkspaceRole,
+  ipAddress: string | null,
+  originUrl?: string,
+) {
+  await assertModuleActive(auth.workspaceId, 'hr');
+  const [emp] = await db
+    .select({ id: employees.id, email: employees.email })
+    .from(employees)
+    .where(
+      and(
+        eq(employees.workspaceId, auth.workspaceId),
+        eq(employees.id, employeeId),
+      ),
+    )
+    .limit(1);
+
+  if (!emp) {
+    throw new Error('Employee not found in workspace.');
+  }
+
+  const invRes = await createWorkspaceInvitation(
+    auth,
+    { email: emp.email, role },
+    ipAddress,
+    originUrl,
+  );
+
+  return {
+    inviteToken: invRes.inviteToken,
+    inviteEmail: invRes.inviteEmail,
+    inviteRole: invRes.inviteRole,
+    emailDelivered: invRes.emailDelivered,
+    state: invRes.state,
+  };
 }
 
 // --- HR Departments ---

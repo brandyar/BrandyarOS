@@ -105,6 +105,17 @@ export interface PublicLeadFormDetails {
   description?: string;
 }
 
+export interface WorkspaceMemberHrSummary {
+  id: string;
+  employeeCode?: string;
+  role: BilingualText;
+  department: BilingualText;
+  status: 'active' | 'on_leave' | 'inactive';
+  customRoleId?: string;
+  customRoleName?: BilingualText;
+  customPermissionsCount: number;
+}
+
 export interface WorkspaceMemberRecord {
   membershipId: string;
   userId: string;
@@ -114,6 +125,7 @@ export interface WorkspaceMemberRecord {
   status: 'active' | 'suspended';
   isPlatformAdmin: boolean;
   joinedAt: string;
+  hrEmployee?: WorkspaceMemberHrSummary | null;
 }
 
 export interface WorkspaceInvitationRecord {
@@ -124,6 +136,7 @@ export interface WorkspaceInvitationRecord {
   status: 'pending' | 'accepted' | 'revoked';
   expiresAt: string;
   createdAt: string;
+  linkedEmployeeId?: string | null;
 }
 
 export interface AuditLogRecord {
