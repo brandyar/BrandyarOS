@@ -708,12 +708,15 @@ function BrandyarShell() {
 
   if (isCloudPanelLocked) {
     return (
-      <Suspense fallback={<ScreenLoadingFallback fullPage />}>
-        <CloudAccessGate
-          billingBanner={billingBanner}
-          onDismissBillingBanner={() => setBillingBanner(null)}
-        />
-      </Suspense>
+      <>
+        <DesktopUpdateBanner />
+        <Suspense fallback={<ScreenLoadingFallback fullPage />}>
+          <CloudAccessGate
+            billingBanner={billingBanner}
+            onDismissBillingBanner={() => setBillingBanner(null)}
+          />
+        </Suspense>
+      </>
     );
   }
 

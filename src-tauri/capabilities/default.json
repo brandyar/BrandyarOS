@@ -1,18 +1,26 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capability for Brandyar Desktop main window including updater, process restart, and sidecar shell.",
+  "description": "Default capability for Brandyar Desktop main window including custom desktop commands, updater, process restart, and sidecar shell.",
   "windows": ["main"],
+  "local": true,
   "remote": {
     "urls": [
       "http://127.0.0.1:*",
       "http://127.0.0.1:*/*",
       "http://localhost:*",
-      "http://localhost:*/*"
+      "http://localhost:*/*",
+      "https://my.brandyar.com",
+      "https://my.brandyar.com/*",
+      "https://*.brandyar.com",
+      "https://*.brandyar.com/*",
+      "http://*:38420",
+      "http://*:38420/*"
     ]
   },
   "permissions": [
     "core:default",
+    "allow-desktop-commands",
     "updater:default",
     "updater:allow-check",
     "updater:allow-download-and-install",

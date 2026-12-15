@@ -34,12 +34,16 @@ jobs:
         include:
           - platform: windows-latest
             target: x86_64-pc-windows-msvc
+            bundles: nsis
           - platform: macos-latest
             target: aarch64-apple-darwin
+            bundles: dmg,app
           - platform: macos-latest
             target: x86_64-apple-darwin
+            bundles: dmg,app
           - platform: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
+            bundles: appimage
 
     runs-on: ${{ matrix.platform }}
     steps:
@@ -84,7 +88,7 @@ jobs:
           releaseDraft: true
           prerelease: false
           uploadUpdaterJson: false
-          args: --target ${{ matrix.target }}
+          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
 
   rewrite-updater-manifest:
     needs: [publish-tauri]

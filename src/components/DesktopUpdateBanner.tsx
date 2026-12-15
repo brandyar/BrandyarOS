@@ -58,14 +58,20 @@ export function DesktopUpdateBanner() {
     if (!insideTauri || checkingRef.current) return;
     checkingRef.current = true;
     try {
-      const info = await getDesktopInfo();
-      if (!info.autoCheckUpdates) return;
+      let currentVersionHint = '';
+      try {
+        const info = await getDesktopInfo();
+        if (!info.autoCheckUpdates) return;
+        currentVersionHint = info.version || '';
+      } catch {
+        // Do not abort update check if getDesktopInfo fails (e.g. transient bridge error)
+      }
 
       try {
         const result = await checkTauriUpdate();
         if (result.available && result.version) {
           const next: DetectedDesktopUpdate = {
-            currentVersion: result.currentVersion || info.version,
+            currentVersion: result.currentVersion || currentVersionHint || '1.0.2',
             version: result.version,
             notes: result.notes,
             nativeReady: true,
@@ -85,10 +91,14 @@ export function DesktopUpdateBanner() {
         // Fallback: check via local sidecar if authenticated so users still get notified
         if (authToken) {
           try {
-            const fallback = await apiCheckDesktopUpdate(authToken, info.version);
+            const fallback = await apiCheckDesktopUpdate(
+              authToken,
+              currentVersionHint || undefined,
+            );
             if (!fallback.offline && fallback.updateAvailable && fallback.latestVersion) {
               const next: DetectedDesktopUpdate = {
-                currentVersion: fallback.currentVersion || info.version,
+                currentVersion:
+                  fallback.currentVersion || currentVersionHint || '1.0.2',
                 version: fallback.latestVersion,
                 notes: fallback.notes || null,
                 nativeReady: false,
@@ -119,7 +129,11 @@ export function DesktopUpdateBanner() {
     if (!insideTauri) return;
     const timer = window.setTimeout(() => {
       void runAutoCheck();
-    }, 2000);
+    }, 1800);
+
+    const interval = window.setInterval(() => {
+      void runAutoCheck();
+    }, 6 * 60 * 60 * 1000);
 
     const handleOnline = () => {
       void runAutoCheck();
@@ -128,6 +142,7 @@ export function DesktopUpdateBanner() {
 
     return () => {
       window.clearTimeout(timer);
+      window.clearInterval(interval);
       window.removeEventListener('online', handleOnline);
     };
   }, [insideTauri, runAutoCheck]);
@@ -192,7 +207,7 @@ export function DesktopUpdateBanner() {
       {modalOpen && (
         <div
           dir={isFa ? 'rtl' : 'ltr'}
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4"
+          className="fixed inset-0 z-[90] bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4"
         >
           <div className="w-full max-w-md bg-white rounded-[22px] border border-[#d2d2d7] shadow-2xl overflow-hidden">
             {/* Header */}
