@@ -9,6 +9,13 @@ import {
 } from '../lib/countries.ts';
 import { isModuleAllowedInEdition } from './edition.ts';
 import {
+  computeRealizedFxGainLossCents,
+  getWorkspaceFxRates,
+  isSupportedCurrency,
+  microsToRate,
+  rateToMicros,
+} from './fxService.ts';
+import {
   activities,
   automations,
   campaigns,
@@ -1692,6 +1699,8 @@ export async function getWorkspaceState(
   const defaultTaxLabelEn =
     ws.countryPack === 'pack-ir-essentials' ? 'VAT' : 'Sales Tax';
 
+  const fxSnapshot = await getWorkspaceFxRates(workspaceId);
+
   return {
     config: {
       id: ws.id,
@@ -1723,6 +1732,8 @@ export async function getWorkspaceState(
       businessEmail: ws.businessEmail ?? '',
       businessAddress: ws.businessAddress ?? '',
       invoiceFooterNote: ws.invoiceFooterNote ?? '',
+      fxRates: fxSnapshot.rates,
+      fxRateEntries: fxSnapshot.entries,
       uiConfig: resolvedUiConfig,
     },
     modules: MODULE_MANIFEST_DEFINITIONS.map((def) => ({
@@ -1752,6 +1763,9 @@ export async function getWorkspaceState(
         source: (p.source || 'direct') as PartySource,
         leadScore: p.leadScore ?? 50,
         nextFollowUpAt: p.nextFollowUpAt ? p.nextFollowUpAt.toISOString() : undefined,
+        preferredCurrency: isSupportedCurrency(p.preferredCurrency)
+          ? p.preferredCurrency
+          : undefined,
         lifetimeValueUsd: fromCents(p.lifetimeValueCents),
         createdAt: p.createdAt.toISOString(),
       };
@@ -2095,6 +2109,11 @@ export async function getWorkspaceState(
         paidUsd: fromCents(effectivePaidCents),
         creditedUsd: fromCents(inv.creditedCents ?? 0),
         countryPack: inv.countryPack as CountryPackId,
+        currencyCode: isSupportedCurrency(inv.currencyCode)
+          ? inv.currencyCode
+          : (ws.currency as CurrencyCode),
+        fxRateAtIssue: inv.fxRateMicros ? microsToRate(inv.fxRateMicros) : undefined,
+        fxGainLossUsd: inv.fxGainLossCents ? fromCents(inv.fxGainLossCents) : 0,
         issuedAt: inv.issuedAt.toISOString(),
         dueDate: inv.dueDate ? inv.dueDate.toISOString() : undefined,
         paidAt: inv.paidAt ? inv.paidAt.toISOString() : undefined,
@@ -3246,6 +3265,21 @@ export async function confirmOrderTransactional(
       const invId = uid('inv');
       linkedInvoiceId = invId;
 
+      const [orderParty] = await tx
+        .select({ preferredCurrency: parties.preferredCurrency })
+        .from(parties)
+        .where(
+          and(eq(parties.workspaceId, workspaceId), eq(parties.id, order.partyId)),
+        )
+        .limit(1);
+      const fxSnap = await getWorkspaceFxRates(workspaceId);
+      const invCurrency: CurrencyCode = isSupportedCurrency(orderParty?.preferredCurrency)
+        ? orderParty.preferredCurrency
+        : isSupportedCurrency(ws.currency)
+          ? ws.currency
+          : 'USD';
+      const invFxRateMicros = rateToMicros(fxSnap.rates[invCurrency] ?? 1);
+
       await tx.insert(invoices).values({
         id: invId,
         workspaceId,
@@ -3258,6 +3292,9 @@ export async function confirmOrderTransactional(
         taxCents,
         totalCents,
         countryPack: ws.countryPack,
+        currencyCode: invCurrency,
+        fxRateMicros: invFxRateMicros,
+        fxGainLossCents: 0,
       });
 
       const entryId = uid('jrn');
@@ -4185,11 +4222,25 @@ export async function recordInvoicePaymentTransactional(
       paidAt: now,
     });
 
+    const fxSnap = await getWorkspaceFxRates(workspaceId);
+    const invCurrency = isSupportedCurrency(inv.currencyCode)
+      ? inv.currencyCode
+      : null;
+    const fxGainLossCents =
+      invCurrency && invCurrency !== 'USD' && inv.fxRateMicros
+        ? computeRealizedFxGainLossCents({
+            settledAmountUsdCents: remainingCents,
+            issueRatePerUsd: microsToRate(inv.fxRateMicros),
+            settlementRatePerUsd: fxSnap.rates[invCurrency] ?? 1,
+          })
+        : 0;
+
     await tx
       .update(invoices)
       .set({
         status: 'paid',
         paidCents: currentPaidCents + remainingCents,
+        fxGainLossCents: (inv.fxGainLossCents ?? 0) + fxGainLossCents,
         paidAt: now,
       })
       .where(
@@ -4240,7 +4291,8 @@ export async function recordInvoicePaymentTransactional(
       descriptionEn: `Payment settlement for ${inv.number}`,
     });
 
-    await tx.insert(journalLines).values([
+    const cashDebitCents = Math.max(0, remainingCents + fxGainLossCents);
+    const settlementLines: Array<typeof journalLines.$inferInsert> = [
       {
         id: uid('jln'),
         workspaceId,
@@ -4248,7 +4300,7 @@ export async function recordInvoicePaymentTransactional(
         accountCode: '1010',
         accountNameFa: 'نقد و بانک عملیاتی',
         accountNameEn: 'Operating Cash & Bank',
-        debitCents: remainingCents,
+        debitCents: cashDebitCents,
         creditCents: 0,
       },
       {
@@ -4261,7 +4313,34 @@ export async function recordInvoicePaymentTransactional(
         debitCents: 0,
         creditCents: remainingCents,
       },
-    ]);
+    ];
+    if (fxGainLossCents > 0) {
+      settlementLines.push({
+        id: uid('jln'),
+        workspaceId,
+        entryId,
+        accountCode: '4200',
+        accountNameFa: 'سود تسعیر ارز',
+        accountNameEn: 'Realized Foreign Exchange Gain',
+        debitCents: 0,
+        creditCents: fxGainLossCents,
+      });
+    } else if (fxGainLossCents < 0) {
+      const fxLossCents = remainingCents - cashDebitCents;
+      if (fxLossCents > 0) {
+        settlementLines.push({
+          id: uid('jln'),
+          workspaceId,
+          entryId,
+          accountCode: '5900',
+          accountNameFa: 'زیان تسعیر ارز',
+          accountNameEn: 'Realized Foreign Exchange Loss',
+          debitCents: fxLossCents,
+          creditCents: 0,
+        });
+      }
+    }
+    await tx.insert(journalLines).values(settlementLines);
 
     await tx.insert(activities).values({
       id: uid('act'),

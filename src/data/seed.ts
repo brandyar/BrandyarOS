@@ -120,8 +120,20 @@ export const DEFAULT_LEDGER_ACCOUNTS: Omit<LedgerAccount, 'id' | 'createdAt'>[] 
     isSystem: true,
   },
   {
+    code: '4200',
+    name: { fa: 'سود تسعیر ارز', en: 'Realized Foreign Exchange Gain' },
+    type: 'revenue',
+    isSystem: true,
+  },
+  {
     code: '5400',
     name: { fa: 'هزینه‌های عمومی و اداری', en: 'General & Office Operations' },
+    type: 'expense',
+    isSystem: true,
+  },
+  {
+    code: '5900',
+    name: { fa: 'زیان تسعیر ارز', en: 'Realized Foreign Exchange Loss' },
     type: 'expense',
     isSystem: true,
   },

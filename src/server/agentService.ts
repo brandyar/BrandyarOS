@@ -26,21 +26,10 @@ import { createProjectTaskRecord } from './projectsService.ts';
 import { hasEffectivePermission } from './rbac.ts';
 import { getTreasuryOverview } from './treasuryService.ts';
 import { createOrderRecord, createPartyRecord } from './workspaceService.ts';
+import { DEFAULT_FX_RATES, getWorkspaceFxRates } from './fxService.ts';
 
 const AGENT_MODEL = 'gemini-4-hydrogen';
 const MAX_TOOL_ROUNDS = 6;
-
-const EXCHANGE_RATES: Record<string, number> = {
-  USD: 1,
-  EUR: 0.92,
-  GBP: 0.79,
-  AED: 3.67,
-  SAR: 3.75,
-  TRY: 34.5,
-  CAD: 1.38,
-  AUD: 1.52,
-  IRT: 68000,
-};
 
 const VALID_NAV_SECTIONS: NavSection[] = [
   'overview',
@@ -128,16 +117,24 @@ function fromCents(cents: number): number {
   return Number((cents / 100).toFixed(2));
 }
 
-function convertUsdToDisplay(amountUsd: number, currency: string): number {
-  const rate = EXCHANGE_RATES[currency] ?? 1;
+function convertUsdToDisplay(
+  amountUsd: number,
+  currency: string,
+  fxRates?: Record<string, number>,
+): number {
+  const rate = fxRates?.[currency] ?? DEFAULT_FX_RATES[currency as keyof typeof DEFAULT_FX_RATES] ?? 1;
   if (currency === 'IRT') {
     return Math.round((amountUsd * rate) / 1000) * 1000;
   }
   return Number((amountUsd * rate).toFixed(2));
 }
 
-function convertDisplayToUsd(amountDisplay: number, currency: string): number {
-  const rate = EXCHANGE_RATES[currency] ?? 1;
+function convertDisplayToUsd(
+  amountDisplay: number,
+  currency: string,
+  fxRates?: Record<string, number>,
+): number {
+  const rate = fxRates?.[currency] ?? DEFAULT_FX_RATES[currency as keyof typeof DEFAULT_FX_RATES] ?? 1;
   return Number((amountDisplay / rate).toFixed(2));
 }
 
@@ -724,6 +721,7 @@ interface ToolExecutionContext {
   auth: AuthContext;
   enabledModules: Set<ModuleId>;
   currency: string;
+  fxRates: Record<string, number>;
   locale: string;
   ipAddress: string | null;
   onNavigate: (target: AgentNavigationTarget) => void;
@@ -811,6 +809,7 @@ async function executeAgentTool(
         openPipelineAmount: convertUsdToDisplay(
           fromCents(openDeals.reduce((sum, d) => sum + d.valueCents, 0)),
           ctx.currency,
+          ctx.fxRates,
         ),
         currency: ctx.currency,
       };
@@ -831,7 +830,7 @@ async function executeAgentTool(
       overview.finance = {
         totalInvoices: invRows.length,
         unpaidOrPartialCount: unpaid.length,
-        openReceivables: convertUsdToDisplay(totalUnpaidUsd, ctx.currency),
+        openReceivables: convertUsdToDisplay(totalUnpaidUsd, ctx.currency, ctx.fxRates),
         currency: ctx.currency,
       };
     }
@@ -917,7 +916,7 @@ async function executeAgentTool(
         cityEn: p.cityEn,
         roles: p.roles,
         leadScore: p.leadScore,
-        lifetimeValue: convertUsdToDisplay(fromCents(p.lifetimeValueCents), ctx.currency),
+        lifetimeValue: convertUsdToDisplay(fromCents(p.lifetimeValueCents), ctx.currency, ctx.fxRates),
         currency: ctx.currency,
       }));
 
@@ -962,7 +961,7 @@ async function executeAgentTool(
         titleFa: d.titleFa,
         titleEn: d.titleEn,
         stage: d.stage,
-        value: convertUsdToDisplay(fromCents(d.valueCents), ctx.currency),
+        value: convertUsdToDisplay(fromCents(d.valueCents), ctx.currency, ctx.fxRates),
         currency: ctx.currency,
         probability: d.probability,
         expectedCloseAt: d.expectedCloseAt.toISOString(),
@@ -1004,7 +1003,7 @@ async function executeAgentTool(
         status: o.status,
         customerFa: p?.nameFa ?? null,
         customerEn: p?.nameEn ?? null,
-        total: convertUsdToDisplay(fromCents(o.totalCents), ctx.currency),
+        total: convertUsdToDisplay(fromCents(o.totalCents), ctx.currency, ctx.fxRates),
         currency: ctx.currency,
         lineCount: Array.isArray(o.lines) ? o.lines.length : 0,
         createdAt: o.createdAt.toISOString(),
@@ -1045,7 +1044,7 @@ async function executeAgentTool(
         nameFa: i.nameFa,
         nameEn: i.nameEn,
         itemType: i.itemType,
-        unitPrice: convertUsdToDisplay(fromCents(i.unitPriceCents), ctx.currency),
+        unitPrice: convertUsdToDisplay(fromCents(i.unitPriceCents), ctx.currency, ctx.fxRates),
         currency: ctx.currency,
         trackInventory: i.trackInventory,
         stockOnHand: i.stockOnHand,
@@ -1091,7 +1090,7 @@ async function executeAgentTool(
           titleFa: p.titleFa,
           titleEn: p.titleEn,
           status: p.status,
-          hourlyRate: convertUsdToDisplay(fromCents(p.hourlyRateCents), ctx.currency),
+          hourlyRate: convertUsdToDisplay(fromCents(p.hourlyRateCents), ctx.currency, ctx.fxRates),
           currency: ctx.currency,
         })),
         tasks: taskRows.map((tk) => ({
@@ -1146,8 +1145,8 @@ async function executeAgentTool(
           status: i.status,
           customerFa: p?.nameFa ?? null,
           customerEn: p?.nameEn ?? null,
-          total: convertUsdToDisplay(fromCents(i.totalCents), ctx.currency),
-          remaining: convertUsdToDisplay(remUsd, ctx.currency),
+          total: convertUsdToDisplay(fromCents(i.totalCents), ctx.currency, ctx.fxRates),
+          remaining: convertUsdToDisplay(remUsd, ctx.currency, ctx.fxRates),
           issuedAt: i.issuedAt.toISOString(),
         };
       });
@@ -1157,13 +1156,13 @@ async function executeAgentTool(
       ok: true,
       payload: {
         currency: ctx.currency,
-        totalInvoiced: convertUsdToDisplay(totalInvoicedUsd, ctx.currency),
-        totalCollected: convertUsdToDisplay(totalCollectedUsd, ctx.currency),
-        openReceivables: convertUsdToDisplay(openReceivablesUsd, ctx.currency),
+        totalInvoiced: convertUsdToDisplay(totalInvoicedUsd, ctx.currency, ctx.fxRates),
+        totalCollected: convertUsdToDisplay(totalCollectedUsd, ctx.currency, ctx.fxRates),
+        openReceivables: convertUsdToDisplay(openReceivablesUsd, ctx.currency, ctx.fxRates),
         unpaidOrPartialCount: unpaidList.length,
         unpaidInvoices: unpaidList,
         openQuotesCount: quoteRows.filter((q) => ['draft', 'sent', 'accepted'].includes(q.status)).length,
-        approvedExpensesTotal: convertUsdToDisplay(approvedExpensesUsd, ctx.currency),
+        approvedExpensesTotal: convertUsdToDisplay(approvedExpensesUsd, ctx.currency, ctx.fxRates),
       },
     };
   }
@@ -1180,7 +1179,7 @@ async function executeAgentTool(
           name: a.name,
           bankName: a.bankName,
           kind: a.kind,
-          balance: convertUsdToDisplay(a.currentBalanceUsd, ctx.currency),
+          balance: convertUsdToDisplay(a.currentBalanceUsd, ctx.currency, ctx.fxRates),
         })),
         checks: overview.checks.slice(0, 15).map((c) => ({
           id: c.id,
@@ -1188,7 +1187,7 @@ async function executeAgentTool(
           direction: c.direction,
           status: c.status,
           partyName: c.partyName,
-          amount: convertUsdToDisplay(c.amountUsd, ctx.currency),
+          amount: convertUsdToDisplay(c.amountUsd, ctx.currency, ctx.fxRates),
           dueDate: c.dueDate,
         })),
       },
@@ -1227,7 +1226,7 @@ async function executeAgentTool(
         billingCycle: c.billingCycle,
         customerFa: p?.nameFa ?? null,
         customerEn: p?.nameEn ?? null,
-        total: convertUsdToDisplay(fromCents(c.totalCents), ctx.currency),
+        total: convertUsdToDisplay(fromCents(c.totalCents), ctx.currency, ctx.fxRates),
         currency: ctx.currency,
         startDate: c.startDate.toISOString(),
         endDate: c.endDate ? c.endDate.toISOString() : null,
@@ -1276,7 +1275,7 @@ async function executeAgentTool(
       return { ok: false, payload: { error: 'Invalid arguments for create_deal.' } };
     }
     const d = parsed.data;
-    const valueUsd = convertDisplayToUsd(d.valueInWorkspaceCurrency, ctx.currency);
+    const valueUsd = convertDisplayToUsd(d.valueInWorkspaceCurrency, ctx.currency, ctx.fxRates);
     const result = await createDealRecord(
       ctx.auth,
       {
@@ -1365,7 +1364,7 @@ async function executeAgentTool(
         lines: d.lines.map((l) => ({
           description: l.description,
           quantity: l.quantity,
-          unitPriceUsd: convertDisplayToUsd(l.unitPriceInWorkspaceCurrency, ctx.currency),
+          unitPriceUsd: convertDisplayToUsd(l.unitPriceInWorkspaceCurrency, ctx.currency, ctx.fxRates),
         })),
         notes: d.notes,
       },
@@ -1396,7 +1395,7 @@ async function executeAgentTool(
         description: d.description,
         accountCode: d.accountCode,
         projectId: d.projectId || null,
-        amountUsd: convertDisplayToUsd(d.amountInWorkspaceCurrency, ctx.currency),
+        amountUsd: convertDisplayToUsd(d.amountInWorkspaceCurrency, ctx.currency, ctx.fxRates),
         approveImmediately: false, // Safety guardrail: expenses created by AI remain draft for review
       },
       ctx.ipAddress,
@@ -1444,7 +1443,7 @@ async function executeAgentTool(
               id: created.id,
               number: created.number,
               status: created.status,
-              total: convertUsdToDisplay(created.totalUsd, ctx.currency),
+              total: convertUsdToDisplay(created.totalUsd, ctx.currency, ctx.fxRates),
               currency: ctx.currency,
             }
           : null,
@@ -1489,13 +1488,14 @@ export async function runWorkspaceAgentChat(params: {
     throw new Error('GEMINI_NOT_CONFIGURED');
   }
 
-  const [wsRows, enabledModules] = await Promise.all([
+  const [wsRows, enabledModules, fxSnapshot] = await Promise.all([
     db
       .select()
       .from(workspaces)
       .where(eq(workspaces.id, params.auth.workspaceId))
       .limit(1),
     getEnabledModules(params.auth.workspaceId),
+    getWorkspaceFxRates(params.auth.workspaceId),
   ]);
   const ws = wsRows[0];
   const currency = ws?.currency ?? 'USD';
@@ -1591,6 +1591,7 @@ export async function runWorkspaceAgentChat(params: {
           auth: params.auth,
           enabledModules,
           currency,
+          fxRates: fxSnapshot.rates,
           locale,
           ipAddress: params.ipAddress,
           onNavigate: (target) => {

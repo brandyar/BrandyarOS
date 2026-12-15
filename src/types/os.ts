@@ -121,6 +121,16 @@ export interface WorkspaceUiConfig {
   labelOverrides: Record<string, string>;
 }
 
+export type FxRateSource = 'live' | 'manual' | 'default';
+
+export interface FxRateEntry {
+  currency: CurrencyCode;
+  ratePerUsd: number;
+  source: FxRateSource;
+  updatedAt?: string;
+  updatedByName?: string;
+}
+
 export interface WorkspaceConfig {
   id: string;
   slug: string;
@@ -143,6 +153,8 @@ export interface WorkspaceConfig {
   businessEmail?: string;
   businessAddress?: string;
   invoiceFooterNote?: string;
+  fxRates?: Record<CurrencyCode, number>;
+  fxRateEntries?: FxRateEntry[];
   uiConfig: WorkspaceUiConfig;
 }
 
@@ -181,6 +193,7 @@ export interface Party {
   source: PartySource;
   leadScore: number;
   nextFollowUpAt?: string;
+  preferredCurrency?: CurrencyCode;
   lifetimeValueUsd: number;
   createdAt: string;
 }
@@ -596,6 +609,9 @@ export interface Invoice {
   totalUsd: number;
   paidUsd: number;
   creditedUsd: number;
+  currencyCode?: CurrencyCode;
+  fxRateAtIssue?: number;
+  fxGainLossUsd?: number;
   countryPack: CountryPackId;
   issuedAt: string;
   dueDate?: string;

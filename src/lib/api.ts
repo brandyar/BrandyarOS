@@ -1993,5 +1993,40 @@ export function apiSendAgentChat(
   });
 }
 
+// --- Multi-Currency & Live FX Rates ---
 
+export interface WorkspaceFxRatesResponse {
+  rates: Record<import('../types/os').CurrencyCode, number>;
+  entries: import('../types/os').FxRateEntry[];
+  state?: WorkspaceState;
+}
 
+export interface WorkspaceFxSyncResponse extends WorkspaceFxRatesResponse {
+  syncedCurrencies: import('../types/os').CurrencyCode[];
+  syncedAt: string;
+}
+
+export function apiGetWorkspaceFxRates(token: string) {
+  return apiRequest<WorkspaceFxRatesResponse>('/api/workspace/fx-rates', {
+    method: 'GET',
+    token,
+  });
+}
+
+export function apiUpdateWorkspaceFxRates(
+  token: string,
+  rates: Partial<Record<import('../types/os').CurrencyCode, number>>,
+) {
+  return apiRequest<WorkspaceFxRatesResponse>('/api/workspace/fx-rates', {
+    method: 'PUT',
+    token,
+    body: { rates },
+  });
+}
+
+export function apiSyncLiveWorkspaceFxRates(token: string) {
+  return apiRequest<WorkspaceFxSyncResponse>('/api/workspace/fx-rates/sync', {
+    method: 'POST',
+    token,
+  });
+}

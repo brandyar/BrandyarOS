@@ -9,10 +9,12 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { SUPPORTED_CURRENCIES } from '../../lib/countries';
 import { formatDate, formatMoney, pickText } from '../../lib/format';
 import { t, tNoteKind, tPartySource } from '../../lib/i18n';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type {
+  CurrencyCode,
   DealStage,
   Party,
   PartyNoteKind,
@@ -468,8 +470,8 @@ export function PartyProfileDrawer({
           </div>
         )}
 
-        {/* 360 Key Metrics + Editable Lead Score & Source */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 bg-[#f5f5f7] rounded-[14px]">
+        {/* 360 Key Metrics + Editable Lead Score, Source & Preferred Currency */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 p-4 bg-[#f5f5f7] rounded-[14px]">
           <div>
             <div className="text-[11.5px] text-[#6e6e73]">{t(locale, 'ltv')}</div>
             <div className="font-display text-[17px] font-semibold text-[#1d1d1f] tabular-nums mt-0.5">
@@ -532,6 +534,39 @@ export function PartyProfileDrawer({
             ) : (
               <div className="text-[13.5px] font-medium text-[#1d1d1f] mt-0.5">
                 {tPartySource(locale, party.source)}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <div className="text-[11.5px] text-[#6e6e73]">
+              {locale === 'fa' ? 'ارز فاکتور' : 'Billing Currency'}
+            </div>
+            {canWrite ? (
+              <select
+                aria-label={locale === 'fa' ? 'ارز فاکتور' : 'Billing Currency'}
+                value={party.preferredCurrency ?? ''}
+                onChange={(e) =>
+                  updatePartyProfile(party.id, {
+                    preferredCurrency: e.target.value
+                      ? (e.target.value as CurrencyCode)
+                      : null,
+                  })
+                }
+                className="mt-0.5 text-[13px] font-medium text-[#1d1d1f] bg-transparent border-b border-[#d2d2d7] focus:outline-none focus:border-[#0071e3] font-mono"
+              >
+                <option value="">
+                  {locale === 'fa' ? `پیش‌فرض (${currency})` : `Default (${currency})`}
+                </option>
+                {SUPPORTED_CURRENCIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <div className="text-[13.5px] font-medium font-mono text-[#1d1d1f] mt-0.5">
+                {party.preferredCurrency ?? currency}
               </div>
             )}
           </div>

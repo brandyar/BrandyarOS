@@ -58,6 +58,7 @@ import {
   registerPlatformLanguages,
   registerWorkspaceLabelOverrides,
 } from '../lib/i18n';
+import { setActiveExchangeRates } from '../lib/format';
 import type { OnboardingBusinessTemplateId } from '../lib/countries';
 import type {
   AccountType,
@@ -190,6 +191,7 @@ interface UpdatePartyPatch {
   phone?: string;
   phones?: Array<Omit<PartyPhoneContact, 'id'> & { id?: string }>;
   email?: string;
+  preferredCurrency?: CurrencyCode | null;
 }
 
 interface RegisterInput {
@@ -2062,6 +2064,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       token ? (state.config.uiConfig?.labelOverrides ?? {}) : {},
     );
   }, [token, state.config.uiConfig]);
+
+  // Keep client-side currency formatter aligned with workspace live/custom FX rates
+  setActiveExchangeRates(token ? state.config.fxRates : undefined);
+  useEffect(() => {
+    setActiveExchangeRates(token ? state.config.fxRates : undefined);
+  }, [token, state.config.fxRates]);
 
   const createOrder = (input: CreateOrderInput) => {
     void runMutation('/api/workspace/orders', 'POST', {

@@ -24,6 +24,7 @@ import {
   currencyInputToUsd,
   formatDate,
   formatMoney,
+  formatMoneyAtRate,
   formatNumber,
   getTaxRateForPack,
   pickText,
@@ -1312,6 +1313,40 @@ export function FinanceView({
                           <div className="font-mono font-semibold text-[14px] text-[#1d1d1f] mt-0.5">
                             {formatMoney(inv.totalUsd, currency, locale)}
                           </div>
+                          {inv.currencyCode && inv.currencyCode !== currency && (
+                            <div className="text-[11px] font-mono text-[#0071e3] tabular-nums">
+                              {formatMoneyAtRate(
+                                inv.totalUsd,
+                                inv.currencyCode,
+                                locale,
+                                inv.fxRateAtIssue,
+                              )}{' '}
+                              ({inv.currencyCode})
+                            </div>
+                          )}
+                          {typeof inv.fxGainLossUsd === 'number' &&
+                            Math.abs(inv.fxGainLossUsd) >= 0.01 && (
+                              <div
+                                className={`text-[11px] font-mono tabular-nums ${
+                                  inv.fxGainLossUsd > 0
+                                    ? 'text-emerald-700'
+                                    : 'text-rose-700'
+                                }`}
+                              >
+                                {locale === 'fa'
+                                  ? inv.fxGainLossUsd > 0
+                                    ? 'سود تسعیر: +'
+                                    : 'زیان تسعیر: -'
+                                  : inv.fxGainLossUsd > 0
+                                    ? 'FX Gain: +'
+                                    : 'FX Loss: -'}
+                                {formatMoney(
+                                  Math.abs(inv.fxGainLossUsd),
+                                  currency,
+                                  locale,
+                                )}
+                              </div>
+                            )}
                           {creditedUsd > 0.005 && (
                             <div className="text-[11px] text-rose-700">
                               {t(locale, 'finCreditedAmount')}:{' '}
@@ -1524,6 +1559,41 @@ export function FinanceView({
                             <div className="font-semibold text-[#1d1d1f]">
                               {formatMoney(inv.totalUsd, currency, locale)}
                             </div>
+                            {inv.currencyCode && inv.currencyCode !== currency && (
+                              <div className="text-[11px] font-mono text-[#0071e3]">
+                                {formatMoneyAtRate(
+                                  inv.totalUsd,
+                                  inv.currencyCode,
+                                  locale,
+                                  inv.fxRateAtIssue,
+                                )}{' '}
+                                ({inv.currencyCode})
+                              </div>
+                            )}
+                            {!isCompact &&
+                              typeof inv.fxGainLossUsd === 'number' &&
+                              Math.abs(inv.fxGainLossUsd) >= 0.01 && (
+                                <div
+                                  className={`text-[11px] font-mono ${
+                                    inv.fxGainLossUsd > 0
+                                      ? 'text-emerald-700'
+                                      : 'text-rose-700'
+                                  }`}
+                                >
+                                  {locale === 'fa'
+                                    ? inv.fxGainLossUsd > 0
+                                      ? 'سود تسعیر: +'
+                                      : 'زیان تسعیر: -'
+                                    : inv.fxGainLossUsd > 0
+                                      ? 'FX Gain: +'
+                                      : 'FX Loss: -'}
+                                  {formatMoney(
+                                    Math.abs(inv.fxGainLossUsd),
+                                    currency,
+                                    locale,
+                                  )}
+                                </div>
+                              )}
                             {!isCompact && creditedUsd > 0.005 && (
                               <div className="text-[11.5px] text-rose-700">
                                 {t(locale, 'finCreditedAmount')}:{' '}

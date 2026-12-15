@@ -1405,6 +1405,21 @@ const SCHEMA_STATEMENTS: string[] = [
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );`,
   `INSERT INTO platform_email_settings (id) VALUES ('default') ON CONFLICT (id) DO NOTHING;`,
+  `ALTER TABLE parties ADD COLUMN IF NOT EXISTS preferred_currency TEXT;`,
+  `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS currency_code TEXT;`,
+  `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS fx_rate_micros BIGINT;`,
+  `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS fx_gain_loss_cents BIGINT NOT NULL DEFAULT 0;`,
+  `CREATE TABLE IF NOT EXISTS workspace_fx_rates (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    currency_code TEXT NOT NULL,
+    rate_per_usd_micros BIGINT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'manual',
+    updated_by_name TEXT,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );`,
+  `CREATE INDEX IF NOT EXISTS idx_workspace_fx_ws ON workspace_fx_rates(workspace_id);`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_workspace_fx_ws_currency ON workspace_fx_rates(workspace_id, currency_code);`,
 ];
 
 export function ensureDatabaseSchema(): Promise<void> {

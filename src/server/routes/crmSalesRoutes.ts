@@ -204,6 +204,10 @@ const updatePartySchema = z.object({
   phone: z.string().trim().max(40).optional(),
   phones: z.array(partyPhoneEntrySchema).max(20).optional(),
   email: z.string().trim().email().max(180).optional(),
+  preferredCurrency: z
+    .enum(['USD', 'EUR', 'GBP', 'AED', 'SAR', 'TRY', 'CAD', 'AUD', 'IRT'])
+    .nullable()
+    .optional(),
 });
 
 const inlineNewPartySchema = z.object({

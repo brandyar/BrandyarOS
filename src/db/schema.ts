@@ -310,6 +310,7 @@ export const parties = pgTable(
     source: text('source').notNull().default('direct'),
     leadScore: integer('lead_score').notNull().default(50),
     nextFollowUpAt: timestamp('next_follow_up_at', { withTimezone: true }),
+    preferredCurrency: text('preferred_currency'),
     lifetimeValueCents: bigint('lifetime_value_cents', { mode: 'number' })
       .notNull()
       .default(0),
@@ -810,6 +811,11 @@ export const invoices = pgTable(
     totalCents: bigint('total_cents', { mode: 'number' }).notNull(),
     paidCents: bigint('paid_cents', { mode: 'number' }).notNull().default(0),
     creditedCents: bigint('credited_cents', { mode: 'number' }).notNull().default(0),
+    currencyCode: text('currency_code'),
+    fxRateMicros: bigint('fx_rate_micros', { mode: 'number' }),
+    fxGainLossCents: bigint('fx_gain_loss_cents', { mode: 'number' })
+      .notNull()
+      .default(0),
     countryPack: text('country_pack').notNull(),
     issuedAt: timestamp('issued_at', { withTimezone: true }).defaultNow().notNull(),
     dueDate: timestamp('due_date', { withTimezone: true }),
@@ -2134,4 +2140,27 @@ export const platformEmailSettings = pgTable('platform_email_settings', {
   lastTestMessage: text('last_test_message'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
+
+export const workspaceFxRates = pgTable(
+  'workspace_fx_rates',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    currencyCode: text('currency_code').notNull(), // 'USD' | 'EUR' | 'GBP' | 'AED' | 'SAR' | 'TRY' | 'CAD' | 'AUD' | 'IRT'
+    ratePerUsdMicros: bigint('rate_per_usd_micros', { mode: 'number' }).notNull(),
+    source: text('source').notNull().default('manual'), // 'live' | 'manual' | 'default'
+    updatedByName: text('updated_by_name'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_workspace_fx_ws').on(table.workspaceId),
+    uniqueIndex('uq_workspace_fx_ws_currency').on(
+      table.workspaceId,
+      table.currencyCode,
+    ),
+  ],
+);
+
 

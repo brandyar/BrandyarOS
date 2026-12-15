@@ -1152,6 +1152,7 @@ export async function updatePartyProfileRecord(
       contactPerson?: string;
     }>;
     email?: string;
+    preferredCurrency?: string | null;
   },
 ): Promise<WorkspaceState> {
   const [party] = await db
@@ -1192,6 +1193,11 @@ export async function updatePartyProfileRecord(
     updates.phone = cleanedPhones[0]?.number ?? (patch.phone?.trim() || '—');
   }
   if (patch.email !== undefined) updates.email = patch.email;
+  if (patch.preferredCurrency === null || patch.preferredCurrency === '') {
+    updates.preferredCurrency = null;
+  } else if (patch.preferredCurrency !== undefined) {
+    updates.preferredCurrency = patch.preferredCurrency;
+  }
 
   if (Object.keys(updates).length > 0) {
     await db

@@ -1,15 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowLeftRight,
   Building2,
   Check,
   CheckCircle2,
+  Database,
   Download,
   Globe2,
   Loader2,
   Receipt,
+  RefreshCw,
   RotateCcw,
   Save,
 } from 'lucide-react';
+import {
+  apiSyncLiveWorkspaceFxRates,
+  apiUpdateWorkspaceFxRates,
+} from '../lib/api';
+import { DEFAULT_EXCHANGE_RATES, formatDate } from '../lib/format';
 import { t, translateError } from '../lib/i18n';
 import {
   COUNTRY_PROFILES,
@@ -115,18 +123,24 @@ const PAYMENT_TERMS_PRESETS = [0, 7, 14, 30, 60];
 
 export function GeneralSettingsPanel() {
   const {
+    authToken,
     state,
     languages,
     hasPermission,
     updateGeneralSettings,
     resetWorkspaceData,
     exportWorkspaceBackup,
+    refreshWorkspaceSession,
   } = useWorkspace();
 
   const cfg = state.config;
   const locale = cfg.locale;
   const isFa = locale === 'fa';
   const canManageSettings = hasPermission('settings:manage');
+  const canManageFx = canManageSettings || hasPermission('finance:pay');
+
+  type GeneralSettingsSubTab = 'identity' | 'region' | 'fx' | 'tax' | 'data';
+  const [subTab, setSubTab] = useState<GeneralSettingsSubTab>('identity');
 
   // Form State synchronized with workspace config
   const [nameFa, setNameFa] = useState(cfg.name.fa);
@@ -190,6 +204,97 @@ export function GeneralSettingsPanel() {
   const [resetBusy, setResetBusy] = useState(false);
   const [exportingBackup, setExportingBackup] = useState(false);
   const [backupError, setBackupError] = useState<string | null>(null);
+
+  // Multi-Currency & Live FX state
+  const [fxDrafts, setFxDrafts] = useState<Record<CurrencyCode, string>>(() => {
+    const initial = {} as Record<CurrencyCode, string>;
+    for (const item of SUPPORTED_CURRENCIES) {
+      const rate = cfg.fxRates?.[item.code] ?? DEFAULT_EXCHANGE_RATES[item.code];
+      initial[item.code] = String(rate);
+    }
+    return initial;
+  });
+  const [fxSyncing, setFxSyncing] = useState(false);
+  const [fxSaving, setFxSaving] = useState(false);
+  const [fxNotice, setFxNotice] = useState<string | null>(null);
+  const [fxError, setFxError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const next = {} as Record<CurrencyCode, string>;
+    for (const item of SUPPORTED_CURRENCIES) {
+      const rate = cfg.fxRates?.[item.code] ?? DEFAULT_EXCHANGE_RATES[item.code];
+      next[item.code] = String(rate);
+    }
+    setFxDrafts(next);
+  }, [cfg.fxRates]);
+
+  const handleSyncLiveFx = async () => {
+    if (!authToken || !canManageFx) return;
+    setFxSyncing(true);
+    setFxError(null);
+    setFxNotice(null);
+    try {
+      const res = await apiSyncLiveWorkspaceFxRates(authToken);
+      await refreshWorkspaceSession();
+      setFxNotice(
+        isFa
+          ? `نرخ زنده ${res.syncedCurrencies.length} ارز بین‌المللی با موفقیت همگام‌سازی شد.`
+          : `Synced live market FX rates for ${res.syncedCurrencies.length} global currencies.`,
+      );
+      setTimeout(() => setFxNotice(null), 5000);
+    } catch (err) {
+      setFxError(
+        err instanceof Error
+          ? err.message
+          : isFa
+            ? 'همگام‌سازی نرخ ارز ناموفق بود.'
+            : 'Unable to sync live FX rates.',
+      );
+    } finally {
+      setFxSyncing(false);
+    }
+  };
+
+  const handleSaveManualFx = async () => {
+    if (!authToken || !canManageFx) return;
+    setFxError(null);
+    setFxNotice(null);
+    const payload: Partial<Record<CurrencyCode, number>> = {};
+    for (const item of SUPPORTED_CURRENCIES) {
+      if (item.code === 'USD') continue;
+      const parsed = Number(fxDrafts[item.code]);
+      if (!Number.isFinite(parsed) || parsed <= 0) {
+        setFxError(
+          isFa
+            ? `نرخ ارز ${item.code} باید عدد مثبت معتبر باشد.`
+            : `Exchange rate for ${item.code} must be a positive number.`,
+        );
+        return;
+      }
+      payload[item.code] = parsed;
+    }
+    setFxSaving(true);
+    try {
+      await apiUpdateWorkspaceFxRates(authToken, payload);
+      await refreshWorkspaceSession();
+      setFxNotice(
+        isFa
+          ? 'نرخ‌های تبدیل ارز با موفقیت ذخیره و در کل سیستم اعمال شد.'
+          : 'Workspace exchange rates saved and applied across all modules.',
+      );
+      setTimeout(() => setFxNotice(null), 4000);
+    } catch (err) {
+      setFxError(
+        err instanceof Error
+          ? err.message
+          : isFa
+            ? 'ذخیره نرخ ارز ناموفق بود.'
+            : 'Failed to save exchange rates.',
+      );
+    } finally {
+      setFxSaving(false);
+    }
+  };
 
   useEffect(() => {
     setNameFa(cfg.name.fa);
@@ -369,23 +474,87 @@ export function GeneralSettingsPanel() {
     ? sampleSubtotal
     : sampleSubtotal + sampleTaxAmount;
 
+  const subTabs: Array<{
+    id: GeneralSettingsSubTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    {
+      id: 'identity',
+      label: isFa ? 'هویت کسب‌وکار' : 'Business Identity',
+      icon: Building2,
+    },
+    {
+      id: 'region',
+      label: isFa ? 'منطقه و زبان' : 'Region & Locale',
+      icon: Globe2,
+    },
+    {
+      id: 'fx',
+      label: isFa ? 'چندارزی و نرخ ارز' : 'Multi-Currency & FX',
+      icon: ArrowLeftRight,
+    },
+    {
+      id: 'tax',
+      label: isFa ? 'مالیات و فاکتور' : 'Tax & Invoicing',
+      icon: Receipt,
+    },
+    ...(canManageSettings
+      ? [
+          {
+            id: 'data' as const,
+            label: isFa ? 'پشتیبان و داده' : 'Backup & Data',
+            icon: Database,
+          },
+        ]
+      : []),
+  ];
+
+  const isFormTab = subTab === 'identity' || subTab === 'region' || subTab === 'tax';
+
   return (
-    <form onSubmit={(e) => void handleSave(e)} className="space-y-6">
-      {savedNotice && (
-        <div className="px-4 py-3 rounded-[14px] bg-emerald-50 border border-emerald-200 text-emerald-900 text-[13px] flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>{savedNotice}</span>
-        </div>
-      )}
+    <div className="space-y-5">
+      {/* Clean Sub-Navigation for General Settings */}
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[16px] p-1.5 flex flex-wrap items-center gap-1">
+        {subTabs.map((item) => {
+          const Icon = item.icon;
+          const active = subTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setSubTab(item.id)}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-[12px] text-[12.5px] font-medium transition-all ${
+                active
+                  ? 'bg-[#1d1d1f] text-white shadow-xs'
+                  : 'text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-[#f5f5f7]'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5 shrink-0" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
 
-      {saveError && (
-        <div className="px-4 py-3 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-800 text-[13px]">
-          {saveError}
-        </div>
-      )}
+      {isFormTab && (
+        <form onSubmit={(e) => void handleSave(e)} className="space-y-5">
+          {savedNotice && (
+            <div className="px-4 py-3 rounded-[14px] bg-emerald-50 border border-emerald-200 text-emerald-900 text-[13px] flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{savedNotice}</span>
+            </div>
+          )}
 
-      {/* CARD 1: Business & Workspace Identity */}
-      <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+          {saveError && (
+            <div className="px-4 py-3 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-800 text-[13px]">
+              {saveError}
+            </div>
+          )}
+
+          {/* CARD 1: Business & Workspace Identity */}
+          {subTab === 'identity' && (
+            <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
         <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center gap-2.5">
           <Building2 className="w-4 h-4 text-[#6e6e73]" />
           <div>
@@ -533,10 +702,12 @@ export function GeneralSettingsPanel() {
             />
           </label>
         </div>
-      </section>
+            </section>
+          )}
 
-      {/* CARD 2: Region, Language, Calendar, Currency & Fiscal Year */}
-      <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7] overflow-hidden">
+          {/* CARD 2: Region, Language, Calendar, Currency & Fiscal Year */}
+          {subTab === 'region' && (
+            <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7] overflow-hidden">
         <div className="px-6 py-4 flex items-center gap-2.5">
           <Globe2 className="w-4 h-4 text-[#6e6e73]" />
           <div>
@@ -749,10 +920,12 @@ export function GeneralSettingsPanel() {
             ))}
           </div>
         </div>
-      </section>
+            </section>
+          )}
 
-      {/* CARD 3: Tax Rules, Compliance Framework & Invoicing Defaults */}
-      <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7] overflow-hidden">
+          {/* CARD 3: Tax Rules, Compliance Framework & Invoicing Defaults */}
+          {subTab === 'tax' && (
+            <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7] overflow-hidden">
         <div className="px-6 py-4 flex items-center gap-2.5">
           <Receipt className="w-4 h-4 text-[#6e6e73]" />
           <div>
@@ -819,7 +992,8 @@ export function GeneralSettingsPanel() {
               <div className="relative">
                 <input
                   type="number"
-                  step="0.05"
+                  inputMode="decimal"
+                  step="any"
                   min="0"
                   max="50"
                   dir="ltr"
@@ -1014,44 +1188,204 @@ export function GeneralSettingsPanel() {
             </div>
           </div>
         </div>
-      </section>
+            </section>
+          )}
 
-      {/* Primary Save Action Bar */}
-      {canManageSettings && (
-        <div className="flex items-center justify-between gap-4 bg-white border border-[#d2d2d7]/70 rounded-[16px] px-6 py-4">
-          <div className="text-[12.5px] text-[#6e6e73] flex items-center gap-2">
-            <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>
-              {isFa
-                ? 'تغییرات نرخ مالیات روی فاکتورها، سفارش‌ها و پیش‌فاکتورهای جدید اعمال می‌شود.'
-                : 'Tax rate and invoicing changes apply automatically to all new orders, quotes, and invoices.'}
-            </span>
-          </div>
-          <button
-            type="submit"
-            disabled={saving}
-            className="h-10 px-5 rounded-xl bg-[#0071e3] hover:bg-[#0077ed] text-white text-[13px] font-semibold inline-flex items-center gap-2 transition-colors disabled:opacity-60 shrink-0"
-          >
-            {saving ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Save className="w-4 h-4" />
+          {/* Primary Save Action Bar */}
+          {canManageSettings && (
+            <div className="flex items-center justify-between gap-4 bg-white border border-[#d2d2d7]/70 rounded-[16px] px-6 py-4">
+              <div className="text-[12.5px] text-[#6e6e73] flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>
+                  {isFa
+                    ? 'تغییرات روی فاکتورها، سفارش‌ها و پیش‌فاکتورهای جدید اعمال می‌شود.'
+                    : 'Changes apply automatically across your workspace and new documents.'}
+                </span>
+              </div>
+              <button
+                type="submit"
+                disabled={saving}
+                className="h-10 px-5 rounded-full bg-[#0071e3] hover:bg-[#0077ed] text-white text-[13px] font-semibold inline-flex items-center gap-2 transition-colors disabled:opacity-60 shrink-0"
+              >
+                {saving ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Save className="w-4 h-4" />
+                )}
+                <span>
+                  {saving
+                    ? isFa
+                      ? 'در حال ذخیره...'
+                      : 'Saving...'
+                    : isFa
+                      ? 'ذخیره تنظیمات'
+                      : 'Save Settings'}
+                </span>
+              </button>
+            </div>
+          )}
+        </form>
+      )}
+
+      {/* CARD 2B: Multi-Currency & Live FX Rates (standalone outside General Settings form) */}
+      {subTab === 'fx' && (
+        <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7] overflow-hidden">
+          <div className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <ArrowLeftRight className="w-4 h-4 text-[#6e6e73]" />
+              <div>
+                <h3 className="text-[15px] font-semibold text-[#1d1d1f]">
+                  {isFa
+                    ? 'چندارزی و نرخ تبدیل زنده (Multi-Currency & Live FX)'
+                    : 'Multi-Currency & Live FX Rates'}
+                </h3>
+                <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                  {isFa
+                    ? 'نرخ هر ارز به ازای ۱ دلار مبنا (USD). فاکتورها نرخ لحظه صدور را قفل می‌کنند و هنگام تسویه سود یا زیان تسعیر ارز (۴۲۰۰ / ۵۹۰۰) خودکار ثبت می‌شود.'
+                    : 'Rates per 1 base USD. Invoices lock their FX rate at issuance and automatically post realized FX Gain (4200) or Loss (5900) upon settlement.'}
+                </p>
+              </div>
+            </div>
+            {canManageFx && (
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={fxSyncing || fxSaving}
+                  onClick={() => void handleSyncLiveFx()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] border border-[#d2d2d7] rounded-full transition-colors disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${fxSyncing ? 'animate-spin' : ''}`} />
+                  <span>
+                    {fxSyncing
+                      ? isFa
+                        ? 'در حال همگام‌سازی...'
+                        : 'Syncing...'
+                      : isFa
+                        ? 'دریافت نرخ زنده'
+                        : 'Sync Live Rates'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={fxSaving || fxSyncing}
+                  onClick={() => void handleSaveManualFx()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-[12px] font-medium text-white bg-[#1d1d1f] hover:bg-black rounded-full transition-colors disabled:opacity-50"
+                >
+                  {fxSaving ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Save className="w-3.5 h-3.5" />
+                  )}
+                  <span>{isFa ? 'ذخیره نرخ‌ها' : 'Save Rates'}</span>
+                </button>
+              </div>
             )}
-            <span>
-              {saving
-                ? isFa
-                  ? 'در حال ذخیره...'
-                  : 'Saving...'
-                : isFa
-                  ? 'ذخیره تنظیمات عمومی'
-                  : 'Save General Settings'}
-            </span>
-          </button>
-        </div>
+          </div>
+
+          {(fxNotice || fxError) && (
+            <div className="px-6 py-3">
+              {fxNotice && (
+                <div className="flex items-center gap-2 text-[12.5px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+                  <span>{fxNotice}</span>
+                </div>
+              )}
+              {fxError && (
+                <div className="text-[12.5px] text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2">
+                  {translateError(locale, fxError)}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="p-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {SUPPORTED_CURRENCIES.map((cur) => {
+                const entry = cfg.fxRateEntries?.find(
+                  (e) => e.currency === cur.code,
+                );
+                const isBase = cur.code === 'USD';
+                const sourceLabel = isBase
+                  ? isFa
+                    ? 'مبنا'
+                    : 'Base'
+                  : entry?.source === 'live'
+                    ? isFa
+                      ? 'زنده'
+                      : 'Live'
+                    : entry?.source === 'manual'
+                      ? isFa
+                        ? 'دستی'
+                        : 'Manual'
+                      : isFa
+                        ? 'پیش‌فرض'
+                        : 'Default';
+
+                return (
+                  <div
+                    key={cur.code}
+                    className="p-3.5 rounded-2xl bg-[#f5f5f7]/70 border border-[#e5e5ea] flex flex-col gap-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-mono text-[13px] font-semibold text-[#1d1d1f]">
+                          {cur.code}
+                        </span>
+                        <span className="text-[11.5px] text-[#6e6e73] truncate">
+                          {isFa ? cur.labelFa : cur.labelEn}
+                        </span>
+                      </div>
+                      <span
+                        className={`text-[10.5px] font-medium ${
+                          entry?.source === 'live'
+                            ? 'text-emerald-700'
+                            : entry?.source === 'manual'
+                              ? 'text-[#0071e3]'
+                              : 'text-[#86868b]'
+                        }`}
+                      >
+                        {sourceLabel}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] text-[#86868b] shrink-0" dir="ltr">
+                        1 USD =
+                      </span>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        dir="ltr"
+                        step="any"
+                        min="0"
+                        disabled={isBase || !canManageFx}
+                        value={isBase ? '1' : fxDrafts[cur.code] ?? ''}
+                        onChange={(e) =>
+                          setFxDrafts((prev) => ({
+                            ...prev,
+                            [cur.code]: e.target.value,
+                          }))
+                        }
+                        className="w-full h-9 px-3 rounded-xl bg-white border border-[#d2d2d7] text-[13px] font-mono text-[#1d1d1f] tabular-nums focus:outline-none focus:border-[#0071e3] disabled:bg-[#f5f5f7] disabled:text-[#6e6e73]"
+                      />
+                    </div>
+
+                    {entry?.updatedAt && !isBase && (
+                      <div className="text-[10.5px] text-[#86868b] tabular-nums">
+                        {isFa ? 'بروزرسانی: ' : 'Updated: '}
+                        {formatDate(entry.updatedAt, calendar, locale, true)}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
       )}
 
       {/* CARD 4: Backup & Data Management */}
-      {canManageSettings && (
+      {subTab === 'data' && canManageSettings && (
         <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
@@ -1142,6 +1476,6 @@ export function GeneralSettingsPanel() {
           </div>
         </section>
       )}
-    </form>
+    </div>
   );
 }

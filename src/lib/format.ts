@@ -6,7 +6,7 @@ import type {
   Locale,
 } from '../types/os';
 
-const EXCHANGE_RATES: Record<CurrencyCode, number> = {
+export const DEFAULT_EXCHANGE_RATES: Record<CurrencyCode, number> = {
   USD: 1,
   EUR: 0.92,
   GBP: 0.79,
@@ -17,6 +17,29 @@ const EXCHANGE_RATES: Record<CurrencyCode, number> = {
   AUD: 1.52,
   IRT: 68000, // Toman per USD for realistic Iranian market display
 };
+
+let activeExchangeRates: Record<CurrencyCode, number> = {
+  ...DEFAULT_EXCHANGE_RATES,
+};
+
+export function setActiveExchangeRates(
+  rates?: Partial<Record<CurrencyCode, number>> | null,
+): void {
+  const next: Record<CurrencyCode, number> = { ...DEFAULT_EXCHANGE_RATES };
+  if (rates) {
+    for (const key of Object.keys(DEFAULT_EXCHANGE_RATES) as CurrencyCode[]) {
+      const val = rates[key];
+      if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+        next[key] = key === 'USD' ? 1 : val;
+      }
+    }
+  }
+  activeExchangeRates = next;
+}
+
+export function getExchangeRate(currency: CurrencyCode): number {
+  return activeExchangeRates[currency] || DEFAULT_EXCHANGE_RATES[currency] || 1;
+}
 
 export function pickText(text: BilingualText, locale: Locale): string {
   const code = locale.toLowerCase();
@@ -32,7 +55,7 @@ export function currencyInputToUsd(
   amountInCurrency: number,
   currency: CurrencyCode,
 ): number {
-  const rate = EXCHANGE_RATES[currency] || 1;
+  const rate = getExchangeRate(currency);
   return Number((amountInCurrency / rate).toFixed(2));
 }
 
@@ -61,12 +84,19 @@ function resolveIntlLocale(locale: Locale): string {
   return locale;
 }
 
-export function formatMoney(
+export function formatMoneyAtRate(
   amountUsd: number,
   currency: CurrencyCode,
   locale: Locale,
+  rateOverride?: number,
 ): string {
-  const converted = amountUsd * EXCHANGE_RATES[currency];
+  const rate =
+    typeof rateOverride === 'number' &&
+    Number.isFinite(rateOverride) &&
+    rateOverride > 0
+      ? rateOverride
+      : getExchangeRate(currency);
+  const converted = amountUsd * rate;
   const numberLocale = resolveIntlLocale(locale);
 
   if (currency === 'IRT') {
@@ -99,6 +129,14 @@ export function formatMoney(
       maximumFractionDigits: 2,
     }).format(converted);
   }
+}
+
+export function formatMoney(
+  amountUsd: number,
+  currency: CurrencyCode,
+  locale: Locale,
+): string {
+  return formatMoneyAtRate(amountUsd, currency, locale);
 }
 
 export function formatNumber(value: number, locale: Locale): string {

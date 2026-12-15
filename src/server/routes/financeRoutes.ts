@@ -3,7 +3,13 @@ import { z } from 'zod';
 import { requireAuth, type AuthenticatedRequest } from '../auth.ts';
 import { recordAuditLog } from '../platformService.ts';
 import { requireAnyPermission, requirePermission } from '../rbac.ts';
-import { recordInvoicePaymentTransactional } from '../workspaceService.ts';
+import { getWorkspaceState, recordInvoicePaymentTransactional } from '../workspaceService.ts';
+import {
+  getWorkspaceFxRates,
+  syncLiveWorkspaceFxRates,
+  upsertWorkspaceFxRates,
+} from '../fxService.ts';
+import { createRateLimiter } from '../rateLimit.ts';
 import {
   convertQuoteToInvoiceTransactional,
   createExpenseRecord,
@@ -26,8 +32,33 @@ import {
 } from '../procurementService.ts';
 import { notifyWorkspaceMembers } from '../notificationsService.ts';
 import { dispatchWorkspaceWorkflowEvent } from '../growthAndOpsService.ts';
-import type { PaymentMethod, RecurringFrequency } from '../../types/os.ts';
+import type { CurrencyCode, PaymentMethod, RecurringFrequency } from '../../types/os.ts';
 import { getClientIp } from './shared.ts';
+
+const fxSyncRateLimit = createRateLimiter({
+  bucket: 'workspace_fx_sync',
+  windowMs: 10 * 60 * 1000,
+  maxRequests: 15,
+  message: 'Too many FX rate sync requests. Please wait a few minutes before syncing again.',
+});
+
+const fxRateNumberSchema = z.number().finite().positive().max(100_000_000);
+
+const updateFxRatesSchema = z.object({
+  rates: z
+    .object({
+      USD: fxRateNumberSchema.optional(),
+      EUR: fxRateNumberSchema.optional(),
+      GBP: fxRateNumberSchema.optional(),
+      AED: fxRateNumberSchema.optional(),
+      SAR: fxRateNumberSchema.optional(),
+      TRY: fxRateNumberSchema.optional(),
+      CAD: fxRateNumberSchema.optional(),
+      AUD: fxRateNumberSchema.optional(),
+      IRT: fxRateNumberSchema.optional(),
+    })
+    .strict(),
+});
 
 const createLedgerAccountSchema = z.object({
   code: z
@@ -630,6 +661,68 @@ export function registerFinanceRoutes(app: express.Express) {
             ? err.message
             : 'Failed to record vendor bill payment.';
         res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  // ── Multi-Currency & Live FX Rates ──────────────────────────────────────────
+  app.get(
+    '/api/workspace/fx-rates',
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const snapshot = await getWorkspaceFxRates(req.auth!.workspaceId);
+        res.json(snapshot);
+      } catch (err) {
+        console.error('[fx] load failed:', err);
+        res.status(500).json({ error: 'Unable to load workspace FX rates.' });
+      }
+    },
+  );
+
+  app.put(
+    '/api/workspace/fx-rates',
+    requireAuth,
+    requireAnyPermission('settings:manage', 'finance:pay'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = updateFxRatesSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid exchange rates payload.' });
+        return;
+      }
+      try {
+        const snapshot = await upsertWorkspaceFxRates(
+          req.auth!,
+          parsed.data.rates as Partial<Record<CurrencyCode, number>>,
+          getClientIp(req),
+        );
+        const state = await getWorkspaceState(req.auth!.workspaceId);
+        res.json({ ...snapshot, state });
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to update FX rates.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/fx-rates/sync',
+    requireAuth,
+    requireAnyPermission('settings:manage', 'finance:pay'),
+    fxSyncRateLimit,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const result = await syncLiveWorkspaceFxRates(
+          req.auth!,
+          getClientIp(req),
+        );
+        const state = await getWorkspaceState(req.auth!.workspaceId);
+        res.json({ ...result, state });
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Live FX rate sync failed.';
+        res.status(502).json({ error: msg });
       }
     },
   );
