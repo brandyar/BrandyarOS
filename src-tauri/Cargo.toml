@@ -1,6 +1,6 @@
 [package]
 name = "brandyar-desktop"
-version = "1.0.1"
+version = "1.0.2"
 description = "Brandyar Desktop — Offline-First Business OS with 3-User LAN Mode and Signed Auto-Updates"
 authors = ["Brandyar Team"]
 edition = "2021"

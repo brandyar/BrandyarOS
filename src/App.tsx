@@ -1,7 +1,10 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Clock, Cloud, CloudDownload, Loader2, Trash2, X } from 'lucide-react';
 import { CascadeBanner } from './components/CascadeBanner';
-import { CommandPalette } from './components/CommandPalette';
+import {
+  CommandPalette,
+  type CommandQuickAction,
+} from './components/CommandPalette';
 import { DesktopUpdateBanner } from './components/DesktopUpdateBanner';
 import {
   PublicLegalPage,
@@ -780,6 +783,29 @@ function BrandyarShell() {
     }
   };
 
+  const handleCommandQuickAction = (action: CommandQuickAction) => {
+    switch (action) {
+      case 'new_party':
+        handleQuickCreate('party');
+        break;
+      case 'new_deal':
+        handleQuickCreate('deal');
+        break;
+      case 'new_order':
+        handleQuickCreate('order');
+        break;
+      case 'new_quote':
+        handleQuickCreate('quote');
+        break;
+      case 'new_project':
+        handleQuickCreate('project');
+        break;
+      case 'open_desktop_settings':
+        handleSelectSubTab('settings', 'desktop');
+        break;
+    }
+  };
+
   return (
     <div className="min-h-screen flex bg-[#f5f5f7] text-[#1d1d1f]">
       <Sidebar
@@ -1101,6 +1127,7 @@ function BrandyarShell() {
         open={commandOpen}
         onClose={() => setCommandOpen(false)}
         onNavigate={handleNavigate}
+        onQuickAction={handleCommandQuickAction}
       />
     </div>
   );

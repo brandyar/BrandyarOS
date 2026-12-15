@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { usePaginatedQuery } from '../../hooks/usePaginatedQuery';
+import { usePersistedViewMode } from '../../hooks/usePersistedViewMode';
 import {
   currencyInputToUsd,
   formatDate,
@@ -35,6 +36,7 @@ import type {
 import { DatePicker } from '../ui/DatePicker';
 import { PaginationBar } from '../ui/PaginationBar';
 import { SearchableSelect } from '../ui/SearchableSelect';
+import { ViewModeSwitcher } from '../ui/ViewModeSwitcher';
 import type { CrmTab } from '../../lib/navigation';
 import { PartyProfileDrawer } from './PartyProfileDrawer';
 
@@ -162,6 +164,7 @@ export function CrmView({
   const [query, setQuery] = useState('');
   const [dirPage, setDirPage] = useState(1);
   const [dirPageSize, setDirPageSize] = useState(10);
+  const [dirDisplayMode, setDirDisplayMode] = usePersistedViewMode('crm_directory', 'table');
 
   const partiesQuery = usePaginatedQuery<Party>({
     resource: 'parties',
@@ -612,6 +615,12 @@ export function CrmView({
 
           {viewMode === 'directory' && (
             <>
+              <ViewModeSwitcher
+                value={dirDisplayMode}
+                onChange={setDirDisplayMode}
+                locale={locale}
+              />
+
               <button
                 type="button"
                 disabled={exportingCsv}
@@ -1024,134 +1033,297 @@ export function CrmView({
       {/* VIEW 2: UNIFIED PARTIES DIRECTORY */}
       {viewMode === 'directory' && (
         <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-[14px]">
-              <thead>
-                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
-                  <th className="text-start font-medium px-6 py-3.5">
-                    {t(locale, 'name')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'contact')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'roles')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'acquisitionSource')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'leadScore')}
-                  </th>
-                  <th className="text-end font-medium px-6 py-3.5">
-                    {t(locale, 'ltv')}
-                  </th>
-                  {canWriteCrm && (
-                    <th className="text-end font-medium px-4 py-3.5 w-32">
-                      {t(locale, 'actions')}
-                    </th>
-                  )}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f5f5f7]">
+          {dirDisplayMode === 'cards' ? (
+            partiesQuery.items.length === 0 ? (
+              <div className="px-6 py-12 text-center text-[14px] text-[#6e6e73]">
+                {t(locale, 'noResults')}
+              </div>
+            ) : (
+              <div className="p-5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 bg-[#f5f5f7]/40">
                 {partiesQuery.items.map((party) => (
-                  <tr
+                  <div
                     key={party.id}
                     onClick={() => onSelectParty(party.id)}
-                    className="hover:bg-[#f5f5f7]/70 cursor-pointer transition-colors"
+                    className="bg-white border border-[#d2d2d7]/70 hover:border-[#0071e3]/60 rounded-[16px] p-4 flex flex-col justify-between gap-3.5 cursor-pointer transition-all hover:shadow-[0_6px_20px_rgba(0,0,0,0.06)]"
                   >
-                    <td className="px-6 py-4">
-                      <div className="font-semibold text-[#1d1d1f]">
-                        {pickText(party.name, locale)}
-                      </div>
-                      <div className="text-[12px] text-[#6e6e73] font-mono mt-0.5">
-                        {party.code}
-                        {party.email && party.email !== '—' ? ` · ${party.email}` : ''}
-                      </div>
-                    </td>
-                    <td className="px-4 py-4 text-[#424245]">
-                      <div>
-                        {pickText(party.contactName, locale)}
-                        {pickText(party.city, locale) &&
-                        pickText(party.city, locale) !== '—' ? (
-                          <>
-                            {' · '}
-                            <span className="text-[12px] text-[#6e6e73]">
-                              {pickText(party.city, locale)}
-                            </span>
-                          </>
-                        ) : null}
-                      </div>
-                      <div className="text-[12px] text-[#6e6e73] mt-0.5 flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono" dir="ltr">
-                          {party.phones?.[0]?.number || party.phone}
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[14.5px] text-[#1d1d1f] truncate">
+                            {pickText(party.name, locale)}
+                          </div>
+                          <div className="text-[11.5px] text-[#6e6e73] font-mono truncate mt-0.5">
+                            {party.code}
+                            {party.email && party.email !== '—' ? ` · ${party.email}` : ''}
+                          </div>
+                        </div>
+                        <span
+                          className={`text-[12px] font-semibold tabular-nums shrink-0 ${
+                            party.leadScore >= 80
+                              ? 'text-emerald-700'
+                              : party.leadScore >= 50
+                                ? 'text-[#0066cc]'
+                                : 'text-[#6e6e73]'
+                          }`}
+                        >
+                          {party.leadScore}/100
                         </span>
-                        {party.phones?.[0]?.role && (
-                          <span className="text-[#0066cc]">
-                            ({party.phones[0].role})
-                          </span>
-                        )}
-                        {(party.phones?.length ?? 0) > 1 && (
-                          <span className="text-[11px] text-[#86868b]">
-                            +{(party.phones?.length ?? 1) - 1}{' '}
-                            {t(locale, 'crmMorePhonesCount')}
-                          </span>
-                        )}
                       </div>
-                    </td>
-                    <td className="px-4 py-4 text-[13px] text-[#6e6e73]">
-                      {party.roles.map(roleLabel).join(' · ')}
-                    </td>
-                    <td className="px-4 py-4 text-[13px] text-[#6e6e73]">
-                      {tPartySource(locale, party.source)}
-                    </td>
-                    <td className="px-4 py-4 text-[13px] font-medium tabular-nums">
-                      <span
-                        className={
-                          party.leadScore >= 80
-                            ? 'text-emerald-700'
-                            : party.leadScore >= 50
-                              ? 'text-[#0066cc]'
-                              : 'text-[#6e6e73]'
-                        }
-                      >
-                        {party.leadScore}
-                      </span>
-                      <span className="text-[#86868b]"> / 100</span>
-                    </td>
-                    <td className="px-6 py-4 text-end font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap">
-                      {formatMoney(party.lifetimeValueUsd, currency, locale)}
-                    </td>
-                    {canWriteCrm && (
-                      <td className="px-4 py-4 text-end">
+
+                      <div className="text-[12.5px] text-[#424245] space-y-1 pt-1 border-t border-[#f5f5f7]">
+                        <div className="truncate">
+                          {pickText(party.contactName, locale)}
+                          {pickText(party.city, locale) && pickText(party.city, locale) !== '—'
+                            ? ` · ${pickText(party.city, locale)}`
+                            : ''}
+                        </div>
+                        <div className="flex items-center gap-1.5 text-[12px] text-[#6e6e73]">
+                          <Phone className="h-3 w-3 shrink-0" />
+                          <span className="font-mono" dir="ltr">
+                            {party.phones?.[0]?.number || party.phone}
+                          </span>
+                        </div>
+                        <div className="text-[11.5px] text-[#6e6e73] truncate">
+                          {party.roles.map(roleLabel).join(' · ')} ·{' '}
+                          {tPartySource(locale, party.source)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[#f5f5f7]">
+                      <div className="min-w-0">
+                        <div className="text-[10.5px] text-[#86868b]">
+                          {t(locale, 'ltv')}
+                        </div>
+                        <div className="font-semibold text-[13.5px] text-[#1d1d1f] tabular-nums truncate">
+                          {formatMoney(party.lifetimeValueUsd, currency, locale)}
+                        </div>
+                      </div>
+                      {canWriteCrm && (
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             openNewDealModal(party.id);
                           }}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#0066cc] bg-[#0071e3]/8 rounded-full hover:bg-[#0071e3]/15 transition-colors whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#0066cc] bg-[#0071e3]/8 rounded-full hover:bg-[#0071e3]/15 transition-colors whitespace-nowrap shrink-0"
                         >
                           <Plus className="h-3 w-3" />
                           <span>{t(locale, 'crmQuickAddDealBtn')}</span>
                         </button>
-                      </td>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          ) : (
+            <div className="overflow-x-auto">
+              <table
+                className={`w-full ${
+                  dirDisplayMode === 'compact' ? 'text-[12.5px]' : 'text-[14px]'
+                }`}
+              >
+                <thead>
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                    <th
+                      className={`text-start font-medium ${
+                        dirDisplayMode === 'compact' ? 'px-4 py-2' : 'px-6 py-3.5'
+                      }`}
+                    >
+                      {t(locale, 'name')}
+                    </th>
+                    <th
+                      className={`text-start font-medium ${
+                        dirDisplayMode === 'compact' ? 'px-3 py-2' : 'px-4 py-3.5'
+                      }`}
+                    >
+                      {t(locale, 'contact')}
+                    </th>
+                    <th
+                      className={`text-start font-medium ${
+                        dirDisplayMode === 'compact' ? 'px-3 py-2' : 'px-4 py-3.5'
+                      }`}
+                    >
+                      {t(locale, 'roles')}
+                    </th>
+                    <th
+                      className={`text-start font-medium ${
+                        dirDisplayMode === 'compact' ? 'px-3 py-2' : 'px-4 py-3.5'
+                      }`}
+                    >
+                      {t(locale, 'acquisitionSource')}
+                    </th>
+                    <th
+                      className={`text-start font-medium ${
+                        dirDisplayMode === 'compact' ? 'px-3 py-2' : 'px-4 py-3.5'
+                      }`}
+                    >
+                      {t(locale, 'leadScore')}
+                    </th>
+                    <th
+                      className={`text-end font-medium ${
+                        dirDisplayMode === 'compact' ? 'px-4 py-2' : 'px-6 py-3.5'
+                      }`}
+                    >
+                      {t(locale, 'ltv')}
+                    </th>
+                    {canWriteCrm && (
+                      <th
+                        className={`text-end font-medium w-32 ${
+                          dirDisplayMode === 'compact' ? 'px-3 py-2' : 'px-4 py-3.5'
+                        }`}
+                      >
+                        {t(locale, 'actions')}
+                      </th>
                     )}
                   </tr>
-                ))}
-                {partiesQuery.items.length === 0 && (
-                  <tr>
-                    <td
-                      colSpan={canWriteCrm ? 7 : 6}
-                      className="px-6 py-12 text-center text-[14px] text-[#6e6e73]"
-                    >
-                      {t(locale, 'noResults')}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[#f5f5f7]">
+                  {partiesQuery.items.map((party) => {
+                    const isCompact = dirDisplayMode === 'compact';
+                    return (
+                      <tr
+                        key={party.id}
+                        onClick={() => onSelectParty(party.id)}
+                        className="hover:bg-[#f5f5f7]/70 cursor-pointer transition-colors"
+                      >
+                        <td className={isCompact ? 'px-4 py-2' : 'px-6 py-4'}>
+                          <div className="font-semibold text-[#1d1d1f]">
+                            {pickText(party.name, locale)}
+                            {isCompact && (
+                              <span className="ms-2 text-[11px] font-mono font-normal text-[#86868b]">
+                                {party.code}
+                              </span>
+                            )}
+                          </div>
+                          {!isCompact && (
+                            <div className="text-[12px] text-[#6e6e73] font-mono mt-0.5">
+                              {party.code}
+                              {party.email && party.email !== '—' ? ` · ${party.email}` : ''}
+                            </div>
+                          )}
+                        </td>
+                        <td
+                          className={`${
+                            isCompact ? 'px-3 py-2' : 'px-4 py-4'
+                          } text-[#424245]`}
+                        >
+                          {isCompact ? (
+                            <div className="flex items-center gap-2 whitespace-nowrap">
+                              <span className="truncate max-w-[140px]">
+                                {pickText(party.contactName, locale)}
+                              </span>
+                              <span className="font-mono text-[11.5px] text-[#6e6e73]" dir="ltr">
+                                {party.phones?.[0]?.number || party.phone}
+                              </span>
+                            </div>
+                          ) : (
+                            <>
+                              <div>
+                                {pickText(party.contactName, locale)}
+                                {pickText(party.city, locale) &&
+                                pickText(party.city, locale) !== '—' ? (
+                                  <>
+                                    {' · '}
+                                    <span className="text-[12px] text-[#6e6e73]">
+                                      {pickText(party.city, locale)}
+                                    </span>
+                                  </>
+                                ) : null}
+                              </div>
+                              <div className="text-[12px] text-[#6e6e73] mt-0.5 flex flex-wrap items-center gap-1.5">
+                                <span className="font-mono" dir="ltr">
+                                  {party.phones?.[0]?.number || party.phone}
+                                </span>
+                                {party.phones?.[0]?.role && (
+                                  <span className="text-[#0066cc]">
+                                    ({party.phones[0].role})
+                                  </span>
+                                )}
+                                {(party.phones?.length ?? 0) > 1 && (
+                                  <span className="text-[11px] text-[#86868b]">
+                                    +{(party.phones?.length ?? 1) - 1}{' '}
+                                    {t(locale, 'crmMorePhonesCount')}
+                                  </span>
+                                )}
+                              </div>
+                            </>
+                          )}
+                        </td>
+                        <td
+                          className={`${
+                            isCompact ? 'px-3 py-2 text-[12px]' : 'px-4 py-4 text-[13px]'
+                          } text-[#6e6e73] whitespace-nowrap`}
+                        >
+                          {party.roles.map(roleLabel).join(' · ')}
+                        </td>
+                        <td
+                          className={`${
+                            isCompact ? 'px-3 py-2 text-[12px]' : 'px-4 py-4 text-[13px]'
+                          } text-[#6e6e73] whitespace-nowrap`}
+                        >
+                          {tPartySource(locale, party.source)}
+                        </td>
+                        <td
+                          className={`${
+                            isCompact ? 'px-3 py-2 text-[12px]' : 'px-4 py-4 text-[13px]'
+                          } font-medium tabular-nums whitespace-nowrap`}
+                        >
+                          <span
+                            className={
+                              party.leadScore >= 80
+                                ? 'text-emerald-700'
+                                : party.leadScore >= 50
+                                  ? 'text-[#0066cc]'
+                                  : 'text-[#6e6e73]'
+                            }
+                          >
+                            {party.leadScore}
+                          </span>
+                          <span className="text-[#86868b]"> / 100</span>
+                        </td>
+                        <td
+                          className={`${
+                            isCompact ? 'px-4 py-2' : 'px-6 py-4'
+                          } text-end font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap`}
+                        >
+                          {formatMoney(party.lifetimeValueUsd, currency, locale)}
+                        </td>
+                        {canWriteCrm && (
+                          <td className={`${isCompact ? 'px-3 py-2' : 'px-4 py-4'} text-end`}>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openNewDealModal(party.id);
+                              }}
+                              className={`inline-flex items-center gap-1 font-medium text-[#0066cc] bg-[#0071e3]/8 rounded-full hover:bg-[#0071e3]/15 transition-colors whitespace-nowrap ${
+                                isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'
+                              }`}
+                            >
+                              <Plus className="h-3 w-3" />
+                              <span>{t(locale, 'crmQuickAddDealBtn')}</span>
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                  {partiesQuery.items.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={canWriteCrm ? 7 : 6}
+                        className="px-6 py-12 text-center text-[14px] text-[#6e6e73]"
+                      >
+                        {t(locale, 'noResults')}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
           <PaginationBar
             page={partiesQuery.page}
             pageSize={partiesQuery.pageSize}

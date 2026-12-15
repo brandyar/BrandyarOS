@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Download, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { usePaginatedQuery } from '../../hooks/usePaginatedQuery';
+import { usePersistedViewMode } from '../../hooks/usePersistedViewMode';
 import {
   formatDate,
   formatMoney,
@@ -18,6 +19,7 @@ import type {
 } from '../../types/os';
 import { PaginationBar } from '../ui/PaginationBar';
 import { SearchableSelect } from '../ui/SearchableSelect';
+import { ViewModeSwitcher } from '../ui/ViewModeSwitcher';
 
 interface SalesViewProps {
   newOrderModalOpen: boolean;
@@ -45,6 +47,10 @@ export function SalesView({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [exportingCsv, setExportingCsv] = useState(false);
+  const [displayMode, setDisplayMode] = usePersistedViewMode(
+    'sales_orders',
+    'table',
+  );
 
   const [returnTargetOrder, setReturnTargetOrder] = useState<SalesOrder | null>(null);
   const [returnReason, setReturnReason] = useState('');
@@ -237,6 +243,12 @@ export function SalesView({
             />
           </div>
 
+          <ViewModeSwitcher
+            value={displayMode}
+            onChange={setDisplayMode}
+            locale={locale}
+          />
+
           <button
             type="button"
             disabled={exportingCsv}
@@ -249,10 +261,140 @@ export function SalesView({
         </div>
       </div>
 
-      {/* Orders Table */}
+      {/* Orders List (Table / Compact / Cards) */}
       <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+        {displayMode === 'cards' ? (
+          ordersQuery.items.length === 0 ? (
+            <div className="px-6 py-10 text-center text-[13px] text-[#86868b]">
+              {t(locale, 'noResults')}
+            </div>
+          ) : (
+            <div className="p-5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 bg-[#f5f5f7]/40">
+              {ordersQuery.items.map((order) => {
+                const party = state.parties.find((p) => p.id === order.partyId);
+                const statusClass =
+                  order.status === 'paid'
+                    ? 'text-emerald-700'
+                    : order.status === 'confirmed'
+                      ? 'text-[#0066cc]'
+                      : order.status === 'returned'
+                        ? 'text-rose-700'
+                        : order.status === 'cancelled'
+                          ? 'text-[#86868b]'
+                          : 'text-amber-700';
+
+                return (
+                  <div
+                    key={order.id}
+                    className="bg-white border border-[#d2d2d7]/70 rounded-[16px] p-4 flex flex-col justify-between gap-3.5 hover:shadow-[0_6px_20px_rgba(0,0,0,0.05)] transition-all"
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-mono text-[13.5px] font-semibold text-[#1d1d1f]">
+                            {order.number}
+                          </div>
+                          <div className="text-[11.5px] text-[#6e6e73] tabular-nums mt-0.5">
+                            {formatDate(order.createdAt, calendar, locale)}
+                          </div>
+                        </div>
+                        <span className={`text-[12px] font-semibold ${statusClass}`}>
+                          {t(locale, order.status)}
+                        </span>
+                      </div>
+
+                      <div className="text-[13.5px] font-medium text-[#1d1d1f] truncate pt-1 border-t border-[#f5f5f7]">
+                        {party ? pickText(party.name, locale) : '—'}
+                      </div>
+
+                      <div className="space-y-1 text-[12.5px] text-[#424245]">
+                        {order.lines.slice(0, 3).map((line, i) => {
+                          const cat = state.catalog.find((c) => c.id === line.itemId);
+                          return (
+                            <div key={i} className="truncate">
+                              <span className="font-semibold tabular-nums">
+                                {line.quantity}×
+                              </span>{' '}
+                              {cat ? pickText(cat.name, locale) : line.itemId}
+                            </div>
+                          );
+                        })}
+                        {order.lines.length > 3 && (
+                          <div className="text-[11.5px] text-[#86868b]">
+                            +{order.lines.length - 3}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5 pt-2.5 border-t border-[#f5f5f7]">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-[11.5px] text-[#6e6e73]">
+                          {t(locale, 'tax')} {Math.round(order.taxRate * 100)}%
+                          {(order.linkedInvoiceId || order.linkedProjectId) && (
+                            <span className="ms-2 font-mono">
+                              {[
+                                order.linkedInvoiceId ? 'INV' : null,
+                                order.linkedProjectId ? 'PRJ' : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </span>
+                          )}
+                        </span>
+                        <span className="font-semibold text-[15px] text-[#1d1d1f] tabular-nums">
+                          {formatMoney(order.totalUsd, currency, locale)}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        {order.status === 'draft' && canConfirm && (
+                          <button
+                            type="button"
+                            onClick={() => confirmOrder(order.id)}
+                            className="px-3 py-1.5 text-[11.5px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed]"
+                          >
+                            {t(locale, 'confirmOrder')}
+                          </button>
+                        )}
+                        {(order.status === 'draft' || order.status === 'confirmed') &&
+                          canConfirm && (
+                            <button
+                              type="button"
+                              onClick={() => void cancelOrder(order.id)}
+                              className="px-2.5 py-1.5 text-[11.5px] font-medium text-[#6e6e73] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:text-rose-700 hover:border-rose-300"
+                            >
+                              {t(locale, 'salesCancelOrderBtn')}
+                            </button>
+                          )}
+                        {(order.status === 'confirmed' || order.status === 'paid') &&
+                          canConfirm && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReturnReason('');
+                                setReturnTargetOrder(order);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11.5px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full hover:bg-rose-100"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>{t(locale, 'salesReturnOrderBtn')}</span>
+                            </button>
+                          )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )
+        ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-[14px]">
+          <table
+            className={`w-full ${
+              displayMode === 'compact' ? 'text-[12.5px]' : 'text-[14px]'
+            }`}
+          >
             <thead>
               <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
                 <th className="text-start font-medium px-6 py-3.5">
@@ -310,66 +452,82 @@ export function SalesView({
                           ? 'text-[#86868b]'
                           : 'text-amber-700';
 
+                const isCompact = displayMode === 'compact';
                 return (
                   <tr
                     key={order.id}
                     className="hover:bg-[#f5f5f7]/60 transition-colors"
                   >
-                    <td className="px-6 py-4 align-top">
+                    <td className={`${isCompact ? 'px-4 py-2' : 'px-6 py-4'} align-top whitespace-nowrap`}>
                       <div className="font-mono text-[13px] font-semibold text-[#1d1d1f]">
                         {order.number}
                       </div>
-                      <div className="text-[12px] text-[#6e6e73] tabular-nums mt-0.5">
+                      <div className="text-[11.5px] text-[#6e6e73] tabular-nums mt-0.5">
                         {formatDate(order.createdAt, calendar, locale)}
                       </div>
                     </td>
-                    <td className="px-4 py-4 align-top text-[#1d1d1f] font-medium">
+                    <td className={`${isCompact ? 'px-3 py-2' : 'px-4 py-4'} align-top text-[#1d1d1f] font-medium`}>
                       {party ? pickText(party.name, locale) : '—'}
                     </td>
-                    <td className="px-4 py-4 align-top">
-                      <div className="space-y-1">
-                        {order.lines.map((line, i) => {
-                          const cat = state.catalog.find(
-                            (c) => c.id === line.itemId,
-                          );
-                          return (
-                            <div key={i} className="text-[13px] text-[#1d1d1f]">
-                              <span className="font-semibold tabular-nums">
-                                {line.quantity}×
-                              </span>{' '}
-                              {cat ? pickText(cat.name, locale) : line.itemId}
-                            </div>
-                          );
-                        })}
-                        <div className="text-[11.5px] text-[#6e6e73] pt-0.5">
-                          {physicalCount > 0 &&
-                            `${physicalCount} ${t(locale, 'physicalProduct')}`}
-                          {physicalCount > 0 && serviceCount > 0 && ' · '}
-                          {serviceCount > 0 &&
-                            `${serviceCount} ${t(locale, 'serviceItem')}`}
+                    <td className={`${isCompact ? 'px-3 py-2' : 'px-4 py-4'} align-top`}>
+                      {isCompact ? (
+                        <div className="text-[12px] text-[#424245] truncate max-w-[220px]">
+                          {order.lines
+                            .map((line) => {
+                              const cat = state.catalog.find(
+                                (c) => c.id === line.itemId,
+                              );
+                              return `${line.quantity}× ${cat ? pickText(cat.name, locale) : line.itemId}`;
+                            })
+                            .join(' · ')}
                         </div>
-                      </div>
+                      ) : (
+                        <div className="space-y-1">
+                          {order.lines.map((line, i) => {
+                            const cat = state.catalog.find(
+                              (c) => c.id === line.itemId,
+                            );
+                            return (
+                              <div key={i} className="text-[13px] text-[#1d1d1f]">
+                                <span className="font-semibold tabular-nums">
+                                  {line.quantity}×
+                                </span>{' '}
+                                {cat ? pickText(cat.name, locale) : line.itemId}
+                              </div>
+                            );
+                          })}
+                          <div className="text-[11.5px] text-[#6e6e73] pt-0.5">
+                            {physicalCount > 0 &&
+                              `${physicalCount} ${t(locale, 'physicalProduct')}`}
+                            {physicalCount > 0 && serviceCount > 0 && ' · '}
+                            {serviceCount > 0 &&
+                              `${serviceCount} ${t(locale, 'serviceItem')}`}
+                          </div>
+                        </div>
+                      )}
                     </td>
                     <td
-                      className={`px-4 py-4 align-top text-[13px] font-medium ${statusClass}`}
+                      className={`${isCompact ? 'px-3 py-2 text-[12px]' : 'px-4 py-4 text-[13px]'} align-top font-medium whitespace-nowrap ${statusClass}`}
                     >
                       {t(locale, order.status)}
                     </td>
-                    <td className="px-4 py-4 align-top text-end tabular-nums whitespace-nowrap">
+                    <td className={`${isCompact ? 'px-3 py-2' : 'px-4 py-4'} align-top text-end tabular-nums whitespace-nowrap`}>
                       <div className="font-semibold text-[#1d1d1f]">
                         {formatMoney(order.totalUsd, currency, locale)}
                       </div>
-                      <div className="text-[11.5px] text-[#6e6e73]">
-                        {t(locale, 'tax')} {Math.round(order.taxRate * 100)}%
-                      </div>
+                      {!isCompact && (
+                        <div className="text-[11.5px] text-[#6e6e73]">
+                          {t(locale, 'tax')} {Math.round(order.taxRate * 100)}%
+                        </div>
+                      )}
                     </td>
-                    <td className="px-6 py-4 align-top text-end whitespace-nowrap">
-                      <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                    <td className={`${isCompact ? 'px-4 py-2' : 'px-6 py-4'} align-top text-end whitespace-nowrap`}>
+                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                         {order.status === 'draft' && canConfirm && (
                           <button
                             type="button"
                             onClick={() => confirmOrder(order.id)}
-                            className="px-3.5 py-1.5 text-[12px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all"
+                            className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3.5 py-1.5 text-[12px]'} font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all`}
                           >
                             {t(locale, 'confirmOrder')}
                           </button>
@@ -379,7 +537,7 @@ export function SalesView({
                             <button
                               type="button"
                               onClick={() => void cancelOrder(order.id)}
-                              className="px-3 py-1.5 text-[12px] font-medium text-[#6e6e73] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:text-rose-700 hover:border-rose-300 transition-colors"
+                              className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-[#6e6e73] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:text-rose-700 hover:border-rose-300 transition-colors`}
                             >
                               {t(locale, 'salesCancelOrderBtn')}
                             </button>
@@ -392,7 +550,7 @@ export function SalesView({
                                 setReturnReason('');
                                 setReturnTargetOrder(order);
                               }}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full hover:bg-rose-100 transition-colors"
+                              className={`inline-flex items-center gap-1 ${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full hover:bg-rose-100 transition-colors`}
                             >
                               <RotateCcw className="w-3 h-3" />
                               <span>{t(locale, 'salesReturnOrderBtn')}</span>
@@ -416,6 +574,7 @@ export function SalesView({
             </tbody>
           </table>
         </div>
+        )}
         <PaginationBar
           page={ordersQuery.page}
           pageSize={ordersQuery.pageSize}

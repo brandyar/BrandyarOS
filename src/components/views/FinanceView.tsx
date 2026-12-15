@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { Fragment, type FormEvent, useEffect, useMemo, useState } from 'react';
 import { usePaginatedQuery } from '../../hooks/usePaginatedQuery';
+import { usePersistedViewMode } from '../../hooks/usePersistedViewMode';
+import { downloadCsvRows } from '../../lib/exportCsv';
 import {
   currencyInputToUsd,
   formatDate,
@@ -61,6 +63,7 @@ import type {
 import { DatePicker } from '../ui/DatePicker';
 import { PaginationBar } from '../ui/PaginationBar';
 import { SearchableSelect } from '../ui/SearchableSelect';
+import { ViewModeSwitcher } from '../ui/ViewModeSwitcher';
 import type { FinanceTab } from '../../lib/navigation';
 import { InvoicePrintModal } from './InvoicePrintModal';
 import { ChecksPanel } from './finance/ChecksPanel';
@@ -146,6 +149,7 @@ export function FinanceView({
   const canCreateVendorBill = canPay || hasPermission('inventory:write');
 
   const [localTab, setLocalTab] = useState<FinanceTab>('invoices');
+  const [invDisplayMode, setInvDisplayMode] = usePersistedViewMode('finance_invoices', 'table');
   const tab = activeTab ?? localTab;
   const setTab = (next: FinanceTab) => {
     setLocalTab(next);
@@ -1133,41 +1137,283 @@ export function FinanceView({
                 className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
               />
             </div>
-            <select
-              value={invStatus}
-              onChange={(e) => {
-                setInvStatus(e.target.value as 'all' | InvoiceStatus);
-                setInvPage(1);
-              }}
-              className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
-            >
-              <option value="all">{t(locale, 'all')}</option>
-              <option value="unpaid">{t(locale, 'unpaid')}</option>
-              <option value="partial">{t(locale, 'finPartialStatus')}</option>
-              <option value="paid">{t(locale, 'markPaid')}</option>
-              <option value="credited">{t(locale, 'finStatusCredited')}</option>
-            </select>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={invStatus}
+                onChange={(e) => {
+                  setInvStatus(e.target.value as 'all' | InvoiceStatus);
+                  setInvPage(1);
+                }}
+                className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+              >
+                <option value="all">{t(locale, 'all')}</option>
+                <option value="unpaid">{t(locale, 'unpaid')}</option>
+                <option value="partial">{t(locale, 'finPartialStatus')}</option>
+                <option value="paid">{t(locale, 'markPaid')}</option>
+                <option value="credited">{t(locale, 'finStatusCredited')}</option>
+              </select>
+
+              <ViewModeSwitcher
+                value={invDisplayMode}
+                onChange={setInvDisplayMode}
+                locale={locale}
+              />
+
+              <button
+                type="button"
+                disabled={invoicesQuery.items.length === 0}
+                onClick={() => {
+                  const isFa = locale === 'fa';
+                  downloadCsvRows(
+                    'brandyar-invoices',
+                    isFa
+                      ? ['شماره فاکتور', 'مشتری / طرف‌حساب', 'تاریخ صدور', 'سررسید', 'وضعیت', 'مبلغ کل', 'برگشت/اعتبار', 'پرداخت‌شده', 'مانده']
+                      : ['Invoice #', 'Customer', 'Issued Date', 'Due Date', 'Status', 'Total', 'Credited', 'Paid', 'Remaining'],
+                    invoicesQuery.items.map((inv) => {
+                      const party = state.parties.find((p) => p.id === inv.partyId);
+                      const creditedUsd = inv.creditedUsd ?? 0;
+                      const remainingUsd = Math.max(
+                        0,
+                        Number((inv.totalUsd - creditedUsd - inv.paidUsd).toFixed(2)),
+                      );
+                      const statusLabel =
+                        inv.status === 'credited'
+                          ? t(locale, 'finStatusCredited')
+                          : inv.status === 'paid'
+                            ? t(locale, 'markPaid')
+                            : inv.status === 'partial'
+                              ? t(locale, 'finPartialStatus')
+                              : t(locale, 'unpaid');
+                      return [
+                        inv.number,
+                        party ? pickText(party.name, locale) : '',
+                        formatDate(inv.issuedAt, calendar, locale),
+                        inv.dueDate ? formatDate(inv.dueDate, calendar, locale) : '',
+                        statusLabel,
+                        formatMoney(inv.totalUsd, currency, locale),
+                        creditedUsd > 0.005 ? formatMoney(creditedUsd, currency, locale) : '',
+                        formatMoney(inv.paidUsd, currency, locale),
+                        formatMoney(remainingUsd, currency, locale),
+                      ];
+                    }),
+                  );
+                }}
+                title={locale === 'fa' ? 'خروجی اکسل (CSV) فاکتورهای فعلی' : 'Export current invoices to CSV'}
+                aria-label={locale === 'fa' ? 'خروجی اکسل (CSV) فاکتورهای فعلی' : 'Export current invoices to CSV'}
+                className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
+
+          {invDisplayMode === 'cards' ? (
+            invoicesQuery.items.length === 0 ? (
+              <div className="px-6 py-10 text-center text-[13px] text-[#86868b]">
+                {t(locale, 'noResults')}
+              </div>
+            ) : (
+              <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 bg-[#fbfbfd]/50">
+                {invoicesQuery.items.map((inv) => {
+                  const party = state.parties.find((p) => p.id === inv.partyId);
+                  const linkedProject = inv.projectId
+                    ? state.projects.find((pr) => pr.id === inv.projectId)
+                    : undefined;
+                  const linkedQuote = inv.quoteId
+                    ? state.quotes.find((qt) => qt.id === inv.quoteId)
+                    : undefined;
+                  const creditedUsd = inv.creditedUsd ?? 0;
+                  const maxCreditUsd = Math.max(
+                    0,
+                    Number((inv.totalUsd - creditedUsd).toFixed(2)),
+                  );
+                  const remainingUsd = Math.max(
+                    0,
+                    Number((inv.totalUsd - creditedUsd - inv.paidUsd).toFixed(2)),
+                  );
+                  const isExpanded = expandedInvoiceId === inv.id;
+
+                  return (
+                    <div
+                      key={inv.id}
+                      className="rounded-[16px] border border-[#e5e5ea] bg-white p-4 hover:border-[#c7c7cc] hover:shadow-[0_4px_16px_rgba(0,0,0,0.04)] transition-all flex flex-col justify-between gap-3"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-mono text-[14px] font-semibold text-[#1d1d1f]">
+                            {inv.number}
+                          </div>
+                          <div className="text-[13px] font-medium text-[#424245] truncate mt-0.5">
+                            {party ? pickText(party.name, locale) : '—'}
+                          </div>
+                          {linkedProject && (
+                            <div className="text-[11px] text-[#86868b] mt-0.5">
+                              {t(locale, 'projectsSourceProject')} · {linkedProject.code}
+                            </div>
+                          )}
+                          {linkedQuote && (
+                            <div className="text-[11px] text-[#86868b] mt-0.5">
+                              {t(locale, 'finSourceQuote')} · {linkedQuote.number}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="text-end shrink-0 text-[12px] font-medium">
+                          {inv.status === 'credited' ? (
+                            <span className="text-rose-700">{t(locale, 'finStatusCredited')}</span>
+                          ) : inv.status === 'paid' ? (
+                            <span className="text-emerald-700">{t(locale, 'markPaid')}</span>
+                          ) : inv.status === 'partial' ? (
+                            <span className="text-[#0066cc]">{t(locale, 'finPartialStatus')}</span>
+                          ) : (
+                            <span className="text-amber-700">{t(locale, 'unpaid')}</span>
+                          )}
+                          {inv.payments.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedInvoiceId(isExpanded ? null : inv.id)
+                              }
+                              className="mt-0.5 flex items-center justify-end gap-0.5 text-[11px] text-[#6e6e73] hover:text-[#1d1d1f] ms-auto"
+                            >
+                              <span>({inv.payments.length})</span>
+                              {isExpanded ? (
+                                <ChevronUp className="w-3 h-3" />
+                              ) : (
+                                <ChevronDown className="w-3 h-3" />
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-[#f2f2f5] tabular-nums">
+                        <div>
+                          <div className="text-[11px] text-[#86868b]">
+                            {t(locale, 'issuedAt')}
+                          </div>
+                          <div className="text-[12.5px] text-[#1d1d1f] mt-0.5">
+                            {formatDate(inv.issuedAt, calendar, locale)}
+                          </div>
+                          {inv.dueDate && (
+                            <div className="text-[11px] text-[#86868b]">
+                              {t(locale, 'finPrintDueDate')}:{' '}
+                              {formatDate(inv.dueDate, calendar, locale)}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="text-end">
+                          <div className="text-[11px] text-[#86868b]">
+                            {t(locale, 'total')}
+                          </div>
+                          <div className="font-mono font-semibold text-[14px] text-[#1d1d1f] mt-0.5">
+                            {formatMoney(inv.totalUsd, currency, locale)}
+                          </div>
+                          {creditedUsd > 0.005 && (
+                            <div className="text-[11px] text-rose-700">
+                              {t(locale, 'finCreditedAmount')}:{' '}
+                              {formatMoney(creditedUsd, currency, locale)}
+                            </div>
+                          )}
+                          {remainingUsd > 0.005 ? (
+                            <div className="text-[11px] text-amber-700">
+                              {t(locale, 'finRemainingBalance')}:{' '}
+                              {formatMoney(remainingUsd, currency, locale)}
+                            </div>
+                          ) : (
+                            <div className="text-[11px] text-[#6e6e73]">
+                              {t(locale, 'tax')} {(inv.taxRate * 100).toFixed(1)}%
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {isExpanded && inv.payments.length > 0 && (
+                        <div className="pt-2.5 border-t border-[#f2f2f5] space-y-1.5">
+                          <div className="text-[11px] font-semibold text-[#6e6e73]">
+                            {t(locale, 'finPaymentHistoryTitle')}
+                          </div>
+                          {inv.payments.map((pay) => (
+                            <div
+                              key={pay.id}
+                              className="flex items-center justify-between gap-2 text-[11.5px] bg-[#f5f5f7]/70 rounded-[10px] px-2.5 py-1.5"
+                            >
+                              <div className="min-w-0 truncate text-[#424245]">
+                                <span className="font-mono font-medium text-[#1d1d1f]">
+                                  {pay.reference}
+                                </span>{' '}
+                                · {tPaymentMethod(locale, pay.method)}
+                              </div>
+                              <span className="font-mono tabular-nums font-semibold text-emerald-700 shrink-0">
+                                {formatMoney(pay.amountUsd, currency, locale)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 pt-2.5 border-t border-[#f2f2f5]">
+                        <button
+                          type="button"
+                          onClick={() => setPrintTarget({ invoice: inv })}
+                          className="px-3 py-1.5 text-[11.5px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                          {t(locale, 'finPrintPreviewBtn')}
+                        </button>
+
+                        {canPay && maxCreditUsd > 0.005 && (
+                          <button
+                            type="button"
+                            onClick={() => openCreditNoteModal(inv)}
+                            className="px-3 py-1.5 text-[11.5px] font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-full inline-flex items-center gap-1 transition-colors"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            {t(locale, 'finIssueCreditNoteBtn')}
+                          </button>
+                        )}
+
+                        {canPay &&
+                          inv.status !== 'paid' &&
+                          inv.status !== 'credited' &&
+                          remainingUsd > 0.005 && (
+                            <button
+                              type="button"
+                              onClick={() => openPaymentModal(inv)}
+                              className="px-3 py-1.5 text-[11.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                            >
+                              <CreditCard className="w-3.5 h-3.5" />
+                              {t(locale, 'finRecordPaymentBtn')}
+                            </button>
+                          )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )
+          ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-[13.5px]">
+            <table className={`w-full ${invDisplayMode === 'compact' ? 'text-[12.5px]' : 'text-[13.5px]'}`}>
               <thead>
                 <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
-                  <th className="text-start font-medium px-6 py-3.5">
+                  <th className={`text-start font-medium ${invDisplayMode === 'compact' ? 'px-4 py-2.5' : 'px-6 py-3.5'}`}>
                     {t(locale, 'invoiceNumber')}
                   </th>
-                  <th className="text-start font-medium px-4 py-3.5">
+                  <th className={`text-start font-medium ${invDisplayMode === 'compact' ? 'px-3 py-2.5' : 'px-4 py-3.5'}`}>
                     {t(locale, 'party')}
                   </th>
-                  <th className="text-start font-medium px-4 py-3.5">
+                  <th className={`text-start font-medium ${invDisplayMode === 'compact' ? 'px-3 py-2.5' : 'px-4 py-3.5'}`}>
                     {t(locale, 'issuedAt')}
                   </th>
-                  <th className="text-start font-medium px-4 py-3.5">
+                  <th className={`text-start font-medium ${invDisplayMode === 'compact' ? 'px-3 py-2.5' : 'px-4 py-3.5'}`}>
                     {t(locale, 'status')}
                   </th>
-                  <th className="text-end font-medium px-4 py-3.5">
+                  <th className={`text-end font-medium ${invDisplayMode === 'compact' ? 'px-3 py-2.5' : 'px-4 py-3.5'}`}>
                     {t(locale, 'total')}
                   </th>
-                  <th className="text-end font-medium px-6 py-3.5">
+                  <th className={`text-end font-medium ${invDisplayMode === 'compact' ? 'px-4 py-2.5' : 'px-6 py-3.5'}`}>
                     {t(locale, 'actions')}
                   </th>
                 </tr>
@@ -1201,39 +1447,43 @@ export function FinanceView({
                       Number((inv.totalUsd - creditedUsd - inv.paidUsd).toFixed(2)),
                     );
                     const isExpanded = expandedInvoiceId === inv.id;
+                    const isCompact = invDisplayMode === 'compact';
+                    const cellPy = isCompact ? 'py-2' : 'py-4';
+                    const cellPx = isCompact ? 'px-3' : 'px-4';
+                    const edgePx = isCompact ? 'px-4' : 'px-6';
 
                     return (
                       <Fragment key={inv.id}>
                         <tr className="hover:bg-[#f5f5f7]/60 transition-colors">
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="font-mono text-[13px] font-semibold text-[#1d1d1f]">
+                          <td className={`${edgePx} ${cellPy} whitespace-nowrap`}>
+                            <div className={`font-mono font-semibold text-[#1d1d1f] ${isCompact ? 'text-[12px]' : 'text-[13px]'}`}>
                               {inv.number}
                             </div>
-                            {linkedProject && (
+                            {!isCompact && linkedProject && (
                               <div className="text-[11.5px] text-[#6e6e73] mt-0.5">
                                 {t(locale, 'projectsSourceProject')} ·{' '}
                                 {linkedProject.code}
                               </div>
                             )}
-                            {linkedQuote && (
+                            {!isCompact && linkedQuote && (
                               <div className="text-[11.5px] text-[#6e6e73] mt-0.5">
                                 {t(locale, 'finSourceQuote')} · {linkedQuote.number}
                               </div>
                             )}
                           </td>
-                          <td className="px-4 py-4 text-[#1d1d1f] font-medium">
+                          <td className={`${cellPx} ${cellPy} text-[#1d1d1f] font-medium`}>
                             {party ? pickText(party.name, locale) : '—'}
                           </td>
-                          <td className="px-4 py-4 text-[12.5px] text-[#6e6e73] tabular-nums whitespace-nowrap">
+                          <td className={`${cellPx} ${cellPy} text-[12px] text-[#6e6e73] tabular-nums whitespace-nowrap`}>
                             <div>{formatDate(inv.issuedAt, calendar, locale)}</div>
-                            {inv.dueDate && (
+                            {!isCompact && inv.dueDate && (
                               <div className="text-[11px] text-[#86868b]">
                                 {t(locale, 'finPrintDueDate')}:{' '}
                                 {formatDate(inv.dueDate, calendar, locale)}
                               </div>
                             )}
                           </td>
-                          <td className="px-4 py-4 whitespace-nowrap text-[12.5px] font-medium">
+                          <td className={`${cellPx} ${cellPy} whitespace-nowrap text-[12px] font-medium`}>
                             {inv.status === 'credited' ? (
                               <span className="text-rose-700">
                                 {t(locale, 'finStatusCredited')}
@@ -1268,46 +1518,50 @@ export function FinanceView({
                               </button>
                             )}
                           </td>
-                          <td className="px-4 py-4 text-end tabular-nums whitespace-nowrap">
+                          <td className={`${cellPx} ${cellPy} text-end tabular-nums whitespace-nowrap`}>
                             <div className="font-semibold text-[#1d1d1f]">
                               {formatMoney(inv.totalUsd, currency, locale)}
                             </div>
-                            {creditedUsd > 0.005 && (
+                            {!isCompact && creditedUsd > 0.005 && (
                               <div className="text-[11.5px] text-rose-700">
                                 {t(locale, 'finCreditedAmount')}:{' '}
                                 {formatMoney(creditedUsd, currency, locale)}
                               </div>
                             )}
                             {remainingUsd > 0.005 ? (
-                              <div className="text-[11.5px] text-amber-700">
+                              <div className="text-[11px] text-amber-700">
                                 {t(locale, 'finRemainingBalance')}:{' '}
                                 {formatMoney(remainingUsd, currency, locale)}
                               </div>
                             ) : (
-                              <div className="text-[11.5px] text-[#6e6e73]">
-                                {t(locale, 'tax')} {(inv.taxRate * 100).toFixed(1)}%
-                              </div>
+                              !isCompact && (
+                                <div className="text-[11.5px] text-[#6e6e73]">
+                                  {t(locale, 'tax')} {(inv.taxRate * 100).toFixed(1)}%
+                                </div>
+                              )
                             )}
                           </td>
-                          <td className="px-6 py-4 text-end whitespace-nowrap">
-                            <div className="inline-flex items-center gap-2">
+                          <td className={`${edgePx} ${cellPy} text-end whitespace-nowrap`}>
+                            <div className="inline-flex items-center gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => setPrintTarget({ invoice: inv })}
-                                className="px-3 py-1.5 text-[12px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                                title={t(locale, 'finPrintPreviewBtn')}
+                                className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors`}
                               >
                                 <Printer className="w-3.5 h-3.5" />
-                                {t(locale, 'finPrintPreviewBtn')}
+                                {!isCompact && t(locale, 'finPrintPreviewBtn')}
                               </button>
 
                               {canPay && maxCreditUsd > 0.005 && (
                                 <button
                                   type="button"
                                   onClick={() => openCreditNoteModal(inv)}
-                                  className="px-3 py-1.5 text-[12px] font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-full inline-flex items-center gap-1 transition-colors"
+                                  title={t(locale, 'finIssueCreditNoteBtn')}
+                                  className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-full inline-flex items-center gap-1 transition-colors`}
                                 >
                                   <RotateCcw className="w-3.5 h-3.5" />
-                                  {t(locale, 'finIssueCreditNoteBtn')}
+                                  {!isCompact && t(locale, 'finIssueCreditNoteBtn')}
                                 </button>
                               )}
 
@@ -1318,7 +1572,7 @@ export function FinanceView({
                                   <button
                                     type="button"
                                     onClick={() => openPaymentModal(inv)}
-                                    className="px-3.5 py-1.5 text-[12px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                                    className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3.5 py-1.5 text-[12px]'} font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1 transition-colors`}
                                   >
                                     <CreditCard className="w-3.5 h-3.5" />
                                     {t(locale, 'finRecordPaymentBtn')}
@@ -1375,6 +1629,7 @@ export function FinanceView({
               </tbody>
             </table>
           </div>
+          )}
           <PaginationBar
             page={invoicesQuery.page}
             pageSize={invoicesQuery.pageSize}

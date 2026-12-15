@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Loader2, Search, X } from 'lucide-react';
+import { HardDrive, Loader2, Plus, Search, X } from 'lucide-react';
 import type { GlobalSearchResult } from '../lib/api';
 import { formatMoney, pickText } from '../lib/format';
 import { t, tModuleCategory, tModuleName, translateError } from '../lib/i18n';
@@ -7,10 +7,19 @@ import { canAccessNavSection } from '../lib/permissions';
 import { useWorkspace } from '../store/useWorkspaceStore';
 import type { NavSection } from '../types/os';
 
+export type CommandQuickAction =
+  | 'new_party'
+  | 'new_deal'
+  | 'new_order'
+  | 'new_quote'
+  | 'new_project'
+  | 'open_desktop_settings';
+
 interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
   onNavigate: (section: NavSection, partyId?: string) => void;
+  onQuickAction?: (action: CommandQuickAction) => void;
 }
 
 interface SearchHit {
@@ -19,16 +28,19 @@ interface SearchHit {
   meta: string;
   section: NavSection;
   partyId?: string;
+  quickAction?: CommandQuickAction;
 }
 
 export function CommandPalette({
   open,
   onClose,
   onNavigate,
+  onQuickAction,
 }: CommandPaletteProps) {
   const { state, user, hasPermission, isModuleEnabled, searchGlobal } =
     useWorkspace();
   const { locale, currency } = state.config;
+  const isFa = locale === 'fa';
 
   const [query, setQuery] = useState('');
   const [serverResults, setServerResults] = useState<GlobalSearchResult[]>([]);
@@ -46,7 +58,7 @@ export function CommandPalette({
     }
   }, [open]);
 
-  // Debounced live PostgreSQL RBAC-scoped search
+  // Debounced live database RBAC-scoped search
   useEffect(() => {
     if (!open) return;
     const trimmed = query.trim();
@@ -87,6 +99,80 @@ export function CommandPalette({
       window.clearTimeout(timer);
     };
   }, [open, query, searchGlobal]);
+
+  const quickActionHits = useMemo<SearchHit[]>(() => {
+    if (!onQuickAction) return [];
+    const q = query.trim().toLowerCase();
+    const candidates: Array<SearchHit & { keywords: string; allowed: boolean }> = [
+      {
+        id: 'qa_new_party',
+        label: isFa ? 'ثبت مشتری / طرف‌حساب جدید' : 'New Customer / Party',
+        meta: isFa ? 'عملیات سریع · CRM' : 'Quick Action · CRM',
+        section: 'crm',
+        quickAction: 'new_party',
+        keywords: 'new customer party lead contact مشتری جدید طرف حساب مخاطب ثبت',
+        allowed: isModuleEnabled('crm') && hasPermission('crm:write'),
+      },
+      {
+        id: 'qa_new_deal',
+        label: isFa ? 'ثبت فرصت فروش جدید' : 'New Sales Opportunity',
+        meta: isFa ? 'عملیات سریع · قیف فروش' : 'Quick Action · Pipeline',
+        section: 'crm',
+        quickAction: 'new_deal',
+        keywords: 'new deal opportunity lead pipeline فرصت فروش جدید سرنخ قیف استعلام',
+        allowed: isModuleEnabled('crm') && hasPermission('crm:write'),
+      },
+      {
+        id: 'qa_new_order',
+        label: isFa ? 'ثبت سفارش فروش جدید' : 'New Sales Order',
+        meta: isFa ? 'عملیات سریع · فروش' : 'Quick Action · Sales',
+        section: 'sales',
+        quickAction: 'new_order',
+        keywords: 'new order sales invoice سفارش فروش جدید ثبت فاکتور',
+        allowed: isModuleEnabled('sales') && hasPermission('sales:write'),
+      },
+      {
+        id: 'qa_new_quote',
+        label: isFa ? 'صدور پیش‌فاکتور جدید' : 'New Quote / Proforma',
+        meta: isFa ? 'عملیات سریع · مالی' : 'Quick Action · Finance',
+        section: 'finance',
+        quickAction: 'new_quote',
+        keywords: 'new quote proforma estimate پیش فاکتور پیش‌فاکتور جدید مالی',
+        allowed: isModuleEnabled('finance') && hasPermission('sales:write'),
+      },
+      {
+        id: 'qa_new_project',
+        label: isFa ? 'ایجاد پروژه جدید' : 'New Project',
+        meta: isFa ? 'عملیات سریع · پروژه‌ها' : 'Quick Action · Projects',
+        section: 'projects',
+        quickAction: 'new_project',
+        keywords: 'new project task پروژه جدید ایجاد',
+        allowed: isModuleEnabled('projects') && hasPermission('projects:write'),
+      },
+      {
+        id: 'qa_desktop_settings',
+        label: isFa
+          ? 'نسخه دسکتاپ، بروزرسانی و پشتیبان‌گیری'
+          : 'Desktop Edition, Updates & Backup',
+        meta: isFa ? 'تنظیمات · بکاپ' : 'Settings · Backup',
+        section: 'settings',
+        quickAction: 'open_desktop_settings',
+        keywords:
+          'desktop update backup restore offline دسکتاپ آپدیت بروزرسانی بکاپ پشتیبان بازیابی آفلاین',
+        allowed: hasPermission('settings:manage'),
+      },
+    ];
+
+    return candidates
+      .filter(
+        (item) =>
+          item.allowed &&
+          (!q ||
+            item.label.toLowerCase().includes(q) ||
+            item.keywords.toLowerCase().includes(q)),
+      )
+      .map(({ keywords: _k, allowed: _a, ...hit }) => hit);
+  }, [onQuickAction, query, isFa, isModuleEnabled, hasPermission]);
 
   const moduleShortcuts = useMemo<SearchHit[]>(() => {
     const q = query.trim().toLowerCase();
@@ -157,7 +243,7 @@ export function CommandPalette({
   const hits = useMemo<SearchHit[]>(() => {
     const trimmed = query.trim();
     if (!trimmed) {
-      return moduleShortcuts.slice(0, 10);
+      return [...quickActionHits, ...moduleShortcuts].slice(0, 14);
     }
 
     const dbHits: SearchHit[] = serverResults.map((r) => {
@@ -176,8 +262,21 @@ export function CommandPalette({
       };
     });
 
-    return [...dbHits, ...moduleShortcuts.slice(0, 3)].slice(0, 14);
-  }, [query, serverResults, moduleShortcuts, currency, locale]);
+    return [
+      ...quickActionHits.slice(0, 3),
+      ...dbHits,
+      ...moduleShortcuts.slice(0, 3),
+    ].slice(0, 14);
+  }, [query, quickActionHits, serverResults, moduleShortcuts, currency, locale]);
+
+  const executeHit = (hit: SearchHit) => {
+    if (hit.quickAction && onQuickAction) {
+      onQuickAction(hit.quickAction);
+    } else {
+      onNavigate(hit.section, hit.partyId);
+    }
+    onClose();
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -194,14 +293,12 @@ export function CommandPalette({
         );
       } else if (e.key === 'Enter' && hits[selectedIndex]) {
         e.preventDefault();
-        const active = hits[selectedIndex];
-        onNavigate(active.section, active.partyId);
-        onClose();
+        executeHit(hits[selectedIndex]);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose, hits, selectedIndex, onNavigate]);
+  }, [open, onClose, hits, selectedIndex, onNavigate, onQuickAction]);
 
   if (!open) return null;
 
@@ -223,7 +320,10 @@ export function CommandPalette({
           <input
             autoFocus
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSelectedIndex(0);
+            }}
             placeholder={t(locale, 'searchLivePlaceholder')}
             className="w-full text-[15px] text-[#1d1d1f] placeholder:text-[#86868b] focus:outline-none bg-transparent"
           />
@@ -254,22 +354,30 @@ export function CommandPalette({
                 key={hit.id}
                 type="button"
                 onMouseEnter={() => setSelectedIndex(idx)}
-                onClick={() => {
-                  onNavigate(hit.section, hit.partyId);
-                  onClose();
-                }}
+                onClick={() => executeHit(hit)}
                 className={`w-full px-5 py-3 flex items-center justify-between gap-4 transition-colors text-start ${
                   idx === selectedIndex ? 'bg-[#f5f5f7]' : 'hover:bg-[#f5f5f7]/60'
                 }`}
               >
-                <span
-                  className={`text-[14px] font-medium truncate transition-colors ${
-                    idx === selectedIndex ? 'text-[#0066cc]' : 'text-[#1d1d1f]'
-                  }`}
-                >
-                  {hit.label}
+                <span className="flex items-center gap-2.5 min-w-0">
+                  {hit.quickAction && (
+                    <span className="w-6 h-6 rounded-full bg-[#0071e3]/10 text-[#0071e3] inline-flex items-center justify-center shrink-0">
+                      {hit.quickAction === 'open_desktop_settings' ? (
+                        <HardDrive className="w-3.5 h-3.5" />
+                      ) : (
+                        <Plus className="w-3.5 h-3.5" />
+                      )}
+                    </span>
+                  )}
+                  <span
+                    className={`text-[14px] font-medium truncate transition-colors ${
+                      idx === selectedIndex ? 'text-[#0066cc]' : 'text-[#1d1d1f]'
+                    }`}
+                  >
+                    {hit.label}
+                  </span>
                 </span>
-                <span className="text-[12px] text-[#6e6e73] truncate tabular-nums shrink-0 max-w-[55%]">
+                <span className="text-[12px] text-[#6e6e73] truncate tabular-nums shrink-0 max-w-[50%]">
                   {hit.meta}
                 </span>
               </button>
