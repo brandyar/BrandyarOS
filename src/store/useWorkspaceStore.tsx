@@ -128,10 +128,31 @@ interface CreatePartyInput {
   roles: PartyRole[];
   source?: PartySource;
   leadScore?: number;
+  initialDeal?: {
+    titleFa: string;
+    titleEn: string;
+    stage?: DealStage;
+    valueUsd?: number;
+    probability?: number;
+    expectedCloseAt?: string;
+    notes?: string;
+  };
 }
 
 interface CreateDealInput {
-  partyId: string;
+  partyId?: string;
+  newParty?: {
+    nameFa: string;
+    nameEn: string;
+    contactFa?: string;
+    contactEn?: string;
+    email?: string;
+    phone?: string;
+    cityFa?: string;
+    cityEn?: string;
+    roles?: PartyRole[];
+    source?: PartySource;
+  };
   titleFa: string;
   titleEn: string;
   stage: DealStage;
@@ -589,7 +610,7 @@ interface WorkspaceContextValue {
     patch: WorkspaceGeneralSettingsPatch,
   ) => Promise<boolean>;
   applyMarketPreset: (preset: 'iran' | 'global') => void;
-  createParty: (input: CreatePartyInput) => void;
+  createParty: (input: CreatePartyInput) => Promise<boolean>;
   updatePartyProfile: (partyId: string, patch: UpdatePartyPatch) => void;
   addPartyNote: (partyId: string, input: AddPartyNoteInput) => Promise<boolean>;
   convertLeadToCustomer: (partyId: string) => void;
@@ -1931,7 +1952,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   };
 
   const createParty = (input: CreatePartyInput) => {
-    void runMutation('/api/workspace/parties', 'POST', input);
+    return runMutation('/api/workspace/parties', 'POST', input);
   };
 
   const updatePartyProfile = (partyId: string, patch: UpdatePartyPatch) => {

@@ -544,6 +544,15 @@ export const UI_STRINGS = {
     drawerTabOps: 'عملیات',
     notePlaceholder: 'خلاصه تماس، جلسه یا نتیجه پیگیری را ثبت کنید...',
     noDealsForParty: 'هنوز فرصت فروشی برای این طرف حساب ثبت نشده است.',
+    crmExistingPartyTab: 'مخاطب موجود',
+    crmQuickNewPartyTab: 'مخاطب / تماس جدید',
+    crmQuickPartyHint: 'بدون نیاز به ثبت جداگانه؛ مخاطب همزمان در فهرست ذخیره می‌شود.',
+    crmQuickPartyPhonePh: 'شماره تماس (مثلاً 09123456789)',
+    crmQuickPartyNamePh: 'نام شخص یا شرکت تماس‌گیرنده',
+    crmOptionalValuePh: 'اختیاری — در صورت مشخص نبودن خالی بگذارید',
+    crmAlsoCreateDealToggle: 'همزمان وارد قیف فروش (ثبت فرصت فروش) شود',
+    crmAlsoCreateDealHint: 'مناسب تماس‌ها و استعلام‌های جدید که نیاز به پیگیری فروش دارند.',
+    crmQuickAddDealBtn: 'فرصت جدید',
 
     // --- Settings, Team, RBAC, Security & Audit ---
     settingsGeneral: 'عمومی',
@@ -2556,6 +2565,15 @@ export const UI_STRINGS = {
     drawerTabOps: 'Operations',
     notePlaceholder: 'Record call summary, meeting notes, or next steps...',
     noDealsForParty: 'No deals linked to this party yet.',
+    crmExistingPartyTab: 'Existing Contact',
+    crmQuickNewPartyTab: 'New Contact / Caller',
+    crmQuickPartyHint: 'Saved to your directory and linked to this opportunity automatically.',
+    crmQuickPartyPhonePh: 'Phone number (e.g. +1 555 0123)',
+    crmQuickPartyNamePh: 'Caller or company name',
+    crmOptionalValuePh: 'Optional — leave blank if not quoted yet',
+    crmAlsoCreateDealToggle: 'Also add to Sales Pipeline (create opportunity)',
+    crmAlsoCreateDealHint: 'Ideal for new calls and inquiries that need sales follow-up.',
+    crmQuickAddDealBtn: 'New Deal',
 
     // --- Settings, Team, RBAC, Security & Audit ---
     settingsGeneral: 'General',

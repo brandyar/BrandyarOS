@@ -71,7 +71,19 @@ const STAGE_LABELS: Record<DealStage, { fa: string; en: string }> = {
 export async function createDealRecord(
   auth: AuthContext,
   input: {
-    partyId: string;
+    partyId?: string;
+    newParty?: {
+      nameFa: string;
+      nameEn: string;
+      contactFa?: string;
+      contactEn?: string;
+      email?: string;
+      phone?: string;
+      cityFa?: string;
+      cityEn?: string;
+      roles?: PartyRole[];
+      source?: PartySource;
+    };
     titleFa: string;
     titleEn: string;
     stage: DealStage;
@@ -86,19 +98,102 @@ export async function createDealRecord(
   let cascade: CascadeNotice | null = null;
 
   await db.transaction(async (tx) => {
-    const [party] = await tx
-      .select()
-      .from(parties)
-      .where(
-        and(
-          eq(parties.workspaceId, auth.workspaceId),
-          eq(parties.id, input.partyId),
-        ),
-      )
-      .limit(1);
+    let party: typeof parties.$inferSelect | undefined;
+    let createdNewParty = false;
 
-    if (!party) {
-      throw new Error('Party not found in this workspace.');
+    if (input.partyId && input.partyId.trim()) {
+      const [found] = await tx
+        .select()
+        .from(parties)
+        .where(
+          and(
+            eq(parties.workspaceId, auth.workspaceId),
+            eq(parties.id, input.partyId.trim()),
+          ),
+        )
+        .limit(1);
+      party = found;
+      if (!party) {
+        throw new Error('Party not found in this workspace.');
+      }
+    } else if (input.newParty) {
+      const np = input.newParty;
+      const nameFa = (np.nameFa || np.nameEn || '').trim();
+      const nameEn = (np.nameEn || np.nameFa || '').trim();
+      if (!nameFa && !nameEn) {
+        throw new Error('Party name is required to create a new contact.');
+      }
+
+      const existingParties = await tx
+        .select({ id: parties.id })
+        .from(parties)
+        .where(eq(parties.workspaceId, auth.workspaceId));
+      const partyCode = `PTY-${1001 + existingParties.length}`;
+      const newPartyId = uid('pty');
+      const cleanPhone = np.phone?.trim() || '—';
+      const cleanContactFa = np.contactFa?.trim() || '—';
+      const cleanContactEn = np.contactEn?.trim() || cleanContactFa;
+      const cleanEmail = np.email?.trim() || '—';
+      const cleanCityFa = np.cityFa?.trim() || '—';
+      const cleanCityEn = np.cityEn?.trim() || cleanCityFa;
+      const initialRoles: PartyRole[] =
+        input.stage === 'won'
+          ? ['customer']
+          : np.roles && np.roles.length > 0
+            ? np.roles
+            : ['lead'];
+      const partySource: PartySource = np.source ?? input.source ?? 'inbound';
+      const phonesList =
+        cleanPhone !== '—'
+          ? [
+              {
+                id: uid('pph'),
+                number: cleanPhone,
+                role: '',
+                contactPerson: cleanContactFa !== '—' ? cleanContactFa : undefined,
+              },
+            ]
+          : [];
+
+      const [insertedParty] = await tx
+        .insert(parties)
+        .values({
+          id: newPartyId,
+          workspaceId: auth.workspaceId,
+          code: partyCode,
+          nameFa,
+          nameEn,
+          contactFa: cleanContactFa,
+          contactEn: cleanContactEn,
+          email: cleanEmail,
+          phone: cleanPhone,
+          phones: phonesList,
+          cityFa: cleanCityFa,
+          cityEn: cleanCityEn,
+          roles: initialRoles,
+          source: partySource,
+          leadScore: input.stage === 'won' ? 85 : 60,
+          lifetimeValueCents: 0,
+        })
+        .returning();
+
+      party = insertedParty;
+      createdNewParty = true;
+
+      await tx.insert(activities).values({
+        id: uid('act'),
+        workspaceId: auth.workspaceId,
+        entityType: 'party',
+        entityId: newPartyId,
+        actorType: 'USER',
+        actorNameFa: auth.fullName,
+        actorNameEn: auth.fullName,
+        eventName: 'crm.party.created',
+        summaryFa: `مخاطب جدید «${nameFa}» (${partyCode}) همزمان با ثبت فرصت فروش ایجاد شد.`,
+        summaryEn: `New contact "${nameEn}" (${partyCode}) created alongside deal.`,
+      });
+    } else {
+      throw new Error('Select an existing party or provide new contact details.');
     }
 
     const existingDeals = await tx
@@ -150,7 +245,7 @@ export async function createDealRecord(
       summaryEn: `Deal "${input.titleEn}" (${code}) created for "${party.nameEn}".`,
     });
 
-    if (input.stage === 'won' && party.roles.includes('lead')) {
+    if (!createdNewParty && input.stage === 'won' && party.roles.includes('lead')) {
       const nextRoles = Array.from(
         new Set([...party.roles.filter((r) => r !== 'lead'), 'customer']),
       );
@@ -170,6 +265,20 @@ export async function createDealRecord(
           {
             fa: `CRM: نقش «${party.nameFa}» به‌صورت خودکار از سرنخ به مشتری فعال تغییر کرد.`,
             en: `CRM: "${party.nameEn}" automatically promoted from Lead to Customer.`,
+          },
+        ],
+      };
+    } else if (createdNewParty) {
+      cascade = {
+        id: uid('csc'),
+        title: {
+          fa: `مخاطب جدید و فرصت فروش ${code} همزمان ثبت شدند`,
+          en: `New contact and deal ${code} created together`,
+        },
+        reactions: [
+          {
+            fa: `مخاطب «${party.nameFa}» (${party.code}) در فهرست طرف‌های حساب ذخیره شد و فرصت «${input.titleFa}» وارد قیف فروش گردید.`,
+            en: `Contact "${party.nameEn}" (${party.code}) saved in directory and "${input.titleEn}" added to pipeline.`,
           },
         ],
       };

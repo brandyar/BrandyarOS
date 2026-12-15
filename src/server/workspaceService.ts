@@ -2755,6 +2755,15 @@ export async function createPartyRecord(
     roles: PartyRole[];
     source?: PartySource;
     leadScore?: number;
+    initialDeal?: {
+      titleFa: string;
+      titleEn: string;
+      stage?: DealStage;
+      valueUsd?: number;
+      probability?: number;
+      expectedCloseAt?: string;
+      notes?: string;
+    };
   },
 ): Promise<WorkspaceState> {
   await db.transaction(async (tx) => {
@@ -2786,6 +2795,18 @@ export async function createPartyRecord(
       });
     }
 
+    const resolvedRoles: PartyRole[] =
+      input.initialDeal?.stage === 'won'
+        ? Array.from(
+            new Set([
+              ...(input.roles.length ? input.roles.filter((r) => r !== 'lead') : []),
+              'customer',
+            ]),
+          )
+        : input.roles.length
+          ? input.roles
+          : ['lead'];
+
     await tx.insert(parties).values({
       id: partyId,
       workspaceId,
@@ -2794,12 +2815,12 @@ export async function createPartyRecord(
       nameEn: input.nameEn,
       contactFa: input.contactFa,
       contactEn: input.contactEn,
-      email: input.email,
+      email: input.email?.trim() || '—',
       phone: primaryPhone,
       phones: cleanedPhones,
       cityFa: input.cityFa,
       cityEn: input.cityEn,
-      roles: input.roles.length ? input.roles : ['lead'],
+      roles: resolvedRoles,
       source: input.source ?? 'direct',
       leadScore: typeof input.leadScore === 'number' ? input.leadScore : 50,
       lifetimeValueCents: 0,
@@ -2817,6 +2838,73 @@ export async function createPartyRecord(
       summaryFa: `طرف حساب جدید «${input.nameFa}» (${code}) ثبت شد.`,
       summaryEn: `New party "${input.nameEn}" (${code}) created.`,
     });
+
+    if (
+      input.initialDeal &&
+      (input.initialDeal.titleFa.trim() || input.initialDeal.titleEn.trim())
+    ) {
+      const existingDeals = await tx
+        .select({ id: crmDeals.id })
+        .from(crmDeals)
+        .where(eq(crmDeals.workspaceId, workspaceId));
+      const dealCode = `DEAL-${201 + existingDeals.length}`;
+      const dealId = uid('deal');
+      const now = new Date();
+      const dealStage: DealStage = input.initialDeal.stage ?? 'qualification';
+      const stageProbMap: Record<DealStage, number> = {
+        qualification: 25,
+        discovery: 45,
+        proposal: 65,
+        negotiation: 85,
+        won: 100,
+        lost: 0,
+      };
+      const probability =
+        typeof input.initialDeal.probability === 'number'
+          ? Math.min(100, Math.max(0, Math.round(input.initialDeal.probability)))
+          : stageProbMap[dealStage];
+      const expectedClose = input.initialDeal.expectedCloseAt
+        ? new Date(input.initialDeal.expectedCloseAt)
+        : new Date(Date.now() + 14 * 86400000);
+      const titleFa =
+        input.initialDeal.titleFa.trim() || input.initialDeal.titleEn.trim();
+      const titleEn =
+        input.initialDeal.titleEn.trim() || input.initialDeal.titleFa.trim();
+
+      await tx.insert(crmDeals).values({
+        id: dealId,
+        workspaceId,
+        code: dealCode,
+        partyId,
+        titleFa,
+        titleEn,
+        stage: dealStage,
+        valueCents: toCents(Math.max(0, Number(input.initialDeal.valueUsd || 0))),
+        probability,
+        expectedCloseAt: Number.isNaN(expectedClose.getTime())
+          ? new Date(Date.now() + 14 * 86400000)
+          : expectedClose,
+        ownerNameFa: actorName,
+        ownerNameEn: actorName,
+        source: input.source ?? 'inbound',
+        notes: input.initialDeal.notes?.trim() || null,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      await tx.insert(activities).values({
+        id: uid('act'),
+        workspaceId,
+        entityType: 'deal',
+        entityId: dealId,
+        actorType: 'USER',
+        actorNameFa: actorName,
+        actorNameEn: actorName,
+        eventName: 'crm.deal.created',
+        summaryFa: `فرصت فروش «${titleFa}» (${dealCode}) برای «${input.nameFa}» ثبت شد.`,
+        summaryEn: `Deal "${titleEn}" (${dealCode}) created for "${input.nameEn}".`,
+      });
+    }
   });
 
   return getWorkspaceState(workspaceId);

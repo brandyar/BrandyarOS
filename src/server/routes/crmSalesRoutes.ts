@@ -153,16 +153,21 @@ const partyPhoneEntrySchema = z.object({
   contactPerson: z.string().trim().max(120).optional(),
 });
 
+const optionalEmailSchema = z
+  .union([z.string().trim().email().max(180), z.literal(''), z.literal('—')])
+  .optional()
+  .transform((val) => (val && val.trim() ? val.trim() : '—'));
+
 const partySchema = z.object({
   nameFa: z.string().trim().min(1).max(160),
   nameEn: z.string().trim().min(1).max(160),
   contactFa: z.string().trim().max(120).default('—'),
   contactEn: z.string().trim().max(120).default('—'),
-  email: z.string().trim().email().default('contact@company.com'),
+  email: optionalEmailSchema,
   phone: z.string().trim().max(40).default('—'),
   phones: z.array(partyPhoneEntrySchema).max(20).optional(),
-  cityFa: z.string().trim().max(80).default('تهران'),
-  cityEn: z.string().trim().max(80).default('Tehran'),
+  cityFa: z.string().trim().max(80).default('—'),
+  cityEn: z.string().trim().max(80).default('—'),
   roles: z
     .array(z.enum(['lead', 'customer', 'vendor', 'partner']))
     .min(1)
@@ -171,6 +176,19 @@ const partySchema = z.object({
     .enum(['direct', 'inbound', 'referral', 'campaign', 'partner'])
     .optional(),
   leadScore: z.number().int().min(0).max(100).optional(),
+  initialDeal: z
+    .object({
+      titleFa: z.string().trim().min(2).max(180),
+      titleEn: z.string().trim().min(2).max(180),
+      stage: z
+        .enum(['qualification', 'discovery', 'proposal', 'negotiation', 'won', 'lost'])
+        .default('qualification'),
+      valueUsd: z.number().finite().min(0).max(100_000_000).default(0),
+      probability: z.number().int().min(0).max(100).optional(),
+      expectedCloseAt: z.string().max(64).optional(),
+      notes: z.string().max(1500).optional(),
+    })
+    .optional(),
 });
 
 const updatePartySchema = z.object({
@@ -188,21 +206,49 @@ const updatePartySchema = z.object({
   email: z.string().trim().email().max(180).optional(),
 });
 
-const createDealSchema = z.object({
-  partyId: z.string().trim().min(1).max(80),
-  titleFa: z.string().trim().min(2).max(180),
-  titleEn: z.string().trim().min(2).max(180),
-  stage: z
-    .enum(['qualification', 'discovery', 'proposal', 'negotiation', 'won', 'lost'])
-    .default('qualification'),
-  valueUsd: z.number().finite().min(0).max(100_000_000),
-  probability: z.number().int().min(0).max(100).optional(),
-  expectedCloseAt: z.string().max(64).optional(),
+const inlineNewPartySchema = z.object({
+  nameFa: z.string().trim().min(1).max(160),
+  nameEn: z.string().trim().min(1).max(160),
+  contactFa: z.string().trim().max(120).optional(),
+  contactEn: z.string().trim().max(120).optional(),
+  email: optionalEmailSchema,
+  phone: z.string().trim().max(40).optional(),
+  cityFa: z.string().trim().max(80).optional(),
+  cityEn: z.string().trim().max(80).optional(),
+  roles: z
+    .array(z.enum(['lead', 'customer', 'vendor', 'partner']))
+    .min(1)
+    .optional(),
   source: z
     .enum(['direct', 'inbound', 'referral', 'campaign', 'partner'])
     .optional(),
-  notes: z.string().max(1500).optional(),
 });
+
+const createDealSchema = z
+  .object({
+    partyId: z.string().trim().max(80).optional(),
+    newParty: inlineNewPartySchema.optional(),
+    titleFa: z.string().trim().min(2).max(180),
+    titleEn: z.string().trim().min(2).max(180),
+    stage: z
+      .enum(['qualification', 'discovery', 'proposal', 'negotiation', 'won', 'lost'])
+      .default('qualification'),
+    valueUsd: z.number().finite().min(0).max(100_000_000).default(0),
+    probability: z.number().int().min(0).max(100).optional(),
+    expectedCloseAt: z.string().max(64).optional(),
+    source: z
+      .enum(['direct', 'inbound', 'referral', 'campaign', 'partner'])
+      .optional(),
+    notes: z.string().max(1500).optional(),
+  })
+  .refine(
+    (data) =>
+      Boolean(data.partyId && data.partyId.trim().length > 0) ||
+      Boolean(data.newParty && (data.newParty.nameFa.trim() || data.newParty.nameEn.trim())),
+    {
+      message: 'Either partyId or newParty details must be provided.',
+    },
+  );
 
 const updateDealSchema = z.object({
   stage: z

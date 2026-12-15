@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowRightLeft,
   ChevronDown,
@@ -12,6 +12,7 @@ import {
   Search,
   Trash2,
   Upload,
+  UserPlus,
   X,
 } from 'lucide-react';
 import { usePaginatedQuery } from '../../hooks/usePaginatedQuery';
@@ -74,6 +75,15 @@ const STAGE_LABEL_KEYS: Record<
   negotiation: 'stageNegotiation',
   won: 'stageWon',
   lost: 'stageLost',
+};
+
+const STAGE_DEFAULT_PROB: Record<DealStage, number> = {
+  qualification: 25,
+  discovery: 45,
+  proposal: 65,
+  negotiation: 85,
+  won: 100,
+  lost: 0,
 };
 
 const PARTY_SOURCES: PartySource[] = [
@@ -174,6 +184,16 @@ export function CrmView({
   const [city, setCity] = useState('');
   const [role, setRole] = useState<PartyRole>('lead');
   const [partySource, setPartySource] = useState<PartySource>('inbound');
+  const [alsoCreateDeal, setAlsoCreateDeal] = useState(false);
+  const [partyDealTitle, setPartyDealTitle] = useState('');
+  const [partyDealAmount, setPartyDealAmount] = useState('');
+  const [partyDealStage, setPartyDealStage] = useState<DealStage>('qualification');
+  const [partyDealCloseDate, setPartyDealCloseDate] = useState(() => {
+    const dt = new Date(Date.now() + 14 * 86400000);
+    return dt.toISOString().slice(0, 10);
+  });
+  const [partyDealNotes, setPartyDealNotes] = useState('');
+  const [creatingParty, setCreatingParty] = useState(false);
 
   // New Deal Modal State
   const [localDealModalOpen, setLocalDealModalOpen] = useState(false);
@@ -182,11 +202,17 @@ export function CrmView({
     setLocalDealModalOpen(open);
     if (!open) onCloseNewDealModal?.();
   };
+  const [dealPartyMode, setDealPartyMode] = useState<'existing' | 'new'>('existing');
+  const [quickPartyName, setQuickPartyName] = useState('');
+  const [quickPartyPhone, setQuickPartyPhone] = useState('');
+  const [quickPartyContact, setQuickPartyContact] = useState('');
+  const [quickPartySource, setQuickPartySource] = useState<PartySource>('inbound');
   const [dealTitle, setDealTitle] = useState('');
   const [dealPartyId, setDealPartyId] = useState('');
   const [dealStage, setDealStage] = useState<DealStage>('qualification');
   const [dealAmount, setDealAmount] = useState('');
-  const [dealProbability, setDealProbability] = useState('35');
+  const [dealProbability, setDealProbability] = useState('25');
+  const [dealProbTouched, setDealProbTouched] = useState(false);
   const [dealCloseDate, setDealCloseDate] = useState(() => {
     const dt = new Date(Date.now() + 14 * 86400000);
     return dt.toISOString().slice(0, 10);
@@ -284,19 +310,45 @@ export function CrmView({
 
   const visibleStages = showLostColumn ? ALL_STAGES : ACTIVE_STAGES;
 
+  useEffect(() => {
+    if (externalNewDealOpen) {
+      setDealPartyMode(state.parties.length > 0 ? 'existing' : 'new');
+      setDealPartyId((prev) => prev || state.parties[0]?.id || '');
+      setQuickPartyName('');
+      setQuickPartyPhone('');
+      setQuickPartyContact('');
+      setQuickPartySource('inbound');
+      setDealTitle('');
+      setDealStage('qualification');
+      setDealAmount('');
+      setDealProbability('25');
+      setDealProbTouched(false);
+      setDealNotes('');
+    }
+  }, [externalNewDealOpen, state.parties]);
+
   const openNewDealModal = (presetPartyId?: string) => {
+    const hasPreset = Boolean(presetPartyId);
+    setDealPartyMode(hasPreset || state.parties.length > 0 ? 'existing' : 'new');
     setDealPartyId(presetPartyId ?? state.parties[0]?.id ?? '');
+    setQuickPartyName('');
+    setQuickPartyPhone('');
+    setQuickPartyContact('');
+    setQuickPartySource('inbound');
     setDealTitle('');
     setDealStage('qualification');
     setDealAmount('');
-    setDealProbability('35');
+    setDealProbability('25');
+    setDealProbTouched(false);
     setDealNotes('');
     setNewDealModalOpen(true);
   };
 
-  const handleSubmitParty = (e: React.FormEvent) => {
+  const handleSubmitParty = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nameFa.trim() && !nameEn.trim()) return;
+    if (alsoCreateDeal && !partyDealTitle.trim()) return;
+
     const validPhones = phoneRows
       .map((r) => ({
         number: r.number.trim(),
@@ -304,47 +356,106 @@ export function CrmView({
         contactPerson: r.contactPerson.trim() || undefined,
       }))
       .filter((r) => r.number.length > 0);
-    const isIranPack = state.config.countryPack === 'pack-ir-essentials';
-    const primaryPhone = validPhones[0]?.number || (isIranPack ? '+98 21 0000 0000' : '—');
-    createParty({
-      nameFa: nameFa.trim() || nameEn.trim(),
-      nameEn: nameEn.trim() || nameFa.trim(),
-      contactFa: contactName.trim() || validPhones[0]?.contactPerson || '—',
-      contactEn: contactName.trim() || validPhones[0]?.contactPerson || '—',
-      email: email.trim() || 'contact@company.com',
-      phone: primaryPhone,
-      phones:
-        validPhones.length > 0
-          ? validPhones
-          : [{ number: primaryPhone, role: '' }],
-      cityFa: city.trim() || (isIranPack ? 'تهران' : '—'),
-      cityEn: city.trim() || (isIranPack ? 'Tehran' : '—'),
-      roles: [role],
-      source: partySource,
-      leadScore: role === 'customer' ? 85 : 55,
-    });
-    setNameFa('');
-    setNameEn('');
-    setContactName('');
-    setEmail('');
-    setPhoneRows([{ number: '', role: '', contactPerson: '' }]);
-    setCity('');
-    onCloseNewPartyModal();
+    const primaryPhone = validPhones[0]?.number || '—';
+
+    const rawDealNum = Number(partyDealAmount.replace(/,/g, ''));
+    const dealValueUsd =
+      partyDealAmount.trim() && Number.isFinite(rawDealNum) && rawDealNum >= 0
+        ? currencyInputToUsd(rawDealNum, currency)
+        : 0;
+
+    setCreatingParty(true);
+    try {
+      const ok = await createParty({
+        nameFa: nameFa.trim() || nameEn.trim(),
+        nameEn: nameEn.trim() || nameFa.trim(),
+        contactFa: contactName.trim() || validPhones[0]?.contactPerson || '—',
+        contactEn: contactName.trim() || validPhones[0]?.contactPerson || '—',
+        email: email.trim() || '—',
+        phone: primaryPhone,
+        phones:
+          validPhones.length > 0
+            ? validPhones
+            : primaryPhone !== '—'
+              ? [{ number: primaryPhone, role: '' }]
+              : [],
+        cityFa: city.trim() || '—',
+        cityEn: city.trim() || '—',
+        roles: [role],
+        source: partySource,
+        leadScore: role === 'customer' ? 85 : 55,
+        initialDeal:
+          alsoCreateDeal && partyDealTitle.trim()
+            ? {
+                titleFa: partyDealTitle.trim(),
+                titleEn: partyDealTitle.trim(),
+                stage: partyDealStage,
+                valueUsd: dealValueUsd,
+                probability: STAGE_DEFAULT_PROB[partyDealStage],
+                expectedCloseAt: partyDealCloseDate
+                  ? new Date(partyDealCloseDate).toISOString()
+                  : undefined,
+                notes: partyDealNotes.trim() || undefined,
+              }
+            : undefined,
+      });
+
+      if (ok) {
+        const shouldOpenPipeline = alsoCreateDeal && Boolean(partyDealTitle.trim());
+        setNameFa('');
+        setNameEn('');
+        setContactName('');
+        setEmail('');
+        setPhoneRows([{ number: '', role: '', contactPerson: '' }]);
+        setCity('');
+        setAlsoCreateDeal(false);
+        setPartyDealTitle('');
+        setPartyDealAmount('');
+        setPartyDealStage('qualification');
+        setPartyDealNotes('');
+        onCloseNewPartyModal();
+        partiesQuery.refetch();
+        if (shouldOpenPipeline) {
+          setViewMode('pipeline');
+        }
+      }
+    } finally {
+      setCreatingParty(false);
+    }
   };
 
   const handleSubmitDeal = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!dealTitle.trim() || !dealPartyId) return;
+    if (!dealTitle.trim()) return;
+    if (dealPartyMode === 'existing' && !dealPartyId) return;
+    if (dealPartyMode === 'new' && !quickPartyName.trim()) return;
+
     const rawNum = Number(dealAmount.replace(/,/g, ''));
-    const valueUsd = Number.isFinite(rawNum) && rawNum >= 0
-      ? currencyInputToUsd(rawNum, currency)
-      : 0;
-    const prob = Math.min(100, Math.max(0, Number(dealProbability) || 25));
+    const valueUsd =
+      dealAmount.trim() && Number.isFinite(rawNum) && rawNum >= 0
+        ? currencyInputToUsd(rawNum, currency)
+        : 0;
+    const prob = Math.min(
+      100,
+      Math.max(0, Number(dealProbability) || STAGE_DEFAULT_PROB[dealStage]),
+    );
 
     setCreatingDeal(true);
     try {
       const ok = await createDeal({
-        partyId: dealPartyId,
+        partyId: dealPartyMode === 'existing' ? dealPartyId : undefined,
+        newParty:
+          dealPartyMode === 'new'
+            ? {
+                nameFa: quickPartyName.trim(),
+                nameEn: quickPartyName.trim(),
+                phone: quickPartyPhone.trim() || undefined,
+                contactFa: quickPartyContact.trim() || undefined,
+                contactEn: quickPartyContact.trim() || undefined,
+                roles: [dealStage === 'won' ? 'customer' : 'lead'],
+                source: quickPartySource,
+              }
+            : undefined,
         titleFa: dealTitle.trim(),
         titleEn: dealTitle.trim(),
         stage: dealStage,
@@ -353,11 +464,15 @@ export function CrmView({
         expectedCloseAt: dealCloseDate
           ? new Date(dealCloseDate).toISOString()
           : undefined,
+        source: dealPartyMode === 'new' ? quickPartySource : undefined,
         notes: dealNotes.trim() || undefined,
       });
       if (ok) {
         setNewDealModalOpen(false);
         setViewMode('pipeline');
+        if (dealPartyMode === 'new') {
+          partiesQuery.refetch();
+        }
       }
     } finally {
       setCreatingDeal(false);
@@ -931,6 +1046,11 @@ export function CrmView({
                   <th className="text-end font-medium px-6 py-3.5">
                     {t(locale, 'ltv')}
                   </th>
+                  {canWriteCrm && (
+                    <th className="text-end font-medium px-4 py-3.5 w-32">
+                      {t(locale, 'actions')}
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#f5f5f7]">
@@ -945,15 +1065,22 @@ export function CrmView({
                         {pickText(party.name, locale)}
                       </div>
                       <div className="text-[12px] text-[#6e6e73] font-mono mt-0.5">
-                        {party.code} · {party.email}
+                        {party.code}
+                        {party.email && party.email !== '—' ? ` · ${party.email}` : ''}
                       </div>
                     </td>
                     <td className="px-4 py-4 text-[#424245]">
                       <div>
-                        {pickText(party.contactName, locale)} ·{' '}
-                        <span className="text-[12px] text-[#6e6e73]">
-                          {pickText(party.city, locale)}
-                        </span>
+                        {pickText(party.contactName, locale)}
+                        {pickText(party.city, locale) &&
+                        pickText(party.city, locale) !== '—' ? (
+                          <>
+                            {' · '}
+                            <span className="text-[12px] text-[#6e6e73]">
+                              {pickText(party.city, locale)}
+                            </span>
+                          </>
+                        ) : null}
                       </div>
                       <div className="text-[12px] text-[#6e6e73] mt-0.5 flex flex-wrap items-center gap-1.5">
                         <span className="font-mono" dir="ltr">
@@ -995,12 +1122,27 @@ export function CrmView({
                     <td className="px-6 py-4 text-end font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap">
                       {formatMoney(party.lifetimeValueUsd, currency, locale)}
                     </td>
+                    {canWriteCrm && (
+                      <td className="px-4 py-4 text-end">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openNewDealModal(party.id);
+                          }}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#0066cc] bg-[#0071e3]/8 rounded-full hover:bg-[#0071e3]/15 transition-colors whitespace-nowrap"
+                        >
+                          <Plus className="h-3 w-3" />
+                          <span>{t(locale, 'crmQuickAddDealBtn')}</span>
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
                 {partiesQuery.items.length === 0 && (
                   <tr>
                     <td
-                      colSpan={6}
+                      colSpan={canWriteCrm ? 7 : 6}
                       className="px-6 py-12 text-center text-[14px] text-[#6e6e73]"
                     >
                       {t(locale, 'noResults')}
@@ -1034,16 +1176,16 @@ export function CrmView({
         />
       )}
 
-      {/* New Deal Modal */}
+      {/* New Deal Modal (with inline New Contact / Caller creation) */}
       {isDealModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 overflow-y-auto"
           onClick={() => setNewDealModalOpen(false)}
         >
           <form
             onSubmit={handleSubmitDeal}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[24px] p-6 sm:p-7 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)]"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white border border-[#d2d2d7] rounded-[24px] p-6 sm:p-7 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-auto"
           >
             <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
               <h3 className="font-display text-[20px] font-semibold text-[#1d1d1f]">
@@ -1073,24 +1215,98 @@ export function CrmView({
                 />
               </div>
 
-              <div>
-                <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1">
-                  {t(locale, 'selectParty')}
-                </label>
-                <SearchableSelect<Party>
-                  resource="parties"
-                  value={dealPartyId}
-                  onChange={(id) => setDealPartyId(id)}
-                  selectedLabel={(() => {
-                    const p = partyById.get(dealPartyId);
-                    return p ? pickText(p.name, locale) : undefined;
-                  })()}
-                  selectedSublabel={partyById.get(dealPartyId)?.code}
-                  placeholder={t(locale, 'selectParty')}
-                  getOptionId={(p) => p.id}
-                  getOptionLabel={(p) => pickText(p.name, locale)}
-                  getOptionSublabel={(p) => `${p.code} · ${p.email}`}
-                />
+              {/* Contact Mode Switcher: Existing Contact vs Quick New Caller */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[12.5px] font-medium text-[#1d1d1f]">
+                    {t(locale, 'selectParty')}
+                  </label>
+                  <div className="inline-flex items-center gap-0.5 p-0.5 bg-[#ebebef] rounded-full">
+                    <button
+                      type="button"
+                      onClick={() => setDealPartyMode('existing')}
+                      className={`px-3 py-1 text-[11.5px] font-medium rounded-full transition-all whitespace-nowrap ${
+                        dealPartyMode === 'existing'
+                          ? 'bg-white text-[#1d1d1f] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                          : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                      }`}
+                    >
+                      {t(locale, 'crmExistingPartyTab')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDealPartyMode('new')}
+                      className={`inline-flex items-center gap-1 px-3 py-1 text-[11.5px] font-medium rounded-full transition-all whitespace-nowrap ${
+                        dealPartyMode === 'new'
+                          ? 'bg-white text-[#0066cc] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+                          : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                      }`}
+                    >
+                      <UserPlus className="h-3 w-3" />
+                      <span>{t(locale, 'crmQuickNewPartyTab')}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {dealPartyMode === 'existing' ? (
+                  <SearchableSelect<Party>
+                    resource="parties"
+                    value={dealPartyId}
+                    onChange={(id) => setDealPartyId(id)}
+                    selectedLabel={(() => {
+                      const p = partyById.get(dealPartyId);
+                      return p ? pickText(p.name, locale) : undefined;
+                    })()}
+                    selectedSublabel={partyById.get(dealPartyId)?.code}
+                    placeholder={t(locale, 'selectParty')}
+                    getOptionId={(p) => p.id}
+                    getOptionLabel={(p) => pickText(p.name, locale)}
+                    getOptionSublabel={(p) =>
+                      `${p.code}${p.phone && p.phone !== '—' ? ` · ${p.phone}` : ''}`
+                    }
+                  />
+                ) : (
+                  <div className="p-3.5 bg-[#f5f5f7]/80 border border-[#d2d2d7]/70 rounded-[18px] space-y-2.5">
+                    <p className="text-[11.5px] text-[#6e6e73]">
+                      {t(locale, 'crmQuickPartyHint')}
+                    </p>
+                    <input
+                      required
+                      value={quickPartyName}
+                      onChange={(e) => setQuickPartyName(e.target.value)}
+                      placeholder={t(locale, 'crmQuickPartyNamePh')}
+                      className="w-full px-3.5 py-2 text-[13.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                    />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <input
+                        dir="ltr"
+                        value={quickPartyPhone}
+                        onChange={(e) => setQuickPartyPhone(e.target.value)}
+                        placeholder={t(locale, 'crmQuickPartyPhonePh')}
+                        className="w-full px-3.5 py-2 text-[13px] font-mono text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                      />
+                      <select
+                        value={quickPartySource}
+                        onChange={(e) =>
+                          setQuickPartySource(e.target.value as PartySource)
+                        }
+                        className="w-full px-3.5 py-2 text-[13px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                      >
+                        {PARTY_SOURCES.map((src) => (
+                          <option key={src} value={src}>
+                            {tPartySource(locale, src)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <input
+                      value={quickPartyContact}
+                      onChange={(e) => setQuickPartyContact(e.target.value)}
+                      placeholder={t(locale, 'contact')}
+                      className="w-full px-3.5 py-1.5 text-[13px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -1099,15 +1315,14 @@ export function CrmView({
                     {t(locale, 'dealValueLabel')} ({currency})
                   </label>
                   <input
-                    required
                     type="number"
                     min={0}
                     step="any"
                     dir="ltr"
                     value={dealAmount}
                     onChange={(e) => setDealAmount(e.target.value)}
-                    placeholder={currency === 'IRT' ? '150000000' : '2500'}
-                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 tabular-nums transition-colors"
+                    placeholder={t(locale, 'crmOptionalValuePh')}
+                    className="w-full px-4 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 tabular-nums transition-colors"
                   />
                 </div>
                 <div>
@@ -1121,7 +1336,10 @@ export function CrmView({
                     max={100}
                     dir="ltr"
                     value={dealProbability}
-                    onChange={(e) => setDealProbability(e.target.value)}
+                    onChange={(e) => {
+                      setDealProbability(e.target.value);
+                      setDealProbTouched(true);
+                    }}
                     className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 tabular-nums transition-colors"
                   />
                 </div>
@@ -1134,7 +1352,13 @@ export function CrmView({
                   </label>
                   <select
                     value={dealStage}
-                    onChange={(e) => setDealStage(e.target.value as DealStage)}
+                    onChange={(e) => {
+                      const nextStage = e.target.value as DealStage;
+                      setDealStage(nextStage);
+                      if (!dealProbTouched) {
+                        setDealProbability(String(STAGE_DEFAULT_PROB[nextStage]));
+                      }
+                    }}
                     className="w-full px-3.5 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
                   >
                     {ALL_STAGES.map((st) => (
@@ -1165,6 +1389,7 @@ export function CrmView({
                   rows={2}
                   value={dealNotes}
                   onChange={(e) => setDealNotes(e.target.value)}
+                  placeholder={t(locale, 'notePlaceholder')}
                   className="w-full px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
                 />
               </div>
@@ -1192,16 +1417,16 @@ export function CrmView({
         </div>
       )}
 
-      {/* New Party Modal */}
+      {/* New Party Modal (with optional instant Sales Pipeline entry) */}
       {newPartyModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 overflow-y-auto"
           onClick={onCloseNewPartyModal}
         >
           <form
             onSubmit={handleSubmitParty}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[24px] p-6 sm:p-7 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)]"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white border border-[#d2d2d7] rounded-[24px] p-6 sm:p-7 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-auto"
           >
             <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
               <h3 className="font-display text-[20px] font-semibold text-[#1d1d1f]">
@@ -1380,6 +1605,103 @@ export function CrmView({
                   </select>
                 </div>
               </div>
+
+              {/* Optional: Also open a Sales Opportunity in Pipeline */}
+              <div className="pt-1 border-t border-[#e8e8ed]">
+                <label className="flex items-start gap-2.5 cursor-pointer select-none py-1.5">
+                  <input
+                    type="checkbox"
+                    checked={alsoCreateDeal}
+                    onChange={(e) => setAlsoCreateDeal(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded accent-[#0071e3] cursor-pointer"
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-[13px] font-medium text-[#1d1d1f]">
+                      {t(locale, 'crmAlsoCreateDealToggle')}
+                    </span>
+                    <span className="block text-[11.5px] text-[#6e6e73] mt-0.5">
+                      {t(locale, 'crmAlsoCreateDealHint')}
+                    </span>
+                  </span>
+                </label>
+
+                {alsoCreateDeal && (
+                  <div className="mt-2.5 p-3.5 bg-[#f5f5f7]/80 border border-[#d2d2d7]/70 rounded-[18px] space-y-3">
+                    <div>
+                      <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                        {t(locale, 'dealTitleLabel')}
+                      </label>
+                      <input
+                        required
+                        value={partyDealTitle}
+                        onChange={(e) => setPartyDealTitle(e.target.value)}
+                        placeholder={t(locale, 'dealTitlePlaceholder')}
+                        className="w-full px-3.5 py-2 text-[13.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                          {t(locale, 'dealValueLabel')} ({currency})
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step="any"
+                          dir="ltr"
+                          value={partyDealAmount}
+                          onChange={(e) => setPartyDealAmount(e.target.value)}
+                          placeholder={t(locale, 'crmOptionalValuePh')}
+                          className="w-full px-3.5 py-2 text-[13px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                          {t(locale, 'pipelineStageLabel')}
+                        </label>
+                        <select
+                          value={partyDealStage}
+                          onChange={(e) =>
+                            setPartyDealStage(e.target.value as DealStage)
+                          }
+                          className="w-full px-3 py-2 text-[13px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                        >
+                          {ALL_STAGES.map((st) => (
+                            <option key={st} value={st}>
+                              {t(locale, STAGE_LABEL_KEYS[st])}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                        {t(locale, 'expectedCloseLabel')}
+                      </label>
+                      <DatePicker
+                        value={partyDealCloseDate}
+                        onChange={setPartyDealCloseDate}
+                        className="w-full px-3.5 py-2 text-[13px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                        {t(locale, 'notesLabel')}
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={partyDealNotes}
+                        onChange={(e) => setPartyDealNotes(e.target.value)}
+                        placeholder={t(locale, 'notePlaceholder')}
+                        className="w-full px-3.5 py-2 text-[13px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-[14px] focus:outline-none focus:border-[#0071e3]"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="flex items-center justify-end gap-3 pt-2">
@@ -1392,9 +1714,12 @@ export function CrmView({
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all"
+                disabled={creatingParty}
+                className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all disabled:opacity-60"
               >
-                {t(locale, 'create')}
+                {creatingParty
+                  ? t(locale, 'creatingEllipsis')
+                  : t(locale, 'create')}
               </button>
             </div>
           </form>

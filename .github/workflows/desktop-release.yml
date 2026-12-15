@@ -10,7 +10,24 @@ permissions:
   contents: write
 
 jobs:
+  prepare-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Ensure single draft GitHub Release exists before matrix builds
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/rewrite-updater-manifest.mjs --prepare
+
   publish-tauri:
+    needs: [prepare-release]
     strategy:
       fail-fast: false
       matrix:
@@ -53,7 +70,7 @@ jobs:
       - name: Install npm dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund
 
-      - name: Build and sign Tauri Desktop installers + latest.json
+      - name: Build and sign Tauri Desktop installers
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -66,6 +83,7 @@ jobs:
           releaseBody: 'Signed Brandyar Desktop release with offline PostgreSQL (PGlite), 3-user LAN mode, and automatic updates.'
           releaseDraft: true
           prerelease: false
+          uploadUpdaterJson: false
           args: --target ${{ matrix.target }}
 
   rewrite-updater-manifest:
@@ -81,13 +99,13 @@ jobs:
         with:
           node-version: 22
 
-      - name: Rewrite latest.json URLs to https://dl.brandyar.com/<version>/
+      - name: Build and upload latest.json pointing to https://dl.brandyar.com/<version>/
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DOWNLOAD_BASE_URL: https://dl.brandyar.com
         run: node scripts/rewrite-updater-manifest.mjs
 
-      - name: Upload rewritten latest.json artifact
+      - name: Upload latest.json workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: latest-json
