@@ -1,11 +1,15 @@
 import { and, desc, eq, gt, ilike, lte, ne, or } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
+  auditLogs,
   catalogItems,
   contracts,
   crmDeals,
   invoices,
+  memberships,
+  organizations,
   parties,
+  passwordResetTokens,
   projects,
   projectTasks,
   salesOrders,
@@ -13,8 +17,10 @@ import {
   users,
   workspaceFiles,
   workspaceModules,
+  workspaces,
 } from '../db/schema.ts';
 import { hashPassword, verifyPassword, type AuthContext } from './auth.ts';
+import { isDesktopEdition } from './edition.ts';
 import { recordAuditLog } from './platformService.ts';
 import {
   hasEffectivePermission,
@@ -592,4 +598,230 @@ export async function searchWorkspaceGlobal(
   }
 
   return results.slice(0, 24);
+}
+
+export async function exportUserGdprData(auth: AuthContext) {
+  const [userRow] = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      fullName: users.fullName,
+      status: users.status,
+      subscriptionPlan: users.subscriptionPlan,
+      subscriptionStatus: users.subscriptionStatus,
+      subscriptionExpiresAt: users.subscriptionExpiresAt,
+      registeredVia: users.registeredVia,
+      createdAt: users.createdAt,
+    })
+    .from(users)
+    .where(eq(users.id, auth.userId))
+    .limit(1);
+
+  if (!userRow) {
+    throw new Error('User account not found.');
+  }
+
+  const [membershipRows, sessionRows, userAuditRows] = await Promise.all([
+    db
+      .select({
+        membershipId: memberships.id,
+        role: memberships.role,
+        status: memberships.status,
+        workspaceId: workspaces.id,
+        workspaceSlug: workspaces.slug,
+        workspaceNameFa: workspaces.nameFa,
+        workspaceNameEn: workspaces.nameEn,
+        countryCode: workspaces.countryCode,
+        currency: workspaces.currency,
+        locale: workspaces.locale,
+        organizationId: organizations.id,
+        organizationNameFa: organizations.nameFa,
+        organizationNameEn: organizations.nameEn,
+      })
+      .from(memberships)
+      .innerJoin(workspaces, eq(memberships.workspaceId, workspaces.id))
+      .leftJoin(organizations, eq(workspaces.organizationId, organizations.id))
+      .where(eq(memberships.userId, auth.userId)),
+    db
+      .select({
+        id: sessions.id,
+        userAgent: sessions.userAgent,
+        ipAddress: sessions.ipAddress,
+        createdAt: sessions.createdAt,
+        lastSeenAt: sessions.lastSeenAt,
+        expiresAt: sessions.expiresAt,
+      })
+      .from(sessions)
+      .where(eq(sessions.userId, auth.userId))
+      .orderBy(desc(sessions.lastSeenAt)),
+    db
+      .select({
+        id: auditLogs.id,
+        action: auditLogs.action,
+        entityType: auditLogs.entityType,
+        entityId: auditLogs.entityId,
+        workspaceId: auditLogs.workspaceId,
+        ipAddress: auditLogs.ipAddress,
+        createdAt: auditLogs.createdAt,
+      })
+      .from(auditLogs)
+      .where(eq(auditLogs.actorUserId, auth.userId))
+      .orderBy(desc(auditLogs.createdAt))
+      .limit(200),
+  ]);
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'account.gdpr_exported',
+    entityType: 'user',
+    entityId: auth.userId,
+  });
+
+  return {
+    schema: 'brandyar.gdpr.export.v1',
+    exportedAt: new Date().toISOString(),
+    account: {
+      id: userRow.id,
+      email: userRow.email,
+      fullName: userRow.fullName,
+      status: userRow.status,
+      subscriptionPlan: userRow.subscriptionPlan,
+      subscriptionStatus: userRow.subscriptionStatus,
+      subscriptionExpiresAt: userRow.subscriptionExpiresAt?.toISOString() ?? null,
+      registeredVia: userRow.registeredVia,
+      createdAt: userRow.createdAt.toISOString(),
+    },
+    memberships: membershipRows,
+    activeSessions: sessionRows.map((s) => ({
+      id: s.id,
+      deviceLabel: parseDeviceLabel(s.userAgent),
+      ipAddress: s.ipAddress ?? '—',
+      createdAt: s.createdAt.toISOString(),
+      lastSeenAt: s.lastSeenAt.toISOString(),
+      expiresAt: s.expiresAt.toISOString(),
+    })),
+    recentActivityLog: userAuditRows.map((a) => ({
+      id: a.id,
+      action: a.action,
+      entityType: a.entityType,
+      entityId: a.entityId,
+      workspaceId: a.workspaceId,
+      ipAddress: a.ipAddress ?? '—',
+      createdAt: a.createdAt.toISOString(),
+    })),
+  };
+}
+
+export async function deleteUserAccountGdpr(
+  auth: AuthContext,
+  input: { password: string; confirmation: string },
+  ipAddress?: string | null,
+): Promise<{ deleted: true }> {
+  if (input.confirmation.trim().toUpperCase() !== 'DELETE') {
+    throw new Error('Please type DELETE to confirm permanent account deletion.');
+  }
+
+  const [userRow] = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      passwordHash: users.passwordHash,
+      isPlatformAdmin: users.isPlatformAdmin,
+    })
+    .from(users)
+    .where(eq(users.id, auth.userId))
+    .limit(1);
+
+  if (!userRow) {
+    throw new Error('User account not found.');
+  }
+  if (!verifyPassword(input.password, userRow.passwordHash)) {
+    throw new Error('Current password is incorrect.');
+  }
+
+  if (userRow.isPlatformAdmin && !isDesktopEdition()) {
+    const otherAdmins = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.isPlatformAdmin, true), ne(users.id, auth.userId)))
+      .limit(1);
+    const totalOtherUsers = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(ne(users.id, auth.userId))
+      .limit(1);
+    if (otherAdmins.length === 0 && totalOtherUsers.length > 0) {
+      throw new Error(
+        'Cannot delete the sole platform administrator while other user accounts exist.',
+      );
+    }
+  }
+
+  const ownedOrgs = await db
+    .select({ id: organizations.id, nameEn: organizations.nameEn })
+    .from(organizations)
+    .where(eq(organizations.ownerUserId, auth.userId));
+
+  const soleOwnedEmptyOrgIds: string[] = [];
+  for (const org of ownedOrgs) {
+    const orgWorkspaces = await db
+      .select({ id: workspaces.id })
+      .from(workspaces)
+      .where(eq(workspaces.organizationId, org.id));
+    let hasOtherActiveMember = false;
+    for (const ws of orgWorkspaces) {
+      const otherMembers = await db
+        .select({ id: memberships.id })
+        .from(memberships)
+        .where(
+          and(
+            eq(memberships.workspaceId, ws.id),
+            ne(memberships.userId, auth.userId),
+            eq(memberships.status, 'active'),
+          ),
+        )
+        .limit(1);
+      if (otherMembers.length > 0) {
+        hasOtherActiveMember = true;
+        break;
+      }
+    }
+    if (hasOtherActiveMember) {
+      throw new Error(
+        `Transfer ownership of "${org.nameEn}" or remove other members before deleting your account.`,
+      );
+    }
+    soleOwnedEmptyOrgIds.push(org.id);
+  }
+
+  await db.transaction(async (tx) => {
+    await tx.delete(sessions).where(eq(sessions.userId, auth.userId));
+    await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, auth.userId));
+    await tx.delete(memberships).where(eq(memberships.userId, auth.userId));
+
+    for (const orgId of soleOwnedEmptyOrgIds) {
+      await tx.delete(workspaces).where(eq(workspaces.organizationId, orgId));
+      await tx.delete(organizations).where(eq(organizations.id, orgId));
+    }
+
+    await tx.delete(users).where(eq(users.id, auth.userId));
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: null,
+    actorEmail: 'gdpr-erased@redacted.local',
+    actorName: 'GDPR Erased Account',
+    action: 'account.gdpr_deleted',
+    entityType: 'user',
+    entityId: auth.userId,
+    ipAddress,
+  });
+
+  return { deleted: true };
 }

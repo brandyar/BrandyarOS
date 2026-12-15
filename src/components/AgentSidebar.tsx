@@ -1,13 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Cloud,
   Compass,
   Loader2,
   RotateCcw,
+  ShieldCheck,
   Sparkles,
   Wrench,
   X,
@@ -19,6 +23,7 @@ import {
   type AgentStatusResponse,
   type AgentToolTraceItem,
 } from '../lib/api';
+import { isTauriDesktop } from '../lib/desktopBridge';
 import { t, tModuleName } from '../lib/i18n';
 import { useWorkspace } from '../store/useWorkspaceStore';
 import type { NavSection } from '../types/os';
@@ -448,6 +453,39 @@ export function AgentSidebar({
 
   if (!open) return null;
 
+  const isDesktopOfflineProGate =
+    status !== null &&
+    !status.configured &&
+    (status.edition === 'desktop' || isTauriDesktop());
+
+  const handleOpenCloudConnect = () => {
+    onNavigateSubTab('settings', 'general');
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      onClose();
+    }
+  };
+
+  const handleOpenBillingPlans = () => {
+    onNavigateSubTab('settings', 'billing');
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      onClose();
+    }
+  };
+
+  const proHighlights = isFa
+    ? [
+        'تحلیل لحظه‌ای فروش، فاکتورهای معوق، چک‌ها و موجودی انبار',
+        'ثبت مستقیم سرنخ، فرصت فروش، پیش‌فاکتور، سفارش و تسک با زبان طبیعی',
+        'همگام‌سازی ابری تیمی، دسترسی از وب و موبایل و بکاپ خودکار',
+        'کنترل دسترسی کامل (RBAC) بدون افشای داده‌ها خارج از فضای کاری شما',
+      ]
+    : [
+        'Live analytics across revenue, overdue invoices, checks & inventory',
+        'Create leads, deals, quotes, orders & tasks with natural language',
+        'Real-time cloud team sync across desktop, web & mobile devices',
+        'Strict role-based permissions (RBAC) & full audit trail per workspace',
+      ];
+
   const panelBody = (
     <>
       {/* Header */}
@@ -465,19 +503,23 @@ export function AgentSidebar({
                 ? isFa
                   ? 'در حال اتصال به ابزارها...'
                   : 'Connecting tools...'
-                : status
+                : isDesktopOfflineProGate
                   ? isFa
-                    ? `متصل به ${status.enabledTools.length.toLocaleString('fa-IR')} ابزار پلتفرم`
-                    : `Connected to ${status.enabledTools.length} platform tools`
-                  : isFa
-                    ? 'متصل به فضای کاری'
-                    : 'Workspace agent'}
+                    ? 'ویژگی انحصاری نسخه ابری / پرو'
+                    : 'Included with Cloud Pro'
+                  : status
+                    ? isFa
+                      ? `متصل به ${status.enabledTools.length.toLocaleString('fa-IR')} ابزار پلتفرم`
+                      : `Connected to ${status.enabledTools.length} platform tools`
+                    : isFa
+                      ? 'متصل به فضای کاری'
+                      : 'Workspace agent'}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
-          {messages.length > 0 && (
+          {!isDesktopOfflineProGate && messages.length > 0 && (
             <button
               type="button"
               onClick={handleClearChat}
@@ -498,17 +540,91 @@ export function AgentSidebar({
         </div>
       </div>
 
-      {/* Unconfigured server notice (no API key input UI) */}
-      {status && !status.configured && (
-        <div className="mx-4 mt-3 p-3 rounded-[14px] bg-amber-50 border border-amber-200 text-[12px] text-amber-900 leading-relaxed">
-          {isFa
-            ? 'کلید سرویس هوش مصنوعی روی سرور تنظیم نشده است. برای فعال‌سازی دستیار هوشمند، متغیر GEMINI_API_KEY را در تنظیمات سرور قرار دهید.'
-            : 'AI assistant is not configured on this server. Set GEMINI_API_KEY in the server environment to activate Brandyar Copilot.'}
-        </div>
-      )}
+      {/* Desktop Offline: Cloud Pro Upgrade Experience */}
+      {isDesktopOfflineProGate ? (
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-6 flex flex-col justify-between gap-6">
+          <div className="space-y-5">
+            <div className="p-5 rounded-[20px] bg-gradient-to-b from-[#f5f5f7] to-white border border-[#d2d2d7]/70 space-y-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-[#1d1d1f] text-white flex items-center justify-center shadow-xs">
+                <Cloud className="w-5 h-5" />
+              </div>
 
-      {/* Messages / Empty State */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4">
+              <div className="space-y-1.5">
+                <div className="text-[16px] font-semibold text-[#1d1d1f] tracking-tight leading-snug">
+                  {isFa
+                    ? 'دستیار هوشمند متصل به کسب‌وکار با نسخه ابری پرو'
+                    : 'Unlock Agentic AI Copilot with Brandyar Cloud Pro'}
+                </div>
+                <p className="text-[12.5px] text-[#6e6e73] leading-relaxed">
+                  {isFa
+                    ? 'شما هم‌اکنون از نسخه دسکتاپ آفلاین رایگان استفاده می‌کنید. دستیار هوشمند برندیار روی سرورهای ابری امن اجرا می‌شود و به صورت زنده به تمام بخش‌های فروش، مالی، انبار و پروژه متصل است.'
+                    : 'You are currently running Free Desktop Offline mode. Brandyar Copilot runs securely on Brandyar Cloud with live tool access across your CRM, Finance, Inventory, and Projects.'}
+                </p>
+              </div>
+
+              <ul className="space-y-2.5 pt-1">
+                {proHighlights.map((item, idx) => (
+                  <li
+                    key={idx}
+                    className="flex items-start gap-2.5 text-[12px] text-[#1d1d1f] leading-relaxed"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-[#0071e3] shrink-0 mt-0.5" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={handleOpenCloudConnect}
+                className="w-full h-11 px-4 rounded-full bg-[#0071e3] hover:bg-[#0077ed] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <span>
+                  {isFa
+                    ? 'اتصال به نسخه ابری پرو (۳۰ روز رایگان)'
+                    : 'Switch to Cloud Pro (30-Day Free Trial)'}
+                </span>
+                {isFa ? (
+                  <ArrowLeft className="w-4 h-4 shrink-0" />
+                ) : (
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleOpenBillingPlans}
+                className="w-full h-10 px-4 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#1d1d1f] text-[12.5px] font-medium transition-colors"
+              >
+                {isFa ? 'مشاهده پلن‌های اشتراک ابری' : 'Compare Cloud Plans'}
+              </button>
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-[14px] bg-[#f5f5f7]/80 border border-[#e5e5ea] flex items-start gap-2.5 text-[11.5px] text-[#6e6e73] leading-relaxed">
+            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+            <span>
+              {isFa
+                ? 'تمامی امکانات نسخه دسکتاپ آفلاین (مشتریان، فروش، فاکتور، انبار و پروژه‌ها) همچنان رایگان و کاملاً روی سیستم خودتان در دسترس است و هنگام مهاجرت به ابر با یک کلیک منتقل می‌شود.'
+                : 'All Desktop Offline modules remain 100% free on your machine, and your local workspace migrates seamlessly to Cloud Pro whenever you are ready.'}
+            </span>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Unconfigured server notice (Self-Hosted / Cloud admin only, never shown on Desktop) */}
+          {status && !status.configured && (
+            <div className="mx-4 mt-3 p-3 rounded-[14px] bg-amber-50 border border-amber-200 text-[12px] text-amber-900 leading-relaxed">
+              {isFa
+                ? 'کلید سرویس هوش مصنوعی روی سرور تنظیم نشده است. برای فعال‌سازی دستیار هوشمند، متغیر GEMINI_API_KEY را در تنظیمات سرور قرار دهید.'
+                : 'AI assistant is not configured on this server. Set GEMINI_API_KEY in the server environment to activate Brandyar Copilot.'}
+            </div>
+          )}
+
+          {/* Messages / Empty State */}
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4">
         {messages.length === 0 ? (
           <div className="space-y-5 pt-2">
             <div className="space-y-1.5">
@@ -668,6 +784,8 @@ export function AgentSidebar({
           </button>
         </form>
       </div>
+        </>
+      )}
     </>
   );
 

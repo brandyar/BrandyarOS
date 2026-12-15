@@ -6,6 +6,8 @@ import { db } from '../../db/index.ts';
 import { users } from '../../db/schema.ts';
 import {
   changeUserPassword,
+  deleteUserAccountGdpr,
+  exportUserGdprData,
   listUserActiveSessions,
   revokeOtherUserSessions,
   revokeUserSessionById,
@@ -27,6 +29,7 @@ import {
   inspectPasswordResetToken,
   requestPublicPasswordReset,
 } from '../csvAndRecoveryService.ts';
+import { sendWelcomeEmail } from '../emailService.ts';
 import { listPublicLanguages } from '../languageService.ts';
 import {
   acceptInviteToken,
@@ -108,6 +111,8 @@ const registerSchema = z.object({
     .optional(),
   businessTemplate: onboardingBusinessTemplateEnum.optional(),
   enabledModules: z.array(onboardingModuleEnum).max(9).optional(),
+  businessTaxId: z.string().trim().max(64).optional(),
+  teamSize: z.string().trim().max(32).optional(),
   includeDemoData: z.boolean().default(true),
   registeredVia: z.enum(['web', 'desktop_offline', 'desktop_online']).optional(),
   cloudServerUrl: z.string().trim().max(240).optional(),
@@ -251,10 +256,15 @@ export function registerAuthRoutes(app: express.Express): void {
       locale,
       businessTemplate,
       enabledModules,
+      businessTaxId,
+      teamSize,
       includeDemoData,
     } = parsed.data;
-    const effectivePreset: 'iran' | 'global' =
-      countryCode ? (countryCode === 'IR' ? 'iran' : 'global') : preset ?? 'iran';
+    const effectivePreset: 'iran' | 'global' = countryCode
+      ? countryCode === 'IR'
+        ? 'iran'
+        : 'global'
+      : preset ?? (locale === 'fa' ? 'iran' : 'global');
     const organizationName = parsed.data.organizationName?.trim() || workspaceName;
     const normalizedEmail = email.toLowerCase();
 
@@ -335,6 +345,8 @@ export function registerAuthRoutes(app: express.Express): void {
               locale,
               businessTemplate,
               enabledModules,
+              businessTaxId,
+              teamSize,
               includeDemoData,
               registeredVia: 'desktop_offline',
             }),
@@ -380,12 +392,14 @@ export function registerAuthRoutes(app: express.Express): void {
         : parsed.data.registeredVia ?? 'web';
       const now = new Date();
 
+      const grantPlatformAdmin = isFirstUser && !isDesktopEdition();
+
       await db.insert(users).values({
         id: userId,
         email: normalizedEmail,
         fullName,
         passwordHash,
-        isPlatformAdmin: isFirstUser,
+        isPlatformAdmin: grantPlatformAdmin,
         status: 'active',
         subscriptionPlan: syncedSub
           ? normalizeSubscriptionPlan(syncedSub.plan)
@@ -413,9 +427,21 @@ export function registerAuthRoutes(app: express.Express): void {
         locale,
         businessTemplate,
         enabledModules,
+        businessTaxId,
+        teamSize,
         includeDemoData,
         ipAddress: getClientIp(req),
       });
+
+      const welcomeOrigin = (getOriginUrl(req) || process.env.APP_URL || '').trim().replace(/\/$/, '');
+      const effectiveWelcomeLocale = locale || (effectivePreset === 'iran' ? 'fa' : 'en');
+      void sendWelcomeEmail({
+        toEmail: normalizedEmail,
+        fullName,
+        workspaceName,
+        appUrl: welcomeOrigin || undefined,
+        locale: effectiveWelcomeLocale,
+      }).catch(() => {});
 
       const deviceId = getOrCreateDeviceId(req);
       const token = await createSession(userId, workspaceId, {
@@ -440,7 +466,7 @@ export function registerAuthRoutes(app: express.Express): void {
           fullName,
           role: 'owner' as WorkspaceRole,
           permissions: ownerPermissions,
-          isPlatformAdmin: isFirstUser,
+          isPlatformAdmin: grantPlatformAdmin,
           subscription,
         },
         workspaces: userWorkspaces,
@@ -497,8 +523,6 @@ export function registerAuthRoutes(app: express.Express): void {
             }
           }
 
-          const existingAny = await db.select({ id: users.id }).from(users).limit(1);
-          const isFirstLocal = existingAny.length === 0;
           const localUserId = `usr_${crypto.randomBytes(6).toString('hex')}`;
           const sub = cloudCheck.user.subscription;
           await db.insert(users).values({
@@ -506,7 +530,7 @@ export function registerAuthRoutes(app: express.Express): void {
             email: normalizedEmail,
             fullName: cloudCheck.user.fullName,
             passwordHash: hashPassword(parsed.data.password),
-            isPlatformAdmin: isFirstLocal || cloudCheck.user.isPlatformAdmin,
+            isPlatformAdmin: false,
             status: 'active',
             subscriptionPlan: normalizeSubscriptionPlan(sub.plan),
             subscriptionStatus: normalizeSubscriptionStatus(sub.status),
@@ -516,13 +540,17 @@ export function registerAuthRoutes(app: express.Express): void {
             lastDesktopSyncAt: new Date(),
           });
 
+          const acceptLang = String(req.headers['accept-language'] || '').toLowerCase();
+          const autoPreset: 'iran' | 'global' = acceptLang.startsWith('fa') ? 'iran' : 'global';
           await createOrganizationAndWorkspaceForUser({
             userId: localUserId,
             email: normalizedEmail,
             fullName: cloudCheck.user.fullName,
             organizationName: `${cloudCheck.user.fullName} Workspace`,
             workspaceName: `${cloudCheck.user.fullName} Offline`,
-            preset: 'iran',
+            preset: autoPreset,
+            countryCode: autoPreset === 'iran' ? 'IR' : 'US',
+            locale: autoPreset === 'iran' ? 'fa' : 'en',
             includeDemoData: false,
             ipAddress: getClientIp(req),
           });
@@ -616,7 +644,7 @@ export function registerAuthRoutes(app: express.Express): void {
           fullName: user.fullName,
           role: initialWs.role,
           permissions,
-          isPlatformAdmin: user.isPlatformAdmin,
+          isPlatformAdmin: isDesktopEdition() ? false : user.isPlatformAdmin,
           subscription,
         },
         workspaces: userWorkspaces,
@@ -980,6 +1008,53 @@ export function registerAuthRoutes(app: express.Express): void {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to update password.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.get(
+    '/api/account/gdpr-export',
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const payload = await exportUserGdprData(req.auth!);
+        res.setHeader(
+          'Content-Disposition',
+          `attachment; filename="brandyar-gdpr-export-${new Date().toISOString().slice(0, 10)}.json"`,
+        );
+        res.json(payload);
+      } catch (err) {
+        console.error('GDPR export error:', err);
+        res.status(500).json({ error: 'Unable to export GDPR account data.' });
+      }
+    },
+  );
+
+  app.post(
+    '/api/account/gdpr-delete',
+    requireAuth,
+    passwordRateLimit,
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = z
+        .object({
+          password: z.string().min(1).max(128),
+          confirmation: z.literal('DELETE'),
+        })
+        .safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({
+          error: 'Current password and exact confirmation word "DELETE" are required.',
+        });
+        return;
+      }
+      try {
+        await deleteUserAccountGdpr(req.auth!, parsed.data, getClientIp(req));
+        clearSessionCookie(req, res);
+        res.json({ ok: true });
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to delete account.';
         res.status(400).json({ error: msg });
       }
     },

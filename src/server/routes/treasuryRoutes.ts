@@ -36,6 +36,7 @@ const updateTreasuryAccountSchema = z.object({
   accountNumber: z.string().trim().max(64).optional(),
   iban: z.string().trim().max(40).optional(),
   cardNumber: z.string().trim().max(32).optional(),
+  currency: z.string().trim().max(12).optional(),
   status: z.enum(['active', 'archived']).optional(),
   notes: z.string().trim().max(500).optional(),
 });
@@ -45,6 +46,7 @@ const recordTreasuryTxSchema = z.object({
   counterpartAccountId: z.string().trim().max(80).nullable().optional(),
   direction: z.enum(['inflow', 'outflow', 'transfer']),
   amountUsd: z.number().finite().positive().max(1_000_000_000),
+  fxRate: z.number().finite().positive().max(10_000_000).optional(),
   reference: z.string().trim().max(100).optional(),
   description: z.string().trim().min(2).max(400),
   partyId: z.string().trim().max(80).nullable().optional(),

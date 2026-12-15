@@ -17,7 +17,9 @@ import {
   vendorBills,
   warehouseStocks,
   warehouses,
+  workspaces,
 } from '../db/schema.ts';
+import { getCountryProfile } from '../lib/countries.ts';
 import type { CsvImportResult } from '../types/os.ts';
 import { hashPassword, hashToken, type AuthContext } from './auth.ts';
 import { sendPasswordResetEmail } from './emailService.ts';
@@ -110,12 +112,20 @@ export async function issuePasswordResetLinkForMember(
     ipAddress,
   });
 
+  const [wsLoc] = await db
+    .select({ locale: workspaces.locale })
+    .from(workspaces)
+    .where(eq(workspaces.id, auth.workspaceId))
+    .limit(1);
+  const wsLocale = wsLoc?.locale || 'en';
+
   const base = originUrl.replace(/\/$/, '');
-  const url = `${base}/?reset=${encodeURIComponent(rawToken)}`;
+  const url = `${base}/?reset=${encodeURIComponent(rawToken)}&lang=${encodeURIComponent(wsLocale)}`;
   const mailResult = await sendPasswordResetEmail({
     toEmail: row.email,
     toName: row.fullName,
     resetUrl: url,
+    locale: wsLocale,
   }).catch(() => ({ delivered: false }));
 
   return {
@@ -199,15 +209,24 @@ export async function requestPublicPasswordReset(
     .limit(1);
 
   if (target && target.status === 'active') {
+    const [memWs] = await db
+      .select({ locale: workspaces.locale })
+      .from(memberships)
+      .innerJoin(workspaces, eq(memberships.workspaceId, workspaces.id))
+      .where(eq(memberships.userId, target.id))
+      .limit(1);
+    const targetLocale = memWs?.locale || 'en';
+
     const { rawToken } = await createResetTokenForUserId(target.id, null);
     const base = (originUrl || process.env.APP_URL || '').trim().replace(/\/$/, '');
     let emailDelivered = false;
     if (base) {
-      const resetUrl = `${base}/?reset=${encodeURIComponent(rawToken)}`;
+      const resetUrl = `${base}/?reset=${encodeURIComponent(rawToken)}&lang=${encodeURIComponent(targetLocale)}`;
       const mailResult = await sendPasswordResetEmail({
         toEmail: target.email,
         toName: target.fullName,
         resetUrl,
+        locale: targetLocale,
       }).catch(() => ({ delivered: false }));
       emailDelivered = mailResult.delivered;
     }
@@ -635,6 +654,13 @@ export async function importWorkspaceCsv(
       throw new Error('CSV header must contain a "name" column.');
     }
 
+    const [wsRow] = await db
+      .select({ countryCode: workspaces.countryCode })
+      .from(workspaces)
+      .where(eq(workspaces.id, auth.workspaceId))
+      .limit(1);
+    const cp = getCountryProfile(wsRow?.countryCode);
+
     for (let r = 1; r < rows.length; r++) {
       const cells = rows[r];
       const nameEn = (iName >= 0 ? cells[iName] : cells[iNameFa])?.trim() || '';
@@ -642,7 +668,9 @@ export async function importWorkspaceCsv(
       const email = (iEmail >= 0 ? cells[iEmail] : '')?.trim().toLowerCase();
       const phone = (iPhone >= 0 ? cells[iPhone] : '')?.trim() || '—';
       const contact = (iContact >= 0 ? cells[iContact] : nameEn)?.trim() || nameEn;
-      const city = (iCity >= 0 ? cells[iCity] : '')?.trim() || 'Tehran';
+      const rawCity = (iCity >= 0 ? cells[iCity] : '')?.trim() || '';
+      const cityFa = rawCity || cp.defaultCityFa;
+      const cityEn = rawCity || cp.defaultCityEn;
       const rawRoles = (iRoles >= 0 ? cells[iRoles] : 'lead')
         .split(/[|;,]/)
         .map((s) => s.trim().toLowerCase())
@@ -672,8 +700,8 @@ export async function importWorkspaceCsv(
         contactEn: contact,
         email: resolvedEmail,
         phone,
-        cityFa: city,
-        cityEn: city,
+        cityFa,
+        cityEn,
         roles: rawRoles.length > 0 ? rawRoles : ['lead'],
         source: 'inbound',
         leadScore: 50,

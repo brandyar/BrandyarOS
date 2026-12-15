@@ -49,7 +49,14 @@ function formatBillingAmount(
   }
   const major = amountMinor / 100;
   if (major <= 0) return isFa ? 'رایگان' : 'Free';
-  const symbol = currency === 'EUR' ? '€' : '$';
+  const symbol =
+    currency === 'EUR'
+      ? '€'
+      : currency === 'GBP'
+        ? '£'
+        : currency === 'AED'
+          ? 'AED '
+          : '$';
   return `${symbol}${major.toLocaleString('en-US', {
     minimumFractionDigits: major % 1 === 0 ? 0 : 2,
     maximumFractionDigits: 2,

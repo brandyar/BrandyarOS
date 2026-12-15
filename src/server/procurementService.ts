@@ -26,6 +26,7 @@ import type {
   PurchaseOrderStatus,
   StockMovementType,
 } from '../types/os.ts';
+import { getCountryProfile } from '../lib/countries.ts';
 import { sanitizeSafeUrl } from '../lib/storefrontThemes.ts';
 import type { AuthContext } from './auth.ts';
 import { recordAuditLog } from './platformService.ts';
@@ -117,6 +118,13 @@ export async function ensureDefaultWarehouseTx(
   const preferred = existing.find((w) => w.isDefault) ?? existing[0];
   if (preferred) return preferred.id;
 
+  const [wsRow] = await tx
+    .select({ countryCode: workspaces.countryCode })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
+    .limit(1);
+  const cp = getCountryProfile(wsRow?.countryCode);
+
   const newWhId = uid('wh');
   await tx.insert(warehouses).values({
     id: newWhId,
@@ -124,8 +132,8 @@ export async function ensureDefaultWarehouseTx(
     code: 'WH-MAIN',
     nameFa: 'انبار مرکزی',
     nameEn: 'Main Warehouse',
-    cityFa: 'تهران',
-    cityEn: 'Tehran',
+    cityFa: cp.defaultCityFa,
+    cityEn: cp.defaultCityEn,
     address: null,
     isDefault: true,
     status: 'active',
@@ -1223,14 +1231,21 @@ export async function createWarehouseRecord(
         .where(eq(warehouses.workspaceId, workspaceId));
     }
 
+    const [wsRow] = await tx
+      .select({ countryCode: workspaces.countryCode })
+      .from(workspaces)
+      .where(eq(workspaces.id, workspaceId))
+      .limit(1);
+    const cp = getCountryProfile(wsRow?.countryCode);
+
     await tx.insert(warehouses).values({
       id: whId,
       workspaceId,
       code: cleanCode,
       nameFa: input.nameFa.trim(),
       nameEn: input.nameEn.trim() || input.nameFa.trim(),
-      cityFa: input.cityFa.trim() || 'تهران',
-      cityEn: input.cityEn.trim() || 'Tehran',
+      cityFa: input.cityFa.trim() || cp.defaultCityFa,
+      cityEn: input.cityEn.trim() || cp.defaultCityEn,
       address: input.address?.trim() || null,
       isDefault: shouldBeDefault,
       status: 'active',

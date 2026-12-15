@@ -22,6 +22,7 @@ import { DEFAULT_LEDGER_ACCOUNTS, type WorkspaceState } from '../data/seed.ts';
 import type {
   AccountType,
   CascadeNotice,
+  CurrencyCode,
   ExpenseStatus,
   PaymentMethod,
   QuoteStatus,
@@ -29,6 +30,7 @@ import type {
   RecurringScheduleStatus,
 } from '../types/os.ts';
 import type { AuthContext } from './auth.ts';
+import { sendQuoteSentEmail } from './emailService.ts';
 import { recordAuditLog } from './platformService.ts';
 import { hasEffectivePermission } from './rbac.ts';
 import { getWorkspaceState } from './workspaceService.ts';
@@ -39,6 +41,7 @@ import {
   microsToRate,
   rateToMicros,
 } from './fxService.ts';
+import { resolveInternationalTax } from '../lib/internationalTax.ts';
 
 function uid(prefix: string): string {
   return `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
@@ -169,7 +172,14 @@ export async function createQuoteRecord(
     throw new Error('Quote total must be greater than zero.');
   }
 
-  const taxRateBps = resolveTaxRateBps(ws);
+  const taxResolution = resolveInternationalTax({
+    workspaceCountryCode: ws.countryCode,
+    workspaceDefaultTaxRateBps: resolveTaxRateBps(ws),
+    partyTaxId: party.taxId,
+    partyCountryCode: party.taxCountryCode,
+    partyTaxExemptReason: party.taxExemptReason,
+  });
+  const taxRateBps = taxResolution.effectiveTaxRateBps;
   const taxCents = Math.round((subtotalCents * taxRateBps) / 10000);
   const totalCents = subtotalCents + taxCents;
 
@@ -198,6 +208,10 @@ export async function createQuoteRecord(
       taxRateBps,
       taxCents,
       totalCents,
+      taxTreatment: taxResolution.treatment,
+      taxExemptNote: taxResolution.legalNoteEn,
+      customerTaxId: party.taxId ?? null,
+      customerCountryCode: party.taxCountryCode ?? null,
       validUntil: Number.isNaN(validUntilDate.getTime())
         ? new Date(Date.now() + 14 * 86400_000)
         : validUntilDate,
@@ -281,6 +295,64 @@ export async function updateQuoteStatusRecord(
     ipAddress,
   });
 
+  if (status === 'sent' && quote.status !== 'sent') {
+    void (async () => {
+      try {
+        const [[ws], [party]] = await Promise.all([
+          db
+            .select({
+              nameFa: workspaces.nameFa,
+              nameEn: workspaces.nameEn,
+              businessLegalName: workspaces.businessLegalName,
+              locale: workspaces.locale,
+              currency: workspaces.currency,
+            })
+            .from(workspaces)
+            .where(eq(workspaces.id, workspaceId))
+            .limit(1),
+          db
+            .select({
+              email: parties.email,
+              nameFa: parties.nameFa,
+              nameEn: parties.nameEn,
+            })
+            .from(parties)
+            .where(
+              and(eq(parties.workspaceId, workspaceId), eq(parties.id, quote.partyId)),
+            )
+            .limit(1),
+        ]);
+        if (!ws || !party?.email || !party.email.includes('@')) return;
+        const wsLocale = ws.locale || 'en';
+        const isFa = wsLocale === 'fa';
+        const fxSnap = await getWorkspaceFxRates(workspaceId);
+        const cur: CurrencyCode = isSupportedCurrency(ws.currency) ? ws.currency : 'USD';
+        const rate = fxSnap.rates[cur] ?? 1;
+        const billedAmt = (quote.totalCents / 100) * rate;
+        const totalFormatted = `${billedAmt.toLocaleString(isFa ? 'fa-IR' : 'en-US', {
+          minimumFractionDigits: cur === 'IRT' ? 0 : 2,
+          maximumFractionDigits: cur === 'IRT' ? 0 : 2,
+        })} ${cur}`;
+        const wsName =
+          ws.businessLegalName?.trim() ||
+          (isFa ? ws.nameFa || ws.nameEn : ws.nameEn || ws.nameFa);
+        await sendQuoteSentEmail({
+          toEmail: party.email,
+          customerName: isFa ? party.nameFa || party.nameEn : party.nameEn || party.nameFa,
+          quoteNumber: quote.number,
+          totalFormatted,
+          validUntilText: quote.validUntil
+            ? quote.validUntil.toISOString().slice(0, 10)
+            : null,
+          workspaceName: wsName,
+          locale: wsLocale,
+        });
+      } catch {
+        // Never block quote status updates on email errors
+      }
+    })();
+  }
+
   return getWorkspaceState(workspaceId);
 }
 
@@ -337,13 +409,23 @@ export async function convertQuoteToInvoiceTransactional(
       .where(eq(invoices.workspaceId, workspaceId));
     const seq = String(101 + existingInvoices.length).padStart(4, '0');
     const year = new Date().getFullYear();
-    const invoiceNumber = `INV-${year}-${seq}`;
+    const invPrefix = ws.invoicePrefix?.trim() || 'INV';
+    const invoiceNumber = `${invPrefix}-${year}-${seq}`;
     const invoiceId = uid('inv');
     const now = new Date();
-    const dueDate = new Date(now.getTime() + 15 * 86400_000);
+    const paymentTermsDays =
+      typeof ws.defaultPaymentTermsDays === 'number' && ws.defaultPaymentTermsDays >= 0
+        ? ws.defaultPaymentTermsDays
+        : 15;
+    const dueDate = new Date(now.getTime() + paymentTermsDays * 86400_000);
 
     const [quoteParty] = await tx
-      .select({ preferredCurrency: parties.preferredCurrency })
+      .select({
+        preferredCurrency: parties.preferredCurrency,
+        taxId: parties.taxId,
+        taxCountryCode: parties.taxCountryCode,
+        taxExemptReason: parties.taxExemptReason,
+      })
       .from(parties)
       .where(
         and(eq(parties.workspaceId, workspaceId), eq(parties.id, quote.partyId)),
@@ -355,6 +437,14 @@ export async function convertQuoteToInvoiceTransactional(
       : isSupportedCurrency(ws.currency)
         ? ws.currency
         : 'USD';
+
+    const fallbackTaxRes = resolveInternationalTax({
+      workspaceCountryCode: ws.countryCode,
+      workspaceDefaultTaxRateBps: quote.taxRateBps,
+      partyTaxId: quoteParty?.taxId,
+      partyCountryCode: quoteParty?.taxCountryCode,
+      partyTaxExemptReason: quoteParty?.taxExemptReason,
+    });
 
     await tx.insert(invoices).values({
       id: invoiceId,
@@ -374,6 +464,11 @@ export async function convertQuoteToInvoiceTransactional(
       currencyCode: invCurrency,
       fxRateMicros: rateToMicros(fxSnap.rates[invCurrency] ?? 1),
       fxGainLossCents: 0,
+      taxTreatment: quote.taxTreatment ?? fallbackTaxRes.treatment,
+      taxExemptNote: quote.taxExemptNote ?? fallbackTaxRes.legalNoteEn,
+      customerTaxId: quote.customerTaxId ?? quoteParty?.taxId ?? null,
+      customerCountryCode:
+        quote.customerCountryCode ?? quoteParty?.taxCountryCode ?? null,
       issuedAt: now,
       dueDate,
       paidAt: null,
@@ -1632,29 +1727,55 @@ async function generateInvoiceFromRecurringTx(
     .where(eq(invoices.workspaceId, workspaceId));
   const seq = String(101 + existingInvoices.length + seqOffset).padStart(4, '0');
   const year = new Date().getFullYear();
-  const invoiceNumber = `INV-${year}-${seq}`;
-  const invoiceId = uid('inv');
-  const now = new Date();
-  const dueDate = new Date(now.getTime() + 15 * 86400_000);
-
   const [[recParty], [wsRow], fxSnap] = await Promise.all([
     tx
-      .select({ preferredCurrency: parties.preferredCurrency })
+      .select({
+        preferredCurrency: parties.preferredCurrency,
+        taxId: parties.taxId,
+        taxCountryCode: parties.taxCountryCode,
+        taxExemptReason: parties.taxExemptReason,
+      })
       .from(parties)
       .where(and(eq(parties.workspaceId, workspaceId), eq(parties.id, rec.partyId)))
       .limit(1),
     tx
-      .select({ currency: workspaces.currency })
+      .select({
+        currency: workspaces.currency,
+        countryCode: workspaces.countryCode,
+        invoicePrefix: workspaces.invoicePrefix,
+        defaultPaymentTermsDays: workspaces.defaultPaymentTermsDays,
+      })
       .from(workspaces)
       .where(eq(workspaces.id, workspaceId))
       .limit(1),
     getWorkspaceFxRates(workspaceId),
   ]);
+  const invPrefix = wsRow?.invoicePrefix?.trim() || 'INV';
+  const invoiceNumber = `${invPrefix}-${year}-${seq}`;
+  const invoiceId = uid('inv');
+  const now = new Date();
+  const paymentTermsDays =
+    typeof wsRow?.defaultPaymentTermsDays === 'number' &&
+    wsRow.defaultPaymentTermsDays >= 0
+      ? wsRow.defaultPaymentTermsDays
+      : 15;
+  const dueDate = new Date(now.getTime() + paymentTermsDays * 86400_000);
   const invCurrency = isSupportedCurrency(recParty?.preferredCurrency)
     ? recParty.preferredCurrency
     : isSupportedCurrency(wsRow?.currency)
       ? wsRow.currency
       : 'USD';
+
+  const recTaxRes = resolveInternationalTax({
+    workspaceCountryCode: wsRow?.countryCode,
+    workspaceDefaultTaxRateBps: rec.taxRateBps,
+    partyTaxId: recParty?.taxId,
+    partyCountryCode: recParty?.taxCountryCode,
+    partyTaxExemptReason: recParty?.taxExemptReason,
+  });
+  const effTaxRateBps = recTaxRes.effectiveTaxRateBps;
+  const effTaxCents = Math.round((rec.subtotalCents * effTaxRateBps) / 10000);
+  const effTotalCents = rec.subtotalCents + effTaxCents;
 
   await tx.insert(invoices).values({
     id: invoiceId,
@@ -1666,15 +1787,19 @@ async function generateInvoiceFromRecurringTx(
     quoteId: null,
     status: 'unpaid',
     subtotalCents: rec.subtotalCents,
-    taxRateBps: rec.taxRateBps,
-    taxCents: rec.taxCents,
-    totalCents: rec.totalCents,
+    taxRateBps: effTaxRateBps,
+    taxCents: effTaxCents,
+    totalCents: effTotalCents,
     paidCents: 0,
     creditedCents: 0,
     countryPack,
     currencyCode: invCurrency,
     fxRateMicros: rateToMicros(fxSnap.rates[invCurrency] ?? 1),
     fxGainLossCents: 0,
+    taxTreatment: recTaxRes.treatment,
+    taxExemptNote: recTaxRes.legalNoteEn,
+    customerTaxId: recParty?.taxId ?? null,
+    customerCountryCode: recParty?.taxCountryCode ?? null,
     issuedAt: now,
     dueDate,
     paidAt: null,
@@ -1697,7 +1822,7 @@ async function generateInvoiceFromRecurringTx(
       accountCode: '1100',
       accountNameFa: 'حساب‌های دریافتنی تجاری',
       accountNameEn: 'Accounts Receivable',
-      debitCents: rec.totalCents,
+      debitCents: effTotalCents,
       creditCents: 0,
     },
     {
@@ -1711,7 +1836,7 @@ async function generateInvoiceFromRecurringTx(
       creditCents: rec.subtotalCents,
     },
   ];
-  if (rec.taxCents > 0) {
+  if (effTaxCents > 0) {
     jLines.push({
       id: uid('jln'),
       workspaceId,
@@ -1720,7 +1845,7 @@ async function generateInvoiceFromRecurringTx(
       accountNameFa: 'مالیات بر ارزش افزوده پرداختنی',
       accountNameEn: 'VAT / Tax Payable',
       debitCents: 0,
-      creditCents: rec.taxCents,
+      creditCents: effTaxCents,
     });
   }
   await tx.insert(journalLines).values(jLines);

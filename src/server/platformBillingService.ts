@@ -10,6 +10,8 @@ import {
 } from '../db/schema.ts';
 import type { AuthContext } from './auth.ts';
 import { getAppVersion } from './edition.ts';
+import { getWorkspaceFxRates } from './fxService.ts';
+import { reconcileStripeInvoiceWebhookSession } from './invoicePaymentLinkService.ts';
 import {
   decryptGatewaySecret,
   encryptGatewaySecret,
@@ -29,7 +31,7 @@ import { getWorkspaceState } from './workspaceService.ts';
 
 export type PlatformPaymentProvider = 'zibal' | 'stripe' | 'paypal';
 export type BillingCycle = 'monthly' | 'annual';
-export type BillingCurrency = 'IRT' | 'USD' | 'EUR';
+export type BillingCurrency = 'IRT' | 'USD' | 'EUR' | 'GBP' | 'AED';
 export type BillingMarket = 'iran' | 'global';
 export type CheckoutMode = 'plan' | 'add_seats';
 
@@ -137,6 +139,7 @@ export function computePlanSeatPricing(
   requestedSeats: number,
   currency: BillingCurrency,
   billingCycle: BillingCycle,
+  fxRates?: Partial<Record<'GBP' | 'AED', number>>,
 ): SeatPricingBreakdown {
   const maxSeats = Math.max(1, Number(plan.maxSeats || 3));
   const includedSeats = Math.max(1, Math.min(maxSeats, Number(plan.includedSeats || 3)));
@@ -166,6 +169,22 @@ export function computePlanSeatPricing(
       billingCycle === 'annual'
         ? Number(plan.extraSeatAnnualEurCents || 0)
         : Number(plan.extraSeatMonthlyEurCents || 0);
+  } else if (currency === 'GBP' || currency === 'AED') {
+    const fallbackRate = currency === 'GBP' ? 0.79 : 3.6725;
+    const rate =
+      fxRates?.[currency] && Number(fxRates[currency]) > 0
+        ? Number(fxRates[currency])
+        : fallbackRate;
+    const usdBase =
+      billingCycle === 'annual'
+        ? Number(plan.priceAnnualUsdCents || 0)
+        : Number(plan.priceMonthlyUsdCents || 0);
+    const usdExtra =
+      billingCycle === 'annual'
+        ? Number(plan.extraSeatAnnualUsdCents || 0)
+        : Number(plan.extraSeatMonthlyUsdCents || 0);
+    baseMinor = Math.round(usdBase * rate);
+    extraSeatUnitMinor = Math.round(usdExtra * rate);
   } else {
     baseMinor =
       billingCycle === 'annual'
@@ -258,11 +277,13 @@ function serializeGateway(
     sandbox: Boolean(row.sandbox),
     labelFa: row.labelFa,
     labelEn: row.labelEn,
-    supportedCurrencies: (Array.isArray(row.supportedCurrencies)
-      ? row.supportedCurrencies
-      : market === 'iran'
-        ? ['IRT']
-        : ['USD', 'EUR']) as BillingCurrency[],
+    supportedCurrencies: (provider === 'stripe'
+      ? ['USD', 'EUR', 'GBP', 'AED']
+      : provider === 'paypal'
+        ? ['USD', 'EUR', 'GBP']
+        : Array.isArray(row.supportedCurrencies)
+          ? row.supportedCurrencies
+          : ['IRT']) as BillingCurrency[],
     merchantIdPreview: row.merchantIdPreview ?? null,
     hasMerchantId: Boolean(row.merchantIdEnc),
     hasSecretKey: Boolean(row.secretKeyEnc),
@@ -903,7 +924,10 @@ export async function listPlatformBillingPayments(
         : 'stripe'
     ) as PlatformPaymentProvider,
     currency: (
-      payment.currency === 'USD' || payment.currency === 'EUR'
+      payment.currency === 'USD' ||
+      payment.currency === 'EUR' ||
+      payment.currency === 'GBP' ||
+      payment.currency === 'AED'
         ? payment.currency
         : 'IRT'
     ) as BillingCurrency,
@@ -1093,31 +1117,55 @@ export async function activateOrganizationCloudTrial(
 }
 
 export async function getBillingCatalogForUser(auth: AuthContext) {
-  const [plans, gateways, subscription, myPayments, desktopDownloadLinks, seatStats] =
-    await Promise.all([
-      listSubscriptionPlans({ activeOnly: true }),
-      listPlatformPaymentGateways(),
-      getUserEffectiveSubscription(auth.userId, auth.organizationId),
-      db
-        .select()
-        .from(subscriptionPayments)
-        .where(
-          auth.organizationId
-            ? eq(subscriptionPayments.organizationId, auth.organizationId)
-            : eq(subscriptionPayments.userId, auth.userId),
-        )
-        .orderBy(desc(subscriptionPayments.createdAt))
-        .limit(20),
-      getDesktopDownloadLinks(),
-      auth.organizationId
-        ? getOrganizationSeatUsage(auth.organizationId)
-        : Promise.resolve({
-            activeMembers: 1,
-            pendingInvites: 0,
-            purchasedSeats: 3,
-            subscriptionPlanId: null as string | null,
-          }),
-    ]);
+  const [
+    plans,
+    gateways,
+    subscription,
+    myPayments,
+    desktopDownloadLinks,
+    seatStats,
+    fxSnap,
+    userRow,
+    orgRow,
+  ] = await Promise.all([
+    listSubscriptionPlans({ activeOnly: true }),
+    listPlatformPaymentGateways(),
+    getUserEffectiveSubscription(auth.userId, auth.organizationId),
+    db
+      .select()
+      .from(subscriptionPayments)
+      .where(
+        auth.organizationId
+          ? eq(subscriptionPayments.organizationId, auth.organizationId)
+          : eq(subscriptionPayments.userId, auth.userId),
+      )
+      .orderBy(desc(subscriptionPayments.createdAt))
+      .limit(20),
+    getDesktopDownloadLinks(),
+    auth.organizationId
+      ? getOrganizationSeatUsage(auth.organizationId)
+      : Promise.resolve({
+          activeMembers: 1,
+          pendingInvites: 0,
+          purchasedSeats: 3,
+          subscriptionPlanId: null as string | null,
+        }),
+    auth.workspaceId ? getWorkspaceFxRates(auth.workspaceId).catch(() => null) : Promise.resolve(null),
+    db
+      .select({ stripeCustomerId: users.stripeCustomerId })
+      .from(users)
+      .where(eq(users.id, auth.userId))
+      .limit(1)
+      .then((rows) => rows[0] ?? null),
+    auth.organizationId
+      ? db
+          .select({ stripeCustomerId: organizations.stripeCustomerId })
+          .from(organizations)
+          .where(eq(organizations.id, auth.organizationId))
+          .limit(1)
+          .then((rows) => rows[0] ?? null)
+      : Promise.resolve(null),
+  ]);
 
   const lastPaidPlanPayment = myPayments.find(
     (p) => p.status === 'paid' && p.checkoutMode !== 'add_seats',
@@ -1140,6 +1188,9 @@ export async function getBillingCatalogForUser(auth: AuthContext) {
             ? 'monthly'
             : null;
 
+  const stripeGw = gateways.find((g) => g.provider === 'stripe');
+  const stripeCustomerId = orgRow?.stripeCustomerId || userRow?.stripeCustomerId || null;
+
   return {
     plans,
     gateways: gateways
@@ -1160,6 +1211,15 @@ export async function getBillingCatalogForUser(auth: AuthContext) {
       currentPlanId: seatStats.subscriptionPlanId,
       currentBillingCycle,
       remainingDays,
+    },
+    billingFxRates: {
+      GBP: fxSnap?.rates.GBP ?? 0.79,
+      AED: fxSnap?.rates.AED ?? 3.6725,
+    },
+    billingPortal: {
+      customerLinked: Boolean(stripeCustomerId),
+      stripeEnabled: Boolean(stripeGw?.enabled),
+      hasLiveKey: Boolean(stripeGw?.hasSecretKey || stripeGw?.envConfigured),
     },
     desktopDownloadLinks,
     payments: myPayments.map((p) => ({
@@ -1221,6 +1281,113 @@ async function getPayPalAccessToken(
     throw new Error(data.error_description || 'PayPal authentication failed.');
   }
   return data.access_token;
+}
+
+async function saveStripeCustomerIdForPayment(
+  userId: string,
+  organizationId: string | null | undefined,
+  stripeCustomerId: string | null | undefined,
+): Promise<void> {
+  const cleanId = stripeCustomerId?.trim();
+  if (!cleanId) return;
+  await db
+    .update(users)
+    .set({ stripeCustomerId: cleanId })
+    .where(eq(users.id, userId));
+  if (organizationId) {
+    await db
+      .update(organizations)
+      .set({ stripeCustomerId: cleanId })
+      .where(eq(organizations.id, organizationId));
+  }
+}
+
+export async function createStripeBillingPortalSession(
+  auth: AuthContext,
+  appBaseUrl: string,
+  ipAddress: string | null,
+): Promise<{ url: string | null; live: boolean; notice?: string }> {
+  await ensureDefaultPlatformGateways();
+  const [gw] = await db
+    .select()
+    .from(platformPaymentGateways)
+    .where(eq(platformPaymentGateways.provider, 'stripe'))
+    .limit(1);
+
+  const secretKey =
+    (gw?.secretKeyEnc ? decryptGatewaySecret(gw.secretKeyEnc) : '') ||
+    process.env.STRIPE_SECRET_KEY?.trim() ||
+    '';
+
+  const [userRow] = await db
+    .select({ stripeCustomerId: users.stripeCustomerId })
+    .from(users)
+    .where(eq(users.id, auth.userId))
+    .limit(1);
+  const orgRow = auth.organizationId
+    ? await db
+        .select({ stripeCustomerId: organizations.stripeCustomerId })
+        .from(organizations)
+        .where(eq(organizations.id, auth.organizationId))
+        .limit(1)
+        .then((rows) => rows[0] ?? null)
+    : null;
+
+  const customerId = orgRow?.stripeCustomerId || userRow?.stripeCustomerId || null;
+  if (!secretKey) {
+    return {
+      url: null,
+      live: false,
+      notice:
+        'Stripe secret key is not configured yet. Billing Portal launches automatically once live Stripe credentials are added.',
+    };
+  }
+  if (!customerId) {
+    return {
+      url: null,
+      live: false,
+      notice:
+        'No Stripe customer profile is linked to this organization yet. Complete your first Stripe checkout to activate Billing Portal & VAT receipts.',
+    };
+  }
+
+  const returnUrl = `${appBaseUrl.replace(/\/$/, '')}/`;
+  const params = new URLSearchParams();
+  params.set('customer', customerId);
+  params.set('return_url', returnUrl);
+
+  const res = await fetch('https://api.stripe.com/v1/billing_portal/sessions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${secretKey}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: params.toString(),
+    signal: AbortSignal.timeout(10_000),
+  });
+  const json = (await res.json().catch(() => ({}))) as {
+    url?: string;
+    error?: { message?: string };
+  };
+  if (!res.ok || !json.url) {
+    throw new Error(
+      json.error?.message || 'Unable to create Stripe Billing Portal session.',
+    );
+  }
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'billing.stripe_portal.opened',
+    entityType: 'organization',
+    entityId: auth.organizationId ?? auth.userId,
+    ipAddress,
+  });
+
+  return { url: json.url, live: true };
 }
 
 async function activatePaidSubscription(
@@ -1431,6 +1598,14 @@ export async function initiateSubscriptionCheckout(
 
   const market: BillingMarket = input.currency === 'IRT' ? 'iran' : 'global';
 
+  const fxSnap = auth.workspaceId
+    ? await getWorkspaceFxRates(auth.workspaceId).catch(() => null)
+    : null;
+  const subFxRates = {
+    GBP: fxSnap?.rates.GBP ?? 0.79,
+    AED: fxSnap?.rates.AED ?? 3.6725,
+  };
+
   if (checkoutMode === 'add_seats') {
     if (
       currentSub.plan === 'free' ||
@@ -1499,12 +1674,14 @@ export async function initiateSubscriptionCheckout(
       effectiveSeats,
       input.currency,
       effectiveCycle,
+      subFxRates,
     );
     const currentPricing = computePlanSeatPricing(
       plan,
       currentPurchasedSeats,
       input.currency,
       effectiveCycle,
+      subFxRates,
     );
     const fullCycleDelta = Math.max(
       0,
@@ -1527,6 +1704,7 @@ export async function initiateSubscriptionCheckout(
       effectiveSeats,
       input.currency,
       effectiveCycle,
+      subFxRates,
     );
     effectiveSeats = pricing.effectiveSeats;
     amountMinor = pricing.totalMinor;
@@ -1569,7 +1747,10 @@ export async function initiateSubscriptionCheckout(
     (input.provider === 'stripe' || input.provider === 'paypal') &&
     input.currency === 'IRT'
   ) {
-    throw new Error('Stripe and PayPal support global USD and EUR payments only.');
+    throw new Error('Stripe and PayPal support global currencies only.');
+  }
+  if (input.provider === 'paypal' && input.currency === 'AED') {
+    throw new Error('PayPal does not support AED directly. Please select Stripe or USD/EUR/GBP.');
   }
 
   const [gateway] = await db
@@ -1656,33 +1837,97 @@ export async function initiateSubscriptionCheckout(
       if (!stripeKey) {
         throw new Error('Stripe Secret Key is not configured in Platform Admin.');
       }
-      const stripeCurrency = input.currency === 'EUR' ? 'eur' : 'usd';
-      const params = new URLSearchParams();
-      params.set('mode', 'payment');
-      params.set('success_url', `${callbackUrl}&status=success&session_id={CHECKOUT_SESSION_ID}`);
-      params.set('cancel_url', `${callbackUrl}&status=cancelled`);
-      params.set('line_items[0][price_data][currency]', stripeCurrency);
-      params.set('line_items[0][price_data][unit_amount]', String(Math.max(50, Math.round(amountMinor))));
-      params.set('line_items[0][price_data][product_data][name]', `Brandyar ${planTitle}`);
-      params.set('line_items[0][quantity]', '1');
-      params.set('customer_email', auth.email);
-      params.set('client_reference_id', paymentId);
+
+      const [existingUserRow] = await db
+        .select({ stripeCustomerId: users.stripeCustomerId })
+        .from(users)
+        .where(eq(users.id, auth.userId))
+        .limit(1);
+      const existingOrgRow = auth.organizationId
+        ? await db
+            .select({ stripeCustomerId: organizations.stripeCustomerId })
+            .from(organizations)
+            .where(eq(organizations.id, auth.organizationId))
+            .limit(1)
+            .then((rows) => rows[0] ?? null)
+        : null;
+      const existingStripeCustomerId =
+        existingOrgRow?.stripeCustomerId || existingUserRow?.stripeCustomerId || null;
+
+      const stripeCurrency = input.currency.toLowerCase();
+      const buildStripeParams = (enableAutoTax: boolean) => {
+        const params = new URLSearchParams();
+        params.set('mode', 'payment');
+        params.set(
+          'success_url',
+          `${callbackUrl}&status=success&session_id={CHECKOUT_SESSION_ID}`,
+        );
+        params.set('cancel_url', `${callbackUrl}&status=cancelled`);
+        params.set('line_items[0][price_data][currency]', stripeCurrency);
+        params.set(
+          'line_items[0][price_data][unit_amount]',
+          String(Math.max(50, Math.round(amountMinor))),
+        );
+        params.set('line_items[0][price_data][product_data][name]', `Brandyar ${planTitle}`);
+        params.set('line_items[0][price_data][tax_behavior]', 'exclusive');
+        params.set('line_items[0][quantity]', '1');
+        if (existingStripeCustomerId) {
+          params.set('customer', existingStripeCustomerId);
+          params.set('customer_update[address]', 'auto');
+          params.set('customer_update[name]', 'auto');
+        } else {
+          params.set('customer_email', auth.email);
+          params.set('customer_creation', 'always');
+        }
+        params.set('billing_address_collection', 'auto');
+        params.set('tax_id_collection[enabled]', 'true');
+        params.set('invoice_creation[enabled]', 'true');
+        if (enableAutoTax) {
+          params.set('automatic_tax[enabled]', 'true');
+        }
+        params.set('client_reference_id', paymentId);
+        params.set('metadata[kind]', 'subscription');
+        params.set('metadata[paymentId]', paymentId);
+        params.set('metadata[userId]', auth.userId);
+        if (auth.organizationId) {
+          params.set('metadata[organizationId]', auth.organizationId);
+        }
+        params.set('metadata[planCode]', plan.code);
+        params.set('metadata[billingCycle]', effectiveCycle);
+        return params;
+      };
 
       try {
-        const resp = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+        let resp = await fetch('https://api.stripe.com/v1/checkout/sessions', {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${stripeKey}`,
             'Content-Type': 'application/x-www-form-urlencoded',
           },
-          body: params.toString(),
+          body: buildStripeParams(true).toString(),
           signal: AbortSignal.timeout(10_000),
         });
-        const json = (await resp.json().catch(() => ({}))) as {
+        let json = (await resp.json().catch(() => ({}))) as {
           id?: string;
           url?: string;
           error?: { message?: string };
         };
+        if (
+          !resp.ok &&
+          json.error?.message &&
+          /automatic_tax|tax registration|stripe tax/i.test(json.error.message)
+        ) {
+          resp = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${stripeKey}`,
+              'Content-Type': 'application/x-www-form-urlencoded',
+            },
+            body: buildStripeParams(false).toString(),
+            signal: AbortSignal.timeout(10_000),
+          });
+          json = (await resp.json().catch(() => ({}))) as typeof json;
+        }
         if (resp.ok && json.id && json.url) {
           initResult = {
             authority: json.id,
@@ -1959,15 +2204,23 @@ export async function verifySubscriptionGatewayCallback(
     const json = (await resp.json().catch(() => ({}))) as {
       payment_status?: string;
       payment_intent?: string;
+      customer?: string;
+      amount_subtotal?: number;
       amount_total?: number;
       error?: { message?: string };
     };
-    const amountMatches =
+    const paidEnough =
       json.amount_total === undefined ||
-      Number(json.amount_total) === Number(payment.amountMinor);
-    if (resp.ok && json.payment_status === 'paid' && amountMatches) {
+      Number(json.amount_subtotal ?? json.amount_total) >= Number(payment.amountMinor) ||
+      Number(json.amount_total) >= Number(payment.amountMinor);
+    if (resp.ok && json.payment_status === 'paid' && paidEnough) {
       verified = true;
       refId = String(json.payment_intent || payment.authority);
+      await saveStripeCustomerIdForPayment(
+        payment.userId,
+        payment.organizationId,
+        json.customer,
+      );
     } else {
       errorMsg = json.error?.message || 'Stripe payment is not settled.';
     }
@@ -2182,14 +2435,89 @@ export async function handleStripeSubscriptionWebhook(
     data?: {
       object?: {
         id?: string;
+        customer?: string;
         payment_status?: string;
+        status?: string;
+        amount_subtotal?: number;
         amount_total?: number;
         currency?: string;
         payment_intent?: string;
-        metadata?: { paymentId?: string };
+        lines?: { data?: Array<{ price?: { recurring?: { interval?: string } } }> };
+        metadata?: {
+          kind?: string;
+          paymentId?: string;
+          invoicePaymentLinkId?: string;
+        };
       };
     };
   };
+
+  if (event.type === 'customer.subscription.deleted') {
+    const subObj = event.data?.object;
+    const customerId = subObj?.customer?.trim();
+    if (customerId) {
+      await db
+        .update(users)
+        .set({ subscriptionStatus: 'cancelled' })
+        .where(eq(users.stripeCustomerId, customerId));
+      await db
+        .update(organizations)
+        .set({ subscriptionStatus: 'cancelled' })
+        .where(eq(organizations.stripeCustomerId, customerId));
+      await recordAuditLog({
+        organizationId: null,
+        workspaceId: null,
+        actorUserId: null,
+        actorEmail: 'stripe-webhook@brandyar.local',
+        actorName: 'Stripe Webhook',
+        action: 'billing.stripe_subscription.cancelled',
+        entityType: 'stripe_customer',
+        entityId: customerId,
+        ipAddress,
+      });
+    }
+    return { received: true, activated: false };
+  }
+
+  if (event.type === 'invoice.payment_succeeded') {
+    const stripeInv = event.data?.object;
+    const customerId = stripeInv?.customer?.trim();
+    if (customerId) {
+      const interval = stripeInv?.lines?.data?.[0]?.price?.recurring?.interval;
+      const extendDays = interval === 'year' ? 365 : 30;
+      const nextExpiry = new Date(Date.now() + extendDays * 24 * 60 * 60 * 1000);
+      await db
+        .update(organizations)
+        .set({
+          subscriptionStatus: 'active',
+          subscriptionExpiresAt: nextExpiry,
+        })
+        .where(eq(organizations.stripeCustomerId, customerId));
+      await db
+        .update(users)
+        .set({
+          subscriptionStatus: 'active',
+          subscriptionExpiresAt: nextExpiry,
+        })
+        .where(eq(users.stripeCustomerId, customerId));
+      await recordAuditLog({
+        organizationId: null,
+        workspaceId: null,
+        actorUserId: null,
+        actorEmail: 'stripe-webhook@brandyar.local',
+        actorName: 'Stripe Webhook',
+        action: 'billing.stripe_invoice.renewed',
+        entityType: 'stripe_customer',
+        entityId: customerId,
+        afterJson: {
+          stripeInvoiceId: stripeInv?.id ?? null,
+          expiresAt: nextExpiry.toISOString(),
+        },
+        ipAddress,
+      });
+    }
+    return { received: true, activated: true };
+  }
 
   if (event.type !== 'checkout.session.completed') {
     return { received: true, activated: false };
@@ -2198,6 +2526,11 @@ export async function handleStripeSubscriptionWebhook(
   const session = event.data?.object;
   if (!session || session.payment_status !== 'paid') {
     return { received: true, activated: false };
+  }
+
+  if (session.metadata?.kind === 'customer_invoice') {
+    const settled = await reconcileStripeInvoiceWebhookSession(session, ipAddress);
+    return { received: true, activated: settled };
   }
 
   let payment: typeof subscriptionPayments.$inferSelect | undefined;
@@ -2233,12 +2566,23 @@ export async function handleStripeSubscriptionWebhook(
   }
 
   const expectedAmount = Number(payment.amountMinor);
-  const amountMatches = Number(session.amount_total ?? -1) === expectedAmount;
+  const actualSubtotalOrTotal = Number(
+    session.amount_subtotal ?? session.amount_total ?? -1,
+  );
+  const actualTotal = Number(session.amount_total ?? -1);
+  const amountMatches =
+    actualSubtotalOrTotal >= expectedAmount || actualTotal >= expectedAmount;
   const currencyMatches =
     String(session.currency || '').toUpperCase() === payment.currency.toUpperCase();
   if (!amountMatches || !currencyMatches) {
     throw new Error('Stripe webhook amount or currency mismatch.');
   }
+
+  await saveStripeCustomerIdForPayment(
+    payment.userId,
+    payment.organizationId,
+    session.customer,
+  );
 
   const [plan] = await db
     .select()

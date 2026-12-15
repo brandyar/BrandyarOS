@@ -16,6 +16,11 @@ import {
   rateToMicros,
 } from './fxService.ts';
 import {
+  isInvoiceTaxTreatment,
+  isTaxExemptReason,
+  resolveInternationalTax,
+} from '../lib/internationalTax.ts';
+import {
   activities,
   automations,
   campaigns,
@@ -34,6 +39,7 @@ import {
   hrPayslips,
   hrSalaryAdvances,
   invitations,
+  invoicePaymentLinks,
   invoicePayments,
   invoices,
   journalEntries,
@@ -159,6 +165,8 @@ export async function seedWorkspaceData(
     locale?: Locale;
     businessTemplate?: OnboardingBusinessTemplateId;
     enabledModules?: ModuleId[];
+    businessTaxId?: string;
+    teamSize?: string;
     organizationId?: string | null;
     ownerUserId?: string;
     skipWorkspaceInsert?: boolean;
@@ -210,6 +218,7 @@ export async function seedWorkspaceData(
         defaultTaxRateBps: taxBps,
         taxLabelFa: countryProfile.taxLabelFa,
         taxLabelEn: countryProfile.taxLabelEn,
+        businessTaxId: options.businessTaxId?.trim() || null,
         timezone: countryProfile.timezone,
         status: 'active',
       });
@@ -1163,6 +1172,7 @@ export async function getWorkspaceState(
     accountRowsInitial,
     quoteRows,
     invoiceRows,
+    invoicePayLinkRows,
     creditNoteRows,
     recurringRows,
     paymentRows,
@@ -1335,6 +1345,11 @@ export async function getWorkspaceState(
       .from(invoices)
       .where(eq(invoices.workspaceId, workspaceId))
       .orderBy(desc(invoices.issuedAt)),
+    db
+      .select()
+      .from(invoicePaymentLinks)
+      .where(eq(invoicePaymentLinks.workspaceId, workspaceId))
+      .orderBy(desc(invoicePaymentLinks.createdAt)),
     db
       .select()
       .from(creditNotes)
@@ -1701,6 +1716,11 @@ export async function getWorkspaceState(
 
   const fxSnapshot = await getWorkspaceFxRates(workspaceId);
 
+  const resolvedWsCountryCode =
+    ws.countryCode?.trim().toUpperCase() ||
+    (ws.countryPack === 'pack-ir-essentials' ? 'IR' : 'US');
+  const wsCountryProfile = getCountryProfile(resolvedWsCountryCode);
+
   return {
     config: {
       id: ws.id,
@@ -1709,9 +1729,7 @@ export async function getWorkspaceState(
       locale: ws.locale as Locale,
       calendar: ws.calendar as CalendarSystem,
       currency: ws.currency as CurrencyCode,
-      countryCode:
-        ws.countryCode?.trim().toUpperCase() ||
-        (ws.countryPack === 'pack-ir-essentials' ? 'IR' : 'US'),
+      countryCode: resolvedWsCountryCode,
       countryPack: ws.countryPack as CountryPackId,
       fiscalYearStart: { fa: ws.fiscalYearStartFa, en: ws.fiscalYearStartEn },
       defaultTaxRateBps: effectiveTaxRateBps,
@@ -1720,7 +1738,7 @@ export async function getWorkspaceState(
         en: ws.taxLabelEn?.trim() || defaultTaxLabelEn,
       },
       taxInclusive: Boolean(ws.taxInclusive),
-      timezone: ws.timezone || 'Asia/Tehran',
+      timezone: ws.timezone || wsCountryProfile.timezone || 'UTC',
       invoicePrefix: ws.invoicePrefix || 'INV',
       defaultPaymentTermsDays:
         typeof ws.defaultPaymentTermsDays === 'number'
@@ -1765,6 +1783,11 @@ export async function getWorkspaceState(
         nextFollowUpAt: p.nextFollowUpAt ? p.nextFollowUpAt.toISOString() : undefined,
         preferredCurrency: isSupportedCurrency(p.preferredCurrency)
           ? p.preferredCurrency
+          : undefined,
+        taxId: p.taxId ?? undefined,
+        taxCountryCode: p.taxCountryCode ?? undefined,
+        taxExemptReason: isTaxExemptReason(p.taxExemptReason)
+          ? p.taxExemptReason
           : undefined,
         lifetimeValueUsd: fromCents(p.lifetimeValueCents),
         createdAt: p.createdAt.toISOString(),
@@ -2084,6 +2107,12 @@ export async function getWorkspaceState(
       taxRate: qt.taxRateBps / 10000,
       taxUsd: fromCents(qt.taxCents),
       totalUsd: fromCents(qt.totalCents),
+      taxTreatment: isInvoiceTaxTreatment(qt.taxTreatment)
+        ? qt.taxTreatment
+        : undefined,
+      taxExemptNote: qt.taxExemptNote ?? undefined,
+      customerTaxId: qt.customerTaxId ?? undefined,
+      customerCountryCode: qt.customerCountryCode ?? undefined,
       validUntil: qt.validUntil.toISOString(),
       notes: qt.notes ?? undefined,
       linkedInvoiceId: qt.linkedInvoiceId ?? undefined,
@@ -2094,6 +2123,11 @@ export async function getWorkspaceState(
         inv.status === 'paid' && inv.paidCents === 0
           ? inv.totalCents
           : inv.paidCents;
+      const activePayLink = invoicePayLinkRows.find(
+        (l) =>
+          l.invoiceId === inv.id &&
+          (l.status === 'active' || l.status === 'pending'),
+      );
       return {
         id: inv.id,
         number: inv.number,
@@ -2114,6 +2148,13 @@ export async function getWorkspaceState(
           : (ws.currency as CurrencyCode),
         fxRateAtIssue: inv.fxRateMicros ? microsToRate(inv.fxRateMicros) : undefined,
         fxGainLossUsd: inv.fxGainLossCents ? fromCents(inv.fxGainLossCents) : 0,
+        taxTreatment: isInvoiceTaxTreatment(inv.taxTreatment)
+          ? inv.taxTreatment
+          : undefined,
+        taxExemptNote: inv.taxExemptNote ?? undefined,
+        customerTaxId: inv.customerTaxId ?? undefined,
+        customerCountryCode: inv.customerCountryCode ?? undefined,
+        paymentLinkToken: activePayLink?.token,
         issuedAt: inv.issuedAt.toISOString(),
         dueDate: inv.dueDate ? inv.dueDate.toISOString() : undefined,
         paidAt: inv.paidAt ? inv.paidAt.toISOString() : undefined,
@@ -3043,7 +3084,27 @@ export async function confirmOrderTransactional(
       });
     };
 
-    const taxRateBps = resolveWorkspaceTaxRateBps(ws);
+    const [orderParty] = await tx
+      .select({
+        preferredCurrency: parties.preferredCurrency,
+        taxId: parties.taxId,
+        taxCountryCode: parties.taxCountryCode,
+        taxExemptReason: parties.taxExemptReason,
+      })
+      .from(parties)
+      .where(
+        and(eq(parties.workspaceId, workspaceId), eq(parties.id, order.partyId)),
+      )
+      .limit(1);
+
+    const taxResolution = resolveInternationalTax({
+      workspaceCountryCode: ws.countryCode,
+      workspaceDefaultTaxRateBps: resolveWorkspaceTaxRateBps(ws),
+      partyTaxId: orderParty?.taxId,
+      partyCountryCode: orderParty?.taxCountryCode,
+      partyTaxExemptReason: orderParty?.taxExemptReason,
+    });
+    const taxRateBps = taxResolution.effectiveTaxRateBps;
     const taxCents = Math.round((order.subtotalCents * taxRateBps) / 10000);
     const totalCents = order.subtotalCents + taxCents;
     const reactions: BilingualText[] = [];
@@ -3261,17 +3322,12 @@ export async function confirmOrderTransactional(
         .select({ id: invoices.id })
         .from(invoices)
         .where(eq(invoices.workspaceId, workspaceId));
-      const invNumber = `INV-2026-${String(101 + existingInvoices.length).padStart(4, '0')}`;
+      const invPrefix = ws.invoicePrefix?.trim() || 'INV';
+      const invYear = new Date().getFullYear();
+      const invNumber = `${invPrefix}-${invYear}-${String(101 + existingInvoices.length).padStart(4, '0')}`;
       const invId = uid('inv');
       linkedInvoiceId = invId;
 
-      const [orderParty] = await tx
-        .select({ preferredCurrency: parties.preferredCurrency })
-        .from(parties)
-        .where(
-          and(eq(parties.workspaceId, workspaceId), eq(parties.id, order.partyId)),
-        )
-        .limit(1);
       const fxSnap = await getWorkspaceFxRates(workspaceId);
       const invCurrency: CurrencyCode = isSupportedCurrency(orderParty?.preferredCurrency)
         ? orderParty.preferredCurrency
@@ -3279,6 +3335,12 @@ export async function confirmOrderTransactional(
           ? ws.currency
           : 'USD';
       const invFxRateMicros = rateToMicros(fxSnap.rates[invCurrency] ?? 1);
+      const nowInv = new Date();
+      const paymentTermsDays =
+        typeof ws.defaultPaymentTermsDays === 'number' && ws.defaultPaymentTermsDays >= 0
+          ? ws.defaultPaymentTermsDays
+          : 15;
+      const dueDate = new Date(nowInv.getTime() + paymentTermsDays * 86400_000);
 
       await tx.insert(invoices).values({
         id: invId,
@@ -3295,6 +3357,12 @@ export async function confirmOrderTransactional(
         currencyCode: invCurrency,
         fxRateMicros: invFxRateMicros,
         fxGainLossCents: 0,
+        taxTreatment: taxResolution.treatment,
+        taxExemptNote: taxResolution.legalNoteEn,
+        customerTaxId: orderParty?.taxId ?? null,
+        customerCountryCode: orderParty?.taxCountryCode ?? null,
+        issuedAt: nowInv,
+        dueDate,
       });
 
       const entryId = uid('jrn');
@@ -3306,7 +3374,7 @@ export async function confirmOrderTransactional(
         descriptionEn: `Revenue & tax recognition for ${order.number}`,
       });
 
-      await tx.insert(journalLines).values([
+      const orderJournalLines: Array<typeof journalLines.$inferInsert> = [
         {
           id: uid('jln'),
           workspaceId,
@@ -3327,7 +3395,9 @@ export async function confirmOrderTransactional(
           debitCents: 0,
           creditCents: order.subtotalCents,
         },
-        {
+      ];
+      if (taxCents > 0) {
+        orderJournalLines.push({
           id: uid('jln'),
           workspaceId,
           entryId,
@@ -3336,8 +3406,9 @@ export async function confirmOrderTransactional(
           accountNameEn: 'Tax / VAT Payable',
           debitCents: 0,
           creditCents: taxCents,
-        },
-      ]);
+        });
+      }
+      await tx.insert(journalLines).values(orderJournalLines);
 
       await bumpRule(
         'aut_3',
@@ -4035,6 +4106,12 @@ export async function restockCatalogItem(
       .where(eq(warehouses.workspaceId, workspaceId));
     let targetWhId = whList.find((w) => w.isDefault)?.id ?? whList[0]?.id;
     if (!targetWhId) {
+      const [wsLoc] = await tx
+        .select({ countryCode: workspaces.countryCode })
+        .from(workspaces)
+        .where(eq(workspaces.id, workspaceId))
+        .limit(1);
+      const cp = getCountryProfile(wsLoc?.countryCode);
       targetWhId = uid('wh');
       await tx.insert(warehouses).values({
         id: targetWhId,
@@ -4042,8 +4119,8 @@ export async function restockCatalogItem(
         code: 'WH-MAIN',
         nameFa: 'انبار مرکزی',
         nameEn: 'Main Warehouse',
-        cityFa: 'تهران',
-        cityEn: 'Tehran',
+        cityFa: cp.defaultCityFa,
+        cityEn: cp.defaultCityEn,
         address: null,
         isDefault: true,
         status: 'active',
@@ -4499,6 +4576,12 @@ export async function createCatalogItemRecord(
           .where(eq(warehouses.workspaceId, workspaceId));
         targetWhId = whList.find((w) => w.isDefault)?.id ?? whList[0]?.id;
         if (!targetWhId) {
+          const [wsLoc] = await tx
+            .select({ countryCode: workspaces.countryCode })
+            .from(workspaces)
+            .where(eq(workspaces.id, workspaceId))
+            .limit(1);
+          const cp = getCountryProfile(wsLoc?.countryCode);
           targetWhId = uid('wh');
           await tx.insert(warehouses).values({
             id: targetWhId,
@@ -4506,8 +4589,8 @@ export async function createCatalogItemRecord(
             code: 'WH-MAIN',
             nameFa: 'انبار مرکزی',
             nameEn: 'Main Warehouse',
-            cityFa: 'تهران',
-            cityEn: 'Tehran',
+            cityFa: cp.defaultCityFa,
+            cityEn: cp.defaultCityEn,
             address: null,
             isDefault: true,
             status: 'active',

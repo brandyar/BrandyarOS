@@ -9,9 +9,15 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { SUPPORTED_CURRENCIES } from '../../lib/countries';
+import { COUNTRY_PROFILES, SUPPORTED_CURRENCIES } from '../../lib/countries';
 import { formatDate, formatMoney, pickText } from '../../lib/format';
 import { t, tNoteKind, tPartySource } from '../../lib/i18n';
+import {
+  getTaxTreatmentLabel,
+  resolveInternationalTax,
+  validateTaxIdFormat,
+  type TaxExemptReason,
+} from '../../lib/internationalTax';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type {
   CurrencyCode,
@@ -112,9 +118,45 @@ export function PartyProfileDrawer({
   const [newPhoneRole, setNewPhoneRole] = useState('');
   const [newPhonePerson, setNewPhonePerson] = useState('');
 
+  // International Tax ID draft (saved on blur / Enter)
+  const [taxIdDraft, setTaxIdDraft] = useState(party.taxId ?? '');
+
   useEffect(() => {
     setSelectedPhoneId(partyPhones[0]?.id ?? '');
-  }, [party.id, partyPhones]);
+    setTaxIdDraft(party.taxId ?? '');
+  }, [party.id, party.taxId, partyPhones]);
+
+  const taxPreview = useMemo(
+    () =>
+      resolveInternationalTax({
+        workspaceCountryCode: state.config.countryCode,
+        workspaceDefaultTaxRateBps:
+          state.config.defaultTaxRateBps ??
+          (state.config.countryPack === 'pack-ir-essentials' ? 1000 : 850),
+        partyTaxId: taxIdDraft,
+        partyCountryCode: party.taxCountryCode,
+        partyTaxExemptReason: party.taxExemptReason,
+      }),
+    [
+      state.config.countryCode,
+      state.config.defaultTaxRateBps,
+      taxIdDraft,
+      party.taxCountryCode,
+      party.taxExemptReason,
+    ],
+  );
+
+  const taxIdValidation = useMemo(
+    () => validateTaxIdFormat(taxIdDraft, party.taxCountryCode),
+    [taxIdDraft, party.taxCountryCode],
+  );
+
+  const commitTaxId = () => {
+    if (!canWrite) return;
+    const normalized = taxIdDraft.trim().toUpperCase();
+    if (normalized === (party.taxId ?? '')) return;
+    updatePartyProfile(party.id, { taxId: normalized || null });
+  };
 
   const roleLabel = (r: PartyRole) => {
     if (r === 'lead') return t(locale, 'roleLead');
@@ -581,6 +623,141 @@ export function PartyProfileDrawer({
                 : '—'}
             </div>
           </div>
+        </div>
+
+        {/* International Tax & VAT Profile (EU VAT / UAE TRN / KSA ZATCA / Reverse Charge) */}
+        <div className="p-4 bg-[#f5f5f7] rounded-[14px] space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-[12.5px] font-semibold text-[#1d1d1f]">
+              {locale === 'fa'
+                ? 'پروفایل مالیاتی بین‌المللی (VAT / TRN / Reverse Charge)'
+                : 'International Tax & VAT Profile'}
+            </div>
+            <div
+              className={`text-[11.5px] font-medium ${
+                taxPreview.treatment === 'standard'
+                  ? 'text-[#6e6e73]'
+                  : 'text-[#0066cc]'
+              }`}
+            >
+              {getTaxTreatmentLabel(taxPreview.treatment, locale)}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label className="block text-[11px] text-[#6e6e73] mb-1">
+                {locale === 'fa' ? 'کشور مالیاتی' : 'Tax Country'}
+              </label>
+              {canWrite ? (
+                <select
+                  aria-label={locale === 'fa' ? 'کشور مالیاتی' : 'Tax Country'}
+                  value={party.taxCountryCode ?? ''}
+                  onChange={(e) =>
+                    updatePartyProfile(party.id, {
+                      taxCountryCode: e.target.value || null,
+                    })
+                  }
+                  className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-[10px] text-[#1d1d1f] focus:outline-none focus:border-[#0071e3]"
+                >
+                  <option value="">
+                    {locale === 'fa' ? 'پیش‌فرض سازمان' : 'Workspace Default'}
+                  </option>
+                  {COUNTRY_PROFILES.map((cp) => (
+                    <option key={cp.code} value={cp.code}>
+                      {cp.code} — {locale === 'fa' ? cp.nameFa : cp.nameEn}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <div className="text-[13px] font-medium text-[#1d1d1f]">
+                  {party.taxCountryCode || state.config.countryCode}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-[11px] text-[#6e6e73] mb-1">
+                {locale === 'fa' ? 'شناسه مالیاتی / VAT / TRN' : 'VAT / TRN / EIN ID'}
+              </label>
+              {canWrite ? (
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={taxIdDraft}
+                  onChange={(e) => setTaxIdDraft(e.target.value)}
+                  onBlur={commitTaxId}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      commitTaxId();
+                    }
+                  }}
+                  placeholder="DE123456789"
+                  className={`w-full px-3 py-1.5 text-[12.5px] font-mono bg-white border rounded-[10px] text-[#1d1d1f] focus:outline-none ${
+                    taxIdDraft.trim() && !taxIdValidation.valid
+                      ? 'border-amber-500 focus:border-amber-600'
+                      : 'border-[#d2d2d7] focus:border-[#0071e3]'
+                  }`}
+                />
+              ) : (
+                <div className="text-[13px] font-mono font-medium text-[#1d1d1f]" dir="ltr">
+                  {party.taxId || '—'}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-[11px] text-[#6e6e73] mb-1">
+                {locale === 'fa' ? 'قانون مالیات فاکتور' : 'Tax Rule'}
+              </label>
+              {canWrite ? (
+                <select
+                  aria-label={locale === 'fa' ? 'قانون مالیات فاکتور' : 'Tax Rule'}
+                  value={party.taxExemptReason ?? 'none'}
+                  onChange={(e) =>
+                    updatePartyProfile(party.id, {
+                      taxExemptReason: e.target.value as TaxExemptReason,
+                    })
+                  }
+                  className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-[10px] text-[#1d1d1f] focus:outline-none focus:border-[#0071e3]"
+                >
+                  <option value="none">
+                    {locale === 'fa'
+                      ? 'خودکار (استاندارد / Reverse Charge اروپا)'
+                      : 'Auto (Standard / EU Reverse Charge)'}
+                  </option>
+                  <option value="eu_reverse_charge">
+                    {locale === 'fa'
+                      ? 'مالیات معکوس اروپا (۰٪)'
+                      : 'EU Reverse Charge (0%)'}
+                  </option>
+                  <option value="export_zero_rated">
+                    {locale === 'fa'
+                      ? 'صادرات با نرخ صفر (۰٪)'
+                      : 'Zero-Rated Export (0%)'}
+                  </option>
+                  <option value="tax_exempt_org">
+                    {locale === 'fa'
+                      ? 'معاف از مالیات (۰٪)'
+                      : 'Tax-Exempt Organization (0%)'}
+                  </option>
+                </select>
+              ) : (
+                <div className="text-[13px] font-medium text-[#1d1d1f]">
+                  {getTaxTreatmentLabel(taxPreview.treatment, locale)}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {taxIdDraft.trim() && !taxIdValidation.valid && (
+            <div className="text-[11.5px] text-amber-700">
+              {locale === 'fa'
+                ? taxIdValidation.expectedHintFa
+                : taxIdValidation.expectedHintEn}
+            </div>
+          )}
         </div>
 
         {/* Drawer Segmented Tabs */}

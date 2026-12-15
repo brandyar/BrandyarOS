@@ -4,6 +4,7 @@ import {
   COUNTRY_PROFILES,
   getCountryProfile,
   ONBOARDING_MODULES,
+  TEAM_SIZE_OPTIONS,
   type OnboardingBusinessTemplateId,
 } from '../lib/countries';
 import type { Locale, ModuleId } from '../types/os';
@@ -16,6 +17,10 @@ interface OnboardingSetupFieldsProps {
   onBusinessTemplateChange: (tpl: OnboardingBusinessTemplateId) => void;
   selectedModules: ModuleId[];
   onSelectedModulesChange: (mods: ModuleId[]) => void;
+  teamSize?: string;
+  onTeamSizeChange?: (size: string) => void;
+  businessTaxId?: string;
+  onBusinessTaxIdChange?: (taxId: string) => void;
   compact?: boolean;
 }
 
@@ -27,6 +32,10 @@ export function OnboardingSetupFields({
   onBusinessTemplateChange,
   selectedModules,
   onSelectedModulesChange,
+  teamSize,
+  onTeamSizeChange,
+  businessTaxId,
+  onBusinessTaxIdChange,
   compact = false,
 }: OnboardingSetupFieldsProps) {
   const isFa = locale === 'fa';
@@ -104,6 +113,55 @@ export function OnboardingSetupFields({
           </span>
         </div>
       </div>
+
+      {/* 1b. Optional Team Size & Tax ID */}
+      {(onTeamSizeChange || onBusinessTaxIdChange) && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {onTeamSizeChange && (
+            <div className="space-y-1">
+              <label className="block text-[12px] font-medium text-[#1d1d1f]">
+                {isFa ? 'اندازه تیم (اختیاری)' : 'Team Size (optional)'}
+              </label>
+              <select
+                value={teamSize || '1-5'}
+                onChange={(e) => onTeamSizeChange(e.target.value)}
+                className="w-full h-9 px-3 text-[12.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[11px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+              >
+                {TEAM_SIZE_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {isFa ? opt.labelFa : opt.labelEn}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {onBusinessTaxIdChange && (
+            <div className="space-y-1">
+              <label className="block text-[12px] font-medium text-[#1d1d1f]">
+                {isFa
+                  ? `${selectedCountry.taxIdLabelFa} (اختیاری)`
+                  : `${selectedCountry.taxIdLabelEn} (optional)`}
+              </label>
+              <input
+                type="text"
+                dir="ltr"
+                value={businessTaxId ?? ''}
+                onChange={(e) => onBusinessTaxIdChange(e.target.value)}
+                placeholder={
+                  selectedCountry.code === 'DE'
+                    ? 'DE123456789'
+                    : selectedCountry.code === 'AE'
+                      ? '100000000000003'
+                      : selectedCountry.code === 'GB'
+                        ? 'GB123456789'
+                        : 'TAX / VAT ID'
+                }
+                className="w-full h-9 px-3 text-[12.5px] font-mono text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[11px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 2. Business Type & Starting Modules */}
       <div className="space-y-2">

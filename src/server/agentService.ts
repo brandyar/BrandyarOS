@@ -27,6 +27,7 @@ import { hasEffectivePermission } from './rbac.ts';
 import { getTreasuryOverview } from './treasuryService.ts';
 import { createOrderRecord, createPartyRecord } from './workspaceService.ts';
 import { DEFAULT_FX_RATES, getWorkspaceFxRates } from './fxService.ts';
+import { getRuntimeEdition, type RuntimeEdition } from './edition.ts';
 
 const AGENT_MODEL = 'gemini-4-hydrogen';
 const MAX_TOOL_ROUNDS = 6;
@@ -612,6 +613,7 @@ function isAgentToolPermitted(
 
 export async function getAgentCapabilitiesForUser(auth: AuthContext): Promise<{
   configured: boolean;
+  edition: RuntimeEdition;
   model: string;
   enabledTools: Array<{
     name: string;
@@ -626,6 +628,7 @@ export async function getAgentCapabilitiesForUser(auth: AuthContext): Promise<{
   );
   return {
     configured: isAgentConfigured(),
+    edition: getRuntimeEdition(),
     model: AGENT_MODEL,
     enabledTools: permitted.map((tool) => ({
       name: tool.name,

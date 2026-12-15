@@ -208,6 +208,18 @@ const updatePartySchema = z.object({
     .enum(['USD', 'EUR', 'GBP', 'AED', 'SAR', 'TRY', 'CAD', 'AUD', 'IRT'])
     .nullable()
     .optional(),
+  taxId: z.string().trim().max(60).nullable().optional(),
+  taxCountryCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^([A-Z]{2,8})?$/)
+    .nullable()
+    .optional(),
+  taxExemptReason: z
+    .enum(['none', 'eu_reverse_charge', 'export_zero_rated', 'tax_exempt_org'])
+    .nullable()
+    .optional(),
 });
 
 const inlineNewPartySchema = z.object({

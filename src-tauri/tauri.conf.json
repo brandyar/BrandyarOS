@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Brandyar",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "identifier": "com.brandyar.desktop",
   "build": {
     "beforeDevCommand": "npm run dev:desktop",
@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "برندیار — سیستم یکپارچه کسب‌وکار",
+        "title": "Brandyar — Business OS",
         "width": 1380,
         "height": 860,
         "minWidth": 1024,

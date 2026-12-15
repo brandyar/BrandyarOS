@@ -69,6 +69,7 @@ export const users = pgTable('users', {
   registeredVia: text('registered_via').notNull().default('web'), // 'web' | 'desktop_offline' | 'desktop_online' | 'admin'
   lastDesktopSyncAt: timestamp('last_desktop_sync_at', { withTimezone: true }),
   subscriptionNotes: text('subscription_notes'),
+  stripeCustomerId: text('stripe_customer_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
@@ -88,6 +89,7 @@ export const organizations = pgTable('organizations', {
   ownerUserId: text('owner_user_id').references(() => users.id, {
     onDelete: 'set null',
   }),
+  stripeCustomerId: text('stripe_customer_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
@@ -311,6 +313,9 @@ export const parties = pgTable(
     leadScore: integer('lead_score').notNull().default(50),
     nextFollowUpAt: timestamp('next_follow_up_at', { withTimezone: true }),
     preferredCurrency: text('preferred_currency'),
+    taxId: text('tax_id'),
+    taxCountryCode: text('tax_country_code'),
+    taxExemptReason: text('tax_exempt_reason'),
     lifetimeValueCents: bigint('lifetime_value_cents', { mode: 'number' })
       .notNull()
       .default(0),
@@ -776,6 +781,10 @@ export const financeQuotes = pgTable(
     taxRateBps: integer('tax_rate_bps').notNull(),
     taxCents: bigint('tax_cents', { mode: 'number' }).notNull(),
     totalCents: bigint('total_cents', { mode: 'number' }).notNull(),
+    taxTreatment: text('tax_treatment'),
+    taxExemptNote: text('tax_exempt_note'),
+    customerTaxId: text('customer_tax_id'),
+    customerCountryCode: text('customer_country_code'),
     validUntil: timestamp('valid_until', { withTimezone: true }).notNull(),
     notes: text('notes'),
     linkedInvoiceId: text('linked_invoice_id'),
@@ -816,6 +825,10 @@ export const invoices = pgTable(
     fxGainLossCents: bigint('fx_gain_loss_cents', { mode: 'number' })
       .notNull()
       .default(0),
+    taxTreatment: text('tax_treatment'),
+    taxExemptNote: text('tax_exempt_note'),
+    customerTaxId: text('customer_tax_id'),
+    customerCountryCode: text('customer_country_code'),
     countryPack: text('country_pack').notNull(),
     issuedAt: timestamp('issued_at', { withTimezone: true }).defaultNow().notNull(),
     dueDate: timestamp('due_date', { withTimezone: true }),
@@ -1947,6 +1960,10 @@ export const treasuryTransactions = pgTable(
     ),
     direction: text('direction').notNull().default('inflow'), // 'inflow' | 'outflow' | 'transfer'
     amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    sourceCurrency: text('source_currency'),
+    targetCurrency: text('target_currency'),
+    fxRateMicros: bigint('fx_rate_micros', { mode: 'number' }),
+    targetAmountCents: bigint('target_amount_cents', { mode: 'number' }),
     reference: text('reference').notNull(),
     description: text('description').notNull(),
     partyId: text('party_id').references(() => parties.id, {
@@ -2162,5 +2179,39 @@ export const workspaceFxRates = pgTable(
     ),
   ],
 );
+
+export const invoicePaymentLinks = pgTable(
+  'invoice_payment_links',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    invoiceId: text('invoice_id')
+      .notNull()
+      .references(() => invoices.id, { onDelete: 'cascade' }),
+    token: text('token').notNull(),
+    provider: text('provider').notNull().default('stripe'), // 'stripe' | 'paypal'
+    currencyCode: text('currency_code').notNull().default('USD'),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(), // USD cents equivalent
+    billedAmountMinor: bigint('billed_amount_minor', { mode: 'number' }).notNull(), // minor units in currencyCode
+    feeCents: bigint('fee_cents', { mode: 'number' }).notNull().default(0),
+    status: text('status').notNull().default('active'), // 'active' | 'pending' | 'paid' | 'expired' | 'cancelled'
+    gatewaySessionId: text('gateway_session_id'),
+    gatewayPaymentUrl: text('gateway_payment_url'),
+    refId: text('ref_id'),
+    sandbox: boolean('sandbox').notNull().default(true),
+    paidAt: timestamp('paid_at', { withTimezone: true }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    createdByName: text('created_by_name').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_inv_pay_links_ws').on(table.workspaceId),
+    index('idx_inv_pay_links_inv').on(table.invoiceId),
+    uniqueIndex('uq_inv_pay_links_token').on(table.token),
+  ],
+);
+
 
 

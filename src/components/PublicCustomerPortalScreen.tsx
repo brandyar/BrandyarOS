@@ -3,6 +3,7 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
+  CreditCard,
   FileSignature,
   FileText,
   FolderOpen,
@@ -535,6 +536,16 @@ export function PublicCustomerPortalScreen({
                                 : t(locale, 'paid')}
                             </div>
                           </div>
+                          {remaining > 0 && inv.paymentUrl && (
+                            <a
+                              href={inv.paymentUrl}
+                              className="h-9 px-4 rounded-full text-white text-[12px] font-medium inline-flex items-center gap-1.5 transition-opacity hover:opacity-90"
+                              style={{ backgroundColor: accent }}
+                            >
+                              <CreditCard className="w-3.5 h-3.5" />
+                              <span>{locale === 'fa' ? 'پرداخت آنلاین' : 'Pay Now'}</span>
+                            </a>
+                          )}
                           <button
                             type="button"
                             onClick={() => handlePrintInvoice(inv.id)}

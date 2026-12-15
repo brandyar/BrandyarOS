@@ -75,6 +75,7 @@ import type {
 } from '../types/os.ts';
 import type { AuthContext } from './auth.ts';
 import { submitPublicLeadForm } from './growthAndOpsService.ts';
+import { ensurePaymentLinkTokenForPortalInvoice } from './invoicePaymentLinkService.ts';
 import { notifyWorkspaceMembers } from './notificationsService.ts';
 import {
   decryptGatewaySecret,
@@ -3407,6 +3408,28 @@ export async function getPublicCustomerPortalByToken(
     milestonesByContract.set(m.contractId, list);
   }
 
+  const invoicePayTokenEntries = await Promise.all(
+    invoiceRows.map(async (inv) => {
+      const remainingCents = Math.max(
+        0,
+        inv.totalCents - (inv.creditedCents ?? 0) - inv.paidCents,
+      );
+      if (inv.status === 'paid' || remainingCents <= 0) {
+        return [inv.id, null] as const;
+      }
+      const payToken = await ensurePaymentLinkTokenForPortalInvoice(
+        tok.workspaceId,
+        inv.id,
+      ).catch(() => null);
+      return [inv.id, payToken] as const;
+    }),
+  );
+  const invoicePayUrlMap = new Map(
+    invoicePayTokenEntries
+      .filter((entry): entry is readonly [string, string] => Boolean(entry[1]))
+      .map(([id, token]) => [id, `/?payInvoice=${encodeURIComponent(token)}`]),
+  );
+
   const store = storeRows[0];
 
   return {
@@ -3451,10 +3474,12 @@ export async function getPublicCustomerPortalByToken(
       id: inv.id,
       number: inv.number,
       status: inv.status as InvoiceStatus,
+      currencyCode: (inv.currencyCode as CurrencyCode) || (ws.currency as CurrencyCode),
       subtotalUsd: fromCents(inv.subtotalCents),
       taxUsd: fromCents(inv.taxCents),
       totalUsd: fromCents(inv.totalCents),
       paidUsd: fromCents(inv.paidCents),
+      paymentUrl: invoicePayUrlMap.get(inv.id),
       issuedAt: inv.issuedAt.toISOString(),
       dueDate: (inv.dueDate ?? inv.issuedAt).toISOString(),
       lines: [],

@@ -453,3 +453,97 @@ export function resolveOnboardingModules(
     businessMode: tpl.businessMode,
   };
 }
+
+export const TEAM_SIZE_OPTIONS = [
+  { id: '1-5', labelFa: '۱ تا ۵ نفر', labelEn: '1–5 people' },
+  { id: '6-20', labelFa: '۶ تا ۲۰ نفر', labelEn: '6–20 people' },
+  { id: '21-100', labelFa: '۲۱ تا ۱۰۰ نفر', labelEn: '21–100 people' },
+  { id: '100+', labelFa: 'بیش از ۱۰۰ نفر', labelEn: '100+ people' },
+] as const;
+
+const TIMEZONE_TO_COUNTRY: Record<string, string> = {
+  'Asia/Tehran': 'IR',
+  'Asia/Dubai': 'AE',
+  'Europe/Istanbul': 'TR',
+  'Asia/Riyadh': 'SA',
+  'Europe/Berlin': 'DE',
+  'Europe/London': 'GB',
+  'America/New_York': 'US',
+  'America/Chicago': 'US',
+  'America/Denver': 'US',
+  'America/Los_Angeles': 'US',
+  'America/Toronto': 'CA',
+  'America/Vancouver': 'CA',
+  'Europe/Paris': 'FR',
+  'Europe/Amsterdam': 'NL',
+  'Australia/Sydney': 'AU',
+  'Australia/Melbourne': 'AU',
+  'Asia/Qatar': 'QA',
+  'Asia/Muscat': 'OM',
+  'Asia/Baghdad': 'IQ',
+  'Asia/Singapore': 'SG',
+};
+
+export function detectBrowserRegionAndLocale(): {
+  locale: 'fa' | 'en';
+  countryCode: string;
+} {
+  try {
+    if (typeof window !== 'undefined') {
+      const urlLang = new URLSearchParams(window.location.search)
+        .get('lang')
+        ?.trim()
+        .toLowerCase();
+      if (urlLang === 'fa' || urlLang?.startsWith('fa-')) {
+        return { locale: 'fa', countryCode: 'IR' };
+      }
+      if (urlLang === 'en' || urlLang?.startsWith('en-')) {
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+        const tzCountry = TIMEZONE_TO_COUNTRY[tz];
+        return {
+          locale: 'en',
+          countryCode: tzCountry && tzCountry !== 'IR' ? tzCountry : 'US',
+        };
+      }
+
+      const saved = window.localStorage.getItem('brandyar_auth_locale')?.trim().toLowerCase();
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+      const tzCountry = TIMEZONE_TO_COUNTRY[tz];
+
+      if (saved === 'fa') {
+        return { locale: 'fa', countryCode: tzCountry || 'IR' };
+      }
+      if (saved) {
+        return {
+          locale: 'en',
+          countryCode: tzCountry && tzCountry !== 'IR' ? tzCountry : 'US',
+        };
+      }
+
+      const langs =
+        navigator.languages && navigator.languages.length > 0
+          ? navigator.languages
+          : [navigator.language || 'en'];
+      const primary = (langs[0] || '').toLowerCase();
+      const hasPersian = langs.some((l) => l.toLowerCase().startsWith('fa'));
+
+      if (primary.startsWith('fa') || tz === 'Asia/Tehran') {
+        return { locale: hasPersian || tz === 'Asia/Tehran' ? 'fa' : 'en', countryCode: 'IR' };
+      }
+      if (tzCountry) {
+        return { locale: 'en', countryCode: tzCountry };
+      }
+      const regionMatch = primary.match(/[-_]([a-z]{2})$/);
+      if (regionMatch) {
+        const candidate = regionMatch[1].toUpperCase();
+        if (VALID_COUNTRY_CODES.has(candidate)) {
+          return { locale: 'en', countryCode: candidate };
+        }
+      }
+    }
+  } catch {
+    // Fallback cleanly to English / US when browser APIs are unavailable
+  }
+  return { locale: 'en', countryCode: 'US' };
+}
+

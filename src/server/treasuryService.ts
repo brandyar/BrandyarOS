@@ -16,7 +16,14 @@ import {
   treasuryTransactions,
   workspaces,
 } from '../db/schema.ts';
+import type { CurrencyCode } from '../types/os.ts';
 import type { AuthContext } from './auth.ts';
+import {
+  getWorkspaceFxRates,
+  isSupportedCurrency,
+  microsToRate,
+  rateToMicros,
+} from './fxService.ts';
 import { recordAuditLog } from './platformService.ts';
 
 export type TreasuryAccountKind = 'bank' | 'cash' | 'pos' | 'petty_cash';
@@ -193,7 +200,8 @@ async function ensureDefaultTreasuryAccounts(workspaceId: string) {
 
 export async function getTreasuryOverview(workspaceId: string) {
   const accounts = await ensureDefaultTreasuryAccounts(workspaceId);
-  const [txRows, checkRows, partyRows, invRows] = await Promise.all([
+  const [fxSnap, txRows, checkRows, partyRows, invRows] = await Promise.all([
+    getWorkspaceFxRates(workspaceId),
     db
       .select()
       .from(treasuryTransactions)
@@ -229,11 +237,40 @@ export async function getTreasuryOverview(workspaceId: string) {
   const accountMap = new Map(accounts.map((a) => [a.id, a.name]));
   const invMap = new Map(invRows.map((i) => [i.id, i.number]));
 
+  const toNativeBalance = (usdCents: number, currency: string): number => {
+    const cur: CurrencyCode = isSupportedCurrency(currency) ? currency : 'USD';
+    const rate = fxSnap.rates[cur] ?? 1;
+    const raw = fromCents(usdCents) * rate;
+    return cur === 'IRT' ? Math.round(raw) : Number(raw.toFixed(2));
+  };
+
   const activeAccounts = accounts.filter((a) => a.status === 'active');
   const totalLiquidityCents = activeAccounts.reduce(
     (sum, a) => sum + a.currentBalanceCents,
     0,
   );
+  const breakdownMap = new Map<
+    string,
+    { currency: string; accountCount: number; totalUsd: number; nativeBalance: number }
+  >();
+  for (const a of activeAccounts) {
+    const cur = (a.currency || 'USD').toUpperCase();
+    const entry = breakdownMap.get(cur) ?? {
+      currency: cur,
+      accountCount: 0,
+      totalUsd: 0,
+      nativeBalance: 0,
+    };
+    entry.accountCount += 1;
+    entry.totalUsd = Number((entry.totalUsd + fromCents(a.currentBalanceCents)).toFixed(2));
+    entry.nativeBalance = Number(
+      (entry.nativeBalance + toNativeBalance(a.currentBalanceCents, cur)).toFixed(
+        cur === 'IRT' ? 0 : 2,
+      ),
+    );
+    breakdownMap.set(cur, entry);
+  }
+
   const unreconciledCount = txRows.filter((t) => !t.reconciled).length;
   const totalInflowCents = txRows
     .filter((t) => t.direction === 'inflow')
@@ -279,6 +316,7 @@ export async function getTreasuryOverview(workspaceId: string) {
       dueSoonCount,
       overdueCount,
       bouncedCount,
+      currencyBreakdown: Array.from(breakdownMap.values()),
     },
     accounts: accounts.map((a) => ({
       id: a.id,
@@ -291,6 +329,7 @@ export async function getTreasuryOverview(workspaceId: string) {
       ledgerAccountCode: a.ledgerAccountCode,
       openingBalanceUsd: fromCents(a.openingBalanceCents),
       currentBalanceUsd: fromCents(a.currentBalanceCents),
+      nativeBalance: toNativeBalance(a.currentBalanceCents, a.currency),
       currency: a.currency,
       isDefault: a.isDefault,
       status: a.status as 'active' | 'archived',
@@ -307,6 +346,13 @@ export async function getTreasuryOverview(workspaceId: string) {
         : null,
       direction: t.direction as TreasuryTxDirection,
       amountUsd: fromCents(t.amountCents),
+      sourceCurrency: t.sourceCurrency ?? null,
+      targetCurrency: t.targetCurrency ?? null,
+      fxRate: t.fxRateMicros ? microsToRate(t.fxRateMicros) : null,
+      targetAmountUsd:
+        t.targetAmountCents !== null && t.targetAmountCents !== undefined
+          ? fromCents(t.targetAmountCents)
+          : null,
       reference: t.reference,
       description: t.description,
       partyId: t.partyId,
@@ -416,6 +462,7 @@ export async function updateTreasuryAccountRecord(
     accountNumber?: string;
     iban?: string;
     cardNumber?: string;
+    currency?: string;
     status?: 'active' | 'archived';
     notes?: string;
   },
@@ -436,6 +483,11 @@ export async function updateTreasuryAccountRecord(
     throw new Error('Treasury account not found.');
   }
 
+  const nextCurrency =
+    input.currency && isSupportedCurrency(input.currency.trim().toUpperCase())
+      ? input.currency.trim().toUpperCase()
+      : existing.currency;
+
   await db
     .update(treasuryAccounts)
     .set({
@@ -450,6 +502,7 @@ export async function updateTreasuryAccountRecord(
         input.cardNumber !== undefined
           ? input.cardNumber.trim() || null
           : existing.cardNumber,
+      currency: nextCurrency,
       status: input.status ?? existing.status,
       notes: input.notes !== undefined ? input.notes.trim() || null : existing.notes,
     })
@@ -478,6 +531,7 @@ export async function recordTreasuryTransactionTransactional(
     counterpartAccountId?: string | null;
     direction: TreasuryTxDirection;
     amountUsd: number;
+    fxRate?: number;
     reference?: string;
     description: string;
     partyId?: string | null;
@@ -527,6 +581,35 @@ export async function recordTreasuryTransactionTransactional(
       throw new Error('Destination treasury account not found.');
     }
     targetAcc = dest;
+  }
+
+  const fxSnap = await getWorkspaceFxRates(auth.workspaceId);
+  const sourceCurrency: CurrencyCode = isSupportedCurrency(sourceAcc.currency)
+    ? sourceAcc.currency
+    : 'USD';
+  const targetCurrency: CurrencyCode | null = targetAcc
+    ? isSupportedCurrency(targetAcc.currency)
+      ? targetAcc.currency
+      : 'USD'
+    : null;
+
+  let crossRate = 1;
+  let targetAmountCents = amountCents;
+  if (input.direction === 'transfer' && targetAcc && targetCurrency) {
+    const sourceBookRate = fxSnap.rates[sourceCurrency] ?? 1;
+    const targetBookRate = fxSnap.rates[targetCurrency] ?? 1;
+    const bookCrossRate = sourceBookRate > 0 ? targetBookRate / sourceBookRate : 1;
+    crossRate =
+      input.fxRate && Number.isFinite(input.fxRate) && input.fxRate > 0
+        ? input.fxRate
+        : bookCrossRate;
+    if (sourceCurrency !== targetCurrency) {
+      // Source native amount = (amountCents / 100) * sourceBookRate
+      // Target native amount = sourceNative * crossRate
+      // Target USD equivalent = targetNative / targetBookRate
+      const ratio = bookCrossRate > 0 ? crossRate / bookCrossRate : 1;
+      targetAmountCents = Math.max(1, Math.round(amountCents * ratio));
+    }
   }
 
   const txId = uid('trtx');
@@ -618,8 +701,65 @@ export async function recordTreasuryTransactionTransactional(
         .where(eq(treasuryAccounts.id, sourceAcc.id));
       await tx
         .update(treasuryAccounts)
-        .set({ currentBalanceCents: targetAcc.currentBalanceCents + amountCents })
+        .set({ currentBalanceCents: targetAcc.currentBalanceCents + targetAmountCents })
         .where(eq(treasuryAccounts.id, targetAcc.id));
+
+      const fxDiffCents = targetAmountCents - amountCents;
+      if (fxDiffCents !== 0) {
+        journalEntryId = uid('je');
+        await tx.insert(journalEntries).values({
+          id: journalEntryId,
+          workspaceId: auth.workspaceId,
+          reference,
+          descriptionFa: `تبدیل ارز خزانه (${sourceCurrency} → ${targetCurrency}): ${input.description}`,
+          descriptionEn: `Treasury FX transfer (${sourceCurrency} → ${targetCurrency}): ${input.description}`,
+          createdAt: txDate,
+        });
+        const lines: Array<typeof journalLines.$inferInsert> = [
+          {
+            id: uid('jl'),
+            workspaceId: auth.workspaceId,
+            entryId: journalEntryId,
+            accountCode: targetAcc.ledgerAccountCode || '1000',
+            accountNameFa: targetAcc.name,
+            accountNameEn: targetAcc.name,
+            debitCents: targetAmountCents,
+            creditCents: 0,
+          },
+          {
+            id: uid('jl'),
+            workspaceId: auth.workspaceId,
+            entryId: journalEntryId,
+            accountCode: sourceAcc.ledgerAccountCode || '1000',
+            accountNameFa: sourceAcc.name,
+            accountNameEn: sourceAcc.name,
+            debitCents: 0,
+            creditCents: amountCents,
+          },
+          fxDiffCents > 0
+            ? {
+                id: uid('jl'),
+                workspaceId: auth.workspaceId,
+                entryId: journalEntryId,
+                accountCode: '4200',
+                accountNameFa: 'سود تسعیر ارز',
+                accountNameEn: 'Foreign Exchange Gain',
+                debitCents: 0,
+                creditCents: fxDiffCents,
+              }
+            : {
+                id: uid('jl'),
+                workspaceId: auth.workspaceId,
+                entryId: journalEntryId,
+                accountCode: '5900',
+                accountNameFa: 'زیان تسعیر ارز',
+                accountNameEn: 'Foreign Exchange Loss',
+                debitCents: Math.abs(fxDiffCents),
+                creditCents: 0,
+              },
+        ];
+        await tx.insert(journalLines).values(lines);
+      }
     }
 
     await tx.insert(treasuryTransactions).values({
@@ -629,6 +769,11 @@ export async function recordTreasuryTransactionTransactional(
       counterpartAccountId: targetAcc?.id ?? null,
       direction: input.direction,
       amountCents,
+      sourceCurrency,
+      targetCurrency,
+      fxRateMicros:
+        input.direction === 'transfer' && targetAcc ? rateToMicros(crossRate) : null,
+      targetAmountCents: input.direction === 'transfer' && targetAcc ? targetAmountCents : null,
       reference,
       description: input.description.trim(),
       partyId: input.partyId || null,

@@ -1153,6 +1153,9 @@ export async function updatePartyProfileRecord(
     }>;
     email?: string;
     preferredCurrency?: string | null;
+    taxId?: string | null;
+    taxCountryCode?: string | null;
+    taxExemptReason?: string | null;
   },
 ): Promise<WorkspaceState> {
   const [party] = await db
@@ -1197,6 +1200,21 @@ export async function updatePartyProfileRecord(
     updates.preferredCurrency = null;
   } else if (patch.preferredCurrency !== undefined) {
     updates.preferredCurrency = patch.preferredCurrency;
+  }
+  if (patch.taxId === null || patch.taxId === '') {
+    updates.taxId = null;
+  } else if (patch.taxId !== undefined) {
+    updates.taxId = patch.taxId.trim().toUpperCase();
+  }
+  if (patch.taxCountryCode === null || patch.taxCountryCode === '') {
+    updates.taxCountryCode = null;
+  } else if (patch.taxCountryCode !== undefined) {
+    updates.taxCountryCode = patch.taxCountryCode.trim().toUpperCase();
+  }
+  if (patch.taxExemptReason === null || patch.taxExemptReason === '') {
+    updates.taxExemptReason = null;
+  } else if (patch.taxExemptReason !== undefined) {
+    updates.taxExemptReason = patch.taxExemptReason;
   }
 
   if (Object.keys(updates).length > 0) {

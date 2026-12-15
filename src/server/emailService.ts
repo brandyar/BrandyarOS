@@ -758,43 +758,65 @@ function buildBrandedEmailHtml(opts: {
 </html>`;
 }
 
+function resolveIsFa(locale?: string | null): boolean {
+  return (locale || '').trim().toLowerCase() === 'fa';
+}
+
 export async function sendPasswordResetEmail(opts: {
   toEmail: string;
   toName?: string;
   resetUrl: string;
   brandName?: string;
+  locale?: string;
 }): Promise<SendEmailResult> {
-  const brand = opts.brandName?.trim() || 'Brandyar / برندیار';
+  const isFa = resolveIsFa(opts.locale);
+  const brand = stripHeaderBreaks(
+    opts.brandName?.trim() || (isFa ? 'برندیار' : 'Brandyar'),
+  );
   const greetingName = opts.toName?.trim() || opts.toEmail;
 
   const html = buildBrandedEmailHtml({
-    dir: 'rtl',
+    dir: isFa ? 'rtl' : 'ltr',
     brandName: brand,
-    heading: 'بازیابی رمز عبور / Password Reset',
-    bodyLines: [
-      `سلام ${greetingName}، درخواست بازیابی رمز عبور برای حساب شما ثبت شده است.`,
-      'برای تنظیم رمز عبور جدید، روی دکمه زیر کلیک کنید (این لینک تا ۲ ساعت معتبر است).',
-      'If you requested a password reset, click the button below to choose a new password.',
-    ],
-    ctaLabel: 'تنظیم رمز عبور جدید · Reset Password',
+    heading: isFa ? 'بازیابی رمز عبور' : 'Reset Your Password',
+    bodyLines: isFa
+      ? [
+          `سلام ${greetingName}، درخواست بازیابی رمز عبور برای حساب شما ثبت شده است.`,
+          'برای تنظیم رمز عبور جدید، روی دکمه زیر کلیک کنید (این لینک تا ۲ ساعت معتبر است).',
+        ]
+      : [
+          `Hi ${greetingName}, we received a request to reset your password.`,
+          'Click the button below to choose a new password. This link expires in 2 hours.',
+        ],
+    ctaLabel: isFa ? 'تنظیم رمز عبور جدید' : 'Reset Password',
     ctaUrl: opts.resetUrl,
-    footerNote:
-      'اگر این درخواست توسط شما ثبت نشده است، این ایمیل را نادیده بگیرید. · If you did not request this, you can safely ignore this email.',
+    footerNote: isFa
+      ? 'اگر این درخواست توسط شما ثبت نشده است، این ایمیل را نادیده بگیرید.'
+      : 'If you did not request a password reset, you can safely ignore this email.',
   });
 
-  const text = [
-    `${brand} — بازیابی رمز عبور / Password Reset`,
-    '',
-    `برای تنظیم رمز عبور جدید وارد لینک زیر شوید (معتبر تا ۲ ساعت):`,
-    opts.resetUrl,
-    '',
-    'If you did not request this password reset, please ignore this message.',
-  ].join('\n');
+  const text = isFa
+    ? [
+        `${brand} — بازیابی رمز عبور`,
+        '',
+        'برای تنظیم رمز عبور جدید وارد لینک زیر شوید (معتبر تا ۲ ساعت):',
+        opts.resetUrl,
+        '',
+        'اگر این درخواست توسط شما ثبت نشده است، این پیام را نادیده بگیرید.',
+      ].join('\n')
+    : [
+        `${brand} — Reset Your Password`,
+        '',
+        'Open the link below to set a new password (expires in 2 hours):',
+        opts.resetUrl,
+        '',
+        'If you did not request this password reset, please ignore this email.',
+      ].join('\n');
 
   return sendTransactionalEmail({
     toEmail: opts.toEmail,
     toName: opts.toName,
-    subject: `${brand} — بازیابی رمز عبور | Password Reset`,
+    subject: isFa ? `${brand} — بازیابی رمز عبور` : `${brand} — Reset Your Password`,
     text,
     html,
   });
@@ -807,34 +829,305 @@ export async function sendWorkspaceInviteEmail(opts: {
   roleLabel: string;
   inviteUrl: string;
   brandName?: string;
+  locale?: string;
 }): Promise<SendEmailResult> {
-  const brand = opts.brandName?.trim() || 'Brandyar / برندیار';
+  const isFa = resolveIsFa(opts.locale);
+  const brand = stripHeaderBreaks(
+    opts.brandName?.trim() || (isFa ? 'برندیار' : 'Brandyar'),
+  );
+  const cleanWorkspace = stripHeaderBreaks(opts.workspaceName);
 
   const html = buildBrandedEmailHtml({
-    dir: 'rtl',
+    dir: isFa ? 'rtl' : 'ltr',
     brandName: brand,
-    heading: `دعوت به فضای کاری ${opts.workspaceName}`,
-    bodyLines: [
-      `${opts.inviterName} شما را با نقش «${opts.roleLabel}» به فضای کاری «${opts.workspaceName}» دعوت کرده است.`,
-      'برای پذیرش دعوت‌نامه و ورود به حساب خود، روی دکمه زیر کلیک کنید (این دعوت‌نامه تا ۷ روز معتبر است).',
-      `${opts.inviterName} invited you to join "${opts.workspaceName}" as ${opts.roleLabel}.`,
-    ],
-    ctaLabel: 'پذیرش دعوت‌نامه · Accept Invitation',
+    heading: isFa
+      ? `دعوت به فضای کاری ${opts.workspaceName}`
+      : `You're invited to ${opts.workspaceName}`,
+    bodyLines: isFa
+      ? [
+          `${opts.inviterName} شما را با نقش «${opts.roleLabel}» به فضای کاری «${opts.workspaceName}» دعوت کرده است.`,
+          'برای پذیرش دعوت‌نامه و ورود به حساب خود، روی دکمه زیر کلیک کنید (این دعوت‌نامه تا ۷ روز معتبر است).',
+        ]
+      : [
+          `${opts.inviterName} invited you to join "${opts.workspaceName}" as ${opts.roleLabel}.`,
+          'Click the button below to accept your invitation and set up access. This link expires in 7 days.',
+        ],
+    ctaLabel: isFa ? 'پذیرش دعوت‌نامه' : 'Accept Invitation',
     ctaUrl: opts.inviteUrl,
-    footerNote:
-      'این ایمیل به‌صورت خودکار ارسال شده است. · This invitation expires in 7 days.',
+    footerNote: isFa
+      ? 'این ایمیل به‌صورت خودکار ارسال شده است.'
+      : 'This invitation was sent automatically and expires in 7 days.',
   });
 
-  const text = [
-    `${brand} — دعوت به فضای کاری ${opts.workspaceName}`,
-    '',
-    `${opts.inviterName} شما را با نقش ${opts.roleLabel} به فضای کاری ${opts.workspaceName} دعوت کرده است.`,
-    `لینک پذیرش دعوت‌نامه: ${opts.inviteUrl}`,
-  ].join('\n');
+  const text = isFa
+    ? [
+        `${brand} — دعوت به فضای کاری ${cleanWorkspace}`,
+        '',
+        `${opts.inviterName} شما را با نقش ${opts.roleLabel} به فضای کاری ${cleanWorkspace} دعوت کرده است.`,
+        `لینک پذیرش دعوت‌نامه: ${opts.inviteUrl}`,
+      ].join('\n')
+    : [
+        `${brand} — Invitation to ${cleanWorkspace}`,
+        '',
+        `${opts.inviterName} invited you to join "${cleanWorkspace}" as ${opts.roleLabel}.`,
+        `Accept invitation: ${opts.inviteUrl}`,
+      ].join('\n');
 
   return sendTransactionalEmail({
     toEmail: opts.toEmail,
-    subject: `${brand} — دعوت به فضای کاری ${opts.workspaceName}`,
+    subject: isFa
+      ? `${brand} — دعوت به فضای کاری ${cleanWorkspace}`
+      : `${brand} — You are invited to ${cleanWorkspace}`,
+    text,
+    html,
+  });
+}
+
+export async function sendWelcomeEmail(opts: {
+  toEmail: string;
+  fullName: string;
+  workspaceName: string;
+  appUrl?: string;
+  locale?: string;
+  brandName?: string;
+}): Promise<SendEmailResult> {
+  const isFa = resolveIsFa(opts.locale);
+  const brand = stripHeaderBreaks(
+    opts.brandName?.trim() || (isFa ? 'برندیار' : 'Brandyar'),
+  );
+  const cleanWorkspace = stripHeaderBreaks(opts.workspaceName);
+
+  const html = buildBrandedEmailHtml({
+    dir: isFa ? 'rtl' : 'ltr',
+    brandName: brand,
+    heading: isFa
+      ? `به ${opts.workspaceName} خوش آمدید`
+      : `Welcome to ${opts.workspaceName}`,
+    bodyLines: isFa
+      ? [
+          `سلام ${opts.fullName}، حساب کاربری و فضای کاری «${opts.workspaceName}» با موفقیت آماده شد.`,
+          'اکنون می‌توانید مشتریان، سفارش‌ها، پروژه‌ها، موجودی و فاکتورهای چندارزی خود را از یک پنل یکپارچه مدیریت کنید.',
+        ]
+      : [
+          `Hi ${opts.fullName}, your workspace "${opts.workspaceName}" is ready.`,
+          'You can now manage customers, orders, projects, inventory, and multi-currency invoicing from one unified workspace.',
+        ],
+    ctaLabel: opts.appUrl ? (isFa ? 'ورود به فضای کاری' : 'Open Workspace') : undefined,
+    ctaUrl: opts.appUrl,
+    footerNote: isFa
+      ? 'خوشحالیم که برندیار را انتخاب کردید.'
+      : 'Thank you for choosing Brandyar for your business operations.',
+  });
+
+  const text = isFa
+    ? [
+        `${brand} — خوش‌آمدگویی`,
+        `سلام ${opts.fullName}، فضای کاری «${cleanWorkspace}» آماده است.`,
+        opts.appUrl ? `ورود به برنامه: ${opts.appUrl}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    : [
+        `${brand} — Welcome`,
+        `Hi ${opts.fullName}, your workspace "${cleanWorkspace}" is ready.`,
+        opts.appUrl ? `Open workspace: ${opts.appUrl}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+  return sendTransactionalEmail({
+    toEmail: opts.toEmail,
+    toName: opts.fullName,
+    subject: isFa
+      ? `خوش آمدید — ${cleanWorkspace}`
+      : `Welcome to ${cleanWorkspace} on ${brand}`,
+    text,
+    html,
+  });
+}
+
+export async function sendInvoiceIssuedEmail(opts: {
+  toEmail: string;
+  customerName: string;
+  invoiceNumber: string;
+  totalFormatted: string;
+  dueDateText?: string | null;
+  payUrl?: string | null;
+  workspaceName: string;
+  locale?: string;
+}): Promise<SendEmailResult> {
+  const isFa = resolveIsFa(opts.locale);
+  const brand = stripHeaderBreaks(opts.workspaceName);
+  const cleanNum = stripHeaderBreaks(opts.invoiceNumber);
+
+  const bodyLines = isFa
+    ? [
+        `سلام ${opts.customerName}، فاکتور شماره ${cleanNum} به مبلغ ${opts.totalFormatted} از طرف «${opts.workspaceName}» صادر شد.`,
+        ...(opts.dueDateText ? [`سررسید پرداخت: ${opts.dueDateText}`] : []),
+        ...(opts.payUrl
+          ? ['برای مشاهده جزئیات و پرداخت آنلاین، روی دکمه زیر کلیک کنید:']
+          : ['برای هماهنگی پرداخت با تیم مالی ما در ارتباط باشید.']),
+      ]
+    : [
+        `Hello ${opts.customerName}, invoice ${cleanNum} for ${opts.totalFormatted} has been issued by ${opts.workspaceName}.`,
+        ...(opts.dueDateText ? [`Due date: ${opts.dueDateText}`] : []),
+        ...(opts.payUrl
+          ? ['You can review and pay this invoice online using the secure link below:']
+          : ['Please refer to the billing details in your customer portal or contact our team.']),
+      ];
+
+  const html = buildBrandedEmailHtml({
+    dir: isFa ? 'rtl' : 'ltr',
+    brandName: brand,
+    heading: isFa ? `فاکتور ${cleanNum}` : `Invoice ${cleanNum}`,
+    bodyLines,
+    ctaLabel: opts.payUrl
+      ? isFa
+        ? 'مشاهده و پرداخت آنلاین فاکتور'
+        : 'View & Pay Invoice'
+      : undefined,
+    ctaUrl: opts.payUrl || undefined,
+    footerNote: isFa
+      ? `ارسال‌شده از طرف ${opts.workspaceName}`
+      : `Issued by ${opts.workspaceName}`,
+  });
+
+  const text = isFa
+    ? [
+        `${brand} — فاکتور ${cleanNum}`,
+        `مبلغ: ${opts.totalFormatted}`,
+        opts.dueDateText ? `سررسید: ${opts.dueDateText}` : '',
+        opts.payUrl ? `لینک پرداخت آنلاین: ${opts.payUrl}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    : [
+        `${brand} — Invoice ${cleanNum}`,
+        `Amount: ${opts.totalFormatted}`,
+        opts.dueDateText ? `Due date: ${opts.dueDateText}` : '',
+        opts.payUrl ? `Pay online: ${opts.payUrl}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+  return sendTransactionalEmail({
+    toEmail: opts.toEmail,
+    toName: opts.customerName,
+    subject: isFa
+      ? `${brand} — فاکتور ${cleanNum} (${opts.totalFormatted})`
+      : `Invoice ${cleanNum} from ${brand} (${opts.totalFormatted})`,
+    text,
+    html,
+  });
+}
+
+export async function sendPaymentReceiptEmail(opts: {
+  toEmail: string;
+  customerName: string;
+  invoiceNumber: string;
+  paidFormatted: string;
+  reference: string;
+  workspaceName: string;
+  locale?: string;
+}): Promise<SendEmailResult> {
+  const isFa = resolveIsFa(opts.locale);
+  const brand = stripHeaderBreaks(opts.workspaceName);
+  const cleanNum = stripHeaderBreaks(opts.invoiceNumber);
+
+  const html = buildBrandedEmailHtml({
+    dir: isFa ? 'rtl' : 'ltr',
+    brandName: brand,
+    heading: isFa ? `رسید پرداخت فاکتور ${cleanNum}` : `Payment Receipt · ${cleanNum}`,
+    bodyLines: isFa
+      ? [
+          `سلام ${opts.customerName}، پرداخت شما به مبلغ ${opts.paidFormatted} بابت فاکتور ${cleanNum} با موفقیت ثبت شد.`,
+          `کد پیگیری تراکنش: ${opts.reference}`,
+        ]
+      : [
+          `Hello ${opts.customerName}, we have received your payment of ${opts.paidFormatted} for invoice ${cleanNum}.`,
+          `Transaction reference: ${opts.reference}`,
+        ],
+    footerNote: isFa
+      ? `با سپاس از همکاری شما · ${opts.workspaceName}`
+      : `Thank you for your payment · ${opts.workspaceName}`,
+  });
+
+  const text = isFa
+    ? [
+        `${brand} — رسید پرداخت فاکتور ${cleanNum}`,
+        `مبلغ دریافتی: ${opts.paidFormatted}`,
+        `کد پیگیری: ${opts.reference}`,
+      ].join('\n')
+    : [
+        `${brand} — Payment Receipt for ${cleanNum}`,
+        `Amount paid: ${opts.paidFormatted}`,
+        `Reference: ${opts.reference}`,
+      ].join('\n');
+
+  return sendTransactionalEmail({
+    toEmail: opts.toEmail,
+    toName: opts.customerName,
+    subject: isFa
+      ? `رسید پرداخت فاکتور ${cleanNum} — ${brand}`
+      : `Payment Receipt for Invoice ${cleanNum} — ${brand}`,
+    text,
+    html,
+  });
+}
+
+export async function sendQuoteSentEmail(opts: {
+  toEmail: string;
+  customerName: string;
+  quoteNumber: string;
+  totalFormatted: string;
+  validUntilText?: string | null;
+  workspaceName: string;
+  locale?: string;
+}): Promise<SendEmailResult> {
+  const isFa = resolveIsFa(opts.locale);
+  const brand = stripHeaderBreaks(opts.workspaceName);
+  const cleanNum = stripHeaderBreaks(opts.quoteNumber);
+
+  const html = buildBrandedEmailHtml({
+    dir: isFa ? 'rtl' : 'ltr',
+    brandName: brand,
+    heading: isFa ? `پیش‌فاکتور ${cleanNum}` : `Proposal & Quote ${cleanNum}`,
+    bodyLines: isFa
+      ? [
+          `سلام ${opts.customerName}، پیش‌فاکتور شماره ${cleanNum} به مبلغ ${opts.totalFormatted} از طرف «${opts.workspaceName}» برای شما ارسال شد.`,
+          ...(opts.validUntilText ? [`اعتبار پیش‌فاکتور تا: ${opts.validUntilText}`] : []),
+        ]
+      : [
+          `Hello ${opts.customerName}, quote ${cleanNum} totaling ${opts.totalFormatted} has been shared with you by ${opts.workspaceName}.`,
+          ...(opts.validUntilText ? [`Valid until: ${opts.validUntilText}`] : []),
+        ],
+    footerNote: isFa
+      ? `برای تأیید یا پرسش، پاسخ همین ایمیل را ارسال کنید · ${opts.workspaceName}`
+      : `Reply to this email with any questions · ${opts.workspaceName}`,
+  });
+
+  const text = isFa
+    ? [
+        `${brand} — پیش‌فاکتور ${cleanNum}`,
+        `مبلغ کل: ${opts.totalFormatted}`,
+        opts.validUntilText ? `تاریخ اعتبار: ${opts.validUntilText}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    : [
+        `${brand} — Quote ${cleanNum}`,
+        `Total: ${opts.totalFormatted}`,
+        opts.validUntilText ? `Valid until: ${opts.validUntilText}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+  return sendTransactionalEmail({
+    toEmail: opts.toEmail,
+    toName: opts.customerName,
+    subject: isFa
+      ? `${brand} — پیش‌فاکتور ${cleanNum} (${opts.totalFormatted})`
+      : `Quote ${cleanNum} from ${brand} (${opts.totalFormatted})`,
     text,
     html,
   });

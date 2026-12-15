@@ -12,11 +12,15 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
+  Shield,
+  Sparkles,
 } from 'lucide-react';
 import {
+  apiDownloadGdprExport,
   apiSyncLiveWorkspaceFxRates,
   apiUpdateWorkspaceFxRates,
 } from '../lib/api';
+import { GlobalOnboardingWizard } from './GlobalOnboardingWizard';
 import { DEFAULT_EXCHANGE_RATES, formatDate } from '../lib/format';
 import { t, translateError } from '../lib/i18n';
 import {
@@ -204,6 +208,10 @@ export function GeneralSettingsPanel() {
   const [resetBusy, setResetBusy] = useState(false);
   const [exportingBackup, setExportingBackup] = useState(false);
   const [backupError, setBackupError] = useState<string | null>(null);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [gdprExporting, setGdprExporting] = useState(false);
+  const [gdprNotice, setGdprNotice] = useState<string | null>(null);
+  const [gdprError, setGdprError] = useState<string | null>(null);
 
   // Multi-Currency & Live FX state
   const [fxDrafts, setFxDrafts] = useState<Record<CurrencyCode, string>>(() => {
@@ -466,6 +474,42 @@ export function GeneralSettingsPanel() {
     }
   };
 
+  const handleDownloadGdprExport = async () => {
+    if (!authToken) return;
+    setGdprExporting(true);
+    setGdprError(null);
+    setGdprNotice(null);
+    try {
+      const payload = await apiDownloadGdprExport(authToken);
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: 'application/json',
+      });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `brandyar-gdpr-data-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      URL.revokeObjectURL(url);
+      setGdprNotice(
+        isFa
+          ? 'فایل کامل داده‌های شخصی حساب شما (مطابق GDPR) دانلود شد.'
+          : 'Your personal GDPR data archive (JSON) has been downloaded.',
+      );
+    } catch (err) {
+      setGdprError(
+        err instanceof Error
+          ? err.message
+          : isFa
+            ? 'دریافت خروجی GDPR ناموفق بود.'
+            : 'Failed to export GDPR personal data archive.',
+      );
+    } finally {
+      setGdprExporting(false);
+    }
+  };
+
   const sampleSubtotal = currency === 'IRT' ? 10_000_000 : 1_000;
   const sampleTaxAmount = taxInclusive
     ? sampleSubtotal - sampleSubtotal / (1 + parsedTaxPercent / 100)
@@ -515,26 +559,41 @@ export function GeneralSettingsPanel() {
   return (
     <div className="space-y-5">
       {/* Clean Sub-Navigation for General Settings */}
-      <div className="bg-white border border-[#d2d2d7]/60 rounded-[16px] p-1.5 flex flex-wrap items-center gap-1">
-        {subTabs.map((item) => {
-          const Icon = item.icon;
-          const active = subTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setSubTab(item.id)}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-[12px] text-[12.5px] font-medium transition-all ${
-                active
-                  ? 'bg-[#1d1d1f] text-white shadow-xs'
-                  : 'text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-[#f5f5f7]'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5 shrink-0" />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[16px] p-1.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1">
+          {subTabs.map((item) => {
+            const Icon = item.icon;
+            const active = subTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSubTab(item.id)}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-[12px] text-[12.5px] font-medium transition-all ${
+                  active
+                    ? 'bg-[#1d1d1f] text-white shadow-xs'
+                    : 'text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-[#f5f5f7]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {canManageSettings && (
+          <button
+            type="button"
+            onClick={() => setWizardOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[12px] text-[12px] font-medium text-[#0071e3] bg-[#0071e3]/8 hover:bg-[#0071e3]/14 transition-colors shrink-0"
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              {isFa ? 'راه‌انداز سریع ۶۰ ثانیه‌ای' : 'Launch 60s Setup Wizard'}
+            </span>
+          </button>
+        )}
       </div>
 
       {isFormTab && (
@@ -1420,6 +1479,85 @@ export function GeneralSettingsPanel() {
           <div className="pt-4 border-t border-[#f5f5f7] space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
+                <div className="text-[15px] font-semibold text-[#1d1d1f] flex items-center gap-2">
+                  <Shield className="w-4 h-4 text-[#0071e3]" />
+                  <span>
+                    {isFa
+                      ? 'حریم خصوصی GDPR، اسناد حقوقی و خروجی شخصی'
+                      : 'GDPR Privacy, Legal Center & Personal Export'}
+                  </span>
+                </div>
+                <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                  {isFa
+                    ? 'دریافت آرشیو JSON اطلاعات کاربری یا مشاهده قرارداد پردازش داده (DPA) و سیاست کوکی‌ها. برای حذف دائمی حساب کاربری از بخش «امنیت» استفاده کنید.'
+                    : 'Download a portable JSON copy of your personal account data or review legal agreements. Visit Settings → Security for permanent account deletion.'}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={gdprExporting}
+                onClick={() => void handleDownloadGdprExport()}
+                className="inline-flex items-center gap-2 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-xl hover:border-[#86868b] disabled:opacity-60 shrink-0 self-start"
+              >
+                {gdprExporting ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Download className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {gdprExporting
+                    ? isFa
+                      ? 'در حال آماده‌سازی...'
+                      : 'Preparing...'
+                    : isFa
+                      ? 'خروجی داده‌های شخصی (GDPR)'
+                      : 'Export GDPR Data'}
+                </span>
+              </button>
+            </div>
+
+            {gdprNotice && (
+              <div className="p-3 text-[12.5px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-[12px]">
+                {gdprNotice}
+              </div>
+            )}
+            {gdprError && (
+              <div className="p-3 text-[12.5px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[12px]">
+                {translateError(locale, gdprError)}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2 pt-1 text-[12px]">
+              <a
+                href="/terms"
+                className="px-3 py-1.5 rounded-lg bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors"
+              >
+                {isFa ? 'شرایط استفاده' : 'Terms of Service'}
+              </a>
+              <a
+                href="/privacy"
+                className="px-3 py-1.5 rounded-lg bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors"
+              >
+                {isFa ? 'حریم خصوصی' : 'Privacy Policy'}
+              </a>
+              <a
+                href="/dpa"
+                className="px-3 py-1.5 rounded-lg bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors"
+              >
+                {isFa ? 'توافق‌نامه GDPR (DPA)' : 'GDPR DPA'}
+              </a>
+              <a
+                href="/cookies"
+                className="px-3 py-1.5 rounded-lg bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors"
+              >
+                {isFa ? 'سیاست کوکی‌ها' : 'Cookie Policy'}
+              </a>
+            </div>
+          </div>
+
+          <div className="pt-4 border-t border-[#f5f5f7] space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
                 <div className="text-[15px] font-semibold text-[#1d1d1f]">
                   {t(locale, 'wsCleanStartTitle')}
                 </div>
@@ -1476,6 +1614,11 @@ export function GeneralSettingsPanel() {
           </div>
         </section>
       )}
+
+      <GlobalOnboardingWizard
+        open={wizardOpen}
+        onClose={() => setWizardOpen(false)}
+      />
     </div>
   );
 }

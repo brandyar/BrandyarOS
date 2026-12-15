@@ -9,6 +9,7 @@ import { requirePermission } from '../rbac.ts';
 import {
   activateOrganizationCloudTrial,
   completeSandboxSubscriptionPayment,
+  createStripeBillingPortalSession,
   createSubscriptionPlan,
   deleteSubscriptionPlan,
   getBillingCatalogForUser,
@@ -83,7 +84,7 @@ const checkoutSchema = z.object({
   planId: z.string().trim().min(2).max(80),
   billingCycle: z.enum(['monthly', 'annual']).default('monthly'),
   provider: z.enum(['zibal', 'stripe', 'paypal']),
-  currency: z.enum(['IRT', 'USD', 'EUR']),
+  currency: z.enum(['IRT', 'USD', 'EUR', 'GBP', 'AED']),
   seatCount: z.number().int().min(1).max(10000).optional(),
   checkoutMode: z.enum(['plan', 'add_seats']).default('plan'),
 });
@@ -278,6 +279,29 @@ export function registerBillingRoutes(app: express.Express): void {
             err instanceof Error
               ? err.message
               : 'Failed to start subscription payment.',
+        });
+      }
+    },
+  );
+
+  app.post(
+    '/api/billing/portal-session',
+    requireAuth,
+    requirePermission('settings:manage'),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const result = await createStripeBillingPortalSession(
+          req.auth!,
+          getOriginUrl(req),
+          getClientIp(req),
+        );
+        res.json(result);
+      } catch (err) {
+        res.status(400).json({
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Failed to open billing portal.',
         });
       }
     },

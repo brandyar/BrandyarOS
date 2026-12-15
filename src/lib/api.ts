@@ -2,6 +2,7 @@ import type { WorkspaceState } from '../data/seed';
 import type {
   BilingualText,
   CascadeNotice,
+  CurrencyCode,
   PermissionKey,
   WorkspaceRole,
 } from '../types/os';
@@ -1127,6 +1128,7 @@ export interface TreasuryAccountItem {
   ledgerAccountCode: string;
   openingBalanceUsd: number;
   currentBalanceUsd: number;
+  nativeBalance: number;
   currency: string;
   isDefault: boolean;
   status: 'active' | 'archived';
@@ -1142,6 +1144,10 @@ export interface TreasuryTransactionItem {
   counterpartAccountName: string | null;
   direction: TreasuryTxDirection;
   amountUsd: number;
+  sourceCurrency?: string | null;
+  targetCurrency?: string | null;
+  fxRate?: number | null;
+  targetAmountUsd?: number | null;
   reference: string;
   description: string;
   partyId: string | null;
@@ -1193,6 +1199,12 @@ export interface TreasuryOverview {
     dueSoonCount: number;
     overdueCount: number;
     bouncedCount: number;
+    currencyBreakdown?: Array<{
+      currency: string;
+      accountCount: number;
+      totalUsd: number;
+      nativeBalance: number;
+    }>;
   };
   accounts: TreasuryAccountItem[];
   transactions: TreasuryTransactionItem[];
@@ -1288,6 +1300,7 @@ export function apiUpdateTreasuryAccount(
     accountNumber?: string;
     iban?: string;
     cardNumber?: string;
+    currency?: string;
     status?: 'active' | 'archived';
     notes?: string;
   },
@@ -1305,6 +1318,7 @@ export function apiRecordTreasuryTransaction(
     counterpartAccountId?: string | null;
     direction: TreasuryTxDirection;
     amountUsd: number;
+    fxRate?: number;
     reference?: string;
     description: string;
     partyId?: string | null;
@@ -1448,7 +1462,7 @@ export async function apiDownloadEInvoiceFile(
 
 export type PlatformPaymentProvider = 'zibal' | 'stripe' | 'paypal';
 export type BillingCycle = 'monthly' | 'annual';
-export type BillingCurrency = 'IRT' | 'USD' | 'EUR';
+export type BillingCurrency = 'IRT' | 'USD' | 'EUR' | 'GBP' | 'AED';
 export type BillingMarket = 'iran' | 'global';
 
 export interface SubscriptionPlanItem {
@@ -1598,6 +1612,15 @@ export interface UserBillingCatalog {
   }>;
   subscription: UserSubscriptionSummary;
   seatUsage?: BillingSeatUsage;
+  billingFxRates?: {
+    GBP: number;
+    AED: number;
+  };
+  billingPortal?: {
+    customerLinked: boolean;
+    stripeEnabled: boolean;
+    hasLiveKey: boolean;
+  };
   desktopDownloadLinks?: DesktopDownloadLinks;
   payments: SubscriptionPaymentItem[];
 }
@@ -1754,6 +1777,17 @@ export function apiInitiateSubscriptionCheckout(
     method: 'POST',
     token,
     body: payload,
+  });
+}
+
+export function apiCreateBillingPortalSession(token: string) {
+  return apiRequest<{
+    url: string | null;
+    live: boolean;
+    notice?: string;
+  }>('/api/billing/portal-session', {
+    method: 'POST',
+    token,
   });
 }
 
@@ -1941,6 +1975,7 @@ export interface AgentToolCapability {
 
 export interface AgentStatusResponse {
   configured: boolean;
+  edition?: 'cloud' | 'self_hosted' | 'desktop';
   model: string;
   enabledTools: AgentToolCapability[];
 }
@@ -2030,3 +2065,182 @@ export function apiSyncLiveWorkspaceFxRates(token: string) {
     token,
   });
 }
+
+// --- Global E-Invoicing (Peppol BIS 3.0 UBL XML & ZATCA TLV/XML) ---
+
+export interface ZatcaEInvoiceResponse {
+  tlvBase64: string;
+  xml: string;
+  fields: {
+    invoiceNumber: string;
+    invoiceUuid: string;
+    sellerName: string;
+    vatNumber: string;
+    timestampIso: string;
+    totalWithVat: string;
+    vatTotal: string;
+    currencyCode: string;
+  };
+}
+
+export function apiDownloadPeppolXml(token: string, invoiceId: string) {
+  return apiFetchBlob(
+    `/api/workspace/finance/invoices/${encodeURIComponent(invoiceId)}/einvoice/peppol`,
+    token,
+  );
+}
+
+export function apiGetZatcaEInvoice(token: string, invoiceId: string) {
+  return apiRequest<ZatcaEInvoiceResponse>(
+    `/api/workspace/finance/invoices/${encodeURIComponent(invoiceId)}/einvoice/zatca`,
+    { method: 'GET', token },
+  );
+}
+
+export function apiDownloadZatcaXml(token: string, invoiceId: string) {
+  return apiFetchBlob(
+    `/api/workspace/finance/invoices/${encodeURIComponent(invoiceId)}/einvoice/zatca?download=1`,
+    token,
+  );
+}
+
+// --- Customer Invoice Payment Links & Online Checkout ---
+
+export type InvoicePayProvider = 'stripe' | 'paypal';
+
+export interface InvoicePaymentLinkSummary {
+  id: string;
+  invoiceId: string;
+  token: string;
+  payUrl: string;
+  provider: InvoicePayProvider;
+  currencyCode: CurrencyCode;
+  amountUsd: number;
+  billedAmount: number;
+  status: string;
+  sandbox: boolean;
+  createdAt: string;
+}
+
+export interface PublicInvoicePayDetails {
+  token: string;
+  status: 'active' | 'pending' | 'paid' | 'expired' | 'cancelled';
+  sandbox: boolean;
+  provider: InvoicePayProvider;
+  refId?: string | null;
+  paidAt?: string | null;
+  workspace: {
+    nameFa: string;
+    nameEn: string;
+    legalName: string;
+    taxId: string;
+    email: string;
+    locale: string;
+    calendar: string;
+  };
+  invoice: {
+    number: string;
+    issuedAt: string;
+    dueDate?: string | null;
+    currencyCode: CurrencyCode;
+    subtotalBilled: number;
+    taxRatePercent: number;
+    taxBilled: number;
+    totalBilled: number;
+    paidBilled: number;
+    remainingBilled: number;
+    taxTreatment: 'standard' | 'reverse_charge' | 'export_zero' | 'exempt';
+    taxLegalNoteEn: string | null;
+    taxLegalNoteFa: string | null;
+    customerName: string;
+    customerTaxId: string;
+  };
+  providers: Array<{
+    id: InvoicePayProvider;
+    labelEn: string;
+    labelFa: string;
+    sandbox: boolean;
+  }>;
+}
+
+export function apiCreateInvoicePaymentLink(
+  token: string,
+  invoiceId: string,
+  provider: InvoicePayProvider = 'stripe',
+) {
+  return apiRequest<InvoicePaymentLinkSummary>(
+    `/api/workspace/finance/invoices/${encodeURIComponent(invoiceId)}/payment-link`,
+    {
+      method: 'POST',
+      token,
+      body: { provider },
+    },
+  );
+}
+
+export function apiSendInvoiceEmail(token: string, invoiceId: string) {
+  return apiRequest<{
+    delivered: boolean;
+    skipped?: boolean;
+    toEmail: string;
+    error?: string;
+  }>(`/api/workspace/finance/invoices/${encodeURIComponent(invoiceId)}/send-email`, {
+    method: 'POST',
+    token,
+  });
+}
+
+export function apiGetPublicInvoicePayDetails(payToken: string) {
+  return apiRequest<PublicInvoicePayDetails>(
+    `/api/public/invoice-pay/${encodeURIComponent(payToken)}`,
+    { method: 'GET' },
+  );
+}
+
+export function apiInitiatePublicInvoiceCheckout(
+  payToken: string,
+  provider: InvoicePayProvider,
+) {
+  return apiRequest<{
+    paymentUrl?: string;
+    isLocalSandbox: boolean;
+    sessionId: string;
+  }>(`/api/public/invoice-pay/${encodeURIComponent(payToken)}/checkout`, {
+    method: 'POST',
+    body: { provider },
+  });
+}
+
+export function apiCompleteSandboxInvoicePayment(
+  payToken: string,
+  outcome: 'success' | 'fail',
+) {
+  return apiRequest<{ paid: boolean; refId?: string }>(
+    `/api/public/invoice-pay/${encodeURIComponent(payToken)}/sandbox-complete`,
+    {
+      method: 'POST',
+      body: { outcome },
+    },
+  );
+}
+
+export function apiDownloadGdprExport(token: string) {
+  return apiRequest<Record<string, unknown>>('/api/account/gdpr-export', {
+    method: 'GET',
+    token,
+  });
+}
+
+export function apiDeleteAccountGdpr(
+  token: string,
+  password: string,
+  confirmation: 'DELETE',
+) {
+  return apiRequest<{ ok: boolean }>('/api/account/gdpr-delete', {
+    method: 'POST',
+    token,
+    body: { password, confirmation },
+  });
+}
+
+

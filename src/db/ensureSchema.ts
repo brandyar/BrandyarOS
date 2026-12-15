@@ -1,4 +1,5 @@
 import { getPool } from './index.ts';
+import { isDesktopEdition } from '../server/edition.ts';
 
 let schemaReadyPromise: Promise<void> | null = null;
 
@@ -1420,6 +1421,46 @@ const SCHEMA_STATEMENTS: string[] = [
   );`,
   `CREATE INDEX IF NOT EXISTS idx_workspace_fx_ws ON workspace_fx_rates(workspace_id);`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_workspace_fx_ws_currency ON workspace_fx_rates(workspace_id, currency_code);`,
+  `ALTER TABLE parties ADD COLUMN IF NOT EXISTS tax_id TEXT;`,
+  `ALTER TABLE parties ADD COLUMN IF NOT EXISTS tax_country_code TEXT;`,
+  `ALTER TABLE parties ADD COLUMN IF NOT EXISTS tax_exempt_reason TEXT;`,
+  `ALTER TABLE finance_quotes ADD COLUMN IF NOT EXISTS tax_treatment TEXT;`,
+  `ALTER TABLE finance_quotes ADD COLUMN IF NOT EXISTS tax_exempt_note TEXT;`,
+  `ALTER TABLE finance_quotes ADD COLUMN IF NOT EXISTS customer_tax_id TEXT;`,
+  `ALTER TABLE finance_quotes ADD COLUMN IF NOT EXISTS customer_country_code TEXT;`,
+  `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS tax_treatment TEXT;`,
+  `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS tax_exempt_note TEXT;`,
+  `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS customer_tax_id TEXT;`,
+  `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS customer_country_code TEXT;`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_customer_id TEXT;`,
+  `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS stripe_customer_id TEXT;`,
+  `ALTER TABLE treasury_transactions ADD COLUMN IF NOT EXISTS source_currency TEXT;`,
+  `ALTER TABLE treasury_transactions ADD COLUMN IF NOT EXISTS target_currency TEXT;`,
+  `ALTER TABLE treasury_transactions ADD COLUMN IF NOT EXISTS fx_rate_micros BIGINT;`,
+  `ALTER TABLE treasury_transactions ADD COLUMN IF NOT EXISTS target_amount_cents BIGINT;`,
+  `CREATE TABLE IF NOT EXISTS invoice_payment_links (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    invoice_id TEXT NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+    token TEXT NOT NULL,
+    provider TEXT NOT NULL DEFAULT 'stripe',
+    currency_code TEXT NOT NULL DEFAULT 'USD',
+    amount_cents BIGINT NOT NULL,
+    billed_amount_minor BIGINT NOT NULL,
+    fee_cents BIGINT NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'active',
+    gateway_session_id TEXT,
+    gateway_payment_url TEXT,
+    ref_id TEXT,
+    sandbox BOOLEAN NOT NULL DEFAULT TRUE,
+    paid_at TIMESTAMPTZ,
+    expires_at TIMESTAMPTZ,
+    created_by_name TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );`,
+  `CREATE INDEX IF NOT EXISTS idx_inv_pay_links_ws ON invoice_payment_links(workspace_id);`,
+  `CREATE INDEX IF NOT EXISTS idx_inv_pay_links_inv ON invoice_payment_links(invoice_id);`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_inv_pay_links_token ON invoice_payment_links(token);`,
 ];
 
 export function ensureDatabaseSchema(): Promise<void> {
@@ -1470,16 +1511,23 @@ export function ensureDatabaseSchema(): Promise<void> {
           );
         }
 
-        // Ensure first existing user becomes Platform Admin if none exists yet
-        const adminCheck = await client.query<{ cnt: string }>(
-          `SELECT COUNT(*)::text AS cnt FROM users WHERE is_platform_admin = TRUE`,
-        );
-        if (Number(adminCheck.rows[0]?.cnt ?? 0) === 0) {
+        if (isDesktopEdition()) {
+          // Desktop Offline edition never exposes the SaaS Platform Super Admin panel
           await client.query(
-            `UPDATE users
-             SET is_platform_admin = TRUE
-             WHERE id = (SELECT id FROM users ORDER BY created_at ASC LIMIT 1)`,
+            `UPDATE users SET is_platform_admin = FALSE WHERE is_platform_admin = TRUE`,
           );
+        } else {
+          // Ensure first existing user becomes Platform Admin on Cloud/Self-Hosted if none exists yet
+          const adminCheck = await client.query<{ cnt: string }>(
+            `SELECT COUNT(*)::text AS cnt FROM users WHERE is_platform_admin = TRUE`,
+          );
+          if (Number(adminCheck.rows[0]?.cnt ?? 0) === 0) {
+            await client.query(
+              `UPDATE users
+               SET is_platform_admin = TRUE
+               WHERE id = (SELECT id FROM users ORDER BY created_at ASC LIMIT 1)`,
+            );
+          }
         }
 
         // Backfill 'website' module row for any existing workspace that does not have it yet

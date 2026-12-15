@@ -5,6 +5,7 @@ import {
   runWorkspaceAgentChat,
 } from '../agentService.ts';
 import { requireAuth, type AuthenticatedRequest } from '../auth.ts';
+import { getRuntimeEdition } from '../edition.ts';
 import { createRateLimiter } from '../rateLimit.ts';
 import { getClientIp } from './shared.ts';
 
@@ -73,10 +74,12 @@ export function registerAgentRoutes(app: express.Express): void {
       } catch (err) {
         const msg = err instanceof Error ? err.message : '';
         if (msg === 'GEMINI_NOT_CONFIGURED') {
-          res.status(503).json({
-            code: 'GEMINI_NOT_CONFIGURED',
-            error:
-              'AI assistant is not configured on this server. Set GEMINI_API_KEY in the server environment to enable Brandyar Copilot.',
+          const isDesktop = getRuntimeEdition() === 'desktop';
+          res.status(isDesktop ? 402 : 503).json({
+            code: isDesktop ? 'CLOUD_PRO_REQUIRED' : 'GEMINI_NOT_CONFIGURED',
+            error: isDesktop
+              ? 'Brandyar AI Copilot is included with Brandyar Cloud Pro. Connect to Cloud mode to activate it.'
+              : 'AI assistant is not configured on this server. Set GEMINI_API_KEY in the server environment to enable Brandyar Copilot.',
           });
           return;
         }

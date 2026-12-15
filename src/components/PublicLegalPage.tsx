@@ -11,13 +11,15 @@ import {
 } from 'lucide-react';
 import type { Locale } from '../types/os';
 
-export type LegalPageSlug = 'terms' | 'privacy' | 'contact';
+export type LegalPageSlug = 'terms' | 'privacy' | 'dpa' | 'cookies' | 'contact';
 
 export function resolveLegalSlugFromLocation(): LegalPageSlug | null {
   try {
     const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
     if (path === '/terms' || path === '/legal/terms') return 'terms';
     if (path === '/privacy' || path === '/legal/privacy') return 'privacy';
+    if (path === '/dpa' || path === '/legal/dpa' || path === '/gdpr') return 'dpa';
+    if (path === '/cookies' || path === '/legal/cookies') return 'cookies';
     if (path === '/contact' || path === '/support') return 'contact';
 
     const param = (
@@ -25,7 +27,13 @@ export function resolveLegalSlugFromLocation(): LegalPageSlug | null {
     )
       .trim()
       .toLowerCase();
-    if (param === 'terms' || param === 'privacy' || param === 'contact') {
+    if (
+      param === 'terms' ||
+      param === 'privacy' ||
+      param === 'dpa' ||
+      param === 'cookies' ||
+      param === 'contact'
+    ) {
       return param;
     }
     return null;
@@ -58,6 +66,8 @@ export function PublicLegalPage({
   const tabs: Array<{ id: LegalPageSlug; labelFa: string; labelEn: string }> = [
     { id: 'terms', labelFa: 'قوانین و مقررات', labelEn: 'Terms of Service' },
     { id: 'privacy', labelFa: 'حریم خصوصی', labelEn: 'Privacy Policy' },
+    { id: 'dpa', labelFa: 'توافق‌نامه GDPR / DPA', labelEn: 'GDPR & DPA' },
+    { id: 'cookies', labelFa: 'سیاست کوکی‌ها', labelEn: 'Cookie Policy' },
     { id: 'contact', labelFa: 'تماس با ما', labelEn: 'Contact & Support' },
   ];
 
@@ -495,6 +505,160 @@ export function PublicLegalPage({
                   : 'Support hours: Monday–Friday, 09:00–18:00 UTC · Typical response time under 24 business hours.'}
               </span>
             </div>
+          </article>
+        )}
+
+        {/* GDPR DATA PROCESSING ADDENDUM */}
+        {slug === 'dpa' && (
+          <article className="bg-white border border-[#d2d2d7]/60 rounded-[22px] p-6 sm:p-8 space-y-6 shadow-[0_8px_30px_rgba(0,0,0,0.03)]">
+            <div className="flex items-start justify-between gap-4 border-b border-[#f0f0f3] pb-5">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#0071e3] mb-1.5">
+                  <Shield className="w-3.5 h-3.5" />
+                  <span>{isFa ? 'مقررات حفاظت از داده' : 'GDPR & Data Processing'}</span>
+                </div>
+                <h1 className="font-display text-[24px] sm:text-[28px] font-semibold tracking-tight">
+                  {isFa
+                    ? 'توافق‌نامه پردازش داده (DPA) و حقوق GDPR'
+                    : 'Data Processing Addendum (GDPR DPA)'}
+                </h1>
+              </div>
+              <span className="text-[12px] text-[#6e6e73] whitespace-nowrap">
+                {isFa ? 'نسخه ۱.۴' : 'v1.4 · GDPR Ready'}
+              </span>
+            </div>
+
+            {isFa ? (
+              <div className="space-y-5 text-[14px] leading-7 text-[#424245]">
+                <section className="space-y-2">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                    ۱. نقش کنترل‌کننده و پردازشگر داده
+                  </h2>
+                  <p>
+                    سازمان شما به‌عنوان «کنترل‌کننده داده» (Data Controller) مالکیت کامل اطلاعات مشتریان، سفارش‌ها، اسناد مالی و پرونده کارکنان ثبت‌شده در فضای کاری خود را بر عهده دارد و برندیار صرفاً به‌عنوان «پردازشگر داده» (Data Processor) طبق دستورات شما عمل می‌کند.
+                  </p>
+                </section>
+                <section className="space-y-2">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                    ۲. حقوق انتقال‌پذیری (Export) و فراموش‌شدن (Erasure)
+                  </h2>
+                  <p>
+                    هر کاربر در بخش تنظیمات حساب (امنیت و حریم خصوصی یا پشتیبان‌گیری و داده) می‌تواند در هر لحظه بدون نیاز به تیکت پشتیبانی، نسخه کامل JSON داده‌های شخصی خود را خروجی بگیرد یا فرآیند حذف دائمی حساب کاربری را انجام دهد.
+                  </p>
+                </section>
+                <section className="space-y-2">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                    ۳. زیرپردازشگرها و کنترل امنیتی
+                  </h2>
+                  <p>
+                    درخواست‌ها با رمزنگاری TLS، کلیدهای درگاه پرداخت با الگوریتم AES-256-GCM و گذرواژه‌ها با Scrypt ذخیره می‌شوند. گزارش رویدادهای حساس (Audit Log) برای ممیزی انطباق نگهداری می‌شود و نسخه دسکتاپ آفلاین تمام داده‌ها را صرفاً در دستگاه خود کاربر ذخیره می‌کند.
+                  </p>
+                </section>
+              </div>
+            ) : (
+              <div className="space-y-5 text-[14px] leading-7 text-[#424245]">
+                <section className="space-y-2">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                    1. Controller & Processor Roles
+                  </h2>
+                  <p>
+                    Your organization acts as the Data Controller for all customer, employee, invoicing, and operational records stored inside your workspaces. Brandyar acts strictly as the Data Processor under your configured workspace permissions and access rules.
+                  </p>
+                </section>
+                <section className="space-y-2">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                    2. Self-Service GDPR Rights (Articles 17 & 20)
+                  </h2>
+                  <p>
+                    Signed-in users can exercise their Right of Data Portability by exporting a machine-readable JSON archive of their personal account and workspace records, or exercise their Right to Erasure via self-service permanent account deletion from Account Settings.
+                  </p>
+                </section>
+                <section className="space-y-2">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                    3. Technical Safeguards & Sub-Processors
+                  </h2>
+                  <p>
+                    Traffic is encrypted in transit via HTTPS/TLS. Integration credentials (Stripe, PayPal, Email, Google/Microsoft OAuth) are encrypted at rest with AES-256-GCM, and Desktop Offline editions keep customer records locally on the user&apos;s own machine.
+                  </p>
+                </section>
+              </div>
+            )}
+          </article>
+        )}
+
+        {/* COOKIE & LOCAL STORAGE POLICY */}
+        {slug === 'cookies' && (
+          <article className="bg-white border border-[#d2d2d7]/60 rounded-[22px] p-6 sm:p-8 space-y-6 shadow-[0_8px_30px_rgba(0,0,0,0.03)]">
+            <div className="flex items-start justify-between gap-4 border-b border-[#f0f0f3] pb-5">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#0071e3] mb-1.5">
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>{isFa ? 'شفافیت نشست و حافظه محلی' : 'Cookies & Storage Policy'}</span>
+                </div>
+                <h1 className="font-display text-[24px] sm:text-[28px] font-semibold tracking-tight">
+                  {isFa ? 'سیاست کوکی‌ها و حافظه محلی' : 'Cookie & Local Storage Policy'}
+                </h1>
+              </div>
+              <span className="text-[12px] text-[#6e6e73] whitespace-nowrap">
+                {isFa ? 'بدون ردیاب تبلیغاتی' : 'Zero Ad Trackers'}
+              </span>
+            </div>
+
+            {isFa ? (
+              <div className="space-y-5 text-[14px] leading-7 text-[#424245]">
+                <section className="space-y-2">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                    ۱. کوکی‌های ضروری احراز هویت
+                  </h2>
+                  <p>
+                    برندیار تنها از کوکی امن و HttpOnly برای نگهداری نشست ورود شما و کوکی شناسه دستگاه جهت مدیریت نشست‌های فعال استفاده می‌کند. توکن دسترسی هرگز در localStorage ذخیره نمی‌شود.
+                  </p>
+                </section>
+                <section className="space-y-2">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                    ۲. ترجیحات رابط کاربری
+                  </h2>
+                  <p>
+                    مواردی مانند زبان صفحه ورود، وضعیت باز/بسته بودن منوی کناری و نادیده‌گرفتن بنر راه‌اندازی اولیه در حافظه محلی مرورگر (localStorage) فقط برای بهبود تجربه کاربری نگهداری می‌شوند.
+                  </p>
+                </section>
+                <section className="space-y-2">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                    ۳. عدم استفاده از ردیاب‌های تبلیغاتی
+                  </h2>
+                  <p>
+                    در برنامه برندیار هیچ پیکسل تبلیغاتی یا کوکی ردیابی شخص ثالث برای تبلیغات هدفمند قرار داده نمی‌شود.
+                  </p>
+                </section>
+              </div>
+            ) : (
+              <div className="space-y-5 text-[14px] leading-7 text-[#424245]">
+                <section className="space-y-2">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                    1. Strictly Necessary Session Cookies
+                  </h2>
+                  <p>
+                    Brandyar uses essential HttpOnly session cookies and a device identifier solely to authenticate your workspace session and enable active-session revocation. Session secrets are never stored in browser localStorage.
+                  </p>
+                </section>
+                <section className="space-y-2">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                    2. Functional UI Preferences
+                  </h2>
+                  <p>
+                    Local browser storage is used strictly for functional preferences such as selected pre-login language, sidebar collapsed state, and dismissed onboarding banners.
+                  </p>
+                </section>
+                <section className="space-y-2">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                    3. No Third-Party Ad Tracking
+                  </h2>
+                  <p>
+                    Brandyar does not embed third-party behavioral advertising cookies or cross-site ad trackers inside the application or customer payment portals.
+                  </p>
+                </section>
+              </div>
+            )}
           </article>
         )}
       </main>

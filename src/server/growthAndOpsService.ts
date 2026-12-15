@@ -22,7 +22,9 @@ import {
   projectTasks,
   workflowRuns,
   workspaceModules,
+  workspaces,
 } from '../db/schema.ts';
+import { getCountryProfile } from '../lib/countries.ts';
 import type { WorkspaceState } from '../data/seed.ts';
 import type {
   AutomationActionType,
@@ -2253,6 +2255,13 @@ export async function submitPublicLeadForm(
   const contactName = input.name.trim();
 
   await db.transaction(async (tx) => {
+    const [wsRow] = await tx
+      .select({ countryCode: workspaces.countryCode })
+      .from(workspaces)
+      .where(eq(workspaces.id, form.workspaceId))
+      .limit(1);
+    const cp = getCountryProfile(wsRow?.countryCode);
+
     const [{ totalParties }] = await tx
       .select({ totalParties: sql<number>`count(*)::int` })
       .from(parties)
@@ -2268,8 +2277,8 @@ export async function submitPublicLeadForm(
       contactEn: contactName,
       email: input.email.trim().toLowerCase(),
       phone: input.phone?.trim() || '—',
-      cityFa: input.city?.trim() || 'تهران',
-      cityEn: input.city?.trim() || 'Tehran',
+      cityFa: input.city?.trim() || cp.defaultCityFa,
+      cityEn: input.city?.trim() || cp.defaultCityEn,
       roles: ['lead'],
       source: form.defaultSource || 'inbound',
       leadScore: 70,

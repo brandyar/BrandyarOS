@@ -9,6 +9,20 @@ import {
   syncLiveWorkspaceFxRates,
   upsertWorkspaceFxRates,
 } from '../fxService.ts';
+import {
+  generatePeppolUblXml,
+  generateZatcaEInvoice,
+  loadInvoiceForEInvoice,
+  sanitizeFilenamePart,
+} from '../eInvoiceService.ts';
+import {
+  completeSandboxInvoicePayment,
+  createOrGetInvoicePaymentLink,
+  getPublicInvoicePayDetails,
+  initiatePublicInvoiceCheckout,
+  sendInvoiceEmailToCustomer,
+  verifyPublicInvoiceCallback,
+} from '../invoicePaymentLinkService.ts';
 import { createRateLimiter } from '../rateLimit.ts';
 import {
   convertQuoteToInvoiceTransactional,
@@ -33,7 +47,7 @@ import {
 import { notifyWorkspaceMembers } from '../notificationsService.ts';
 import { dispatchWorkspaceWorkflowEvent } from '../growthAndOpsService.ts';
 import type { CurrencyCode, PaymentMethod, RecurringFrequency } from '../../types/os.ts';
-import { getClientIp } from './shared.ts';
+import { getClientIp, getOriginUrl } from './shared.ts';
 
 const fxSyncRateLimit = createRateLimiter({
   bucket: 'workspace_fx_sync',
@@ -726,4 +740,198 @@ export function registerFinanceRoutes(app: express.Express) {
       }
     },
   );
+
+  // ── Global E-Invoicing Exporters (Peppol BIS 3.0 UBL 2.1 & ZATCA TLV/XML) ──
+  app.get(
+    '/api/workspace/finance/invoices/:invoiceId/einvoice/peppol',
+    requireAuth,
+    requirePermission('finance:read'),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const ctx = await loadInvoiceForEInvoice(
+          req.auth!.workspaceId,
+          String(req.params.invoiceId),
+        );
+        const xml = generatePeppolUblXml(ctx);
+        const safeNum = sanitizeFilenamePart(ctx.invoiceNumber);
+        res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+        res.setHeader(
+          'Content-Disposition',
+          `attachment; filename="peppol-${safeNum}.xml"`,
+        );
+        res.send(xml);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Unable to export Peppol XML.';
+        res.status(msg.includes('not found') ? 404 : 400).json({ error: msg });
+      }
+    },
+  );
+
+  app.get(
+    '/api/workspace/finance/invoices/:invoiceId/einvoice/zatca',
+    requireAuth,
+    requirePermission('finance:read'),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const ctx = await loadInvoiceForEInvoice(
+          req.auth!.workspaceId,
+          String(req.params.invoiceId),
+        );
+        const payload = generateZatcaEInvoice(ctx);
+        if (String(req.query.download || '') === '1') {
+          const safeNum = sanitizeFilenamePart(ctx.invoiceNumber);
+          res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+          res.setHeader(
+            'Content-Disposition',
+            `attachment; filename="zatca-${safeNum}.xml"`,
+          );
+          res.send(payload.xml);
+          return;
+        }
+        res.json(payload);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Unable to generate ZATCA e-invoice.';
+        res.status(msg.includes('not found') ? 404 : 400).json({ error: msg });
+      }
+    },
+  );
+
+  // ── Customer Invoice Direct Payment Links (Stripe / PayPal / Sandbox) ───────
+  app.post(
+    '/api/workspace/finance/invoices/:invoiceId/payment-link',
+    requireAuth,
+    requirePermission('finance:read'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = z
+        .object({
+          provider: z.enum(['stripe', 'paypal']).optional(),
+        })
+        .safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid payment link parameters.' });
+        return;
+      }
+      try {
+        const link = await createOrGetInvoicePaymentLink(
+          req.auth!,
+          String(req.params.invoiceId),
+          parsed.data,
+          getOriginUrl(req),
+          getClientIp(req),
+        );
+        res.status(201).json(link);
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Unable to create invoice payment link.';
+        res.status(msg.includes('not found') ? 404 : 400).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/finance/invoices/:invoiceId/send-email',
+    requireAuth,
+    requirePermission('finance:read'),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const result = await sendInvoiceEmailToCustomer(
+          req.auth!,
+          String(req.params.invoiceId),
+          getOriginUrl(req),
+          getClientIp(req),
+        );
+        res.json(result);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Unable to send invoice email.';
+        res.status(msg.includes('not found') ? 404 : 400).json({ error: msg });
+      }
+    },
+  );
+
+  app.get('/api/public/invoice-pay/:token', async (req, res) => {
+    try {
+      const details = await getPublicInvoicePayDetails(String(req.params.token));
+      res.json(details);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Invoice payment link not found.';
+      res.status(404).json({ error: msg });
+    }
+  });
+
+  app.post('/api/public/invoice-pay/:token/checkout', async (req, res) => {
+    const parsed = z
+      .object({
+        provider: z.enum(['stripe', 'paypal']).default('stripe'),
+      })
+      .safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid payment provider.' });
+      return;
+    }
+    try {
+      const result = await initiatePublicInvoiceCheckout(
+        String(req.params.token),
+        parsed.data.provider,
+        getOriginUrl(req),
+      );
+      res.json(result);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Unable to start invoice checkout.';
+      res.status(400).json({ error: msg });
+    }
+  });
+
+  app.get('/api/public/invoice-pay/:token/callback', async (req, res) => {
+    const token = String(req.params.token);
+    const origin = getOriginUrl(req);
+    const queryMap: Record<string, string | undefined> = {};
+    for (const [k, v] of Object.entries(req.query)) {
+      if (typeof v === 'string') queryMap[k] = v;
+    }
+    try {
+      const result = await verifyPublicInvoiceCallback(
+        token,
+        queryMap,
+        getClientIp(req),
+      );
+      const statusParam = result.paid ? 'paid' : 'failed';
+      res.redirect(
+        `${origin}/?payInvoice=${encodeURIComponent(token)}&payStatus=${statusParam}`,
+      );
+    } catch (err) {
+      console.error('[invoice-pay] callback failed:', err);
+      res.redirect(
+        `${origin}/?payInvoice=${encodeURIComponent(token)}&payStatus=failed`,
+      );
+    }
+  });
+
+  app.post('/api/public/invoice-pay/:token/sandbox-complete', async (req, res) => {
+    const parsed = z
+      .object({ outcome: z.enum(['success', 'fail']) })
+      .safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid sandbox outcome.' });
+      return;
+    }
+    try {
+      const result = await completeSandboxInvoicePayment(
+        String(req.params.token),
+        parsed.data.outcome,
+        getClientIp(req),
+      );
+      res.json(result);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Sandbox payment completion failed.';
+      res.status(400).json({ error: msg });
+    }
+  });
 }

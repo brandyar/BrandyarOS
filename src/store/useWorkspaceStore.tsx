@@ -59,7 +59,10 @@ import {
   registerWorkspaceLabelOverrides,
 } from '../lib/i18n';
 import { setActiveExchangeRates } from '../lib/format';
-import type { OnboardingBusinessTemplateId } from '../lib/countries';
+import {
+  detectBrowserRegionAndLocale,
+  type OnboardingBusinessTemplateId,
+} from '../lib/countries';
 import type {
   AccountType,
   ApiKeySummary,
@@ -192,6 +195,14 @@ interface UpdatePartyPatch {
   phones?: Array<Omit<PartyPhoneContact, 'id'> & { id?: string }>;
   email?: string;
   preferredCurrency?: CurrencyCode | null;
+  taxId?: string | null;
+  taxCountryCode?: string | null;
+  taxExemptReason?:
+    | 'none'
+    | 'eu_reverse_charge'
+    | 'export_zero_rated'
+    | 'tax_exempt_org'
+    | null;
 }
 
 interface RegisterInput {
@@ -205,6 +216,8 @@ interface RegisterInput {
   locale?: string;
   businessTemplate?: OnboardingBusinessTemplateId;
   enabledModules?: ModuleId[];
+  businessTaxId?: string;
+  teamSize?: string;
   includeDemoData?: boolean;
   cloudServerUrl?: string;
 }
@@ -1114,10 +1127,20 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [stateVersion, setStateVersion] = useState(0);
   const [authLocale, setAuthLocaleState] = useState<Locale>(() => {
     try {
+      const urlLang = new URLSearchParams(window.location.search)
+        .get('lang')
+        ?.trim()
+        .toLowerCase();
+      if (urlLang === 'fa' || urlLang === 'en') {
+        return urlLang;
+      }
       const saved = window.localStorage.getItem('brandyar_auth_locale');
-      return saved && saved.trim() ? (saved.trim().toLowerCase() as Locale) : 'fa';
+      if (saved && saved.trim()) {
+        return saved.trim().toLowerCase() as Locale;
+      }
+      return detectBrowserRegionAndLocale().locale;
     } catch {
-      return 'fa';
+      return 'en';
     }
   });
   const setAuthLocale = useCallback((nextLocale: Locale) => {

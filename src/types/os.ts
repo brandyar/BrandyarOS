@@ -194,6 +194,9 @@ export interface Party {
   leadScore: number;
   nextFollowUpAt?: string;
   preferredCurrency?: CurrencyCode;
+  taxId?: string;
+  taxCountryCode?: string;
+  taxExemptReason?: 'none' | 'eu_reverse_charge' | 'export_zero_rated' | 'tax_exempt_org';
   lifetimeValueUsd: number;
   createdAt: string;
 }
@@ -526,6 +529,10 @@ export interface FinanceQuote {
   taxRate: number;
   taxUsd: number;
   totalUsd: number;
+  taxTreatment?: 'standard' | 'reverse_charge' | 'zero_rated_export' | 'exempt';
+  taxExemptNote?: string;
+  customerTaxId?: string;
+  customerCountryCode?: string;
   validUntil: string;
   notes?: string;
   linkedInvoiceId?: string;
@@ -612,6 +619,11 @@ export interface Invoice {
   currencyCode?: CurrencyCode;
   fxRateAtIssue?: number;
   fxGainLossUsd?: number;
+  taxTreatment?: 'standard' | 'reverse_charge' | 'zero_rated_export' | 'exempt';
+  taxExemptNote?: string;
+  customerTaxId?: string;
+  customerCountryCode?: string;
+  paymentLinkToken?: string;
   countryPack: CountryPackId;
   issuedAt: string;
   dueDate?: string;
@@ -1339,10 +1351,12 @@ export interface PublicCustomerPortalPayload {
     id: string;
     number: string;
     status: InvoiceStatus;
+    currencyCode?: CurrencyCode;
     subtotalUsd: number;
     taxUsd: number;
     totalUsd: number;
     paidUsd: number;
+    paymentUrl?: string;
     issuedAt: string;
     dueDate: string;
     lines: Array<{

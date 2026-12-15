@@ -27,6 +27,7 @@ import { pickText } from '../lib/format';
 import { t, tRoleName, translateError } from '../lib/i18n';
 import {
   BUSINESS_TEMPLATES,
+  detectBrowserRegionAndLocale,
   type OnboardingBusinessTemplateId,
 } from '../lib/countries';
 import { OnboardingSetupFields } from './OnboardingSetupFields';
@@ -68,15 +69,16 @@ export function AuthScreen() {
   const [workspaceName, setWorkspaceName] = useState('');
   const [showCustomWorkspaceName, setShowCustomWorkspaceName] = useState(false);
 
-  const [countryCode, setCountryCode] = useState<string>(
-    authLocale === 'fa' ? 'IR' : 'US',
-  );
+  const [detectedRegion] = useState(() => detectBrowserRegionAndLocale());
+  const [countryCode, setCountryCode] = useState<string>(detectedRegion.countryCode);
   const [userTouchedCountry, setUserTouchedCountry] = useState(false);
   const [businessTemplate, setBusinessTemplate] =
     useState<OnboardingBusinessTemplateId>('service');
   const [selectedModules, setSelectedModules] = useState<ModuleId[]>([
     ...BUSINESS_TEMPLATES[0].modules,
   ]);
+  const [teamSize, setTeamSize] = useState<string>('1-5');
+  const [businessTaxId, setBusinessTaxId] = useState<string>('');
   const [includeDemoData, setIncludeDemoData] = useState(false);
 
   const [inviteCode, setInviteCode] = useState('');
@@ -331,14 +333,30 @@ export function AuthScreen() {
 
   useEffect(() => {
     if (!userTouchedCountry) {
-      setCountryCode(authLocale === 'fa' ? 'IR' : 'US');
+      if (authLocale === 'fa') {
+        setCountryCode('IR');
+      } else {
+        setCountryCode(
+          detectedRegion.countryCode && detectedRegion.countryCode !== 'IR'
+            ? detectedRegion.countryCode
+            : 'US',
+        );
+      }
     }
-  }, [authLocale, userTouchedCountry]);
+  }, [authLocale, userTouchedCountry, detectedRegion.countryCode]);
 
   const handleLanguageSwitch = (loc: Locale) => {
     setAuthLocale(loc);
     if (!userTouchedCountry) {
-      setCountryCode(loc === 'fa' ? 'IR' : 'US');
+      if (loc === 'fa') {
+        setCountryCode('IR');
+      } else {
+        setCountryCode(
+          detectedRegion.countryCode && detectedRegion.countryCode !== 'IR'
+            ? detectedRegion.countryCode
+            : 'US',
+        );
+      }
     }
   };
 
@@ -441,6 +459,8 @@ export function AuthScreen() {
         locale: authLocale,
         businessTemplate,
         enabledModules: selectedModules,
+        teamSize,
+        businessTaxId: businessTaxId.trim() || undefined,
         includeDemoData,
         cloudServerUrl:
           isDesktopLocal && cloudServerUrl.trim()
@@ -1167,6 +1187,10 @@ export function AuthScreen() {
                     onBusinessTemplateChange={setBusinessTemplate}
                     selectedModules={selectedModules}
                     onSelectedModulesChange={setSelectedModules}
+                    teamSize={teamSize}
+                    onTeamSizeChange={setTeamSize}
+                    businessTaxId={businessTaxId}
+                    onBusinessTaxIdChange={setBusinessTaxId}
                     compact
                   />
 
@@ -1453,6 +1477,8 @@ export function AuthScreen() {
             [
               { slug: 'terms', fa: 'قوانین و مقررات', en: 'Terms of Service' },
               { slug: 'privacy', fa: 'حریم خصوصی', en: 'Privacy Policy' },
+              { slug: 'dpa', fa: 'توافق‌نامه پردازش داده (GDPR)', en: 'GDPR & DPA' },
+              { slug: 'cookies', fa: 'سیاست کوکی‌ها', en: 'Cookie Policy' },
               { slug: 'contact', fa: 'تماس با ما', en: 'Contact' },
             ] as const
           ).map((item) => (

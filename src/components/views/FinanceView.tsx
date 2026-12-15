@@ -6,6 +6,7 @@ import {
   CreditCard,
   Download,
   FileText,
+  Link2,
   Pause,
   Play,
   Plus,
@@ -19,6 +20,7 @@ import {
 import { Fragment, type FormEvent, useEffect, useMemo, useState } from 'react';
 import { usePaginatedQuery } from '../../hooks/usePaginatedQuery';
 import { usePersistedViewMode } from '../../hooks/usePersistedViewMode';
+import { apiCreateInvoicePaymentLink } from '../../lib/api';
 import { downloadCsvRows } from '../../lib/exportCsv';
 import {
   currencyInputToUsd,
@@ -120,6 +122,7 @@ export function FinanceView({
 }: FinanceViewProps) {
   const {
     state,
+    authToken,
     hasPermission,
     actionError,
     clearActionError,
@@ -166,6 +169,27 @@ export function FinanceView({
     invoice?: Invoice | null;
     quote?: FinanceQuote | null;
   } | null>(null);
+  const [payLinkBusyId, setPayLinkBusyId] = useState<string | null>(null);
+  const [copiedPayLinkId, setCopiedPayLinkId] = useState<string | null>(null);
+
+  const handleCopyInvoicePayLink = async (inv: Invoice) => {
+    if (!authToken) return;
+    setPayLinkBusyId(inv.id);
+    try {
+      const link = await apiCreateInvoicePaymentLink(authToken, inv.id, 'stripe');
+      const fullUrl =
+        link.payUrl.startsWith('http://') || link.payUrl.startsWith('https://')
+          ? link.payUrl
+          : `${window.location.origin}/?payInvoice=${encodeURIComponent(link.token)}`;
+      await navigator.clipboard.writeText(fullUrl).catch(() => {});
+      setCopiedPayLinkId(inv.id);
+      window.setTimeout(() => setCopiedPayLinkId((prev) => (prev === inv.id ? null : prev)), 2200);
+    } catch {
+      // Errors surfaced via modal if opened
+    } finally {
+      setPayLinkBusyId(null);
+    }
+  };
 
   // Server-side pagination & search states for all list tabs
   const [invPage, setInvPage] = useState(1);
@@ -1624,6 +1648,37 @@ export function FinanceView({
                                 <Printer className="w-3.5 h-3.5" />
                                 {!isCompact && t(locale, 'finPrintPreviewBtn')}
                               </button>
+
+                              {authToken &&
+                                inv.status !== 'paid' &&
+                                inv.status !== 'credited' &&
+                                remainingUsd > 0.005 && (
+                                  <button
+                                    type="button"
+                                    disabled={payLinkBusyId === inv.id}
+                                    onClick={() => void handleCopyInvoicePayLink(inv)}
+                                    title={
+                                      locale === 'fa'
+                                        ? 'کپی لینک پرداخت آنلاین'
+                                        : 'Copy Online Payment Link'
+                                    }
+                                    className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-[#0071e3] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full inline-flex items-center gap-1 transition-colors disabled:opacity-60`}
+                                  >
+                                    {copiedPayLinkId === inv.id ? (
+                                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                    ) : (
+                                      <Link2 className="w-3.5 h-3.5" />
+                                    )}
+                                    {!isCompact &&
+                                      (copiedPayLinkId === inv.id
+                                        ? locale === 'fa'
+                                          ? 'کپی شد'
+                                          : 'Copied'
+                                        : locale === 'fa'
+                                          ? 'لینک پرداخت'
+                                          : 'Pay Link')}
+                                  </button>
+                                )}
 
                               {canPay && maxCreditUsd > 0.005 && (
                                 <button

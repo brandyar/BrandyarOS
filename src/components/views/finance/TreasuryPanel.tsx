@@ -23,11 +23,25 @@ import {
   currencyInputToUsd,
   formatDate,
   formatMoney,
+  formatMoneyAtRate,
   formatNumber,
   pickText,
 } from '../../../lib/format';
 import { useWorkspace } from '../../../store/useWorkspaceStore';
+import type { CurrencyCode } from '../../../types/os';
 import { DatePicker } from '../../ui/DatePicker';
+
+const TREASURY_CURRENCIES: CurrencyCode[] = [
+  'USD',
+  'EUR',
+  'GBP',
+  'AED',
+  'SAR',
+  'TRY',
+  'CAD',
+  'AUD',
+  'IRT',
+];
 
 const INPUT_CLASS =
   'w-full px-3.5 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors';
@@ -66,6 +80,7 @@ export function TreasuryPanel() {
   const [accModalOpen, setAccModalOpen] = useState(false);
   const [accName, setAccName] = useState('');
   const [accKind, setAccKind] = useState<TreasuryAccountKind>('bank');
+  const [accCurrency, setAccCurrency] = useState<CurrencyCode>(currency);
   const [accBankName, setAccBankName] = useState('');
   const [accNumber, setAccNumber] = useState('');
   const [accIban, setAccIban] = useState('');
@@ -80,6 +95,7 @@ export function TreasuryPanel() {
   const [txAccountId, setTxAccountId] = useState('');
   const [txCounterpartId, setTxCounterpartId] = useState('');
   const [txAmount, setTxAmount] = useState('');
+  const [txFxRate, setTxFxRate] = useState('');
   const [txReference, setTxReference] = useState('');
   const [txDescription, setTxDescription] = useState('');
   const [txPartyId, setTxPartyId] = useState('');
@@ -121,6 +137,44 @@ export function TreasuryPanel() {
     [data],
   );
 
+  const selectedSourceAccount = useMemo(
+    () => activeAccounts.find((a) => a.id === txAccountId) ?? null,
+    [activeAccounts, txAccountId],
+  );
+  const selectedTargetAccount = useMemo(
+    () => activeAccounts.find((a) => a.id === txCounterpartId) ?? null,
+    [activeAccounts, txCounterpartId],
+  );
+  const sourceAccCurrency: CurrencyCode =
+    (selectedSourceAccount?.currency as CurrencyCode) || currency;
+  const targetAccCurrency: CurrencyCode =
+    (selectedTargetAccount?.currency as CurrencyCode) || currency;
+  const isCrossCurrencyTransfer =
+    txDirection === 'transfer' &&
+    Boolean(selectedSourceAccount && selectedTargetAccount) &&
+    sourceAccCurrency !== targetAccCurrency;
+
+  const bookCrossRate = useMemo(() => {
+    if (!isCrossCurrencyTransfer) return 1;
+    const fxMap = (state.config.fxRates ?? {}) as Partial<Record<CurrencyCode, number>>;
+    const srcRate = fxMap[sourceAccCurrency] ?? 1;
+    const dstRate = fxMap[targetAccCurrency] ?? 1;
+    return srcRate > 0 ? Number((dstRate / srcRate).toFixed(4)) : 1;
+  }, [
+    isCrossCurrencyTransfer,
+    sourceAccCurrency,
+    state.config.fxRates,
+    targetAccCurrency,
+  ]);
+
+  useEffect(() => {
+    if (isCrossCurrencyTransfer) {
+      setTxFxRate(String(bookCrossRate));
+    } else {
+      setTxFxRate('');
+    }
+  }, [isCrossCurrencyTransfer, bookCrossRate]);
+
   const filteredTransactions = useMemo(() => {
     const q = txSearch.trim().toLowerCase();
     return (data?.transactions ?? []).filter((tx) => {
@@ -152,7 +206,7 @@ export function TreasuryPanel() {
       const openingNum = Number(accOpening || 0);
       const openingBalanceUsd =
         Number.isFinite(openingNum) && openingNum > 0
-          ? currencyInputToUsd(openingNum, currency)
+          ? currencyInputToUsd(openingNum, accCurrency)
           : 0;
       const updated = await apiCreateTreasuryAccount(authToken, {
         name: accName.trim(),
@@ -162,12 +216,13 @@ export function TreasuryPanel() {
         iban: accIban.trim() || undefined,
         cardNumber: accCard.trim() || undefined,
         openingBalanceUsd,
-        currency,
+        currency: accCurrency,
         notes: accNotes.trim() || undefined,
       });
       setData(updated);
       setAccModalOpen(false);
       setAccName('');
+      setAccCurrency(currency);
       setAccBankName('');
       setAccNumber('');
       setAccIban('');
@@ -181,12 +236,31 @@ export function TreasuryPanel() {
     }
   };
 
+  const handleAccountCurrencyChange = async (
+    accountId: string,
+    nextCur: CurrencyCode,
+  ) => {
+    if (!authToken || !canPay) return;
+    setBusyId(accountId);
+    try {
+      const updated = await apiUpdateTreasuryAccount(authToken, accountId, {
+        currency: nextCur,
+      });
+      setData(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to change currency.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handleRecordTransaction = async (e: FormEvent) => {
     e.preventDefault();
     if (!authToken || !txAccountId || !txDescription.trim()) return;
     const amtNum = Number(txAmount);
     if (!Number.isFinite(amtNum) || amtNum <= 0) return;
 
+    const parsedFxRate = isCrossCurrencyTransfer ? Number(txFxRate) : undefined;
     setSubmittingTx(true);
     setError(null);
     try {
@@ -195,7 +269,11 @@ export function TreasuryPanel() {
         counterpartAccountId:
           txDirection === 'transfer' ? txCounterpartId || null : null,
         direction: txDirection,
-        amountUsd: currencyInputToUsd(amtNum, currency),
+        amountUsd: currencyInputToUsd(amtNum, sourceAccCurrency),
+        fxRate:
+          parsedFxRate && Number.isFinite(parsedFxRate) && parsedFxRate > 0
+            ? parsedFxRate
+            : undefined,
         reference: txReference.trim() || undefined,
         description: txDescription.trim(),
         partyId: txPartyId || null,
@@ -204,6 +282,7 @@ export function TreasuryPanel() {
       setData(updated);
       setTxModalOpen(false);
       setTxAmount('');
+      setTxFxRate('');
       setTxReference('');
       setTxDescription('');
       setTxPartyId('');
@@ -286,6 +365,15 @@ export function TreasuryPanel() {
             {isFa
               ? `${formatNumber(data?.summary.activeAccountsCount ?? 0, locale)} حساب و صندوق فعال`
               : `${data?.summary.activeAccountsCount ?? 0} active accounts`}
+            {data?.summary.currencyBreakdown &&
+              data.summary.currencyBreakdown.length > 1 && (
+                <span className="ms-1.5 font-mono text-[11px] text-[#0071e3]">
+                  ·{' '}
+                  {data.summary.currencyBreakdown
+                    .map((b) => b.currency)
+                    .join(' / ')}
+                </span>
+              )}
           </div>
         </div>
 
@@ -397,13 +485,42 @@ export function TreasuryPanel() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-4 shrink-0 self-end sm:self-center">
+              <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
+                {canPay && (
+                  <select
+                    aria-label={isFa ? 'ارز حساب' : 'Account Currency'}
+                    disabled={busyId === acc.id}
+                    value={acc.currency || currency}
+                    onChange={(e) =>
+                      void handleAccountCurrencyChange(
+                        acc.id,
+                        e.target.value as CurrencyCode,
+                      )
+                    }
+                    className="px-2.5 py-1 text-[11.5px] font-mono bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3]"
+                  >
+                    {TREASURY_CURRENCIES.map((cur) => (
+                      <option key={cur} value={cur}>
+                        {cur}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <div className="text-end">
                   <div className="text-[15px] font-semibold text-[#1d1d1f] tabular-nums">
-                    {formatMoney(acc.currentBalanceUsd, currency, locale)}
+                    {formatMoneyAtRate(
+                      acc.currentBalanceUsd,
+                      (acc.currency as CurrencyCode) || currency,
+                      locale,
+                    )}
                   </div>
+                  {acc.currency && acc.currency !== currency && (
+                    <div className="text-[11px] text-[#0071e3] tabular-nums">
+                      ≈ {formatMoney(acc.currentBalanceUsd, currency, locale)}
+                    </div>
+                  )}
                   <div className="text-[11.5px] text-[#86868b] font-mono">
-                    {isFa ? 'سرفصل' : 'GL'} {acc.ledgerAccountCode}
+                    {isFa ? 'سرفصل' : 'GL'} {acc.ledgerAccountCode} · {acc.currency}
                   </div>
                 </div>
                 {canPay && !acc.isDefault && (
@@ -569,8 +686,28 @@ export function TreasuryPanel() {
                         ) : (
                           <ArrowLeftRight className="w-3.5 h-3.5" />
                         )}
-                        {formatMoney(tx.amountUsd, currency, locale)}
+                        {formatMoneyAtRate(
+                          tx.amountUsd,
+                          ((tx.sourceCurrency as CurrencyCode) || currency) as CurrencyCode,
+                          locale,
+                        )}
                       </span>
+                      {tx.direction === 'transfer' &&
+                        tx.sourceCurrency &&
+                        tx.targetCurrency &&
+                        tx.sourceCurrency !== tx.targetCurrency &&
+                        tx.targetAmountUsd !== null &&
+                        tx.targetAmountUsd !== undefined && (
+                          <div className="text-[11px] font-mono text-[#0071e3]">
+                            →{' '}
+                            {formatMoneyAtRate(
+                              tx.targetAmountUsd,
+                              tx.targetCurrency as CurrencyCode,
+                              locale,
+                            )}{' '}
+                            {tx.fxRate ? `(@ ${tx.fxRate})` : ''}
+                          </div>
+                        )}
                     </td>
                     <td className="py-3 px-4 text-end whitespace-nowrap">
                       <button
@@ -655,7 +792,26 @@ export function TreasuryPanel() {
 
               <div>
                 <label className="block text-[12px] text-[#6e6e73] mb-1">
-                  {isFa ? `موجودی اول دوره (${currency})` : `Opening Balance (${currency})`}
+                  {isFa ? 'ارز پایه حساب' : 'Account Currency'}
+                </label>
+                <select
+                  value={accCurrency}
+                  onChange={(e) => setAccCurrency(e.target.value as CurrencyCode)}
+                  className={`${INPUT_CLASS} font-mono`}
+                >
+                  {TREASURY_CURRENCIES.map((cur) => (
+                    <option key={cur} value={cur}>
+                      {cur}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                  {isFa
+                    ? `موجودی اول دوره (${accCurrency})`
+                    : `Opening Balance (${accCurrency})`}
                 </label>
                 <input
                   type="number"
@@ -803,7 +959,7 @@ export function TreasuryPanel() {
                 >
                   {activeAccounts.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.name}
+                      {a.name} ({a.currency})
                     </option>
                   ))}
                 </select>
@@ -827,7 +983,7 @@ export function TreasuryPanel() {
                       .filter((a) => a.id !== txAccountId)
                       .map((a) => (
                         <option key={a.id} value={a.id}>
-                          {a.name}
+                          {a.name} ({a.currency})
                         </option>
                       ))}
                   </select>
@@ -854,7 +1010,9 @@ export function TreasuryPanel() {
 
               <div>
                 <label className="block text-[12px] text-[#6e6e73] mb-1">
-                  {isFa ? `مبلغ (${currency}) *` : `Amount (${currency}) *`}
+                  {isFa
+                    ? `مبلغ (${sourceAccCurrency}) *`
+                    : `Amount (${sourceAccCurrency}) *`}
                 </label>
                 <input
                   required
@@ -866,6 +1024,34 @@ export function TreasuryPanel() {
                   className={`${INPUT_CLASS} tabular-nums`}
                 />
               </div>
+
+              {isCrossCurrencyTransfer && (
+                <div>
+                  <label className="block text-[12px] text-[#6e6e73] mb-1">
+                    {isFa
+                      ? `نرخ تبدیل (1 ${sourceAccCurrency} = ${targetAccCurrency})`
+                      : `FX Rate (1 ${sourceAccCurrency} = ${targetAccCurrency})`}
+                  </label>
+                  <input
+                    type="number"
+                    min="0.000001"
+                    step="any"
+                    value={txFxRate}
+                    onChange={(e) => setTxFxRate(e.target.value)}
+                    className={`${INPUT_CLASS} tabular-nums`}
+                  />
+                  {Number(txAmount) > 0 && Number(txFxRate) > 0 && (
+                    <div className="text-[11px] text-[#0071e3] mt-1 tabular-nums">
+                      ≈{' '}
+                      {(Number(txAmount) * Number(txFxRate)).toLocaleString(
+                        'en-US',
+                        { maximumFractionDigits: 2 },
+                      )}{' '}
+                      {targetAccCurrency}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div>
                 <label className="block text-[12px] text-[#6e6e73] mb-1">

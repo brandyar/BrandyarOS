@@ -11,7 +11,9 @@ import {
   projects,
   projectTasks,
   workspaceModules,
+  workspaces,
 } from '../db/schema.ts';
+import { getCountryProfile } from '../lib/countries.ts';
 import { searchWorkspaceGlobal } from './accountAndSearchService.ts';
 import type { McpApiKeyContext } from './apiKeyService.ts';
 import { recordAuditLog } from './platformService.ts';
@@ -249,7 +251,7 @@ const createPartyInputSchema = z.object({
   email: z.string().trim().email().default('contact@company.com'),
   phone: z.string().trim().max(40).default('—'),
   cityFa: z.string().trim().max(80).optional(),
-  cityEn: z.string().trim().max(80).default('Tehran'),
+  cityEn: z.string().trim().max(80).optional(),
   roles: z
     .array(z.enum(['lead', 'customer', 'vendor', 'partner']))
     .min(1)
@@ -481,6 +483,15 @@ async function executeMcpTool(
     }
 
     const d = parsed.data;
+    const [wsRow] = await db
+      .select({ countryCode: workspaces.countryCode })
+      .from(workspaces)
+      .where(eq(workspaces.id, ctx.workspaceId))
+      .limit(1);
+    const cp = getCountryProfile(wsRow?.countryCode);
+    const resolvedCityEn = d.cityEn?.trim() || cp.defaultCityEn;
+    const resolvedCityFa = d.cityFa?.trim() || d.cityEn?.trim() || cp.defaultCityFa;
+
     const beforeState = await createPartyRecord(
       ctx.workspaceId,
       `MCP · ${ctx.keyName}`,
@@ -491,8 +502,8 @@ async function executeMcpTool(
         contactEn: d.contactEn || d.contactFa || '—',
         email: d.email,
         phone: d.phone,
-        cityFa: d.cityFa || d.cityEn,
-        cityEn: d.cityEn,
+        cityFa: resolvedCityFa,
+        cityEn: resolvedCityEn,
         roles: d.roles,
         source: d.source,
       },

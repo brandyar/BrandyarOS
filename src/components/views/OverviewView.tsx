@@ -6,7 +6,9 @@ import {
   CreditCard,
   FileText,
   Package,
+  Sparkles,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import {
   apiGetTreasuryOverview,
@@ -14,6 +16,7 @@ import {
 } from '../../lib/api';
 import { formatDate, formatMoney, formatNumber, pickText } from '../../lib/format';
 import { t } from '../../lib/i18n';
+import { GlobalOnboardingWizard } from '../GlobalOnboardingWizard';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { NavSection } from '../../types/os';
 
@@ -46,6 +49,30 @@ export function OverviewView({
   const canWriteSales = isModuleEnabled('sales') && hasPermission('sales:write');
   const canConfirmSales = isModuleEnabled('sales') && hasPermission('sales:confirm');
   const canOpenModules = hasPermission('modules:manage') || hasPermission('settings:manage');
+  const canManageSettings = hasPermission('settings:manage');
+
+  const dismissStorageKey = `brandyar_setup_wizard_dismissed_${state.config.id}`;
+  const [setupWizardOpen, setSetupWizardOpen] = useState(false);
+  const [setupBannerDismissed, setSetupBannerDismissed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(dismissStorageKey) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const needsSetupPrompt =
+    canManageSettings &&
+    !setupBannerDismissed &&
+    (!state.config.businessTaxId?.trim() || !state.config.businessLegalName?.trim());
+
+  const handleDismissSetupPrompt = () => {
+    setSetupBannerDismissed(true);
+    try {
+      window.localStorage.setItem(dismissStorageKey, '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   useEffect(() => {
     if (!canReadFinance || !authToken) {
@@ -174,6 +201,51 @@ export function OverviewView({
 
   return (
     <div className="space-y-8">
+      <GlobalOnboardingWizard
+        open={setupWizardOpen}
+        onClose={() => setSetupWizardOpen(false)}
+        onCompleted={() => setSetupBannerDismissed(true)}
+      />
+
+      {needsSetupPrompt && (
+        <section className="bg-white border border-[#d2d2d7]/70 rounded-[18px] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-[#0071e3]/10 text-[#0071e3] flex items-center justify-center shrink-0 mt-0.5">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div>
+              <div className="text-[14px] font-semibold text-[#1d1d1f]">
+                {isFa
+                  ? 'راه‌اندازی سریع اطلاعات حقوقی، مالیات و ارز فضای کاری را کامل کنید'
+                  : 'Complete your 60-second global tax, legal & currency setup'}
+              </div>
+              <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                {isFa
+                  ? 'نام حقوقی، شناسه مالیاتی (VAT/TIN)، ارز صدور فاکتور و ماژول‌های تیم را در ۳ گام کوتاه تنظیم کنید.'
+                  : 'Set your legal business name, VAT / Tax ID, billing currency, and active team modules in 3 quick steps.'}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+            <button
+              type="button"
+              onClick={() => setSetupWizardOpen(true)}
+              className="px-4 py-2 rounded-full bg-[#0071e3] hover:bg-[#0077ed] text-white text-[12.5px] font-medium transition-colors whitespace-nowrap"
+            >
+              {isFa ? 'شروع ویزارد ۶۰ ثانیه‌ای' : 'Launch Setup Wizard'}
+            </button>
+            <button
+              type="button"
+              onClick={handleDismissSetupPrompt}
+              className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] text-[#86868b] hover:text-[#1d1d1f] flex items-center justify-center transition-colors"
+              aria-label={isFa ? 'بستن اعلان' : 'Dismiss'}
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Chapter 1: Absolute Black Apple-Style Showcase Hero */}
       <section className="bg-black text-white rounded-[28px] overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch">
         <div className="lg:col-span-7 p-8 sm:p-10 lg:p-12 flex flex-col justify-center space-y-5">

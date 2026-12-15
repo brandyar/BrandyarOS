@@ -9,10 +9,10 @@ This roadmap defines the phased execution plan to elevate **Brandyar Business OS
 | Phase | Focus Pillar | Target Scope | Status |
 | :--- | :--- | :--- | :--- |
 | **Phase 1** | **True Multi-Currency & Live FX Engine** | Workspace-configurable & live market FX rates, party preferred billing currency, invoice FX rate lock at issue, automatic realized FX Gain/Loss double-entry posting (`4200` / `5900`), and Settings FX manager UI. | **Completed** |
-| **Phase 2** | **International Tax & Global Standard Invoicing** | English-first & multilingual invoice/quote PDF templates, customer Tax IDs (EU VAT / UAE TRN / UK VAT / US EIN), EU Reverse Charge & zero-rated export rules, UBL 2.1 / Peppol BIS 3.0 & ZATCA QR/XML e-invoice export packs, and clean global defaults (English + Gregorian + USD/EUR). | Next Up |
-| **Phase 3** | **Global Payments & Subscription Polish** | End-to-end Stripe & PayPal subscription lifecycle (webhooks, proration, portal, invoices), Stripe Tax / VAT calculation, direct one-click payment links on customer invoices, and multi-currency settlement reconciliation. | Planned |
-| **Phase 4** | **100% Global Localization, Onboarding & Legal** | Audit & eliminate every stray Persian string or Jalali date fallback in Global/English mode across Auth, Onboarding, Transactional Emails, Storefront, Customer Portal, Desktop Boot/Update UI, and full GDPR/Privacy/Terms compliance pages. | Planned |
-| **Phase 5** | **Global Ecosystem Integrations & Agentic Workflows** | Outbound signed Webhooks & Zapier/Make triggers, Slack & WhatsApp notifications, Google Workspace / Microsoft 365 Email & Calendar sync, and expanded multi-step Agentic Copilot workflows. | Planned |
+| **Phase 2** | **International Tax & Global Standard Invoicing** | English-first & multilingual invoice/quote PDF templates, customer Tax IDs (EU VAT / UAE TRN / UK VAT / US EIN), EU Reverse Charge & zero-rated export rules, UBL 2.1 / Peppol BIS 3.0 & ZATCA QR/XML e-invoice export packs, and clean global defaults (English + Gregorian + USD/EUR). | **Completed** |
+| **Phase 3** | **Global Payments & Subscription Polish** | End-to-end Stripe & PayPal subscription lifecycle (webhooks, proration, portal, invoices), Stripe Tax / VAT calculation, direct one-click payment links on customer invoices, and multi-currency settlement reconciliation. | **Completed** |
+| **Phase 4** | **100% Global Localization, Onboarding & Legal** | Audit & eliminate every stray Persian string or Jalali date fallback in Global/English mode across Auth, Onboarding, Transactional Emails, Storefront, Customer Portal, Desktop Boot/Update UI, and full GDPR/Privacy/Terms compliance pages. | **Completed** |
+| **Phase 5** | **Global Ecosystem Integrations & Agentic Workflows** | Outbound signed Webhooks & Zapier/Make triggers, Slack & WhatsApp notifications, Google Workspace / Microsoft 365 Email & Calendar sync, and expanded multi-step Agentic Copilot workflows. | Next Up |
 
 ---
 
@@ -41,49 +41,51 @@ This roadmap defines the phased execution plan to elevate **Brandyar Business OS
 
 ---
 
-### Phase 2 — International Tax & Global Standard Invoicing
+### Phase 2 — International Tax & Global Standard Invoicing (Completed)
 **Goal**: Make every Brandyar invoice legally valid and executive-ready across US, EU, UK, UAE, Saudi Arabia, and global B2B trade.
 
-- [ ] **Customer Tax Profiles**: Add `tax_id`, `tax_country_code`, and `tax_exempt_reason` (e.g., EU Intra-Community Reverse Charge, Export Zero-Rated) on CRM `parties`.
-- [ ] **Smart Tax Engine**:
-  - Automatic Reverse Charge (`0%` VAT + legal reverse-charge notice) for cross-border EU B2B invoices with verified VAT ID format.
-  - Per-line tax rate overrides (standard, reduced, zero-rated, exempt) on Quotes & Invoices.
-- [ ] **Executive Multilingual Print/PDF Invoice Layout**:
-  - Clean international layout displaying Legal Business Name, Tax/VAT ID, Customer Tax ID, IBAN/SWIFT/Routing details, Payment Terms (`Net 15 / Net 30`), Currency & FX Rate footnote, and QR payment/e-invoice block.
-- [ ] **Global E-Invoicing Exporters**:
-  - Export compliant **Peppol BIS Billing 3.0 (UBL 2.1 XML)** for EU/UK/Australia/Singapore.
-  - Export **ZATCA Phase 1/2 TLV QR & XML** for Saudi Arabia and **UAE FTA VAT** summary formatting.
-- [ ] **Global-First Workspace Defaults**:
-  - Clean separation so new Global workspaces default to `locale: 'en'`, `calendar: 'gregorian'`, `countryPack: 'pack-global-standard'`, and timezone auto-detected from browser.
+- [x] **Customer Tax Profiles**: Added `tax_id`, `tax_country_code`, and `tax_exempt_reason` (Standard / EU Intra-Community Reverse Charge / Export Zero-Rated / Tax-Exempt Organization) on CRM `parties`, API, store, and `PartyProfileDrawer.tsx` with live VAT/TRN/EIN format validation.
+- [x] **Smart International Tax Engine (`src/lib/internationalTax.ts`)**:
+  - Automatic EU Intra-Community B2B Reverse Charge (`0%` VAT + Article 196 EU Directive 2006/112/EC legal notice) for cross-border EU invoices with VAT ID, plus Zero-Rated Export and Tax-Exempt handling.
+  - Persists immutable `tax_treatment`, `tax_exempt_note`, `customer_tax_id`, and `customer_country_code` snapshots on Quotes and Invoices across Order confirmation, Quote conversion, and Recurring billing, honoring workspace `invoicePrefix` and `defaultPaymentTermsDays`.
+- [x] **Executive Multilingual Print/PDF Invoice Layout (`src/components/views/InvoicePrintModal.tsx`)**:
+  - Displays Legal Business Name, Business Tax/VAT ID, Address, Email/Phone, Customer Tax ID & Country, Billed Currency + Locked FX Rate footnote, Payment Terms (`Net X`), Reverse Charge / Zero-Rated legal callout banner, and Bank/IBAN/SWIFT footer notes.
+- [x] **Global E-Invoicing Exporters (`src/server/eInvoiceService.ts`)**:
+  - Export compliant **Peppol BIS Billing 3.0 (UBL 2.1 XML)** (`GET /api/workspace/finance/invoices/:invoiceId/einvoice/peppol`) with UNCL5305 tax categories (`S`, `AE`, `Z`, `E`) and strict XML escaping.
+  - Export **ZATCA Phase 1/2 TLV Base64 QR payload (Tags 1–5) & UBL 2.1 XML** (`GET /api/workspace/finance/invoices/:invoiceId/einvoice/zatca`) with inline copyable TLV preview & XML download inside the Invoice Print Modal.
+- [x] **Global-First Workspace Defaults**:
+  - New organizations and workspaces cleanly default to Global (`US`, `en`, `gregorian`, `pack-global-standard`, country-specific timezone) unless Iran (`IR`) is selected, eliminating stray `Asia/Tehran` fallbacks.
 
 ---
 
-### Phase 3 — Global Payments & Subscription Polish
+### Phase 3 — Global Payments & Subscription Polish (Completed)
 **Goal**: Seamless revenue collection for both Brandyar SaaS subscriptions and tenant customer invoices worldwide.
 
-- [ ] **Customer Invoice Payment Links**:
-  - Generate shareable Stripe Checkout / PayPal payment links directly on every unpaid invoice and embed them in the Customer Portal & invoice emails.
-  - Automatic webhook reconciliation marking invoices `paid` and posting Cash/Bank + Stripe Fee journal entries (`5450 Payment Processing Fees`).
-- [ ] **Platform Billing Hardening**:
-  - Full Stripe Billing Portal (manage card, download VAT receipts, switch plans, cancel/resume), Stripe Tax support, and idempotent webhook processing.
-  - Multi-currency pricing display (USD, EUR, GBP, AED) with clean annual/monthly toggle.
-- [ ] **Multi-Currency Treasury Accounts**:
-  - Assign native currency to each Bank/Cash Treasury account (e.g., Wise USD, Revolut EUR, HSBC GBP) and track transfers between accounts with explicit FX conversion rate.
+- [x] **Customer Invoice Payment Links (`src/server/invoicePaymentLinkService.ts`, `src/components/PublicInvoicePayScreen.tsx`)**:
+  - Generate shareable Stripe Checkout / PayPal / Sandbox payment links (`/?payInvoice=<token>`) directly from Finance Invoice rows, Invoice Print Modal, and auto-embedded **Pay Now** links inside the Customer Portal.
+  - Idempotent webhook & callback reconciliation marking invoices `paid`, crediting matching-currency Treasury accounts, and posting balanced Cash (`1000`) + Payment Processing Fees (`5450`) + realized FX Gain/Loss (`4200` / `5900`) against AR (`1100`).
+- [x] **Platform Billing Hardening (`src/server/platformBillingService.ts`, `src/components/BillingPlansPanel.tsx`)**:
+  - Added persisted `stripeCustomerId` and **Stripe Billing Portal** (`POST /api/billing/portal-session`) to manage cards, download VAT invoices, and cancel/resume subscriptions.
+  - Enabled **Stripe Tax** (`automatic_tax` with graceful fallback), Tax/VAT ID collection, automatic invoice creation, and idempotent lifecycle webhook reconciliation (`checkout.session.completed`, `invoice.payment_succeeded`, `customer.subscription.deleted`).
+  - Expanded multi-currency plan display & checkout across **USD, EUR, GBP, AED** (plus **IRT** for Zibal) with clean annual/monthly pricing.
+- [x] **Multi-Currency Treasury Accounts (`src/server/treasuryService.ts`, `src/components/views/finance/TreasuryPanel.tsx`)**:
+  - Assign & switch native currency (`USD`, `EUR`, `GBP`, `AED`, `SAR`, `TRY`, `CAD`, `AUD`, `IRT`) per Bank/Cash Treasury account with live native balances and currency liquidity breakdown.
+  - Cross-currency transfers track `sourceCurrency`, `targetCurrency`, `fxRateMicros`, and `targetAmountCents` with automatic FX spread GL posting (`4200` / `5900`).
 
 ---
 
-### Phase 4 — 100% Global Localization, Onboarding & Legal Readiness
+### Phase 4 — 100% Global Localization, Onboarding & Legal Readiness (Completed)
 **Goal**: Zero cultural or linguistic leakage in Global mode — every touchpoint feels natively built for international businesses.
 
-- [ ] **Complete String & Date Audit**:
-  - Audit and fix any remaining hardcoded Persian fallback strings in `App.tsx`, `AuthScreen.tsx`, `DesktopBootScreen`, `DesktopUpdateBanner.tsx`, `BillingPlansPanel.tsx`, and server error messages.
-  - Guarantee Gregorian dates and Latin numerals across all emails, PDFs, CSV exports, and portals when locale is non-Persian.
-- [ ] **International Transactional Emails**:
-  - Locale-aware clean HTML email templates (Welcome, Team Invite, Password Reset, Invoice Issued + Pay Link, Payment Receipt, Quote Sent).
-- [ ] **Global Legal & Privacy Center**:
-  - Complete English & localized GDPR Data Processing Addendum (DPA), Cookie Policy, Terms of Service, Privacy Policy, and 1-click GDPR workspace data export / account deletion workflow.
-- [ ] **Guided Global Onboarding**:
-  - Auto-detect visitor browser language/country on signup and offer a clean 60-second setup wizard (Country, Currency, Tax ID, Team Size, Industry Template).
+- [x] **Complete String & Date Audit**:
+  - Added browser language/region auto-detection (`detectBrowserRegionAndLocale` in `src/lib/countries.ts`), localized `DesktopBootScreen` in `App.tsx`, fixed unauthenticated Legal/Sandbox route locale handling, and replaced residual hardcoded `'Tehran'` / `'iran'` preset fallbacks across server services (`workspaceService.ts`, `procurementService.ts`, `growthAndOpsService.ts`, `mcpService.ts`, `csvAndRecoveryService.ts`, `platformService.ts`, `authRoutes.ts`) with workspace country profile defaults.
+  - Updated Desktop window title in `src-tauri/tauri.conf.json` to `"Brandyar — Business OS"` and bumped desktop & web edition versions to `1.0.4`.
+- [x] **International Transactional Emails**:
+  - Refactored `src/server/emailService.ts` for clean single-language (`ltr` English vs `rtl` Persian) transactional templates (Welcome, Team Invite, Password Reset, Invoice Issued + Pay Link, Payment Receipt, Quote Sent) with manual **Email Customer** dispatch in `InvoicePrintModal.tsx`.
+- [x] **Global Legal & Privacy Center**:
+  - Expanded `PublicLegalPage.tsx` and `AuthScreen.tsx` footer navigation with bilingual GDPR Data Processing Addendum (`/dpa`) and Cookie Policy (`/cookies`), plus self-service GDPR JSON Data Export (`GET /api/account/gdpr-export`) and verified Account Erasure (`POST /api/account/gdpr-delete`) surfaced in `GeneralSettingsPanel.tsx` and `SettingsView.tsx`.
+- [x] **Guided Global Onboarding**:
+  - Added optional Team Size and Business Tax ID to registration (`OnboardingSetupFields.tsx`) and launched a 3-step **60-Second Global Setup Wizard** (`GlobalOnboardingWizard.tsx`) accessible from `OverviewView.tsx` and `GeneralSettingsPanel.tsx`.
 
 ---
 

@@ -6,6 +6,7 @@ import {
   Cloud,
   CreditCard,
   Crown,
+  ExternalLink,
   Globe,
   HardDrive,
   Loader2,
@@ -16,6 +17,7 @@ import {
   Users,
 } from 'lucide-react';
 import {
+  apiCreateBillingPortalSession,
   apiGetBillingCatalog,
   apiInitiateSubscriptionCheckout,
   type BillingCurrency,
@@ -43,7 +45,14 @@ function formatPlanPrice(
       : `${Math.round(amountMinor).toLocaleString('en-US')} IRT`;
   }
   const major = amountMinor / 100;
-  const symbol = currency === 'EUR' ? '€' : '$';
+  const symbol =
+    currency === 'EUR'
+      ? '€'
+      : currency === 'GBP'
+        ? '£'
+        : currency === 'AED'
+          ? 'AED '
+          : '$';
   return `${symbol}${major % 1 === 0 ? major.toFixed(0) : major.toFixed(2)}`;
 }
 
@@ -62,6 +71,7 @@ function computeClientSeatPricing(
   requestedSeats: number,
   currency: BillingCurrency,
   cycle: BillingCycle,
+  fxRates?: { GBP?: number; AED?: number },
 ): PlanSeatCalc {
   const maxSeats = Math.max(1, plan.maxSeats || 3);
   const includedSeats = Math.max(1, Math.min(maxSeats, plan.includedSeats || 3));
@@ -84,6 +94,19 @@ function computeClientSeatPricing(
       cycle === 'annual'
         ? plan.extraSeatAnnualEurCents
         : plan.extraSeatMonthlyEurCents;
+  } else if (currency === 'GBP' || currency === 'AED') {
+    const rate =
+      currency === 'GBP'
+        ? fxRates?.GBP ?? 0.79
+        : fxRates?.AED ?? 3.6725;
+    const usdBase =
+      cycle === 'annual' ? plan.priceAnnualUsdCents : plan.priceMonthlyUsdCents;
+    const usdExtra =
+      cycle === 'annual'
+        ? plan.extraSeatAnnualUsdCents
+        : plan.extraSeatMonthlyUsdCents;
+    baseMinor = Math.round(usdBase * rate);
+    extraSeatUnitMinor = Math.round(usdExtra * rate);
   } else {
     baseMinor =
       cycle === 'annual' ? plan.priceAnnualUsdCents : plan.priceMonthlyUsdCents;
@@ -156,6 +179,7 @@ export function BillingPlansPanel({
   const [selectedSeats, setSelectedSeats] = useState<number>(3);
   const [seatsInitialized, setSeatsInitialized] = useState(false);
   const [checkoutKey, setCheckoutKey] = useState<string | null>(null);
+  const [portalBusy, setPortalBusy] = useState(false);
 
   useEffect(() => {
     if (isFa) {
@@ -299,6 +323,33 @@ export function BillingPlansPanel({
     }
   };
 
+  const handleOpenBillingPortal = async () => {
+    if (!authToken || portalBusy) return;
+    setPortalBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await apiCreateBillingPortalSession(authToken);
+      if (res.url) {
+        window.location.assign(res.url);
+        return;
+      }
+      if (res.notice) {
+        setNotice(res.notice);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? translateError(locale, err.message)
+          : isFa
+            ? 'باز کردن پورتال مدیریت اشتراک و رسیدها ناموفق بود.'
+            : 'Unable to open Stripe Billing Portal.',
+      );
+    } finally {
+      setPortalBusy(false);
+    }
+  };
+
   const currentSub = catalog?.subscription ?? user?.subscription;
   const activeGatewaysForCurrency = (catalog?.gateways ?? []).filter((gw) => {
     if (isFa) {
@@ -430,15 +481,32 @@ export function BillingPlansPanel({
               </div>
             </div>
 
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => void loadCatalog()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-60 self-start shrink-0 whitespace-nowrap"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>{isFa ? 'بروزرسانی وضعیت' : 'Refresh'}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 self-start shrink-0">
+              {!isFa && catalog?.billingPortal?.stripeEnabled && (
+                <button
+                  type="button"
+                  disabled={portalBusy}
+                  onClick={() => void handleOpenBillingPortal()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-60 whitespace-nowrap"
+                >
+                  {portalBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <ExternalLink className="w-3.5 h-3.5 text-[#0071e3]" />
+                  )}
+                  <span>Manage Billing & Receipts</span>
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void loadCatalog()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-60 whitespace-nowrap"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                <span>{isFa ? 'بروزرسانی وضعیت' : 'Refresh'}</span>
+              </button>
+            </div>
           </div>
 
           {/* Seat Meter */}
@@ -601,30 +669,40 @@ export function BillingPlansPanel({
                 <span>پرداخت ریالی با کارت‌های شتاب از طریق درگاه زیبال (تومان)</span>
               </div>
             ) : (
-              <>
-                <span className="text-[12px] font-medium text-[#6e6e73]">Currency:</span>
-                <div className="inline-flex p-1 bg-[#f5f5f7] rounded-full">
-                  {(
-                    [
-                      ['USD', 'Global · USD'],
-                      ['EUR', 'Europe · EUR'],
-                    ] as const
-                  ).map(([cur, label]) => (
-                    <button
-                      key={cur}
-                      type="button"
-                      onClick={() => setCurrency(cur)}
-                      className={`px-3.5 py-1.5 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
-                        effectiveCurrency === cur
-                          ? 'bg-white text-[#1d1d1f] shadow-sm'
-                          : 'text-[#6e6e73] hover:text-[#1d1d1f]'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[12px] font-medium text-[#6e6e73]">Currency:</span>
+                  <div className="inline-flex flex-wrap p-1 bg-[#f5f5f7] rounded-full">
+                    {(
+                      [
+                        ['USD', 'USD'],
+                        ['EUR', 'EUR'],
+                        ['GBP', 'GBP'],
+                        ['AED', 'AED'],
+                      ] as const
+                    ).map(([cur, label]) => (
+                      <button
+                        key={cur}
+                        type="button"
+                        onClick={() => setCurrency(cur)}
+                        className={`px-3.5 py-1.5 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
+                          effectiveCurrency === cur
+                            ? 'bg-white text-[#1d1d1f] shadow-sm'
+                            : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </>
+                <div className="flex items-center gap-1.5 text-[11.5px] text-[#6e6e73]">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#0071e3] shrink-0" />
+                  <span>
+                    Stripe Checkout supports automatic VAT/GST calculation (Stripe Tax), Tax ID collection, and downloadable PDF invoices.
+                  </span>
+                </div>
+              </div>
             )}
           </div>
 
@@ -682,12 +760,14 @@ export function BillingPlansPanel({
               selectedSeats,
               effectiveCurrency,
               cycle,
+              catalog?.billingFxRates,
             );
             const monthlyEquivCalc = computeClientSeatPricing(
               plan,
               selectedSeats,
               effectiveCurrency,
               'monthly',
+              catalog?.billingFxRates,
             );
             const isFree = calc.totalMinor <= 0 && plan.tier === 'free';
             const exceedsPlanCap = selectedSeats > plan.maxSeats;
@@ -738,12 +818,14 @@ export function BillingPlansPanel({
                 calc.effectiveSeats,
                 effectiveCurrency,
                 basisCycle,
+                catalog?.billingFxRates,
               );
               const currentBasis = computeClientSeatPricing(
                 plan,
                 purchasedSeats,
                 effectiveCurrency,
                 basisCycle,
+                catalog?.billingFxRates,
               );
               const deltaFull = Math.max(0, targetBasis.totalMinor - currentBasis.totalMinor);
               if (deltaFull > 0) {

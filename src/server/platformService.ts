@@ -439,13 +439,15 @@ export async function createOrganizationAndWorkspaceForUser(input: {
   locale?: string;
   businessTemplate?: OnboardingBusinessTemplateId;
   enabledModules?: ModuleId[];
+  businessTaxId?: string;
+  teamSize?: string;
   includeDemoData?: boolean;
   ipAddress?: string | null;
 }) {
   const orgId = uid('org');
   const workspaceId = uid('ws');
   const resolvedCountryCode = getCountryProfile(
-    input.countryCode || (input.preset === 'global' ? 'US' : 'IR'),
+    input.countryCode || (input.preset === 'iran' ? 'IR' : 'US'),
   ).code;
   const resolvedPreset: 'iran' | 'global' =
     resolvedCountryCode === 'IR' ? 'iran' : 'global';
@@ -470,6 +472,8 @@ export async function createOrganizationAndWorkspaceForUser(input: {
     locale: input.locale,
     businessTemplate: input.businessTemplate,
     enabledModules: input.enabledModules,
+    businessTaxId: input.businessTaxId,
+    teamSize: input.teamSize,
     ownerUserId: input.userId,
     includeDemoData: includeDemo,
   });
@@ -513,7 +517,7 @@ export async function createWorkspaceInOrganization(
   ipAddress?: string | null,
 ) {
   const resolvedCountryCode = getCountryProfile(
-    input.countryCode || (input.preset === 'global' ? 'US' : 'IR'),
+    input.countryCode || (input.preset === 'iran' ? 'IR' : 'US'),
   ).code;
   const resolvedPreset: 'iran' | 'global' =
     resolvedCountryCode === 'IR' ? 'iran' : 'global';
@@ -1408,18 +1412,27 @@ export async function createWorkspaceInvitation(
   const base = (originUrl || process.env.APP_URL || '').trim().replace(/\/$/, '');
   if (base) {
     const [wsRow] = await db
-      .select({ nameFa: workspaces.nameFa, nameEn: workspaces.nameEn })
+      .select({
+        nameFa: workspaces.nameFa,
+        nameEn: workspaces.nameEn,
+        locale: workspaces.locale,
+      })
       .from(workspaces)
       .where(eq(workspaces.id, auth.workspaceId))
       .limit(1);
-    const workspaceName = wsRow?.nameFa || wsRow?.nameEn || 'Brandyar';
-    const inviteUrl = `${base}/?invite=${encodeURIComponent(rawToken)}`;
+    const wsLocale = wsRow?.locale || 'en';
+    const workspaceName =
+      wsLocale === 'fa'
+        ? wsRow?.nameFa || wsRow?.nameEn || 'برندیار'
+        : wsRow?.nameEn || wsRow?.nameFa || 'Brandyar';
+    const inviteUrl = `${base}/?invite=${encodeURIComponent(rawToken)}&lang=${encodeURIComponent(wsLocale)}`;
     const mailRes = await sendWorkspaceInviteEmail({
       toEmail: normalizedEmail,
       inviterName: auth.fullName,
       workspaceName,
       roleLabel: input.role,
       inviteUrl,
+      locale: wsLocale,
     }).catch(() => ({ delivered: false }));
     emailDelivered = mailRes.delivered;
   }
@@ -1809,6 +1822,16 @@ export async function acceptInviteToken(input: {
     // In Desktop LAN mode, opportunistically mirror new teammate registration to central cloud server
     // using a short non-blocking timeout so pure-offline office onboarding is never disrupted.
     if (isDesktopEdition()) {
+      const [invWs] = await db
+        .select({
+          countryCode: workspaces.countryCode,
+          locale: workspaces.locale,
+        })
+        .from(workspaces)
+        .where(eq(workspaces.id, inv.workspaceId))
+        .limit(1);
+      const mirrorCountry = invWs?.countryCode || 'US';
+      const mirrorLocale = invWs?.locale || (mirrorCountry === 'IR' ? 'fa' : 'en');
       const cloudUrl = getDesktopCloudServerUrl();
       void fetch(`${cloudUrl}/api/auth/register`, {
         method: 'POST',
@@ -1819,7 +1842,9 @@ export async function acceptInviteToken(input: {
           password: input.password,
           organizationName: `${fullName} (LAN Team)`,
           workspaceName: `${fullName} Desktop`,
-          preset: 'iran',
+          preset: mirrorCountry === 'IR' ? 'iran' : 'global',
+          countryCode: mirrorCountry,
+          locale: mirrorLocale,
           includeDemoData: false,
           registeredVia: 'desktop_offline',
         }),
@@ -2681,13 +2706,15 @@ export async function adminProvisionOrganization(
   let emailDelivered = false;
   const base = (originUrl || process.env.APP_URL || '').trim().replace(/\/$/, '');
   if (base) {
-    const inviteUrl = `${base}/?invite=${encodeURIComponent(rawToken)}`;
+    const provLocale = input.preset === 'iran' ? 'fa' : 'en';
+    const inviteUrl = `${base}/?invite=${encodeURIComponent(rawToken)}&lang=${provLocale}`;
     const mailRes = await sendWorkspaceInviteEmail({
       toEmail: normalizedEmail,
       inviterName: auth.fullName,
       workspaceName: input.workspaceName,
       roleLabel: 'owner',
       inviteUrl,
+      locale: provLocale,
     }).catch(() => ({ delivered: false }));
     emailDelivered = mailRes.delivered;
   }

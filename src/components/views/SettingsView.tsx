@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Download,
   Edit3,
   Eye,
   EyeOff,
@@ -17,12 +18,18 @@ import {
   Plus,
   RotateCcw,
   ShieldAlert,
+  ShieldCheck,
   Terminal,
   Trash2,
   UserPlus,
   X,
 } from 'lucide-react';
-import type { ActiveSessionSummary, WorkspaceGovernance } from '../../lib/api';
+import {
+  apiDeleteAccountGdpr,
+  apiDownloadGdprExport,
+  type ActiveSessionSummary,
+  type WorkspaceGovernance,
+} from '../../lib/api';
 import { formatDate, formatNumber, pickText } from '../../lib/format';
 import {
   CUSTOMIZABLE_LABEL_KEYS,
@@ -120,6 +127,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
     createCustomRole,
     updateCustomRole,
     deleteCustomRole,
+    logout,
   } = useWorkspace();
 
   const { locale, calendar, uiConfig } = state.config;
@@ -258,6 +266,16 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
   const [pwBusy, setPwBusy] = useState(false);
   const [pwError, setPwError] = useState<string | null>(null);
   const [pwSuccess, setPwSuccess] = useState<string | null>(null);
+
+  // GDPR Data Privacy & Self-Service Account Erasure
+  const [gdprExporting, setGdprExporting] = useState(false);
+  const [gdprNotice, setGdprNotice] = useState<string | null>(null);
+  const [gdprError, setGdprError] = useState<string | null>(null);
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<WorkspaceRole>('member');
@@ -629,6 +647,78 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
       );
     } finally {
       setPwBusy(false);
+    }
+  };
+
+  const handleGdprExport = async () => {
+    if (!authToken) return;
+    setGdprExporting(true);
+    setGdprError(null);
+    setGdprNotice(null);
+    try {
+      const payload = await apiDownloadGdprExport(authToken);
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: 'application/json',
+      });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `brandyar-gdpr-export-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      URL.revokeObjectURL(url);
+      setGdprNotice(
+        locale === 'fa'
+          ? 'آرشیو اطلاعات کاربری شما (مطابق GDPR) دانلود شد.'
+          : 'Your personal GDPR data archive (JSON) has been downloaded.',
+      );
+    } catch (err) {
+      setGdprError(
+        err instanceof Error
+          ? err.message
+          : locale === 'fa'
+            ? 'دریافت خروجی GDPR ناموفق بود.'
+            : 'Failed to export GDPR personal data.',
+      );
+    } finally {
+      setGdprExporting(false);
+    }
+  };
+
+  const handleGdprDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken) return;
+    setDeleteError(null);
+    if (deleteConfirmation.trim().toUpperCase() !== 'DELETE') {
+      setDeleteError(
+        locale === 'fa'
+          ? 'برای تایید حذف دائمی، عبارت DELETE را دقیقاً به انگلیسی وارد کنید.'
+          : 'Type DELETE in uppercase to confirm permanent account deletion.',
+      );
+      return;
+    }
+    if (!deletePassword) {
+      setDeleteError(
+        locale === 'fa'
+          ? 'وارد کردن رمز عبور فعلی الزامی است.'
+          : 'Your current password is required.',
+      );
+      return;
+    }
+    setDeleteBusy(true);
+    try {
+      await apiDeleteAccountGdpr(authToken, deletePassword, 'DELETE');
+      await logout();
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error
+          ? err.message
+          : locale === 'fa'
+            ? 'حذف حساب کاربری ناموفق بود.'
+            : 'Unable to delete account.',
+      );
+      setDeleteBusy(false);
     }
   };
 
@@ -1725,6 +1815,196 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                 )}
               </>
             )}
+          </div>
+
+          {/* GDPR Data Privacy, Legal Documents & Self-Service Account Erasure */}
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+              <div>
+                <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2">
+                  <ShieldCheck className="h-4.5 w-4.5 text-[#0071e3]" />
+                  <span>
+                    {locale === 'fa'
+                      ? 'حریم خصوصی GDPR و کنترل داده‌های شخصی'
+                      : 'GDPR Data Privacy & Account Erasure'}
+                  </span>
+                </h3>
+                <p className="text-[13px] text-[#6e6e73] mt-1">
+                  {locale === 'fa'
+                    ? 'مطابق مقررات حفاظت از داده (GDPR)، می‌توانید یک نسخه کامل از داده‌های شخصی خود دریافت کنید یا حساب کاربری خود را برای همیشه حذف نمایید.'
+                    : 'Download a portable JSON archive of your personal data or permanently erase your account under GDPR.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={gdprExporting}
+                onClick={() => void handleGdprExport()}
+                className="inline-flex items-center gap-2 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-60 whitespace-nowrap self-start"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>
+                  {gdprExporting
+                    ? locale === 'fa'
+                      ? 'در حال آماده‌سازی...'
+                      : 'Preparing...'
+                    : locale === 'fa'
+                      ? 'دانلود آرشیو داده‌ها (JSON)'
+                      : 'Download GDPR Data Archive'}
+                </span>
+              </button>
+            </div>
+
+            {gdprNotice && (
+              <div className="p-3 text-[13px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-[12px]">
+                {gdprNotice}
+              </div>
+            )}
+            {gdprError && (
+              <div className="p-3 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[12px]">
+                {translateError(locale, gdprError)}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2 pt-1 text-[12px]">
+              <a
+                href="/terms"
+                className="px-3.5 py-1.5 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors"
+              >
+                {locale === 'fa' ? 'شرایط استفاده' : 'Terms'}
+              </a>
+              <a
+                href="/privacy"
+                className="px-3.5 py-1.5 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors"
+              >
+                {locale === 'fa' ? 'حریم خصوصی' : 'Privacy'}
+              </a>
+              <a
+                href="/dpa"
+                className="px-3.5 py-1.5 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors"
+              >
+                {locale === 'fa' ? 'قرارداد GDPR (DPA)' : 'GDPR DPA'}
+              </a>
+              <a
+                href="/cookies"
+                className="px-3.5 py-1.5 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors"
+              >
+                {locale === 'fa' ? 'سیاست کوکی‌ها' : 'Cookie Policy'}
+              </a>
+            </div>
+
+            <div className="pt-4 border-t border-[#f5f5f7]">
+              {!deleteAccountOpen ? (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[13.5px] font-semibold text-[#1d1d1f]">
+                      {locale === 'fa'
+                        ? 'حذف دائمی حساب کاربری'
+                        : 'Permanently Delete Account'}
+                    </div>
+                    <div className="text-[12px] text-[#6e6e73] mt-0.5">
+                      {locale === 'fa'
+                        ? 'تمامی نشست‌ها، دسترسی‌ها و اطلاعات حساب شما به صورت غیرقابل بازگشت پاک می‌شود.'
+                        : 'Permanently erases your credentials, active sessions, and personal account record.'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeleteError(null);
+                      setDeleteAccountOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-rose-700 bg-rose-50/70 border border-rose-200 rounded-full hover:bg-rose-100 whitespace-nowrap self-start sm:self-auto"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>
+                      {locale === 'fa' ? 'حذف حساب کاربری' : 'Delete My Account'}
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <form
+                  onSubmit={(e) => void handleGdprDeleteAccount(e)}
+                  className="p-4 bg-rose-50/70 border border-rose-200 rounded-[16px] space-y-3"
+                >
+                  <div className="flex items-start gap-2.5 text-rose-900">
+                    <ShieldAlert className="h-4.5 w-4.5 text-rose-700 shrink-0 mt-0.5" />
+                    <div className="text-[12.5px] leading-relaxed">
+                      {locale === 'fa'
+                        ? 'این عملیات غیرقابل بازگشت است. اگر مالک سازمانی هستید که اعضای فعال دیگری دارد، ابتدا مالکیت سازمان را به عضو دیگری منتقل یا اعضا را حذف کنید.'
+                        : 'This action is irreversible. If you are the sole owner of an organization with active teammates, transfer ownership first.'}
+                    </div>
+                  </div>
+
+                  {deleteError && (
+                    <div className="p-2.5 text-[12.5px] text-rose-800 bg-white/80 border border-rose-300 rounded-[10px]">
+                      {translateError(locale, deleteError)}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="block space-y-1">
+                      <span className="text-[12px] font-medium text-rose-950">
+                        {t(locale, 'currentPasswordLabel')}
+                      </span>
+                      <input
+                        required
+                        type="password"
+                        autoComplete="current-password"
+                        dir="ltr"
+                        value={deletePassword}
+                        onChange={(e) => setDeletePassword(e.target.value)}
+                        className="w-full px-3.5 py-2 text-[13px] text-[#1d1d1f] bg-white border border-rose-300 rounded-full focus:outline-none focus:border-rose-600"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[12px] font-medium text-rose-950">
+                        {locale === 'fa'
+                          ? 'عبارت DELETE را تایپ کنید'
+                          : 'Type DELETE to confirm'}
+                      </span>
+                      <input
+                        required
+                        type="text"
+                        dir="ltr"
+                        placeholder="DELETE"
+                        value={deleteConfirmation}
+                        onChange={(e) => setDeleteConfirmation(e.target.value)}
+                        className="w-full px-3.5 py-2 text-[13px] font-mono text-[#1d1d1f] bg-white border border-rose-300 rounded-full focus:outline-none focus:border-rose-600"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={deleteBusy}
+                      onClick={() => {
+                        setDeleteAccountOpen(false);
+                        setDeletePassword('');
+                        setDeleteConfirmation('');
+                        setDeleteError(null);
+                      }}
+                      className="px-4 py-1.5 text-[12.5px] font-medium text-[#424245] bg-white border border-[#d2d2d7] rounded-full"
+                    >
+                      {t(locale, 'cancel')}
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={deleteBusy}
+                      className="px-4 py-1.5 text-[12.5px] font-medium text-white bg-rose-700 rounded-full hover:bg-rose-800 disabled:opacity-60"
+                    >
+                      {deleteBusy
+                        ? locale === 'fa'
+                          ? 'در حال حذف...'
+                          : 'Deleting...'
+                        : locale === 'fa'
+                          ? 'تایید و حذف دائمی حساب'
+                          : 'Confirm Permanent Deletion'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
           </div>
         </div>
       )}

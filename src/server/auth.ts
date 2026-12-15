@@ -20,6 +20,7 @@ import {
   type WorkspaceRole,
 } from './rbac.ts';
 import { getSessionSecret } from './sessionSecret.ts';
+import { isDesktopEdition } from './edition.ts';
 
 const SESSION_TTL_DAYS = 30;
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * SESSION_TTL_DAYS; // 30 days sliding window
@@ -482,7 +483,7 @@ export async function requireAuth(
       userId: sess.userId,
       email: sess.email,
       fullName: sess.fullName,
-      isPlatformAdmin: sess.isPlatformAdmin,
+      isPlatformAdmin: isDesktopEdition() ? false : sess.isPlatformAdmin,
       organizationId: activeMembership.organizationId ?? null,
       workspaceId: activeMembership.workspaceId,
       role,
@@ -532,7 +533,7 @@ export function requirePlatformAdmin(
     res.status(401).json({ error: 'Authentication required.' });
     return;
   }
-  if (!req.auth.isPlatformAdmin) {
+  if (isDesktopEdition() || !req.auth.isPlatformAdmin) {
     res.status(403).json({ error: 'Platform administrator access required.' });
     return;
   }

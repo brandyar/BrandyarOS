@@ -132,6 +132,12 @@ export const DEFAULT_LEDGER_ACCOUNTS: Omit<LedgerAccount, 'id' | 'createdAt'>[] 
     isSystem: true,
   },
   {
+    code: '5450',
+    name: { fa: 'کارمزد درگاه و پردازش پرداخت', en: 'Payment Processing Fees' },
+    type: 'expense',
+    isSystem: true,
+  },
+  {
     code: '5900',
     name: { fa: 'زیان تسعیر ارز', en: 'Realized Foreign Exchange Loss' },
     type: 'expense',

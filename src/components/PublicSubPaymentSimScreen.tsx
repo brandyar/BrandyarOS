@@ -24,8 +24,15 @@ function formatAmount(amountMinor: number, currency: BillingCurrency): string {
     return `${amountMinor.toLocaleString('fa-IR')} تومان`;
   }
   const major = amountMinor / 100;
-  const sym = currency === 'EUR' ? '€' : '$';
-  return `${sym}${major.toFixed(2)} ${currency}`;
+  const sym =
+    currency === 'EUR'
+      ? '€'
+      : currency === 'GBP'
+        ? '£'
+        : currency === 'AED'
+          ? 'AED '
+          : '$';
+  return `${sym}${major.toFixed(2)} ${currency === 'AED' ? '' : currency}`.trim();
 }
 
 export function PublicSubPaymentSimScreen({ paymentId, onDone }: Props) {
@@ -58,7 +65,7 @@ export function PublicSubPaymentSimScreen({ paymentId, onDone }: Props) {
         setError(
           err instanceof Error
             ? err.message
-            : 'تراکنش آزمایشی یافت نشد یا منقضی شده است.',
+            : 'Sandbox transaction not found or expired.',
         );
       })
       .finally(() => {
@@ -82,7 +89,7 @@ export function PublicSubPaymentSimScreen({ paymentId, onDone }: Props) {
       setError(
         err instanceof Error
           ? err.message
-          : 'خطا در تکمیل تراکنش آزمایشی.',
+          : 'Failed to complete sandbox transaction.',
       );
       setSubmitting(null);
     }
