@@ -38,6 +38,7 @@ import { registerPlatformMcpRoutes } from './src/server/routes/platformMcpRoutes
 import { registerDesktopRoutes } from './src/server/routes/desktopRoutes.ts';
 import { registerBillingRoutes } from './src/server/routes/billingRoutes.ts';
 import { registerMediaRoutes } from './src/server/routes/mediaRoutes.ts';
+import { registerAgentRoutes } from './src/server/routes/agentRoutes.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -255,6 +256,7 @@ async function startServer() {
   registerDesktopRoutes(app);
   registerBillingRoutes(app);
   registerMediaRoutes(app);
+  registerAgentRoutes(app);
 
   // --- Frontend Serving (Vite Middleware in Dev / Static Dist in Prod) + Dynamic Storefront SEO Injection ---
   const tryInjectStorefrontSeo = async (

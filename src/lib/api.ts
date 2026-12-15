@@ -1930,4 +1930,68 @@ export function apiSendPlatformTestEmail(token: string, toEmail: string) {
   });
 }
 
+// --- Workspace Agentic AI Copilot ---
+
+export interface AgentToolCapability {
+  name: string;
+  labelFa: string;
+  labelEn: string;
+  mutating: boolean;
+}
+
+export interface AgentStatusResponse {
+  configured: boolean;
+  model: string;
+  enabledTools: AgentToolCapability[];
+}
+
+export interface AgentToolTraceItem {
+  id: string;
+  name: string;
+  labelFa: string;
+  labelEn: string;
+  status: 'ok' | 'error';
+  mutated?: boolean;
+  summary?: string;
+}
+
+export interface AgentNavigationTarget {
+  section: string;
+  subTab?: string;
+  partyId?: string;
+}
+
+export interface AgentChatApiResponse {
+  reply: string;
+  toolTraces: AgentToolTraceItem[];
+  mutated: boolean;
+  navigation?: AgentNavigationTarget;
+  model: string;
+}
+
+export function apiGetAgentStatus(token: string) {
+  return apiRequest<AgentStatusResponse>('/api/workspace/agent/status', {
+    method: 'GET',
+    token,
+  });
+}
+
+export function apiSendAgentChat(
+  token: string,
+  payload: {
+    messages: Array<{ role: 'user' | 'assistant'; text: string }>;
+    activeSection?: string;
+    activeSubTab?: string;
+  },
+  signal?: AbortSignal,
+) {
+  return apiRequest<AgentChatApiResponse>('/api/workspace/agent/chat', {
+    method: 'POST',
+    token,
+    body: payload,
+    signal,
+  });
+}
+
+
 

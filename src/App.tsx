@@ -11,6 +11,7 @@ import {
   resolveLegalSlugFromLocation,
   type LegalPageSlug,
 } from './components/PublicLegalPage';
+import { AgentSidebar } from './components/AgentSidebar';
 import { Sidebar } from './components/Sidebar';
 import { TopBar, type QuickCreateTarget } from './components/TopBar';
 import {
@@ -169,6 +170,7 @@ function ScreenLoadingFallback({ fullPage = false }: { fullPage?: boolean }) {
 }
 
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'brandyar_sidebar_collapsed';
+const AGENT_SIDEBAR_OPEN_STORAGE_KEY = 'brandyar_agent_sidebar_open';
 
 function BrandyarShell() {
   const {
@@ -193,6 +195,16 @@ function BrandyarShell() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [agentSidebarOpen, setAgentSidebarOpen] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem(AGENT_SIDEBAR_OPEN_STORAGE_KEY);
+      if (saved === '1') return true;
+      if (saved === '0') return false;
+      return window.innerWidth >= 1280;
     } catch {
       return false;
     }
@@ -413,6 +425,22 @@ function BrandyarShell() {
     });
   };
 
+  const setAgentSidebarPersisted = (next: boolean) => {
+    setAgentSidebarOpen(next);
+    try {
+      window.localStorage.setItem(
+        AGENT_SIDEBAR_OPEN_STORAGE_KEY,
+        next ? '1' : '0',
+      );
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+  };
+
+  const toggleAgentSidebar = () => {
+    setAgentSidebarPersisted(!agentSidebarOpen);
+  };
+
   const setSubTab = <K extends keyof SubTabMap>(
     section: K,
     tab: SubTabMap[K],
@@ -561,13 +589,27 @@ function BrandyarShell() {
       !user.subscription.hasCloudPanelAccess,
   );
 
-  // Global Cmd+K / Ctrl+K shortcut
+  // Global Cmd+K / Ctrl+K (Command Palette) and Cmd+J / Ctrl+J (Agentic Copilot Sidebar) shortcuts
   useEffect(() => {
     if (!authenticated || isCloudPanelLocked) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCommandOpen((prev) => !prev);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
+        e.preventDefault();
+        setAgentSidebarOpen((prev) => {
+          const next = !prev;
+          try {
+            window.localStorage.setItem(
+              AGENT_SIDEBAR_OPEN_STORAGE_KEY,
+              next ? '1' : '0',
+            );
+          } catch {
+            // ignore
+          }
+          return next;
+        });
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -830,6 +872,8 @@ function BrandyarShell() {
           onOpenMobileNav={() => setMobileNavOpen(true)}
           onOpenCommand={() => setCommandOpen(true)}
           onQuickCreate={handleQuickCreate}
+          agentOpen={agentSidebarOpen}
+          onToggleAgent={toggleAgentSidebar}
         />
 
         <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-8 lg:py-10">
@@ -1011,6 +1055,9 @@ function BrandyarShell() {
             {activeSection === 'overview' && (
               <OverviewView
                 onNavigate={(next) => handleNavigate(next)}
+                onNavigateSubTab={(section, subTab) =>
+                  handleSelectSubTab(section, subTab)
+                }
                 onOpenNewOrder={openHybridOrder}
               />
             )}
@@ -1125,6 +1172,15 @@ function BrandyarShell() {
           </Suspense>
         </main>
       </div>
+
+      <AgentSidebar
+        open={agentSidebarOpen}
+        onClose={() => setAgentSidebarPersisted(false)}
+        activeSection={activeSection}
+        activeSubTab={activeSubTab}
+        onNavigate={handleNavigate}
+        onNavigateSubTab={handleSelectSubTab}
+      />
 
       <CommandPalette
         open={commandOpen}

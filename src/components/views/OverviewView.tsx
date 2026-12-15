@@ -1,5 +1,17 @@
-import { useState } from 'react';
-import { ArrowUpRight } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  CheckCircle2,
+  CreditCard,
+  FileText,
+  Package,
+  TrendingUp,
+} from 'lucide-react';
+import {
+  apiGetTreasuryOverview,
+  type TreasuryCheckItem,
+} from '../../lib/api';
 import { formatDate, formatMoney, formatNumber, pickText } from '../../lib/format';
 import { t } from '../../lib/i18n';
 import { useWorkspace } from '../../store/useWorkspaceStore';
@@ -10,16 +22,21 @@ const HERO_IMAGE_PATH =
 
 interface OverviewViewProps {
   onNavigate: (section: NavSection) => void;
+  onNavigateSubTab?: (section: NavSection, subTab: string) => void;
   onOpenNewOrder: () => void;
 }
 
 export function OverviewView({
   onNavigate,
+  onNavigateSubTab,
   onOpenNewOrder,
 }: OverviewViewProps) {
-  const { state, hasPermission, isModuleEnabled, confirmOrder } = useWorkspace();
+  const { state, authToken, hasPermission, isModuleEnabled, confirmOrder } =
+    useWorkspace();
   const { locale, calendar, currency } = state.config;
+  const isFa = locale === 'fa';
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [dueChecks, setDueChecks] = useState<TreasuryCheckItem[]>([]);
 
   const canReadFinance = isModuleEnabled('finance') && hasPermission('finance:read');
   const canReadProjects = isModuleEnabled('projects') && hasPermission('projects:read');
@@ -29,6 +46,42 @@ export function OverviewView({
   const canWriteSales = isModuleEnabled('sales') && hasPermission('sales:write');
   const canConfirmSales = isModuleEnabled('sales') && hasPermission('sales:confirm');
   const canOpenModules = hasPermission('modules:manage') || hasPermission('settings:manage');
+
+  useEffect(() => {
+    if (!canReadFinance || !authToken) {
+      setDueChecks([]);
+      return;
+    }
+    let cancelled = false;
+    apiGetTreasuryOverview(authToken)
+      .then((res) => {
+        if (cancelled) return;
+        const urgent = (res.checks ?? [])
+          .filter(
+            (c) =>
+              (c.status === 'registered' ||
+                c.status === 'in_bank' ||
+                c.status === 'bounced') &&
+              (c.isOverdue || c.isDueSoon || c.status === 'bounced'),
+          )
+          .sort((a, b) => a.daysUntilDue - b.daysUntilDue);
+        setDueChecks(urgent);
+      })
+      .catch(() => {
+        if (!cancelled) setDueChecks([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canReadFinance, authToken]);
+
+  const goSection = (section: NavSection, subTab?: string) => {
+    if (subTab && onNavigateSubTab) {
+      onNavigateSubTab(section, subTab);
+      return;
+    }
+    onNavigate(section);
+  };
 
   const settledRevenueUsd = state.invoices.reduce(
     (sum, i) => sum + (i.paidUsd || 0),
@@ -45,11 +98,77 @@ export function OverviewView({
     (p) => p.status === 'active',
   ).length;
 
-  const lowStockCount =
-    state.catalogMetrics?.lowStockCount ??
-    state.catalog.filter(
-      (c) => c.trackInventory && c.stockOnHand - c.stockReserved <= c.reorderPoint,
-    ).length;
+  const lowStockItems = useMemo(
+    () =>
+      state.catalog
+        .filter(
+          (c) =>
+            c.trackInventory && c.stockOnHand - c.stockReserved <= c.reorderPoint,
+        )
+        .sort(
+          (a, b) =>
+            a.stockOnHand - a.stockReserved - (b.stockOnHand - b.stockReserved),
+        ),
+    [state.catalog],
+  );
+
+  const lowStockCount = state.catalogMetrics?.lowStockCount ?? lowStockItems.length;
+
+  const partyById = useMemo(
+    () => new Map(state.parties.map((p) => [p.id, p])),
+    [state.parties],
+  );
+
+  const urgentInvoices = useMemo(() => {
+    const now = Date.now();
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    return state.invoices
+      .map((inv) => {
+        const remainingUsd = Math.max(
+          0,
+          Number((inv.totalUsd - (inv.creditedUsd ?? 0) - (inv.paidUsd || 0)).toFixed(2)),
+        );
+        const dueMs = inv.dueDate ? new Date(inv.dueDate).getTime() : null;
+        const isOverdue = Boolean(dueMs !== null && !Number.isNaN(dueMs) && dueMs < now);
+        const isDueSoon = Boolean(
+          dueMs !== null && !Number.isNaN(dueMs) && dueMs >= now && dueMs <= now + sevenDaysMs,
+        );
+        return { inv, remainingUsd, dueMs, isOverdue, isDueSoon };
+      })
+      .filter(
+        (x) =>
+          x.inv.status !== 'paid' &&
+          x.inv.status !== 'credited' &&
+          x.remainingUsd > 0.005,
+      )
+      .sort((a, b) => {
+        if (a.isOverdue !== b.isOverdue) return a.isOverdue ? -1 : 1;
+        if (a.isDueSoon !== b.isDueSoon) return a.isDueSoon ? -1 : 1;
+        if (a.dueMs !== null && b.dueMs !== null) return a.dueMs - b.dueMs;
+        if (a.dueMs !== null) return -1;
+        if (b.dueMs !== null) return 1;
+        return b.remainingUsd - a.remainingUsd;
+      });
+  }, [state.invoices]);
+
+  const openDeals = useMemo(() => {
+    return state.deals
+      .filter((d) => d.stage !== 'won' && d.stage !== 'lost')
+      .sort((a, b) => {
+        const ta = a.expectedCloseAt ? new Date(a.expectedCloseAt).getTime() : Number.MAX_SAFE_INTEGER;
+        const tb = b.expectedCloseAt ? new Date(b.expectedCloseAt).getTime() : Number.MAX_SAFE_INTEGER;
+        if (ta !== tb) return ta - tb;
+        return b.valueUsd - a.valueUsd;
+      });
+  }, [state.deals]);
+
+  const showTodayActionCenter =
+    canReadFinance || canReadInventory || canReadCrm;
+
+  const totalActionItems =
+    (canReadFinance ? urgentInvoices.length + dueChecks.length : 0) +
+    (canReadInventory ? lowStockCount : 0) +
+    (canReadCrm ? openDeals.length : 0);
 
   const draftOrder = state.orders.find((o) => o.status === 'draft');
 
@@ -220,6 +339,351 @@ export function OverviewView({
           </div>
         </div>
       </section>
+
+      {/* Chapter 2.5: Today's Priorities & Follow-ups */}
+      {showTodayActionCenter && (
+        <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+          <div className="px-6 py-4 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-[17px] font-semibold text-[#1d1d1f]">
+                {isFa ? 'کارهای امروز و پیگیری‌ها' : "Today's Priorities & Follow-ups"}
+              </h2>
+              <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                {isFa
+                  ? 'خلاصه سررسید فاکتورها، چک‌ها، هشدارهای موجودی و فرصت‌های فروش باز'
+                  : 'Actionable summary of due invoices, upcoming checks, low stock, and open deals'}
+              </p>
+            </div>
+            <div className="text-[12.5px] font-medium text-[#6e6e73] tabular-nums">
+              {totalActionItems > 0 ? (
+                <span>
+                  {formatNumber(totalActionItems, locale)}{' '}
+                  {isFa ? 'مورد قابل پیگیری' : 'items needing attention'}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-emerald-700">
+                  <CheckCircle2 className="w-4 h-4" />
+                  {isFa ? 'همه موارد امروز مرتب است' : 'Everything is up to date'}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:grid-flow-row gap-px bg-[#e5e5ea]">
+            {/* 1. Due / Unpaid Invoices */}
+            {canReadFinance && (
+              <div className="bg-white p-5 flex flex-col justify-between gap-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FileText className="w-4 h-4 text-[#0071e3] shrink-0" />
+                    <span className="text-[13.5px] font-semibold text-[#1d1d1f] truncate">
+                      {isFa ? 'فاکتورهای منتظر تسویه' : 'Invoices Awaiting Payment'}
+                    </span>
+                    <span className="text-[12px] text-[#86868b] tabular-nums">
+                      ({formatNumber(urgentInvoices.length, locale)})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => goSection('finance', 'invoices')}
+                    className="text-[12px] font-medium text-[#0066cc] hover:underline inline-flex items-center gap-0.5 shrink-0"
+                  >
+                    <span>{t(locale, 'viewAll')}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {urgentInvoices.length === 0 ? (
+                  <div className="py-3 flex items-center gap-2 text-[12.5px] text-emerald-700">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>
+                      {isFa
+                        ? 'هیچ فاکتور تسویه‌نشده‌ای وجود ندارد.'
+                        : 'No unpaid or overdue invoices.'}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[#f5f5f7]">
+                    {urgentInvoices.slice(0, 3).map(({ inv, remainingUsd, isOverdue, isDueSoon }) => {
+                      const party = partyById.get(inv.partyId);
+                      return (
+                        <button
+                          key={inv.id}
+                          type="button"
+                          onClick={() => goSection('finance', 'invoices')}
+                          className="w-full py-2.5 flex items-center justify-between gap-3 text-start hover:bg-[#f5f5f7]/60 -mx-2 px-2 rounded-[10px] transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 text-[13px]">
+                              <span className="font-mono font-semibold text-[#1d1d1f]">
+                                {inv.number}
+                              </span>
+                              <span className="text-[#424245] truncate">
+                                {party ? pickText(party.name, locale) : '—'}
+                              </span>
+                            </div>
+                            <div className="text-[11.5px] mt-0.5 tabular-nums">
+                              {inv.dueDate ? (
+                                <span
+                                  className={
+                                    isOverdue
+                                      ? 'text-rose-700 font-medium'
+                                      : isDueSoon
+                                        ? 'text-amber-700 font-medium'
+                                        : 'text-[#86868b]'
+                                  }
+                                >
+                                  {isOverdue
+                                    ? isFa
+                                      ? 'سررسید گذشته'
+                                      : 'Overdue'
+                                    : isFa
+                                      ? 'سررسید'
+                                      : 'Due'}{' '}
+                                  · {formatDate(inv.dueDate, calendar, locale)}
+                                </span>
+                              ) : (
+                                <span className="text-[#86868b]">
+                                  {formatDate(inv.issuedAt, calendar, locale)}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <span className="font-mono text-[13px] font-semibold text-[#1d1d1f] tabular-nums shrink-0">
+                            {formatMoney(remainingUsd, currency, locale)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 2. Checks Due Soon / Overdue */}
+            {canReadFinance && (
+              <div className="bg-white p-5 flex flex-col justify-between gap-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <CreditCard className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span className="text-[13.5px] font-semibold text-[#1d1d1f] truncate">
+                      {isFa ? 'چک‌های در شرف سررسید و معوق' : 'Upcoming & Overdue Checks'}
+                    </span>
+                    <span className="text-[12px] text-[#86868b] tabular-nums">
+                      ({formatNumber(dueChecks.length, locale)})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => goSection('finance', 'checks')}
+                    className="text-[12px] font-medium text-[#0066cc] hover:underline inline-flex items-center gap-0.5 shrink-0"
+                  >
+                    <span>{t(locale, 'viewAll')}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {dueChecks.length === 0 ? (
+                  <div className="py-3 flex items-center gap-2 text-[12.5px] text-emerald-700">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>
+                      {isFa
+                        ? 'چک نزدیک به سررسید یا برگشتی ندارید.'
+                        : 'No checks due soon or overdue.'}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[#f5f5f7]">
+                    {dueChecks.slice(0, 3).map((chk) => (
+                      <button
+                        key={chk.id}
+                        type="button"
+                        onClick={() => goSection('finance', 'checks')}
+                        className="w-full py-2.5 flex items-center justify-between gap-3 text-start hover:bg-[#f5f5f7]/60 -mx-2 px-2 rounded-[10px] transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 text-[13px]">
+                            <span className="font-mono font-semibold text-[#1d1d1f]">
+                              #{chk.checkNumber}
+                            </span>
+                            <span className="text-[#424245] truncate">
+                              {chk.partyName || chk.issuerName || chk.bankName}
+                            </span>
+                          </div>
+                          <div className="text-[11.5px] mt-0.5 tabular-nums flex items-center gap-1.5">
+                            <span className="text-[#6e6e73]">
+                              {chk.direction === 'receivable'
+                                ? isFa
+                                  ? 'دریافتی'
+                                  : 'Receivable'
+                                : isFa
+                                  ? 'پرداختی'
+                                  : 'Payable'}
+                            </span>
+                            <span>·</span>
+                            <span
+                              className={
+                                chk.status === 'bounced' || chk.isOverdue
+                                  ? 'text-rose-700 font-medium'
+                                  : 'text-amber-700 font-medium'
+                              }
+                            >
+                              {chk.status === 'bounced'
+                                ? isFa
+                                  ? 'برگشتی'
+                                  : 'Bounced'
+                                : formatDate(chk.dueDate, calendar, locale)}
+                            </span>
+                          </div>
+                        </div>
+                        <span className="font-mono text-[13px] font-semibold text-[#1d1d1f] tabular-nums shrink-0">
+                          {formatMoney(chk.amountUsd, currency, locale)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 3. Low-Stock Inventory Alerts */}
+            {canReadInventory && (
+              <div className="bg-white p-5 flex flex-col justify-between gap-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Package className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span className="text-[13.5px] font-semibold text-[#1d1d1f] truncate">
+                      {isFa ? 'کالاهای کم‌موجود انبار' : 'Low-Stock Inventory'}
+                    </span>
+                    <span className="text-[12px] text-[#86868b] tabular-nums">
+                      ({formatNumber(lowStockCount, locale)})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => goSection('inventory', 'catalog')}
+                    className="text-[12px] font-medium text-[#0066cc] hover:underline inline-flex items-center gap-0.5 shrink-0"
+                  >
+                    <span>{t(locale, 'viewAll')}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {lowStockItems.length === 0 ? (
+                  <div className="py-3 flex items-center gap-2 text-[12.5px] text-emerald-700">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>
+                      {isFa
+                        ? 'موجودی تمام کالاها در وضعیت مناسب است.'
+                        : 'All tracked inventory levels are healthy.'}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[#f5f5f7]">
+                    {lowStockItems.slice(0, 3).map((item) => {
+                      const available = item.stockOnHand - item.stockReserved;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => goSection('inventory', 'catalog')}
+                          className="w-full py-2.5 flex items-center justify-between gap-3 text-start hover:bg-[#f5f5f7]/60 -mx-2 px-2 rounded-[10px] transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-[13px] font-medium text-[#1d1d1f] truncate">
+                              {pickText(item.name, locale)}
+                            </div>
+                            <div className="text-[11.5px] text-[#86868b] font-mono mt-0.5">
+                              {item.sku} · {isFa ? 'نقطه سفارش' : 'Reorder'}:{' '}
+                              {formatNumber(item.reorderPoint, locale)}
+                            </div>
+                          </div>
+                          <span className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-amber-700 tabular-nums shrink-0">
+                            <AlertTriangle className="w-3.5 h-3.5" />
+                            {formatNumber(available, locale)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 4. Open CRM Sales Opportunities */}
+            {canReadCrm && (
+              <div className="bg-white p-5 flex flex-col justify-between gap-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <TrendingUp className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span className="text-[13.5px] font-semibold text-[#1d1d1f] truncate">
+                      {isFa ? 'فرصت‌های فروش نیازمند پیگیری' : 'Open Sales Opportunities'}
+                    </span>
+                    <span className="text-[12px] text-[#86868b] tabular-nums">
+                      ({formatNumber(openDeals.length, locale)})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => goSection('crm', 'pipeline')}
+                    className="text-[12px] font-medium text-[#0066cc] hover:underline inline-flex items-center gap-0.5 shrink-0"
+                  >
+                    <span>{t(locale, 'viewAll')}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {openDeals.length === 0 ? (
+                  <div className="py-3 flex items-center gap-2 text-[12.5px] text-[#6e6e73]">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>
+                      {isFa
+                        ? 'فرصت فروش باز در قیف فروش ثبت نشده است.'
+                        : 'No open opportunities in the pipeline.'}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[#f5f5f7]">
+                    {openDeals.slice(0, 3).map((deal) => {
+                      const party = partyById.get(deal.partyId);
+                      return (
+                        <button
+                          key={deal.id}
+                          type="button"
+                          onClick={() => goSection('crm', 'pipeline')}
+                          className="w-full py-2.5 flex items-center justify-between gap-3 text-start hover:bg-[#f5f5f7]/60 -mx-2 px-2 rounded-[10px] transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-[13px] font-medium text-[#1d1d1f] truncate">
+                              {pickText(deal.title, locale)}
+                            </div>
+                            <div className="text-[11.5px] text-[#6e6e73] mt-0.5 flex items-center gap-1.5 tabular-nums">
+                              <span className="truncate">
+                                {party ? pickText(party.name, locale) : deal.code}
+                              </span>
+                              {deal.expectedCloseAt && (
+                                <>
+                                  <span>·</span>
+                                  <span className="shrink-0">
+                                    {formatDate(deal.expectedCloseAt, calendar, locale)}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                          <span className="font-mono text-[13px] font-semibold text-[#1d1d1f] tabular-nums shrink-0">
+                            {formatMoney(deal.valueUsd, currency, locale)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Chapter 3: Dual-Surface Operational Grid (Pure White Orders + Dark Graphite Event Bus) */}
       <section className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">

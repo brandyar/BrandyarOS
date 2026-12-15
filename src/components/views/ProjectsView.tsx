@@ -8,6 +8,7 @@ import {
   ChevronUp,
   Circle,
   Clock,
+  Download,
   FileText,
   ListChecks,
   MessageSquare,
@@ -20,6 +21,8 @@ import {
 } from 'lucide-react';
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { usePaginatedQuery } from '../../hooks/usePaginatedQuery';
+import { usePersistedViewMode } from '../../hooks/usePersistedViewMode';
+import { downloadCsvRows } from '../../lib/exportCsv';
 import {
   currencyInputToUsd,
   formatDate,
@@ -40,6 +43,7 @@ import type {
 import { DatePicker } from '../ui/DatePicker';
 import { PaginationBar } from '../ui/PaginationBar';
 import { SearchableSelect } from '../ui/SearchableSelect';
+import { ViewModeSwitcher } from '../ui/ViewModeSwitcher';
 import type { ProjectsTab } from '../../lib/navigation';
 
 interface ProjectsViewProps {
@@ -144,6 +148,10 @@ export function ProjectsView({
   };
   const [selectedProjectFilter, setSelectedProjectFilter] =
     useState<string>('all');
+  const [listDisplayMode, setListDisplayMode] = usePersistedViewMode(
+    'projects_list',
+    'table',
+  );
   const [timePage, setTimePage] = useState(1);
   const [timePageSize, setTimePageSize] = useState(10);
   const [timeQuery, setTimeQuery] = useState('');
@@ -812,6 +820,56 @@ export function ProjectsView({
             />
           </div>
 
+          {activeTab === 'list' && state.projects.length > 0 && (
+            <ViewModeSwitcher
+              value={listDisplayMode}
+              onChange={setListDisplayMode}
+              locale={locale}
+            />
+          )}
+
+          {filteredProjects.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                downloadCsvRows(
+                  'brandyar-projects',
+                  [
+                    locale === 'fa' ? 'کد پروژه' : 'Code',
+                    locale === 'fa' ? 'عنوان پروژه' : 'Title',
+                    locale === 'fa' ? 'مشتری' : 'Customer',
+                    locale === 'fa' ? 'وضعیت' : 'Status',
+                    locale === 'fa' ? 'وظایف انجام‌شده' : 'Tasks Done',
+                    locale === 'fa' ? 'کل وظایف' : 'Total Tasks',
+                    locale === 'fa' ? 'نرخ ساعتی' : 'Hourly Rate',
+                    locale === 'fa' ? 'مبلغ فاکتورنشده' : 'Unbilled Amount',
+                  ],
+                  filteredProjects.map((project) => {
+                    const party = partyById.get(project.partyId);
+                    const doneCount = project.tasks.filter(
+                      (tk) => tk.status === 'done',
+                    ).length;
+                    const unbilled = unbilledByProjectId.get(project.id);
+                    return [
+                      project.code,
+                      pickText(project.title, locale),
+                      party ? pickText(party.name, locale) : '',
+                      t(locale, project.status),
+                      doneCount,
+                      project.tasks.length,
+                      formatMoney(project.hourlyRateUsd, currency, locale),
+                      formatMoney(unbilled?.amountUsd ?? 0, currency, locale),
+                    ];
+                  }),
+                );
+              }}
+              className="px-3.5 py-2 text-[13px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] hover:bg-[#f5f5f7] rounded-full inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Download className="w-3.5 h-3.5 text-[#6e6e73]" />
+              {locale === 'fa' ? 'خروجی CSV' : 'Export CSV'}
+            </button>
+          )}
+
           {canWrite && state.projects.length > 0 && (
             <button
               type="button"
@@ -1085,6 +1143,251 @@ export function ProjectsView({
         </div>
       ) : activeTab === 'list' ? (
         /* ==================== VIEW 2: LIST & CHECKLISTS ==================== */
+        listDisplayMode === 'cards' ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {filteredProjects.map((project) => {
+              const party = partyById.get(project.partyId);
+              const order = project.linkedOrderId
+                ? state.orders.find((o) => o.id === project.linkedOrderId)
+                : undefined;
+              const doneCount = project.tasks.filter(
+                (tk) => tk.status === 'done',
+              ).length;
+              const progressPct =
+                project.tasks.length > 0
+                  ? Math.round((doneCount / project.tasks.length) * 100)
+                  : 0;
+              const unbilled = unbilledByProjectId.get(project.id);
+
+              return (
+                <div
+                  key={project.id}
+                  className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 flex flex-col justify-between gap-4 hover:border-[#0071e3]/40 transition-colors"
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 text-[12px]">
+                      <span className="font-mono font-semibold text-[#0066cc]">
+                        {project.code}
+                      </span>
+                      <span
+                        className={
+                          project.status === 'completed'
+                            ? 'text-emerald-700 font-medium'
+                            : 'text-[#0066cc] font-medium'
+                        }
+                      >
+                        {t(locale, project.status)}
+                      </span>
+                    </div>
+
+                    <div>
+                      <h3 className="text-[16px] font-semibold text-[#1d1d1f] tracking-tight">
+                        {pickText(project.title, locale)}
+                      </h3>
+                      {project.description && (
+                        <p className="text-[12.5px] text-[#6e6e73] mt-1 line-clamp-2">
+                          {project.description}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[#6e6e73]">
+                      {party && <span>{pickText(party.name, locale)}</span>}
+                      {order && (
+                        <>
+                          {party && <span>·</span>}
+                          <span className="font-mono">{order.number}</span>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="pt-1 space-y-1.5">
+                      <div className="flex items-center justify-between text-[12px]">
+                        <span className="text-[#6e6e73]">
+                          {locale === 'fa' ? 'پیشرفت وظایف' : 'Task progress'}
+                        </span>
+                        <span className="font-medium text-[#1d1d1f] tabular-nums">
+                          {formatNumber(doneCount, locale)}/
+                          {formatNumber(project.tasks.length, locale)} (
+                          {formatNumber(progressPct, locale)}%)
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 bg-[#f5f5f7] rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-[#0071e3] rounded-full transition-all"
+                          style={{ width: `${progressPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-[#f5f5f7] space-y-3">
+                    <div className="flex items-center justify-between text-[12.5px]">
+                      <span className="text-[#6e6e73] tabular-nums">
+                        {formatMoney(project.hourlyRateUsd, currency, locale)}
+                        {t(locale, 'projectsPerHour')}
+                      </span>
+                      {unbilled && unbilled.amountUsd > 0 && (
+                        <span className="font-semibold text-[#1d1d1f] tabular-nums">
+                          {formatMoney(unbilled.amountUsd, currency, locale)}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {canWrite && (
+                        <button
+                          type="button"
+                          onClick={() => openNewTaskModal(project.id)}
+                          className="px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          {t(locale, 'newTask')}
+                        </button>
+                      )}
+                      {canInvoice && unbilled && unbilled.count > 0 && (
+                        <button
+                          type="button"
+                          disabled={invoicingProjectId === project.id}
+                          onClick={() => handleGenerateInvoice(project.id)}
+                          className="px-3 py-1.5 text-[12px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full inline-flex items-center gap-1 transition-colors"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          {t(locale, 'projectsGenerateInvoiceBtn')}
+                        </button>
+                      )}
+                      {canWrite && project.status === 'active' && (
+                        <button
+                          type="button"
+                          onClick={() => completeProject(project.id)}
+                          className="px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] hover:bg-[#f5f5f7] rounded-full transition-colors"
+                        >
+                          {t(locale, 'completeProject')}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : listDisplayMode === 'compact' ? (
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-start border-collapse">
+                <thead>
+                  <tr className="border-b border-[#f5f5f7] text-[11.5px] font-medium text-[#6e6e73]">
+                    <th className="py-2.5 ps-5 pe-3 text-start">
+                      {locale === 'fa' ? 'کد' : 'Code'}
+                    </th>
+                    <th className="py-2.5 px-3 text-start">
+                      {locale === 'fa' ? 'پروژه' : 'Project'}
+                    </th>
+                    <th className="py-2.5 px-3 text-start">
+                      {locale === 'fa' ? 'مشتری' : 'Customer'}
+                    </th>
+                    <th className="py-2.5 px-3 text-start">
+                      {locale === 'fa' ? 'وضعیت' : 'Status'}
+                    </th>
+                    <th className="py-2.5 px-3 text-end">
+                      {t(locale, 'tasks')}
+                    </th>
+                    <th className="py-2.5 px-3 text-end">
+                      {locale === 'fa' ? 'نرخ ساعتی' : 'Rate'}
+                    </th>
+                    <th className="py-2.5 px-3 text-end">
+                      {locale === 'fa' ? 'فاکتورنشده' : 'Unbilled'}
+                    </th>
+                    <th className="py-2.5 ps-3 pe-5 text-end">
+                      {locale === 'fa' ? 'عملیات' : 'Actions'}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f5f5f7] text-[12.5px]">
+                  {filteredProjects.map((project) => {
+                    const party = partyById.get(project.partyId);
+                    const doneCount = project.tasks.filter(
+                      (tk) => tk.status === 'done',
+                    ).length;
+                    const unbilled = unbilledByProjectId.get(project.id);
+                    return (
+                      <tr
+                        key={project.id}
+                        className="hover:bg-[#f5f5f7]/60 transition-colors"
+                      >
+                        <td className="py-2.5 ps-5 pe-3 font-mono font-semibold text-[#0066cc] whitespace-nowrap">
+                          {project.code}
+                        </td>
+                        <td className="py-2.5 px-3 font-medium text-[#1d1d1f] max-w-[240px] truncate">
+                          {pickText(project.title, locale)}
+                        </td>
+                        <td className="py-2.5 px-3 text-[#6e6e73] max-w-[180px] truncate">
+                          {party ? pickText(party.name, locale) : '—'}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <span
+                            className={
+                              project.status === 'completed'
+                                ? 'text-emerald-700 font-medium'
+                                : 'text-[#0066cc] font-medium'
+                            }
+                          >
+                            {t(locale, project.status)}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-end tabular-nums text-[#1d1d1f] whitespace-nowrap">
+                          {formatNumber(doneCount, locale)}/
+                          {formatNumber(project.tasks.length, locale)}
+                        </td>
+                        <td className="py-2.5 px-3 text-end tabular-nums text-[#6e6e73] whitespace-nowrap">
+                          {formatMoney(project.hourlyRateUsd, currency, locale)}
+                        </td>
+                        <td className="py-2.5 px-3 text-end tabular-nums font-medium text-[#1d1d1f] whitespace-nowrap">
+                          {unbilled && unbilled.amountUsd > 0
+                            ? formatMoney(unbilled.amountUsd, currency, locale)
+                            : '—'}
+                        </td>
+                        <td className="py-2.5 ps-3 pe-5 text-end whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            {canWrite && (
+                              <button
+                                type="button"
+                                onClick={() => openNewTaskModal(project.id)}
+                                className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                              >
+                                <Plus className="w-3 h-3" />
+                                {t(locale, 'newTask')}
+                              </button>
+                            )}
+                            {canInvoice && unbilled && unbilled.count > 0 && (
+                              <button
+                                type="button"
+                                disabled={invoicingProjectId === project.id}
+                                onClick={() => handleGenerateInvoice(project.id)}
+                                className="px-2.5 py-1 text-[11.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full transition-colors"
+                              >
+                                {t(locale, 'projectsGenerateInvoiceBtn')}
+                              </button>
+                            )}
+                            {canWrite && project.status === 'active' && (
+                              <button
+                                type="button"
+                                onClick={() => completeProject(project.id)}
+                                className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] hover:bg-[#f5f5f7] rounded-full transition-colors"
+                              >
+                                {t(locale, 'completeProject')}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : (
         <div className="space-y-5">
           {filteredProjects.map((project) => {
             const party = partyById.get(project.partyId);
@@ -1371,6 +1674,7 @@ export function ProjectsView({
             );
           })}
         </div>
+        )
       ) : activeTab === 'timeline' ? (
         /* ==================== VIEW 3: CALENDAR & GANTT TIMELINE ==================== */
         <div className="space-y-6">

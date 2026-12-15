@@ -150,6 +150,8 @@ export function FinanceView({
 
   const [localTab, setLocalTab] = useState<FinanceTab>('invoices');
   const [invDisplayMode, setInvDisplayMode] = usePersistedViewMode('finance_invoices', 'table');
+  const [qtDisplayMode, setQtDisplayMode] = usePersistedViewMode('finance_quotes', 'table');
+  const [expDisplayMode, setExpDisplayMode] = usePersistedViewMode('finance_expenses', 'table');
   const tab = activeTab ?? localTab;
   const setTab = (next: FinanceTab) => {
     setLocalTab(next);
@@ -1659,23 +1661,61 @@ export function FinanceView({
                 className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
               />
             </div>
-            <select
-              value={qtStatus}
-              onChange={(e) => {
-                setQtStatus(e.target.value as 'all' | QuoteStatus);
-                setQtPage(1);
-              }}
-              className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
-            >
-              <option value="all">{t(locale, 'all')}</option>
-              {(['draft', 'sent', 'accepted', 'declined', 'converted'] as const).map(
-                (st) => (
-                  <option key={st} value={st}>
-                    {tQuoteStatus(locale, st)}
-                  </option>
-                ),
-              )}
-            </select>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={qtStatus}
+                onChange={(e) => {
+                  setQtStatus(e.target.value as 'all' | QuoteStatus);
+                  setQtPage(1);
+                }}
+                className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+              >
+                <option value="all">{t(locale, 'all')}</option>
+                {(['draft', 'sent', 'accepted', 'declined', 'converted'] as const).map(
+                  (st) => (
+                    <option key={st} value={st}>
+                      {tQuoteStatus(locale, st)}
+                    </option>
+                  ),
+                )}
+              </select>
+
+              <ViewModeSwitcher
+                value={qtDisplayMode}
+                onChange={setQtDisplayMode}
+                locale={locale}
+              />
+
+              <button
+                type="button"
+                disabled={quotesQuery.items.length === 0}
+                onClick={() => {
+                  const isFa = locale === 'fa';
+                  downloadCsvRows(
+                    'brandyar-quotes',
+                    isFa
+                      ? ['شماره پیش‌فاکتور', 'مشتری / طرف‌حساب', 'اعتبار تا', 'وضعیت', 'مبلغ کل', 'مالیات %']
+                      : ['Quote #', 'Customer', 'Valid Until', 'Status', 'Total', 'Tax %'],
+                    quotesQuery.items.map((qt) => {
+                      const party = state.parties.find((p) => p.id === qt.partyId);
+                      return [
+                        qt.number,
+                        party ? pickText(party.name, locale) : '',
+                        formatDate(qt.validUntil, calendar, locale),
+                        tQuoteStatus(locale, qt.status),
+                        formatMoney(qt.totalUsd, currency, locale),
+                        `${(qt.taxRate * 100).toFixed(1)}%`,
+                      ];
+                    }),
+                  );
+                }}
+                title={locale === 'fa' ? 'خروجی اکسل (CSV) پیش‌فاکتورها' : 'Export quotes to CSV'}
+                aria-label={locale === 'fa' ? 'خروجی اکسل (CSV) پیش‌فاکتورها' : 'Export quotes to CSV'}
+                className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
           {quotesQuery.items.length === 0 ? (
             <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b]">
@@ -1683,27 +1723,134 @@ export function FinanceView({
                 ? t(locale, 'noResults')
                 : t(locale, 'finNoQuotesYet')}
             </div>
+          ) : qtDisplayMode === 'cards' ? (
+            <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 bg-[#fbfbfd]/50">
+              {quotesQuery.items.map((qt) => {
+                const party = state.parties.find((p) => p.id === qt.partyId);
+                const linkedInv = qt.linkedInvoiceId
+                  ? state.invoices.find((i) => i.id === qt.linkedInvoiceId)
+                  : undefined;
+                return (
+                  <div
+                    key={qt.id}
+                    className="rounded-[16px] border border-[#e5e5ea] bg-white p-4 hover:border-[#c7c7cc] hover:shadow-[0_4px_16px_rgba(0,0,0,0.04)] transition-all flex flex-col justify-between gap-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-mono text-[14px] font-semibold text-[#1d1d1f]">
+                          {qt.number}
+                        </div>
+                        <div className="text-[13px] font-medium text-[#424245] truncate mt-0.5">
+                          {party ? pickText(party.name, locale) : '—'}
+                        </div>
+                        {linkedInv && (
+                          <div className="text-[11px] text-emerald-700 font-mono mt-0.5">
+                            → {linkedInv.number}
+                          </div>
+                        )}
+                      </div>
+                      <div className="shrink-0">
+                        {qt.status === 'converted' || !canWriteQuotes ? (
+                          <span
+                            className={`text-[12px] font-medium ${
+                              qt.status === 'converted'
+                                ? 'text-emerald-700'
+                                : qt.status === 'declined'
+                                  ? 'text-rose-600'
+                                  : 'text-[#0066cc]'
+                            }`}
+                          >
+                            {tQuoteStatus(locale, qt.status)}
+                          </span>
+                        ) : (
+                          <select
+                            value={qt.status}
+                            onChange={(e) =>
+                              updateQuoteStatus(
+                                qt.id,
+                                e.target.value as Exclude<QuoteStatus, 'converted'>,
+                              )
+                            }
+                            className="px-2.5 py-1 text-[11.5px] bg-[#f5f5f7]/80 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:bg-white focus:border-[#0071e3]"
+                          >
+                            {EDITABLE_QUOTE_STATUSES.map((st) => (
+                              <option key={st} value={st}>
+                                {tQuoteStatus(locale, st)}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-[#f2f2f5] tabular-nums">
+                      <div>
+                        <div className="text-[11px] text-[#86868b]">
+                          {t(locale, 'finValidUntil')}
+                        </div>
+                        <div className="text-[12.5px] text-[#1d1d1f] mt-0.5">
+                          {formatDate(qt.validUntil, calendar, locale)}
+                        </div>
+                      </div>
+                      <div className="text-end">
+                        <div className="text-[11px] text-[#86868b]">
+                          {t(locale, 'total')}
+                        </div>
+                        <div className="font-mono font-semibold text-[14px] text-[#1d1d1f] mt-0.5">
+                          {formatMoney(qt.totalUsd, currency, locale)}
+                        </div>
+                        <div className="text-[11px] text-[#6e6e73]">
+                          {t(locale, 'tax')} {(qt.taxRate * 100).toFixed(1)}%
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 pt-2.5 border-t border-[#f2f2f5]">
+                      <button
+                        type="button"
+                        onClick={() => setPrintTarget({ quote: qt })}
+                        className="px-3 py-1.5 text-[11.5px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        {t(locale, 'finPrintPreviewBtn')}
+                      </button>
+                      {canConvertQuotes && qt.status !== 'converted' && (
+                        <button
+                          type="button"
+                          disabled={convertingQuoteId === qt.id}
+                          onClick={() => handleConvertQuote(qt.id)}
+                          className="px-3 py-1.5 text-[11.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full inline-flex items-center gap-1 transition-colors"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          {t(locale, 'finConvertToInvoiceBtn')}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-[13.5px]">
+              <table className={`w-full ${qtDisplayMode === 'compact' ? 'text-[12.5px]' : 'text-[13.5px]'}`}>
                 <thead>
                   <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
-                    <th className="text-start font-medium px-6 py-3.5">
+                    <th className={`text-start font-medium ${qtDisplayMode === 'compact' ? 'px-4 py-2.5' : 'px-6 py-3.5'}`}>
                       {t(locale, 'finQuoteNumber')}
                     </th>
-                    <th className="text-start font-medium px-4 py-3.5">
+                    <th className={`text-start font-medium ${qtDisplayMode === 'compact' ? 'px-3 py-2.5' : 'px-4 py-3.5'}`}>
                       {t(locale, 'party')}
                     </th>
-                    <th className="text-start font-medium px-4 py-3.5">
+                    <th className={`text-start font-medium ${qtDisplayMode === 'compact' ? 'px-3 py-2.5' : 'px-4 py-3.5'}`}>
                       {t(locale, 'finValidUntil')}
                     </th>
-                    <th className="text-start font-medium px-4 py-3.5">
+                    <th className={`text-start font-medium ${qtDisplayMode === 'compact' ? 'px-3 py-2.5' : 'px-4 py-3.5'}`}>
                       {t(locale, 'status')}
                     </th>
-                    <th className="text-end font-medium px-4 py-3.5">
+                    <th className={`text-end font-medium ${qtDisplayMode === 'compact' ? 'px-3 py-2.5' : 'px-4 py-3.5'}`}>
                       {t(locale, 'total')}
                     </th>
-                    <th className="text-end font-medium px-6 py-3.5">
+                    <th className={`text-end font-medium ${qtDisplayMode === 'compact' ? 'px-4 py-2.5' : 'px-6 py-3.5'}`}>
                       {t(locale, 'actions')}
                     </th>
                   </tr>
@@ -1714,31 +1861,35 @@ export function FinanceView({
                     const linkedInv = qt.linkedInvoiceId
                       ? state.invoices.find((i) => i.id === qt.linkedInvoiceId)
                       : undefined;
+                    const isCompact = qtDisplayMode === 'compact';
+                    const cellPy = isCompact ? 'py-2' : 'py-4';
+                    const cellPx = isCompact ? 'px-3' : 'px-4';
+                    const edgePx = isCompact ? 'px-4' : 'px-6';
                     return (
                       <tr
                         key={qt.id}
                         className="hover:bg-[#f5f5f7]/60 transition-colors"
                       >
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="font-mono text-[13px] font-semibold text-[#1d1d1f]">
+                        <td className={`${edgePx} ${cellPy} whitespace-nowrap`}>
+                          <div className={`font-mono font-semibold text-[#1d1d1f] ${isCompact ? 'text-[12px]' : 'text-[13px]'}`}>
                             {qt.number}
                           </div>
-                          {linkedInv && (
+                          {!isCompact && linkedInv && (
                             <div className="text-[11.5px] text-emerald-700 font-mono mt-0.5">
                               → {linkedInv.number}
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-4 text-[#1d1d1f] font-medium">
+                        <td className={`${cellPx} ${cellPy} text-[#1d1d1f] font-medium`}>
                           {party ? pickText(party.name, locale) : '—'}
                         </td>
-                        <td className="px-4 py-4 text-[12.5px] text-[#6e6e73] tabular-nums whitespace-nowrap">
+                        <td className={`${cellPx} ${cellPy} text-[12px] text-[#6e6e73] tabular-nums whitespace-nowrap`}>
                           {formatDate(qt.validUntil, calendar, locale)}
                         </td>
-                        <td className="px-4 py-4 whitespace-nowrap">
+                        <td className={`${cellPx} ${cellPy} whitespace-nowrap`}>
                           {qt.status === 'converted' || !canWriteQuotes ? (
                             <span
-                              className={`text-[12.5px] font-medium ${
+                              className={`text-[12px] font-medium ${
                                 qt.status === 'converted'
                                   ? 'text-emerald-700'
                                   : qt.status === 'declined'
@@ -1760,7 +1911,7 @@ export function FinanceView({
                                   >,
                                 )
                               }
-                              className="px-3 py-1 text-[12px] bg-[#f5f5f7]/80 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:bg-white focus:border-[#0071e3] transition-colors"
+                              className={`${isCompact ? 'px-2.5 py-0.5 text-[11.5px]' : 'px-3 py-1 text-[12px]'} bg-[#f5f5f7]/80 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:bg-white focus:border-[#0071e3] transition-colors`}
                             >
                               {EDITABLE_QUOTE_STATUSES.map((st) => (
                                 <option key={st} value={st}>
@@ -1770,30 +1921,33 @@ export function FinanceView({
                             </select>
                           )}
                         </td>
-                        <td className="px-4 py-4 text-end tabular-nums whitespace-nowrap">
+                        <td className={`${cellPx} ${cellPy} text-end tabular-nums whitespace-nowrap`}>
                           <div className="font-semibold text-[#1d1d1f]">
                             {formatMoney(qt.totalUsd, currency, locale)}
                           </div>
-                          <div className="text-[11.5px] text-[#6e6e73]">
-                            {t(locale, 'tax')} {(qt.taxRate * 100).toFixed(1)}%
-                          </div>
+                          {!isCompact && (
+                            <div className="text-[11.5px] text-[#6e6e73]">
+                              {t(locale, 'tax')} {(qt.taxRate * 100).toFixed(1)}%
+                            </div>
+                          )}
                         </td>
-                        <td className="px-6 py-4 text-end whitespace-nowrap">
-                          <div className="inline-flex items-center gap-2">
+                        <td className={`${edgePx} ${cellPy} text-end whitespace-nowrap`}>
+                          <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => setPrintTarget({ quote: qt })}
-                              className="px-3 py-1.5 text-[12px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                              title={t(locale, 'finPrintPreviewBtn')}
+                              className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors`}
                             >
                               <Printer className="w-3.5 h-3.5" />
-                              {t(locale, 'finPrintPreviewBtn')}
+                              {!isCompact && t(locale, 'finPrintPreviewBtn')}
                             </button>
                             {canConvertQuotes && qt.status !== 'converted' && (
                               <button
                                 type="button"
                                 disabled={convertingQuoteId === qt.id}
                                 onClick={() => handleConvertQuote(qt.id)}
-                                className="px-3.5 py-1.5 text-[12px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full inline-flex items-center gap-1 transition-colors"
+                                className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3.5 py-1.5 text-[12px]'} font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full inline-flex items-center gap-1 transition-colors`}
                               >
                                 <FileText className="w-3.5 h-3.5" />
                                 {t(locale, 'finConvertToInvoiceBtn')}
@@ -2177,19 +2331,59 @@ export function FinanceView({
                 className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
               />
             </div>
-            <select
-              value={expStatus}
-              onChange={(e) => {
-                setExpStatus(e.target.value as 'all' | ExpenseStatus);
-                setExpPage(1);
-              }}
-              className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
-            >
-              <option value="all">{t(locale, 'all')}</option>
-              <option value="pending">{tExpenseStatus(locale, 'pending')}</option>
-              <option value="approved">{tExpenseStatus(locale, 'approved')}</option>
-              <option value="rejected">{tExpenseStatus(locale, 'rejected')}</option>
-            </select>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={expStatus}
+                onChange={(e) => {
+                  setExpStatus(e.target.value as 'all' | ExpenseStatus);
+                  setExpPage(1);
+                }}
+                className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+              >
+                <option value="all">{t(locale, 'all')}</option>
+                <option value="pending">{tExpenseStatus(locale, 'pending')}</option>
+                <option value="approved">{tExpenseStatus(locale, 'approved')}</option>
+                <option value="rejected">{tExpenseStatus(locale, 'rejected')}</option>
+              </select>
+
+              <ViewModeSwitcher
+                value={expDisplayMode}
+                onChange={setExpDisplayMode}
+                locale={locale}
+              />
+
+              <button
+                type="button"
+                disabled={expensesQuery.items.length === 0}
+                onClick={() => {
+                  const isFa = locale === 'fa';
+                  downloadCsvRows(
+                    'brandyar-expenses',
+                    isFa
+                      ? ['شماره هزینه', 'تاریخ', 'تأمین‌کننده / فروشنده', 'شرح', 'حساب هزینه', 'وضعیت', 'مبلغ', 'ثبت‌کننده']
+                      : ['Expense #', 'Date', 'Vendor', 'Description', 'Account', 'Status', 'Amount', 'Submitted By'],
+                    expensesQuery.items.map((exp) => {
+                      const acc = state.accounts.find((a) => a.code === exp.accountCode);
+                      return [
+                        exp.number,
+                        formatDate(exp.expenseDate, calendar, locale),
+                        exp.vendorName,
+                        exp.description,
+                        `${exp.accountCode}${acc ? ` - ${pickText(acc.name, locale)}` : ''}`,
+                        tExpenseStatus(locale, exp.status),
+                        formatMoney(exp.amountUsd, currency, locale),
+                        exp.createdByName,
+                      ];
+                    }),
+                  );
+                }}
+                title={locale === 'fa' ? 'خروجی اکسل (CSV) هزینه‌ها' : 'Export expenses to CSV'}
+                aria-label={locale === 'fa' ? 'خروجی اکسل (CSV) هزینه‌ها' : 'Export expenses to CSV'}
+                className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
           {expensesQuery.items.length === 0 ? (
             <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b]">
@@ -2197,27 +2391,133 @@ export function FinanceView({
                 ? t(locale, 'noResults')
                 : t(locale, 'finNoExpensesYet')}
             </div>
+          ) : expDisplayMode === 'cards' ? (
+            <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 bg-[#fbfbfd]/50">
+              {expensesQuery.items.map((exp) => {
+                const acc = state.accounts.find((a) => a.code === exp.accountCode);
+                const prj = exp.projectId
+                  ? state.projects.find((p) => p.id === exp.projectId)
+                  : undefined;
+                return (
+                  <div
+                    key={exp.id}
+                    className="rounded-[16px] border border-[#e5e5ea] bg-white p-4 hover:border-[#c7c7cc] hover:shadow-[0_4px_16px_rgba(0,0,0,0.04)] transition-all flex flex-col justify-between gap-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-[13px] font-semibold text-[#1d1d1f]">
+                            {exp.number}
+                          </span>
+                          <span className="text-[11px] text-[#86868b] tabular-nums">
+                            {formatDate(exp.expenseDate, calendar, locale)}
+                          </span>
+                        </div>
+                        <div className="text-[14px] font-semibold text-[#1d1d1f] truncate mt-0.5">
+                          {exp.vendorName}
+                        </div>
+                        {exp.description && (
+                          <div className="text-[12px] text-[#6e6e73] line-clamp-2 mt-0.5">
+                            {exp.description}
+                          </div>
+                        )}
+                      </div>
+                      <span
+                        className={`text-[12px] font-medium shrink-0 ${
+                          exp.status === 'approved'
+                            ? 'text-emerald-700'
+                            : exp.status === 'rejected'
+                              ? 'text-rose-600'
+                              : 'text-amber-700'
+                        }`}
+                      >
+                        {tExpenseStatus(locale, exp.status)}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-[#f2f2f5] tabular-nums">
+                      <div className="min-w-0">
+                        <div className="text-[11px] text-[#86868b]">
+                          {t(locale, 'finExpenseAccountLabel')}
+                        </div>
+                        <div className="text-[12px] text-[#424245] truncate mt-0.5">
+                          <span className="font-mono text-[#86868b] me-1">
+                            {exp.accountCode}
+                          </span>
+                          {acc ? pickText(acc.name, locale) : ''}
+                        </div>
+                        <div className="text-[11px] text-[#86868b] truncate mt-0.5">
+                          {exp.createdByName}
+                          {prj ? ` · ${prj.code}` : ''}
+                        </div>
+                      </div>
+                      <div className="text-end">
+                        <div className="text-[11px] text-[#86868b]">
+                          {t(locale, 'total')}
+                        </div>
+                        <div className="font-mono font-semibold text-[14.5px] text-[#1d1d1f] mt-0.5">
+                          {formatMoney(exp.amountUsd, currency, locale)}
+                        </div>
+                      </div>
+                    </div>
+
+                    {canPay && (exp.status === 'pending' || exp.status !== 'approved') && (
+                      <div className="flex items-center justify-end gap-1.5 pt-2.5 border-t border-[#f2f2f5]">
+                        {exp.status === 'pending' ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => decideExpense(exp.id, 'rejected')}
+                              className="px-3 py-1.5 text-[11.5px] font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-full transition-colors"
+                            >
+                              {t(locale, 'finRejectBtn')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => decideExpense(exp.id, 'approved')}
+                              className="px-3 py-1.5 text-[11.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              {t(locale, 'finApproveBtn')}
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => deleteExpense(exp.id)}
+                            className="text-[#86868b] hover:text-rose-600 p-1.5 rounded-full hover:bg-rose-50 transition-colors"
+                            aria-label={t(locale, 'remove')}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-[13.5px]">
+              <table className={`w-full ${expDisplayMode === 'compact' ? 'text-[12.5px]' : 'text-[13.5px]'}`}>
                 <thead>
                   <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
-                    <th className="text-start font-medium px-6 py-3.5">
+                    <th className={`text-start font-medium ${expDisplayMode === 'compact' ? 'px-4 py-2.5' : 'px-6 py-3.5'}`}>
                       {t(locale, 'finExpenseNumber')}
                     </th>
-                    <th className="text-start font-medium px-4 py-3.5">
+                    <th className={`text-start font-medium ${expDisplayMode === 'compact' ? 'px-3 py-2.5' : 'px-4 py-3.5'}`}>
                       {t(locale, 'finVendorLabel')}
                     </th>
-                    <th className="text-start font-medium px-4 py-3.5">
+                    <th className={`text-start font-medium ${expDisplayMode === 'compact' ? 'px-3 py-2.5' : 'px-4 py-3.5'}`}>
                       {t(locale, 'finExpenseAccountLabel')}
                     </th>
-                    <th className="text-start font-medium px-4 py-3.5">
+                    <th className={`text-start font-medium ${expDisplayMode === 'compact' ? 'px-3 py-2.5' : 'px-4 py-3.5'}`}>
                       {t(locale, 'status')}
                     </th>
-                    <th className="text-end font-medium px-4 py-3.5">
+                    <th className={`text-end font-medium ${expDisplayMode === 'compact' ? 'px-3 py-2.5' : 'px-4 py-3.5'}`}>
                       {t(locale, 'total')}
                     </th>
-                    <th className="text-end font-medium px-6 py-3.5">
+                    <th className={`text-end font-medium ${expDisplayMode === 'compact' ? 'px-4 py-2.5' : 'px-6 py-3.5'}`}>
                       {t(locale, 'actions')}
                     </th>
                   </tr>
@@ -2230,53 +2530,61 @@ export function FinanceView({
                     const prj = exp.projectId
                       ? state.projects.find((p) => p.id === exp.projectId)
                       : undefined;
+                    const isCompact = expDisplayMode === 'compact';
+                    const cellPy = isCompact ? 'py-2' : 'py-4';
+                    const cellPx = isCompact ? 'px-3' : 'px-4';
+                    const edgePx = isCompact ? 'px-4' : 'px-6';
                     return (
                       <tr
                         key={exp.id}
                         className="hover:bg-[#f5f5f7]/60 transition-colors"
                       >
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="font-mono text-[13px] font-semibold text-[#1d1d1f]">
+                        <td className={`${edgePx} ${cellPy} whitespace-nowrap`}>
+                          <div className={`font-mono font-semibold text-[#1d1d1f] ${isCompact ? 'text-[12px]' : 'text-[13px]'}`}>
                             {exp.number}
                           </div>
-                          <div className="text-[11.5px] text-[#86868b] tabular-nums">
+                          <div className="text-[11px] text-[#86868b] tabular-nums">
                             {formatDate(exp.expenseDate, calendar, locale)}
                           </div>
                         </td>
-                        <td className="px-4 py-4">
+                        <td className={`${cellPx} ${cellPy}`}>
                           <div className="font-medium text-[#1d1d1f]">
                             {exp.vendorName}
                           </div>
-                          <div className="text-[12px] text-[#6e6e73]">
-                            {exp.description}
-                          </div>
-                          <div className="text-[11.5px] text-[#86868b] mt-0.5 flex flex-wrap items-center gap-1.5">
-                            <span>{exp.createdByName}</span>
-                            {prj && (
-                              <>
-                                <span>·</span>
-                                <span className="font-mono text-[#0066cc]">
-                                  {prj.code}
-                                </span>
-                              </>
-                            )}
-                            {exp.receiptRef && (
-                              <>
-                                <span>·</span>
-                                <span className="font-mono">
-                                  {exp.receiptRef}
-                                </span>
-                              </>
-                            )}
-                          </div>
+                          {!isCompact && (
+                            <div className="text-[12px] text-[#6e6e73]">
+                              {exp.description}
+                            </div>
+                          )}
+                          {!isCompact && (
+                            <div className="text-[11.5px] text-[#86868b] mt-0.5 flex flex-wrap items-center gap-1.5">
+                              <span>{exp.createdByName}</span>
+                              {prj && (
+                                <>
+                                  <span>·</span>
+                                  <span className="font-mono text-[#0066cc]">
+                                    {prj.code}
+                                  </span>
+                                </>
+                              )}
+                              {exp.receiptRef && (
+                                <>
+                                  <span>·</span>
+                                  <span className="font-mono">
+                                    {exp.receiptRef}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          )}
                         </td>
-                        <td className="px-4 py-4 text-[12.5px] text-[#424245] whitespace-nowrap">
+                        <td className={`${cellPx} ${cellPy} text-[12px] text-[#424245] whitespace-nowrap`}>
                           <span className="font-mono text-[#86868b] me-1.5">
                             {exp.accountCode}
                           </span>
                           {acc ? pickText(acc.name, locale) : ''}
                         </td>
-                        <td className="px-4 py-4 whitespace-nowrap text-[12.5px] font-medium">
+                        <td className={`${cellPx} ${cellPy} whitespace-nowrap text-[12px] font-medium`}>
                           <span
                             className={
                               exp.status === 'approved'
@@ -2289,16 +2597,16 @@ export function FinanceView({
                             {tExpenseStatus(locale, exp.status)}
                           </span>
                         </td>
-                        <td className="px-4 py-4 text-end font-mono tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap">
+                        <td className={`${cellPx} ${cellPy} text-end font-mono tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap`}>
                           {formatMoney(exp.amountUsd, currency, locale)}
                         </td>
-                        <td className="px-6 py-4 text-end whitespace-nowrap">
+                        <td className={`${edgePx} ${cellPy} text-end whitespace-nowrap`}>
                           {canPay && exp.status === 'pending' ? (
                             <div className="inline-flex items-center gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => decideExpense(exp.id, 'approved')}
-                                className="px-3.5 py-1.5 text-[12px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                                className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3.5 py-1.5 text-[12px]'} font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1 transition-colors`}
                               >
                                 <Check className="w-3.5 h-3.5" />
                                 {t(locale, 'finApproveBtn')}
@@ -2306,7 +2614,7 @@ export function FinanceView({
                               <button
                                 type="button"
                                 onClick={() => decideExpense(exp.id, 'rejected')}
-                                className="px-3 py-1.5 text-[12px] font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-full transition-colors"
+                                className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-full transition-colors`}
                               >
                                 {t(locale, 'finRejectBtn')}
                               </button>

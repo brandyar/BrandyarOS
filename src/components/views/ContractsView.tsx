@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  Download,
   FileSignature,
   FileText,
   FolderKanban,
@@ -11,6 +12,8 @@ import {
   X,
 } from 'lucide-react';
 import { usePaginatedQuery } from '../../hooks/usePaginatedQuery';
+import { usePersistedViewMode } from '../../hooks/usePersistedViewMode';
+import { downloadCsvRows } from '../../lib/exportCsv';
 import {
   currencyInputToUsd,
   formatDate,
@@ -35,6 +38,7 @@ import type {
 import { DatePicker } from '../ui/DatePicker';
 import { PaginationBar } from '../ui/PaginationBar';
 import { SearchableSelect } from '../ui/SearchableSelect';
+import { ViewModeSwitcher } from '../ui/ViewModeSwitcher';
 
 interface ContractsViewProps {
   newContractModalOpen?: boolean;
@@ -96,6 +100,7 @@ export function ContractsView({
   const [statusFilter, setStatusFilter] = useState<'all' | ContractStatus>('all');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [displayMode, setDisplayMode] = usePersistedViewMode('contracts_list', 'table');
 
   const contractsQuery = usePaginatedQuery<Contract>({
     resource: 'contracts',
@@ -328,28 +333,71 @@ export function ContractsView({
               setPage(1);
             }}
             placeholder={t(locale, 'pagSearchRecordsPh')}
-            className="w-full ps-10 pe-4 py-2 text-[13.5px] bg-white border border-[#d2d2d7]/80 rounded-full text-[#1d1d1f] placeholder:text-[#86868b] focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15"
+            className="w-full h-9 ps-10 pe-4 text-[13px] bg-white border border-[#d2d2d7]/80 rounded-full text-[#1d1d1f] placeholder:text-[#86868b] focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15"
           />
         </div>
-        <select
-          aria-label={t(locale, 'contractStatus')}
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value as 'all' | ContractStatus);
-            setPage(1);
-          }}
-          className="px-4 py-2 text-[13px] bg-white border border-[#d2d2d7]/80 rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3]"
-        >
-          <option value="all">{t(locale, 'contractAllStatuses')}</option>
-          {CONTRACT_STATUSES.map((st) => (
-            <option key={st} value={st}>
-              {tContractStatus(locale, st)}
-            </option>
-          ))}
-        </select>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label={t(locale, 'contractStatus')}
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as 'all' | ContractStatus);
+              setPage(1);
+            }}
+            className="h-9 px-3.5 text-[12.5px] bg-white border border-[#d2d2d7]/80 rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3]"
+          >
+            <option value="all">{t(locale, 'contractAllStatuses')}</option>
+            {CONTRACT_STATUSES.map((st) => (
+              <option key={st} value={st}>
+                {tContractStatus(locale, st)}
+              </option>
+            ))}
+          </select>
+
+          <ViewModeSwitcher
+            value={displayMode}
+            onChange={setDisplayMode}
+            locale={locale}
+          />
+
+          <button
+            type="button"
+            disabled={contractsQuery.items.length === 0}
+            onClick={() => {
+              const isFa = locale === 'fa';
+              downloadCsvRows(
+                'brandyar-contracts',
+                isFa
+                  ? ['شماره قرارداد', 'عنوان', 'طرف‌حساب', 'وضعیت', 'دوره صورت‌حساب', 'مراحل فاکتور شده', 'مبلغ کل', 'تاریخ شروع', 'تاریخ پایان']
+                  : ['Contract #', 'Title', 'Party', 'Status', 'Billing Cycle', 'Milestones', 'Total Value', 'Start Date', 'End Date'],
+                contractsQuery.items.map((ctr) => {
+                  const invoicedCount = ctr.milestones.filter(
+                    (m) => m.status === 'invoiced' || m.status === 'paid',
+                  ).length;
+                  return [
+                    ctr.number,
+                    ctr.title,
+                    ctr.partyName ? pickText(ctr.partyName, locale) : '',
+                    tContractStatus(locale, ctr.status),
+                    tContractBillingCycle(locale, ctr.billingCycle),
+                    `${invoicedCount}/${ctr.milestones.length}`,
+                    formatMoney(ctr.totalUsd, currency, locale),
+                    ctr.startDate ? formatDate(ctr.startDate, calendar, locale) : '',
+                    ctr.endDate ? formatDate(ctr.endDate, calendar, locale) : '',
+                  ];
+                }),
+              );
+            }}
+            title={locale === 'fa' ? 'خروجی اکسل (CSV) قراردادها' : 'Export contracts to CSV'}
+            aria-label={locale === 'fa' ? 'خروجی اکسل (CSV) قراردادها' : 'Export contracts to CSV'}
+            className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7]/80 hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors"
+          >
+            <Download className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
-      {/* Contracts Table */}
+      {/* Contracts List / Cards */}
       <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
         {contractsQuery.items.length === 0 && !contractsQuery.loading ? (
           <div className="py-16 px-6 text-center space-y-2">
@@ -361,30 +409,121 @@ export function ContractsView({
               {t(locale, 'contractNoContractsDesc')}
             </p>
           </div>
+        ) : displayMode === 'cards' ? (
+          <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 bg-[#fbfbfd]/50">
+            {contractsQuery.items.map((ctr) => {
+              const invoicedCount = ctr.milestones.filter(
+                (m) => m.status === 'invoiced' || m.status === 'paid',
+              ).length;
+              return (
+                <div
+                  key={ctr.id}
+                  onClick={() => setSelectedContractId(ctr.id)}
+                  className="rounded-[16px] border border-[#e5e5ea] bg-white p-4 hover:border-[#c7c7cc] hover:shadow-[0_4px_16px_rgba(0,0,0,0.04)] cursor-pointer transition-all flex flex-col justify-between gap-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-[14.5px] text-[#1d1d1f] truncate">
+                        {ctr.title}
+                      </div>
+                      <div className="text-[11.5px] text-[#6e6e73] font-mono mt-0.5 flex flex-wrap items-center gap-1.5">
+                        <span>{ctr.number}</span>
+                        {ctr.projectCode && (
+                          <span className="inline-flex items-center gap-1 text-[#0066cc]">
+                            <FolderKanban className="h-3 w-3" />
+                            {ctr.projectCode}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[12.5px] text-[#424245] truncate mt-1">
+                        {ctr.partyName ? pickText(ctr.partyName, locale) : '—'}
+                      </div>
+                    </div>
+
+                    <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#1d1d1f] shrink-0">
+                      <span
+                        className={`h-2 w-2 rounded-full ${STATUS_DOT_COLOR[ctr.status]}`}
+                      />
+                      {tContractStatus(locale, ctr.status)}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-[#f2f2f5] tabular-nums">
+                    <div>
+                      <div className="text-[11px] text-[#86868b]">
+                        {t(locale, 'contractMilestones')}
+                      </div>
+                      <div className="text-[12.5px] font-medium text-[#1d1d1f] mt-0.5">
+                        {invoicedCount} / {ctr.milestones.length}{' '}
+                        {t(locale, 'contractMilestoneCount')}
+                      </div>
+                      <div className="text-[11px] text-[#6e6e73] mt-0.5">
+                        {tContractBillingCycle(locale, ctr.billingCycle)}
+                      </div>
+                    </div>
+                    <div className="text-end">
+                      <div className="text-[11px] text-[#86868b]">
+                        {t(locale, 'contractValue')}
+                      </div>
+                      <div className="font-mono font-semibold text-[14.5px] text-[#1d1d1f] mt-0.5">
+                        {formatMoney(ctr.totalUsd, currency, locale)}
+                      </div>
+                      {ctr.endDate && (
+                        <div className="text-[11px] text-[#86868b] mt-0.5">
+                          {formatDate(ctr.endDate, calendar, locale)}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[#f2f2f5]">
+                    {ctr.fileName ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] text-[#6e6e73] truncate">
+                        <FileText className="h-3 w-3 shrink-0" />
+                        <span className="truncate">{ctr.fileName}</span>
+                      </span>
+                    ) : (
+                      <span />
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedContractId(ctr.id);
+                      }}
+                      className="px-3 py-1 text-[11.5px] font-medium text-[#0066cc] bg-[#0071e3]/8 hover:bg-[#0071e3]/15 rounded-full transition-colors whitespace-nowrap"
+                    >
+                      {t(locale, 'contractViewDetails')}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-[13.5px]">
+            <table className={`w-full ${displayMode === 'compact' ? 'text-[12.5px]' : 'text-[13.5px]'}`}>
               <thead>
                 <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
-                  <th className="text-start font-medium px-6 py-3.5">
+                  <th className={`text-start font-medium ${displayMode === 'compact' ? 'px-4 py-2.5' : 'px-6 py-3.5'}`}>
                     {t(locale, 'contractTitle')}
                   </th>
-                  <th className="text-start font-medium px-4 py-3.5">
+                  <th className={`text-start font-medium ${displayMode === 'compact' ? 'px-3 py-2.5' : 'px-4 py-3.5'}`}>
                     {t(locale, 'party')}
                   </th>
-                  <th className="text-start font-medium px-4 py-3.5">
+                  <th className={`text-start font-medium ${displayMode === 'compact' ? 'px-3 py-2.5' : 'px-4 py-3.5'}`}>
                     {t(locale, 'contractStatus')}
                   </th>
-                  <th className="text-start font-medium px-4 py-3.5">
+                  <th className={`text-start font-medium ${displayMode === 'compact' ? 'px-3 py-2.5' : 'px-4 py-3.5'}`}>
                     {t(locale, 'contractBillingCycle')}
                   </th>
-                  <th className="text-start font-medium px-4 py-3.5">
+                  <th className={`text-start font-medium ${displayMode === 'compact' ? 'px-3 py-2.5' : 'px-4 py-3.5'}`}>
                     {t(locale, 'contractMilestones')}
                   </th>
-                  <th className="text-end font-medium px-4 py-3.5">
+                  <th className={`text-end font-medium ${displayMode === 'compact' ? 'px-3 py-2.5' : 'px-4 py-3.5'}`}>
                     {t(locale, 'contractValue')}
                   </th>
-                  <th className="text-end font-medium px-6 py-3.5">
+                  <th className={`text-end font-medium ${displayMode === 'compact' ? 'px-4 py-2.5' : 'px-6 py-3.5'}`}>
                     {t(locale, 'actions')}
                   </th>
                 </tr>
@@ -394,25 +533,29 @@ export function ContractsView({
                   const invoicedCount = ctr.milestones.filter(
                     (m) => m.status === 'invoiced' || m.status === 'paid',
                   ).length;
+                  const isCompact = displayMode === 'compact';
+                  const cellPy = isCompact ? 'py-2' : 'py-4';
+                  const cellPx = isCompact ? 'px-3' : 'px-4';
+                  const edgePx = isCompact ? 'px-4' : 'px-6';
                   return (
                     <tr
                       key={ctr.id}
                       onClick={() => setSelectedContractId(ctr.id)}
                       className="hover:bg-[#f5f5f7]/70 cursor-pointer transition-colors"
                     >
-                      <td className="px-6 py-4">
+                      <td className={`${edgePx} ${cellPy}`}>
                         <div className="font-semibold text-[#1d1d1f]">
                           {ctr.title}
                         </div>
-                        <div className="text-[12px] text-[#6e6e73] font-mono mt-0.5 flex flex-wrap items-center gap-2">
+                        <div className="text-[11.5px] text-[#6e6e73] font-mono mt-0.5 flex flex-wrap items-center gap-2">
                           <span>{ctr.number}</span>
-                          {ctr.projectCode && (
+                          {!isCompact && ctr.projectCode && (
                             <span className="inline-flex items-center gap-1 text-[#0066cc]">
                               <FolderKanban className="h-3 w-3" />
                               {ctr.projectCode}
                             </span>
                           )}
-                          {ctr.fileName && (
+                          {!isCompact && ctr.fileName && (
                             <span className="inline-flex items-center gap-1 text-[#424245]">
                               <FileText className="h-3 w-3" />
                               {ctr.fileName}
@@ -420,35 +563,35 @@ export function ContractsView({
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-4 text-[#1d1d1f]">
+                      <td className={`${cellPx} ${cellPy} text-[#1d1d1f]`}>
                         {ctr.partyName ? pickText(ctr.partyName, locale) : '—'}
                       </td>
-                      <td className="px-4 py-4">
-                        <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#1d1d1f]">
+                      <td className={`${cellPx} ${cellPy}`}>
+                        <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#1d1d1f]">
                           <span
                             className={`h-2 w-2 rounded-full ${STATUS_DOT_COLOR[ctr.status]}`}
                           />
                           {tContractStatus(locale, ctr.status)}
                         </span>
                       </td>
-                      <td className="px-4 py-4 text-[#6e6e73] text-[12.5px]">
+                      <td className={`${cellPx} ${cellPy} text-[#6e6e73] text-[12px]`}>
                         {tContractBillingCycle(locale, ctr.billingCycle)}
                       </td>
-                      <td className="px-4 py-4 text-[12.5px] text-[#424245] tabular-nums">
+                      <td className={`${cellPx} ${cellPy} text-[12px] text-[#424245] tabular-nums`}>
                         {invoicedCount} / {ctr.milestones.length}{' '}
-                        {t(locale, 'contractMilestoneCount')}
+                        {!isCompact && t(locale, 'contractMilestoneCount')}
                       </td>
-                      <td className="px-4 py-4 text-end font-semibold text-[#1d1d1f] tabular-nums">
+                      <td className={`${cellPx} ${cellPy} text-end font-semibold text-[#1d1d1f] tabular-nums`}>
                         {formatMoney(ctr.totalUsd, currency, locale)}
                       </td>
-                      <td className="px-6 py-4 text-end">
+                      <td className={`${edgePx} ${cellPy} text-end`}>
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             setSelectedContractId(ctr.id);
                           }}
-                          className="px-3.5 py-1.5 text-[12px] font-medium text-[#0066cc] bg-[#0071e3]/8 hover:bg-[#0071e3]/15 rounded-full transition-colors whitespace-nowrap"
+                          className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3.5 py-1.5 text-[12px]'} font-medium text-[#0066cc] bg-[#0071e3]/8 hover:bg-[#0071e3]/15 rounded-full transition-colors whitespace-nowrap`}
                         >
                           {t(locale, 'contractViewDetails')}
                         </button>

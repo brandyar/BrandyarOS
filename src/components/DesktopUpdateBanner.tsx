@@ -71,7 +71,7 @@ export function DesktopUpdateBanner() {
         const result = await checkTauriUpdate();
         if (result.available && result.version) {
           const next: DetectedDesktopUpdate = {
-            currentVersion: result.currentVersion || currentVersionHint || '1.0.2',
+            currentVersion: result.currentVersion || currentVersionHint || '1.0.3',
             version: result.version,
             notes: result.notes,
             nativeReady: true,
@@ -98,7 +98,7 @@ export function DesktopUpdateBanner() {
             if (!fallback.offline && fallback.updateAvailable && fallback.latestVersion) {
               const next: DetectedDesktopUpdate = {
                 currentVersion:
-                  fallback.currentVersion || currentVersionHint || '1.0.2',
+                  fallback.currentVersion || currentVersionHint || '1.0.3',
                 version: fallback.latestVersion,
                 notes: fallback.notes || null,
                 nativeReady: false,
