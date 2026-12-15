@@ -38,6 +38,8 @@ export function PublicSubPaymentSimScreen({ paymentId, onDone }: Props) {
     planNameFa: string;
     planNameEn: string;
     billingCycle: string;
+    seatCount?: number;
+    checkoutMode?: 'plan' | 'add_seats';
     provider: PlatformPaymentProvider;
     currency: BillingCurrency;
     amountMinor: number;
@@ -142,16 +144,28 @@ export function PublicSubPaymentSimScreen({ paymentId, onDone }: Props) {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-[#6e6e73]">
-                  {isIr ? 'دوره اشتراک:' : 'Billing Cycle:'}
+                  {isIr ? 'تعداد کاربران فعال (صندلی):' : 'Active Seats:'}
+                </span>
+                <span className="font-medium text-[#1d1d1f] tabular-nums">
+                  {info.seatCount ?? 3} {isIr ? 'کاربر' : 'seats'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-[#6e6e73]">
+                  {isIr ? 'دوره / نوع پرداخت:' : 'Cycle / Type:'}
                 </span>
                 <span className="font-medium text-[#1d1d1f]">
-                  {info.billingCycle === 'annual'
+                  {info.checkoutMode === 'add_seats'
                     ? isIr
-                      ? 'سالانه'
-                      : 'Annual'
-                    : isIr
-                      ? 'ماهانه'
-                      : 'Monthly'}
+                      ? 'افزایش ظرفیت کاربر (روزشمار)'
+                      : 'Mid-cycle seat top-up (prorated)'
+                    : info.billingCycle === 'annual'
+                      ? isIr
+                        ? 'سالانه'
+                        : 'Annual'
+                      : isIr
+                        ? 'ماهانه'
+                        : 'Monthly'}
                 </span>
               </div>
               <div className="flex items-center justify-between pt-2 border-t border-[#d2d2d7]/70">

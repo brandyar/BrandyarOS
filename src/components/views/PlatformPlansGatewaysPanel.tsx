@@ -13,8 +13,8 @@ import {
   Receipt,
   Save,
   ShieldCheck,
-  Sparkles,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -80,13 +80,20 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
   const [pDescEn, setPDescEn] = useState('');
   const [pBadgeFa, setPBadgeFa] = useState('');
   const [pBadgeEn, setPBadgeEn] = useState('');
-  const [pMonthlyIrt, setPMonthlyIrt] = useState('890000');
-  const [pAnnualIrt, setPAnnualIrt] = useState('8900000');
+  const [pMonthlyIrt, setPMonthlyIrt] = useState('750000');
+  const [pAnnualIrt, setPAnnualIrt] = useState('7200000');
   const [pMonthlyUsd, setPMonthlyUsd] = useState('19');
-  const [pAnnualUsd, setPAnnualUsd] = useState('190');
+  const [pAnnualUsd, setPAnnualUsd] = useState('180');
   const [pMonthlyEur, setPMonthlyEur] = useState('18');
-  const [pAnnualEur, setPAnnualEur] = useState('180');
-  const [pMaxSeats, setPMaxSeats] = useState('15');
+  const [pAnnualEur, setPAnnualEur] = useState('170');
+  const [pIncludedSeats, setPIncludedSeats] = useState('3');
+  const [pExtraSeatMonthlyIrt, setPExtraSeatMonthlyIrt] = useState('200000');
+  const [pExtraSeatAnnualIrt, setPExtraSeatAnnualIrt] = useState('1920000');
+  const [pExtraSeatMonthlyUsd, setPExtraSeatMonthlyUsd] = useState('6');
+  const [pExtraSeatAnnualUsd, setPExtraSeatAnnualUsd] = useState('58');
+  const [pExtraSeatMonthlyEur, setPExtraSeatMonthlyEur] = useState('5.5');
+  const [pExtraSeatAnnualEur, setPExtraSeatAnnualEur] = useState('53');
+  const [pMaxSeats, setPMaxSeats] = useState('50');
   const [pTrialDays, setPTrialDays] = useState('30');
   const [pDesktopOnline, setPDesktopOnline] = useState(true);
   const [pCloudSync, setPCloudSync] = useState(true);
@@ -193,13 +200,20 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
     setPDescEn('');
     setPBadgeFa('');
     setPBadgeEn('');
-    setPMonthlyIrt('1490000');
-    setPAnnualIrt('14900000');
-    setPMonthlyUsd('29');
-    setPAnnualUsd('290');
-    setPMonthlyEur('27');
-    setPAnnualEur('270');
-    setPMaxSeats('25');
+    setPMonthlyIrt('750000');
+    setPAnnualIrt('7200000');
+    setPMonthlyUsd('19');
+    setPAnnualUsd('180');
+    setPMonthlyEur('18');
+    setPAnnualEur('170');
+    setPIncludedSeats('3');
+    setPExtraSeatMonthlyIrt('200000');
+    setPExtraSeatAnnualIrt('1920000');
+    setPExtraSeatMonthlyUsd('6');
+    setPExtraSeatAnnualUsd('58');
+    setPExtraSeatMonthlyEur('5.5');
+    setPExtraSeatAnnualEur('53');
+    setPMaxSeats('50');
     setPTrialDays('30');
     setPDesktopOnline(true);
     setPCloudSync(true);
@@ -234,6 +248,13 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
     setPAnnualUsd(String(plan.priceAnnualUsdCents / 100));
     setPMonthlyEur(String(plan.priceMonthlyEurCents / 100));
     setPAnnualEur(String(plan.priceAnnualEurCents / 100));
+    setPIncludedSeats(String(plan.includedSeats ?? 3));
+    setPExtraSeatMonthlyIrt(String(plan.extraSeatMonthlyIrt ?? 0));
+    setPExtraSeatAnnualIrt(String(plan.extraSeatAnnualIrt ?? 0));
+    setPExtraSeatMonthlyUsd(String((plan.extraSeatMonthlyUsdCents ?? 0) / 100));
+    setPExtraSeatAnnualUsd(String((plan.extraSeatAnnualUsdCents ?? 0) / 100));
+    setPExtraSeatMonthlyEur(String((plan.extraSeatMonthlyEurCents ?? 0) / 100));
+    setPExtraSeatAnnualEur(String((plan.extraSeatAnnualEurCents ?? 0) / 100));
     setPMaxSeats(String(plan.maxSeats));
     setPTrialDays(String(plan.trialDays));
     setPDesktopOnline(plan.allowsDesktopOnline);
@@ -256,6 +277,12 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
     setError(null);
     setSuccess(null);
 
+    const parsedMaxSeats = Math.max(1, Math.round(Number(pMaxSeats) || 3));
+    const parsedIncludedSeats = Math.max(
+      1,
+      Math.min(parsedMaxSeats, Math.round(Number(pIncludedSeats) || 1)),
+    );
+
     const payload = {
       code: editingPlan ? undefined : pCode.trim() || undefined,
       tier: pTier,
@@ -271,7 +298,26 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
       priceAnnualUsdCents: Math.max(0, Math.round((Number(pAnnualUsd) || 0) * 100)),
       priceMonthlyEurCents: Math.max(0, Math.round((Number(pMonthlyEur) || 0) * 100)),
       priceAnnualEurCents: Math.max(0, Math.round((Number(pAnnualEur) || 0) * 100)),
-      maxSeats: Math.max(1, Math.round(Number(pMaxSeats) || 3)),
+      includedSeats: parsedIncludedSeats,
+      extraSeatMonthlyIrt: Math.max(0, Math.round(Number(pExtraSeatMonthlyIrt) || 0)),
+      extraSeatAnnualIrt: Math.max(0, Math.round(Number(pExtraSeatAnnualIrt) || 0)),
+      extraSeatMonthlyUsdCents: Math.max(
+        0,
+        Math.round((Number(pExtraSeatMonthlyUsd) || 0) * 100),
+      ),
+      extraSeatAnnualUsdCents: Math.max(
+        0,
+        Math.round((Number(pExtraSeatAnnualUsd) || 0) * 100),
+      ),
+      extraSeatMonthlyEurCents: Math.max(
+        0,
+        Math.round((Number(pExtraSeatMonthlyEur) || 0) * 100),
+      ),
+      extraSeatAnnualEurCents: Math.max(
+        0,
+        Math.round((Number(pExtraSeatAnnualEur) || 0) * 100),
+      ),
+      maxSeats: parsedMaxSeats,
       trialDays: Math.max(0, Math.round(Number(pTrialDays) || 0)),
       allowsDesktopOnline: pDesktopOnline,
       allowsCloudSync: pCloudSync,
@@ -407,17 +453,17 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
           <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 flex flex-wrap items-center justify-between gap-4">
             <div>
               <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f] flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-[#0071e3]" />
+                <Users className="w-4 h-4 text-[#0071e3]" />
                 <span>
                   {isFa
-                    ? 'تعریف پلن‌های اشتراک و قیمت‌گذاری دوگانه (بازار ایران و جهانی)'
-                    : 'Subscription Plans & Dual-Market Pricing (Iran IRT + Global USD/EUR)'}
+                    ? 'پلن‌های اشتراک و قیمت‌گذاری کاربرمحور (بازار ایران و جهانی)'
+                    : 'Seat-Based Subscription Plans & Dual-Market Pricing'}
                 </span>
               </h3>
               <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
                 {isFa
-                  ? 'قیمت هر پلن را همزمان به تومان (زیبال) و دلار/یورو (Stripe و PayPal) به‌صورت ماهانه و سالانه تعریف کنید.'
-                  : 'Configure monthly & annual pricing in Iranian Toman (Zibal) and Global USD/EUR (Stripe & PayPal).'}
+                  ? 'تعداد کاربر پایه، قیمت هر کاربر اضافه و سقف کاربران را برای بازار فارسی (تومان) و جهانی (دلار/یورو) تنظیم کنید.'
+                  : 'Configure base included seats, per-extra-seat rates, and seat ceilings in IRT (Zibal) and USD/EUR (Stripe & PayPal).'}
               </p>
             </div>
             <button
@@ -485,9 +531,9 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                     {isFa ? plan.descriptionFa : plan.descriptionEn}
                   </p>
 
-                  {/* Dual-Market Price Boxes */}
+                  {/* Dual-Market Price Summary */}
                   <div className="space-y-2.5">
-                    <div className="p-3.5 rounded-[14px] bg-[#f5f5f7] border border-[#e5e5ea] space-y-1">
+                    <div className="p-3.5 rounded-[14px] bg-[#f5f5f7] border border-[#e5e5ea] space-y-1.5">
                       <div className="text-[11px] font-semibold text-[#6e6e73] flex items-center justify-between">
                         <span>{isFa ? 'بازار فارسی (تومان · زیبال)' : 'Persian Market (IRT · Zibal)'}</span>
                         <span className="font-mono text-[10.5px]">IRT</span>
@@ -507,9 +553,16 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                           </span>
                         )}
                       </div>
+                      {(plan.extraSeatMonthlyIrt > 0 || plan.extraSeatAnnualIrt > 0) && (
+                        <div className="text-[11.5px] text-[#424245] pt-1 border-t border-[#d2d2d7]/50 tabular-nums">
+                          {isFa
+                            ? `هر کاربر اضافه: +${formatBillingAmount(plan.extraSeatMonthlyIrt, 'IRT', true)}/ماه · +${formatBillingAmount(plan.extraSeatAnnualIrt, 'IRT', true)}/سال`
+                            : `Extra seat: +${formatBillingAmount(plan.extraSeatMonthlyIrt, 'IRT', false)}/mo · +${formatBillingAmount(plan.extraSeatAnnualIrt, 'IRT', false)}/yr`}
+                        </div>
+                      )}
                     </div>
 
-                    <div className="p-3.5 rounded-[14px] bg-[#f5f5f7] border border-[#e5e5ea] space-y-1">
+                    <div className="p-3.5 rounded-[14px] bg-[#f5f5f7] border border-[#e5e5ea] space-y-1.5">
                       <div className="text-[11px] font-semibold text-[#6e6e73] flex items-center justify-between">
                         <span className="flex items-center gap-1">
                           <Globe className="w-3 h-3" />
@@ -532,30 +585,47 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                           </span>
                         )}
                       </div>
+                      {(plan.extraSeatMonthlyUsdCents > 0 || plan.extraSeatAnnualUsdCents > 0) && (
+                        <div className="text-[11.5px] text-[#424245] pt-1 border-t border-[#d2d2d7]/50 tabular-nums">
+                          {isFa ? 'کاربر اضافه USD: ' : 'Extra seat USD: '}+
+                          {formatBillingAmount(plan.extraSeatMonthlyUsdCents, 'USD', isFa)}/mo · +
+                          {formatBillingAmount(plan.extraSeatAnnualUsdCents, 'USD', isFa)}/yr
+                        </div>
+                      )}
                       {(plan.priceMonthlyEurCents > 0 || plan.priceAnnualEurCents > 0) && (
                         <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
                           EUR: {formatBillingAmount(plan.priceMonthlyEurCents, 'EUR', isFa)}/mo ·{' '}
                           {formatBillingAmount(plan.priceAnnualEurCents, 'EUR', isFa)}/yr
+                          {plan.extraSeatMonthlyEurCents > 0 &&
+                            ` (+${formatBillingAmount(plan.extraSeatMonthlyEurCents, 'EUR', isFa)}/seat)`}
                         </div>
                       )}
                     </div>
                   </div>
 
-                  {/* Quotas & Entitlements */}
-                  <div className="flex flex-wrap gap-1.5 text-[11px]">
-                    <span className="px-2.5 py-1 rounded-full bg-[#f5f5f7] text-[#1d1d1f] font-medium">
-                      {isFa ? `تا ${plan.maxSeats} کاربر` : `Up to ${plan.maxSeats} seats`}
+                  {/* Quotas & Entitlements (Clean unboxed metadata) */}
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-[#424245] tabular-nums">
+                    <span className="font-medium text-[#1d1d1f]">
+                      {isFa
+                        ? `پایه ${plan.includedSeats} کاربر · سقف ${plan.maxSeats} کاربر`
+                        : `${plan.includedSeats} base · up to ${plan.maxSeats} seats`}
                     </span>
                     {plan.allowsDesktopOnline && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-medium">
-                        <Cloud className="w-3 h-3" />
-                        {isFa ? 'دسکتاپ ابری (پیش‌فرض)' : 'Desktop Cloud Default'}
-                      </span>
+                      <>
+                        <span className="text-[#d2d2d7]">·</span>
+                        <span className="inline-flex items-center gap-1 text-emerald-700">
+                          <Cloud className="w-3 h-3" />
+                          {isFa ? 'ابری' : 'Cloud'}
+                        </span>
+                      </>
                     )}
                     {plan.allowsStorefront && (
-                      <span className="px-2.5 py-1 rounded-full bg-[#0071e3]/10 text-[#0071e3] font-medium">
-                        {isFa ? 'فروشگاه آنلاین' : 'Storefront'}
-                      </span>
+                      <>
+                        <span className="text-[#d2d2d7]">·</span>
+                        <span className="text-[#0071e3]">
+                          {isFa ? 'فروشگاه آنلاین' : 'Storefront'}
+                        </span>
+                      </>
                     )}
                   </div>
 
@@ -900,8 +970,19 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                           <span className="font-medium text-[#1d1d1f] uppercase">
                             {tx.planCode}
                           </span>
-                          <span className="text-[11.5px] text-[#6e6e73] ms-1.5">
-                            ({tx.billingCycle === 'annual' ? (isFa ? 'سالانه' : 'Annual') : isFa ? 'ماهانه' : 'Monthly'})
+                          <span className="text-[11.5px] text-[#6e6e73] ms-1.5 tabular-nums">
+                            · {tx.seatCount || 1} {isFa ? 'کاربر' : 'seats'} ·{' '}
+                            {tx.checkoutMode === 'add_seats'
+                              ? isFa
+                                ? 'افزایش کاربر (روزشمار)'
+                                : 'Seat top-up'
+                              : tx.billingCycle === 'annual'
+                                ? isFa
+                                  ? 'سالانه'
+                                  : 'Annual'
+                                : isFa
+                                  ? 'ماهانه'
+                                  : 'Monthly'}
                           </span>
                         </td>
                         <td className="px-4 py-3">
@@ -1118,17 +1199,70 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                 </div>
               </div>
 
-              {/* Dual-Market Pricing Section */}
+              {/* Seat Capacity & Dual-Market Pricing Section */}
               <div className="p-4 rounded-[16px] bg-[#f5f5f7] border border-[#e5e5ea] space-y-4">
-                <div className="text-[13px] font-semibold text-[#1d1d1f]">
+                <div>
+                  <div className="text-[13px] font-semibold text-[#1d1d1f]">
+                    {isFa ? 'ظرفیت کاربران (صندلی‌های فعال)' : 'Seat Capacity Rules'}
+                  </div>
+                  <p className="text-[11.5px] text-[#6e6e73] mt-0.5 leading-relaxed">
+                    {isFa
+                      ? 'برای مدل «پایه + کاربر اضافه» مثلاً ۳ کاربر پایه بگذارید. برای مدل خالص کاربرمحور (مثل Odoo)، کاربر پایه را ۱ و قیمت پایه و هر کاربر اضافه را برابر وارد کنید.'
+                      : 'Set Included Seats to 3 for Base + Extra Seat pricing, or set Included Seats to 1 with equal base and extra-seat rates for pure per-user pricing.'}
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11.5px] font-medium text-[#424245] mb-1">
+                      {isFa ? 'کاربر پایه داخل پلن' : 'Included Base Seats'}
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={10000}
+                      value={pIncludedSeats}
+                      onChange={(e) => setPIncludedSeats(e.target.value)}
+                      className="w-full px-3.5 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11.5px] font-medium text-[#424245] mb-1">
+                      {isFa ? 'سقف کاربران قابل خرید' : 'Max Purchasable Seats'}
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={10000}
+                      value={pMaxSeats}
+                      onChange={(e) => setPMaxSeats(e.target.value)}
+                      className="w-full px-3.5 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11.5px] font-medium text-[#424245] mb-1">
+                      {isFa ? 'دوره آزمایشی رایگان (روز)' : 'Free Trial Days'}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={365}
+                      value={pTrialDays}
+                      onChange={(e) => setPTrialDays(e.target.value)}
+                      className="w-full px-3.5 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                {/* Persian Market (IRT) */}
+                <div className="pt-3 border-t border-[#d2d2d7]/60 text-[13px] font-semibold text-[#1d1d1f]">
                   {isFa
                     ? 'قیمت‌گذاری بازار فارسی‌زبان (تومان · درگاه زیبال)'
                     : 'Persian Market Pricing (Toman / IRT · Zibal)'}
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div>
                     <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
-                      {isFa ? 'قیمت ماهانه (تومان)' : 'Monthly Price (IRT Toman)'}
+                      {isFa ? 'پایه ماهانه (تومان)' : 'Base Monthly (IRT)'}
                     </label>
                     <input
                       type="number"
@@ -1136,12 +1270,12 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       dir="ltr"
                       value={pMonthlyIrt}
                       onChange={(e) => setPMonthlyIrt(e.target.value)}
-                      className="w-full px-3.5 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
                     />
                   </div>
                   <div>
                     <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
-                      {isFa ? 'قیمت سالانه (تومان)' : 'Annual Price (IRT Toman)'}
+                      {isFa ? 'پایه سالانه (تومان)' : 'Base Annual (IRT)'}
                     </label>
                     <input
                       type="number"
@@ -1149,12 +1283,39 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       dir="ltr"
                       value={pAnnualIrt}
                       onChange={(e) => setPAnnualIrt(e.target.value)}
-                      className="w-full px-3.5 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11.5px] font-medium text-[#0071e3] mb-1">
+                      {isFa ? 'هر کاربر اضافه ماهانه' : 'Extra Seat / mo (IRT)'}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      dir="ltr"
+                      value={pExtraSeatMonthlyIrt}
+                      onChange={(e) => setPExtraSeatMonthlyIrt(e.target.value)}
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#0071e3]/40 rounded-[12px] tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11.5px] font-medium text-[#0071e3] mb-1">
+                      {isFa ? 'هر کاربر اضافه سالانه' : 'Extra Seat / yr (IRT)'}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      dir="ltr"
+                      value={pExtraSeatAnnualIrt}
+                      onChange={(e) => setPExtraSeatAnnualIrt(e.target.value)}
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#0071e3]/40 rounded-[12px] tabular-nums"
                     />
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-[#d2d2d7]/60 text-[13px] font-semibold text-[#1d1d1f]">
+                {/* Global Market (USD & EUR) */}
+                <div className="pt-3 border-t border-[#d2d2d7]/60 text-[13px] font-semibold text-[#1d1d1f]">
                   {isFa
                     ? 'قیمت‌گذاری بازار جهانی (دلار و یورو · Stripe و PayPal)'
                     : 'Global Market Pricing (USD & EUR · Stripe & PayPal)'}
@@ -1162,7 +1323,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div>
                     <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
-                      Monthly USD ($)
+                      Base Monthly ($)
                     </label>
                     <input
                       type="number"
@@ -1176,7 +1337,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                   </div>
                   <div>
                     <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
-                      Annual USD ($)
+                      Base Annual ($)
                     </label>
                     <input
                       type="number"
@@ -1189,8 +1350,36 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                     />
                   </div>
                   <div>
+                    <label className="block text-[11.5px] font-medium text-[#0071e3] mb-1">
+                      Extra Seat / mo ($)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min={0}
+                      dir="ltr"
+                      value={pExtraSeatMonthlyUsd}
+                      onChange={(e) => setPExtraSeatMonthlyUsd(e.target.value)}
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#0071e3]/40 rounded-[12px] tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11.5px] font-medium text-[#0071e3] mb-1">
+                      Extra Seat / yr ($)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min={0}
+                      dir="ltr"
+                      value={pExtraSeatAnnualUsd}
+                      onChange={(e) => setPExtraSeatAnnualUsd(e.target.value)}
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#0071e3]/40 rounded-[12px] tabular-nums"
+                    />
+                  </div>
+                  <div>
                     <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
-                      Monthly EUR (€)
+                      Base Monthly (€)
                     </label>
                     <input
                       type="number"
@@ -1204,7 +1393,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                   </div>
                   <div>
                     <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
-                      Annual EUR (€)
+                      Base Annual (€)
                     </label>
                     <input
                       type="number"
@@ -1216,37 +1405,60 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       className="w-full px-3 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
                     />
                   </div>
+                  <div>
+                    <label className="block text-[11.5px] font-medium text-[#0071e3] mb-1">
+                      Extra Seat / mo (€)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min={0}
+                      dir="ltr"
+                      value={pExtraSeatMonthlyEur}
+                      onChange={(e) => setPExtraSeatMonthlyEur(e.target.value)}
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#0071e3]/40 rounded-[12px] tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11.5px] font-medium text-[#0071e3] mb-1">
+                      Extra Seat / yr (€)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min={0}
+                      dir="ltr"
+                      value={pExtraSeatAnnualEur}
+                      onChange={(e) => setPExtraSeatAnnualEur(e.target.value)}
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#0071e3]/40 rounded-[12px] tabular-nums"
+                    />
+                  </div>
                 </div>
-              </div>
 
-              {/* Quotas & Toggles */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
-                    {isFa ? 'سقف تعداد کاربران (Seats)' : 'Max Active Seats'}
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={10000}
-                    value={pMaxSeats}
-                    onChange={(e) => setPMaxSeats(e.target.value)}
-                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
-                    {isFa ? 'دوره آزمایشی رایگان (روز)' : 'Free Trial Days'}
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={365}
-                    value={pTrialDays}
-                    onChange={(e) => setPTrialDays(e.target.value)}
-                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
-                  />
-                </div>
+                {/* Live Calculation Preview */}
+                {(() => {
+                  const inc = Math.max(1, Math.round(Number(pIncludedSeats) || 1));
+                  const sampleSeats = inc + 2;
+                  const sampleIrt =
+                    Math.max(0, Math.round(Number(pMonthlyIrt) || 0)) +
+                    2 * Math.max(0, Math.round(Number(pExtraSeatMonthlyIrt) || 0));
+                  const sampleUsd =
+                    Math.max(0, Math.round((Number(pMonthlyUsd) || 0) * 100)) +
+                    2 * Math.max(0, Math.round((Number(pExtraSeatMonthlyUsd) || 0) * 100));
+                  return (
+                    <div className="pt-2.5 border-t border-[#d2d2d7]/60 text-[12px] text-[#424245] flex flex-wrap items-center justify-between gap-2 tabular-nums">
+                      <span>
+                        {isFa
+                          ? `پیش‌نمایش برای تیم ${sampleSeats} نفره (ماهانه):`
+                          : `Live preview for ${sampleSeats} seats (monthly):`}
+                      </span>
+                      <span className="font-semibold text-[#1d1d1f]">
+                        {formatBillingAmount(sampleIrt, 'IRT', isFa)} ·{' '}
+                        {formatBillingAmount(sampleUsd, 'USD', isFa)}
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[12.5px]">

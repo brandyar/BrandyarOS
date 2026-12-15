@@ -65,8 +65,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEExNEU4NTMxNUU4M0IwQkUKUldTK3NJTmVNWVZPb2RvMmdSY2hzcG4xQTlBUVgweGJxNWUyZzRROWhFNG8xSWhxOGZhc0NqcSsK",
       "endpoints": [
-        "https://my.brandyar.com/api/public/desktop/releases/{{target}}/{{arch}}/{{current_version}}",
-        "https://github.com/brandyar/brandyar-desktop/releases/latest/download/latest.json"
+        "https://dl.brandyar.com/latest.json"
       ],
       "windows": {
         "installMode": "passive"

@@ -334,12 +334,9 @@ export function getUpdaterConfig(): UpdaterConfig {
       ? 'beta'
       : 'stable';
   const configured = process.env.BRANDYAR_UPDATE_ENDPOINT?.trim();
-  const appUrl = normalizeOriginScheme(process.env.APP_URL || '');
   const endpoint =
     (configured ? normalizeOriginScheme(configured) : '') ||
-    (appUrl
-      ? `${appUrl}/api/public/desktop/latest.json`
-      : 'https://my.brandyar.com/api/public/desktop/latest.json');
+    'https://dl.brandyar.com/latest.json';
 
   return {
     channel,

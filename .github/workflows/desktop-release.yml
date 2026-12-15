@@ -67,3 +67,29 @@ jobs:
           releaseDraft: true
           prerelease: false
           args: --target ${{ matrix.target }}
+
+  rewrite-updater-manifest:
+    needs: [publish-tauri]
+    if: ${{ !cancelled() && (needs.publish-tauri.result == 'success' || needs.publish-tauri.result == 'failure') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Rewrite latest.json URLs to https://dl.brandyar.com/<version>/
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DOWNLOAD_BASE_URL: https://dl.brandyar.com
+        run: node scripts/rewrite-updater-manifest.mjs
+
+      - name: Upload rewritten latest.json artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: latest-json
+          path: latest.json
+          retention-days: 30

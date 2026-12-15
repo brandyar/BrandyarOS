@@ -1438,6 +1438,13 @@ export interface SubscriptionPlanItem {
   priceAnnualUsdCents: number;
   priceMonthlyEurCents: number;
   priceAnnualEurCents: number;
+  includedSeats: number;
+  extraSeatMonthlyIrt: number;
+  extraSeatAnnualIrt: number;
+  extraSeatMonthlyUsdCents: number;
+  extraSeatAnnualUsdCents: number;
+  extraSeatMonthlyEurCents: number;
+  extraSeatAnnualEurCents: number;
   maxSeats: number;
   allowsDesktopOnline: boolean;
   allowsCloudSync: boolean;
@@ -1468,6 +1475,8 @@ export interface PlatformPaymentGatewayItem {
   updatedAt: string;
 }
 
+export type CheckoutMode = 'plan' | 'add_seats';
+
 export interface SubscriptionPaymentItem {
   id: string;
   userId: string;
@@ -1477,6 +1486,8 @@ export interface SubscriptionPaymentItem {
   planId: string;
   planCode: string;
   billingCycle: BillingCycle;
+  seatCount: number;
+  checkoutMode: CheckoutMode;
   market: BillingMarket;
   provider: PlatformPaymentProvider;
   currency: BillingCurrency;
@@ -1509,6 +1520,13 @@ export interface UpsertPlanPayload {
   priceAnnualUsdCents: number;
   priceMonthlyEurCents: number;
   priceAnnualEurCents: number;
+  includedSeats?: number;
+  extraSeatMonthlyIrt?: number;
+  extraSeatAnnualIrt?: number;
+  extraSeatMonthlyUsdCents?: number;
+  extraSeatAnnualUsdCents?: number;
+  extraSeatMonthlyEurCents?: number;
+  extraSeatAnnualEurCents?: number;
   maxSeats: number;
   allowsDesktopOnline: boolean;
   allowsCloudSync: boolean;
@@ -1530,6 +1548,15 @@ export interface DesktopDownloadLinks {
   linuxUrl: string;
 }
 
+export interface BillingSeatUsage {
+  activeMembers: number;
+  pendingInvites: number;
+  purchasedSeats: number;
+  currentPlanId: string | null;
+  currentBillingCycle: BillingCycle | null;
+  remainingDays: number | null;
+}
+
 export interface UserBillingCatalog {
   plans: SubscriptionPlanItem[];
   gateways: Array<{
@@ -1541,6 +1568,7 @@ export interface UserBillingCatalog {
     supportedCurrencies: BillingCurrency[];
   }>;
   subscription: UserSubscriptionSummary;
+  seatUsage?: BillingSeatUsage;
   desktopDownloadLinks?: DesktopDownloadLinks;
   payments: SubscriptionPaymentItem[];
 }
@@ -1678,6 +1706,8 @@ export function apiInitiateSubscriptionCheckout(
     billingCycle: BillingCycle;
     provider: PlatformPaymentProvider;
     currency: BillingCurrency;
+    seatCount?: number;
+    checkoutMode?: CheckoutMode;
   },
 ) {
   return apiRequest<{
@@ -1689,6 +1719,8 @@ export function apiInitiateSubscriptionCheckout(
     isLocalSandbox?: boolean;
     amountMinor?: number;
     currency?: BillingCurrency;
+    seatCount?: number;
+    checkoutMode?: CheckoutMode;
   }>('/api/billing/checkout', {
     method: 'POST',
     token,
@@ -1703,6 +1735,8 @@ export function apiInspectSandboxSubscriptionPayment(paymentId: string) {
     planNameFa: string;
     planNameEn: string;
     billingCycle: string;
+    seatCount?: number;
+    checkoutMode?: CheckoutMode;
     provider: PlatformPaymentProvider;
     currency: BillingCurrency;
     amountMinor: number;

@@ -88,7 +88,7 @@ function loadDesktopReleaseManifest(): TauriReleaseManifest {
   const version = getAppVersion();
   const baseDownloadUrl =
     process.env.BRANDYAR_DESKTOP_DOWNLOAD_BASE_URL?.trim()?.replace(/\/$/, '') ||
-    'https://github.com/brandyar/brandyar-desktop/releases/latest/download';
+    `https://dl.brandyar.com/${version}`;
 
   const platforms: Record<string, TauriReleasePlatformArtifact> = {};
   const winSig = process.env.BRANDYAR_WIN_X64_SIG?.trim();

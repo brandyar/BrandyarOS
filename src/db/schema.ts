@@ -2032,6 +2032,13 @@ export const subscriptionPlans = pgTable(
     priceAnnualUsdCents: integer('price_annual_usd_cents').notNull().default(0),
     priceMonthlyEurCents: integer('price_monthly_eur_cents').notNull().default(0),
     priceAnnualEurCents: integer('price_annual_eur_cents').notNull().default(0),
+    includedSeats: integer('included_seats').notNull().default(3),
+    extraSeatMonthlyIrt: bigint('extra_seat_monthly_irt', { mode: 'number' }).notNull().default(0),
+    extraSeatAnnualIrt: bigint('extra_seat_annual_irt', { mode: 'number' }).notNull().default(0),
+    extraSeatMonthlyUsdCents: integer('extra_seat_monthly_usd_cents').notNull().default(0),
+    extraSeatAnnualUsdCents: integer('extra_seat_annual_usd_cents').notNull().default(0),
+    extraSeatMonthlyEurCents: integer('extra_seat_monthly_eur_cents').notNull().default(0),
+    extraSeatAnnualEurCents: integer('extra_seat_annual_eur_cents').notNull().default(0),
     maxSeats: integer('max_seats').notNull().default(3),
     allowsDesktopOnline: boolean('allows_desktop_online').notNull().default(false),
     allowsCloudSync: boolean('allows_cloud_sync').notNull().default(false),
@@ -2087,6 +2094,8 @@ export const subscriptionPayments = pgTable(
       .references(() => subscriptionPlans.id, { onDelete: 'restrict' }),
     planCode: text('plan_code').notNull(),
     billingCycle: text('billing_cycle').notNull().default('monthly'), // 'monthly' | 'annual'
+    seatCount: integer('seat_count').notNull().default(3),
+    checkoutMode: text('checkout_mode').notNull().default('plan'), // 'plan' | 'add_seats'
     market: text('market').notNull().default('iran'), // 'iran' | 'global'
     provider: text('provider').notNull(), // 'zibal' | 'stripe' | 'paypal'
     currency: text('currency').notNull().default('IRT'), // 'IRT' | 'USD' | 'EUR'

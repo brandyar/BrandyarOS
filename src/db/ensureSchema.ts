@@ -1310,6 +1310,13 @@ const SCHEMA_STATEMENTS: string[] = [
     price_annual_usd_cents INTEGER NOT NULL DEFAULT 0,
     price_monthly_eur_cents INTEGER NOT NULL DEFAULT 0,
     price_annual_eur_cents INTEGER NOT NULL DEFAULT 0,
+    included_seats INTEGER NOT NULL DEFAULT 3,
+    extra_seat_monthly_irt BIGINT NOT NULL DEFAULT 0,
+    extra_seat_annual_irt BIGINT NOT NULL DEFAULT 0,
+    extra_seat_monthly_usd_cents INTEGER NOT NULL DEFAULT 0,
+    extra_seat_annual_usd_cents INTEGER NOT NULL DEFAULT 0,
+    extra_seat_monthly_eur_cents INTEGER NOT NULL DEFAULT 0,
+    extra_seat_annual_eur_cents INTEGER NOT NULL DEFAULT 0,
     max_seats INTEGER NOT NULL DEFAULT 3,
     allows_desktop_online BOOLEAN NOT NULL DEFAULT FALSE,
     allows_cloud_sync BOOLEAN NOT NULL DEFAULT FALSE,
@@ -1324,6 +1331,13 @@ const SCHEMA_STATEMENTS: string[] = [
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );`,
+  `ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS included_seats INTEGER NOT NULL DEFAULT 3;`,
+  `ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS extra_seat_monthly_irt BIGINT NOT NULL DEFAULT 0;`,
+  `ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS extra_seat_annual_irt BIGINT NOT NULL DEFAULT 0;`,
+  `ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS extra_seat_monthly_usd_cents INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS extra_seat_annual_usd_cents INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS extra_seat_monthly_eur_cents INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS extra_seat_annual_eur_cents INTEGER NOT NULL DEFAULT 0;`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_subscription_plans_code ON subscription_plans(code);`,
   `CREATE INDEX IF NOT EXISTS idx_subscription_plans_sort ON subscription_plans(sort_order);`,
 
@@ -1351,6 +1365,8 @@ const SCHEMA_STATEMENTS: string[] = [
     plan_id TEXT NOT NULL REFERENCES subscription_plans(id) ON DELETE RESTRICT,
     plan_code TEXT NOT NULL,
     billing_cycle TEXT NOT NULL DEFAULT 'monthly',
+    seat_count INTEGER NOT NULL DEFAULT 3,
+    checkout_mode TEXT NOT NULL DEFAULT 'plan',
     market TEXT NOT NULL DEFAULT 'iran',
     provider TEXT NOT NULL,
     currency TEXT NOT NULL DEFAULT 'IRT',
@@ -1362,6 +1378,8 @@ const SCHEMA_STATEMENTS: string[] = [
     verified_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );`,
+  `ALTER TABLE subscription_payments ADD COLUMN IF NOT EXISTS seat_count INTEGER NOT NULL DEFAULT 3;`,
+  `ALTER TABLE subscription_payments ADD COLUMN IF NOT EXISTS checkout_mode TEXT NOT NULL DEFAULT 'plan';`,
   `CREATE INDEX IF NOT EXISTS idx_sub_payments_user ON subscription_payments(user_id);`,
   `CREATE INDEX IF NOT EXISTS idx_sub_payments_created ON subscription_payments(created_at DESC);`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_sub_payments_authority ON subscription_payments(authority);`,
@@ -1465,6 +1483,38 @@ export function ensureDatabaseSchema(): Promise<void> {
           `UPDATE subscription_plans
            SET trial_days = 30, updated_at = NOW()
            WHERE id IN ('plan_pro', 'plan_enterprise') AND trial_days = 14`,
+        );
+
+        // One-time backfill of seat-based pricing defaults on legacy seeded Pro & Enterprise plans
+        await client.query(
+          `UPDATE subscription_plans
+           SET included_seats = 3,
+               max_seats = GREATEST(max_seats, 50),
+               extra_seat_monthly_irt = 200000,
+               extra_seat_annual_irt = 1920000,
+               extra_seat_monthly_usd_cents = 600,
+               extra_seat_annual_usd_cents = 5800,
+               extra_seat_monthly_eur_cents = 550,
+               extra_seat_annual_eur_cents = 5300,
+               updated_at = NOW()
+           WHERE id = 'plan_pro'
+             AND extra_seat_monthly_irt = 0
+             AND extra_seat_monthly_usd_cents = 0`,
+        );
+        await client.query(
+          `UPDATE subscription_plans
+           SET included_seats = 10,
+               max_seats = GREATEST(max_seats, 500),
+               extra_seat_monthly_irt = 180000,
+               extra_seat_annual_irt = 1720000,
+               extra_seat_monthly_usd_cents = 500,
+               extra_seat_annual_usd_cents = 4800,
+               extra_seat_monthly_eur_cents = 450,
+               extra_seat_annual_eur_cents = 4300,
+               updated_at = NOW()
+           WHERE id = 'plan_enterprise'
+             AND extra_seat_monthly_irt = 0
+             AND extra_seat_monthly_usd_cents = 0`,
         );
 
         // Backfill country_code for existing non-Iran workspaces using pack-global-standard

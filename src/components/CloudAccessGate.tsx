@@ -31,15 +31,11 @@ type GateView = 'overview' | 'upgrade' | 'desktop';
 
 const FALLBACK_DOWNLOAD_LINKS: DesktopDownloadLinks = {
   version: '1.0.0',
-  releasesUrl: 'https://github.com/brandyar/brandyar-desktop/releases/latest',
-  windowsUrl:
-    'https://github.com/brandyar/brandyar-desktop/releases/latest/download/Brandyar_1.0.0_x64-setup.exe',
-  macArmUrl:
-    'https://github.com/brandyar/brandyar-desktop/releases/latest/download/Brandyar_1.0.0_aarch64.dmg',
-  macIntelUrl:
-    'https://github.com/brandyar/brandyar-desktop/releases/latest/download/Brandyar_1.0.0_x64.dmg',
-  linuxUrl:
-    'https://github.com/brandyar/brandyar-desktop/releases/latest/download/Brandyar_1.0.0_amd64.AppImage',
+  releasesUrl: 'https://dl.brandyar.com',
+  windowsUrl: 'https://dl.brandyar.com/1.0.0/Brandyar_1.0.0_x64-setup.exe',
+  macArmUrl: 'https://dl.brandyar.com/1.0.0/Brandyar_1.0.0_aarch64.dmg',
+  macIntelUrl: 'https://dl.brandyar.com/1.0.0/Brandyar_1.0.0_x64.dmg',
+  linuxUrl: 'https://dl.brandyar.com/1.0.0/Brandyar_1.0.0_amd64.AppImage',
 };
 
 interface CloudAccessGateProps {

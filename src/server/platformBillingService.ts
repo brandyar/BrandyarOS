@@ -16,6 +16,7 @@ import {
   maskCredentialPreview,
 } from './paymentGateways.ts';
 import {
+  getOrganizationSeatUsage,
   getStoredDesktopDownloadLinks,
   getUserEffectiveSubscription,
   getUserWorkspaces,
@@ -30,6 +31,7 @@ export type PlatformPaymentProvider = 'zibal' | 'stripe' | 'paypal';
 export type BillingCycle = 'monthly' | 'annual';
 export type BillingCurrency = 'IRT' | 'USD' | 'EUR';
 export type BillingMarket = 'iran' | 'global';
+export type CheckoutMode = 'plan' | 'add_seats';
 
 export interface SubscriptionPlanDTO {
   id: string;
@@ -47,6 +49,13 @@ export interface SubscriptionPlanDTO {
   priceAnnualUsdCents: number;
   priceMonthlyEurCents: number;
   priceAnnualEurCents: number;
+  includedSeats: number;
+  extraSeatMonthlyIrt: number;
+  extraSeatAnnualIrt: number;
+  extraSeatMonthlyUsdCents: number;
+  extraSeatAnnualUsdCents: number;
+  extraSeatMonthlyEurCents: number;
+  extraSeatAnnualEurCents: number;
   maxSeats: number;
   allowsDesktopOnline: boolean;
   allowsCloudSync: boolean;
@@ -86,6 +95,8 @@ export interface SubscriptionPaymentDTO {
   planId: string;
   planCode: string;
   billingCycle: BillingCycle;
+  seatCount: number;
+  checkoutMode: CheckoutMode;
   market: BillingMarket;
   provider: PlatformPaymentProvider;
   currency: BillingCurrency;
@@ -97,11 +108,92 @@ export interface SubscriptionPaymentDTO {
   createdAt: string;
 }
 
+export interface SeatPricingBreakdown {
+  effectiveSeats: number;
+  includedSeats: number;
+  extraSeats: number;
+  baseMinor: number;
+  extraSeatUnitMinor: number;
+  totalMinor: number;
+}
+
+export function computePlanSeatPricing(
+  plan: {
+    includedSeats?: number | null;
+    maxSeats?: number | null;
+    priceMonthlyIrt?: number | null;
+    priceAnnualIrt?: number | null;
+    priceMonthlyUsdCents?: number | null;
+    priceAnnualUsdCents?: number | null;
+    priceMonthlyEurCents?: number | null;
+    priceAnnualEurCents?: number | null;
+    extraSeatMonthlyIrt?: number | null;
+    extraSeatAnnualIrt?: number | null;
+    extraSeatMonthlyUsdCents?: number | null;
+    extraSeatAnnualUsdCents?: number | null;
+    extraSeatMonthlyEurCents?: number | null;
+    extraSeatAnnualEurCents?: number | null;
+  },
+  requestedSeats: number,
+  currency: BillingCurrency,
+  billingCycle: BillingCycle,
+): SeatPricingBreakdown {
+  const maxSeats = Math.max(1, Number(plan.maxSeats || 3));
+  const includedSeats = Math.max(1, Math.min(maxSeats, Number(plan.includedSeats || 3)));
+  const effectiveSeats = Math.max(
+    includedSeats,
+    Math.min(maxSeats, Math.floor(Number.isFinite(requestedSeats) ? requestedSeats : includedSeats)),
+  );
+  const extraSeats = Math.max(0, effectiveSeats - includedSeats);
+
+  let baseMinor = 0;
+  let extraSeatUnitMinor = 0;
+  if (currency === 'IRT') {
+    baseMinor =
+      billingCycle === 'annual'
+        ? Number(plan.priceAnnualIrt || 0)
+        : Number(plan.priceMonthlyIrt || 0);
+    extraSeatUnitMinor =
+      billingCycle === 'annual'
+        ? Number(plan.extraSeatAnnualIrt || 0)
+        : Number(plan.extraSeatMonthlyIrt || 0);
+  } else if (currency === 'EUR') {
+    baseMinor =
+      billingCycle === 'annual'
+        ? Number(plan.priceAnnualEurCents || 0)
+        : Number(plan.priceMonthlyEurCents || 0);
+    extraSeatUnitMinor =
+      billingCycle === 'annual'
+        ? Number(plan.extraSeatAnnualEurCents || 0)
+        : Number(plan.extraSeatMonthlyEurCents || 0);
+  } else {
+    baseMinor =
+      billingCycle === 'annual'
+        ? Number(plan.priceAnnualUsdCents || 0)
+        : Number(plan.priceMonthlyUsdCents || 0);
+    extraSeatUnitMinor =
+      billingCycle === 'annual'
+        ? Number(plan.extraSeatAnnualUsdCents || 0)
+        : Number(plan.extraSeatMonthlyUsdCents || 0);
+  }
+
+  return {
+    effectiveSeats,
+    includedSeats,
+    extraSeats,
+    baseMinor,
+    extraSeatUnitMinor,
+    totalMinor: Math.max(0, Math.round(baseMinor + extraSeats * extraSeatUnitMinor)),
+  };
+}
+
 function serializePlan(
   row: typeof subscriptionPlans.$inferSelect,
 ): SubscriptionPlanDTO {
   const tier: SubscriptionPlan =
     row.tier === 'enterprise' || row.tier === 'pro' ? row.tier : 'free';
+  const maxSeats = Math.max(1, Number(row.maxSeats || 3));
+  const includedSeats = Math.max(1, Math.min(maxSeats, Number(row.includedSeats || 3)));
   return {
     id: row.id,
     code: row.code,
@@ -118,7 +210,14 @@ function serializePlan(
     priceAnnualUsdCents: Number(row.priceAnnualUsdCents || 0),
     priceMonthlyEurCents: Number(row.priceMonthlyEurCents || 0),
     priceAnnualEurCents: Number(row.priceAnnualEurCents || 0),
-    maxSeats: Number(row.maxSeats || 3),
+    includedSeats,
+    extraSeatMonthlyIrt: Number(row.extraSeatMonthlyIrt || 0),
+    extraSeatAnnualIrt: Number(row.extraSeatAnnualIrt || 0),
+    extraSeatMonthlyUsdCents: Number(row.extraSeatMonthlyUsdCents || 0),
+    extraSeatAnnualUsdCents: Number(row.extraSeatAnnualUsdCents || 0),
+    extraSeatMonthlyEurCents: Number(row.extraSeatMonthlyEurCents || 0),
+    extraSeatAnnualEurCents: Number(row.extraSeatAnnualEurCents || 0),
+    maxSeats,
     allowsDesktopOnline: Boolean(row.allowsDesktopOnline),
     allowsCloudSync: Boolean(row.allowsCloudSync),
     allowsStorefront: Boolean(row.allowsStorefront),
@@ -197,6 +296,13 @@ export async function ensureDefaultSubscriptionPlans(): Promise<void> {
       priceAnnualUsdCents: 0,
       priceMonthlyEurCents: 0,
       priceAnnualEurCents: 0,
+      includedSeats: 3,
+      extraSeatMonthlyIrt: 0,
+      extraSeatAnnualIrt: 0,
+      extraSeatMonthlyUsdCents: 0,
+      extraSeatAnnualUsdCents: 0,
+      extraSeatMonthlyEurCents: 0,
+      extraSeatAnnualEurCents: 0,
       maxSeats: 3,
       allowsDesktopOnline: false,
       allowsCloudSync: false,
@@ -225,17 +331,24 @@ export async function ensureDefaultSubscriptionPlans(): Promise<void> {
       tier: 'pro',
       nameFa: 'حرفه‌ای (Pro ابری)',
       nameEn: 'Pro Cloud',
-      descriptionFa: 'ذخیره‌سازی پیش‌فرض روی سرور ابری، دسترسی آنلاین دسکتاپ و وب، به همراه فروشگاه اینترنتی.',
-      descriptionEn: 'Cloud-first storage by default, Desktop Online + Web access, team sync & storefront.',
+      descriptionFa: 'پایه شامل ۳ کاربر + قیمت شفاف برای هر عضو اضافه، با دسترسی ابری و فروشگاه آنلاین.',
+      descriptionEn: 'Base includes 3 active users + transparent per-seat pricing, cloud sync & storefront.',
       badgeFa: 'محبوب‌ترین',
       badgeEn: 'Most Popular',
-      priceMonthlyIrt: 890_000,
-      priceAnnualIrt: 8_900_000,
+      priceMonthlyIrt: 750_000,
+      priceAnnualIrt: 7_200_000,
       priceMonthlyUsdCents: 1900,
-      priceAnnualUsdCents: 19000,
+      priceAnnualUsdCents: 18000,
       priceMonthlyEurCents: 1800,
-      priceAnnualEurCents: 18000,
-      maxSeats: 15,
+      priceAnnualEurCents: 17000,
+      includedSeats: 3,
+      extraSeatMonthlyIrt: 200_000,
+      extraSeatAnnualIrt: 1_920_000,
+      extraSeatMonthlyUsdCents: 600,
+      extraSeatAnnualUsdCents: 5800,
+      extraSeatMonthlyEurCents: 550,
+      extraSeatAnnualEurCents: 5300,
+      maxSeats: 50,
       allowsDesktopOnline: true,
       allowsCloudSync: true,
       allowsStorefront: true,
@@ -244,14 +357,14 @@ export async function ensureDefaultSubscriptionPlans(): Promise<void> {
         'ذخیره‌سازی آنلاین روی سرور ابری به‌صورت پیش‌فرض',
         'امکان جابه‌جایی به حالت آفلاین با انتقال کامل دیتا به دیتابیس محلی',
         'فروشگاه اینترنتی، سایت‌ساز و پورتال مشتریان',
-        'تا ۱۵ کاربر هم‌زمان با نقش‌های سفارشی RBAC',
+        'مقیاس‌پذیر از ۳ تا ۵۰ کاربر فعال (صندلی آزادشونده)',
         'پشتیبانی اولویت‌دار و بروزرسانی خودکار',
       ],
       featuresEn: [
         'Cloud-first online storage enabled by default',
         'Confirmed switch to Offline mode with Cloud-to-Local data transfer',
         'Online storefront, website builder & customer portal',
-        'Up to 15 team seats with custom RBAC roles',
+        'Scales flexibly from 3 to 50 active seats (reassignable)',
         'Priority support & automatic signed updates',
       ],
       isActive: true,
@@ -265,30 +378,37 @@ export async function ensureDefaultSubscriptionPlans(): Promise<void> {
       tier: 'enterprise',
       nameFa: 'سازمانی (Enterprise)',
       nameEn: 'Enterprise',
-      descriptionFa: 'ویژه شرکت‌های بزرگ با تیم‌های متعدد، API اختصاصی و سقف کاربر بالا.',
-      descriptionEn: 'Built for multi-branch organizations requiring high seat limits, API/MCP & SLA.',
+      descriptionFa: 'پایه شامل ۱۰ کاربر با نرخ هر کاربر اضافه کمتر، API اختصاصی و سقف کاربر بالا.',
+      descriptionEn: 'Includes 10 active users with lower per-seat rate, API/MCP & high seat capacity.',
       badgeFa: 'سازمانی',
       badgeEn: 'Scale',
-      priceMonthlyIrt: 2_900_000,
-      priceAnnualIrt: 29_000_000,
+      priceMonthlyIrt: 2_400_000,
+      priceAnnualIrt: 23_000_000,
       priceMonthlyUsdCents: 5900,
-      priceAnnualUsdCents: 59000,
+      priceAnnualUsdCents: 56000,
       priceMonthlyEurCents: 5500,
-      priceAnnualEurCents: 55000,
-      maxSeats: 100,
+      priceAnnualEurCents: 52000,
+      includedSeats: 10,
+      extraSeatMonthlyIrt: 180_000,
+      extraSeatAnnualIrt: 1_720_000,
+      extraSeatMonthlyUsdCents: 500,
+      extraSeatAnnualUsdCents: 4800,
+      extraSeatMonthlyEurCents: 450,
+      extraSeatAnnualEurCents: 4300,
+      maxSeats: 500,
       allowsDesktopOnline: true,
       allowsCloudSync: true,
       allowsStorefront: true,
       trialDays: 30,
       featuresFa: [
-        'تمامی امکانات طرح حرفه‌ای (Pro) به‌صورت نامحدود',
-        'تا ۱۰۰ کاربر فعال در سازمان و فضاهای کاری متعدد',
+        'تمامی امکانات طرح حرفه‌ای (Pro) به‌صورت کامل',
+        'مقیاس‌پذیر از ۱۰ تا ۵۰۰ کاربر فعال در فضاهای کاری متعدد',
         'دسترسی کامل API و سرور MCP برای اتوماسیون هوشمند',
         'گزارش‌های ممیزی کامل و استقرار اختصاصی',
       ],
       featuresEn: [
         'Everything in Pro Cloud with expanded quotas',
-        'Up to 100 active seats across multiple workspaces',
+        'Scales from 10 to 500 active seats across workspaces',
         'Full Scoped API keys & MCP automation server',
         'Dedicated onboarding & extended audit trail',
       ],
@@ -379,6 +499,13 @@ export interface UpsertPlanInput {
   priceAnnualUsdCents: number;
   priceMonthlyEurCents: number;
   priceAnnualEurCents: number;
+  includedSeats?: number;
+  extraSeatMonthlyIrt?: number;
+  extraSeatAnnualIrt?: number;
+  extraSeatMonthlyUsdCents?: number;
+  extraSeatAnnualUsdCents?: number;
+  extraSeatMonthlyEurCents?: number;
+  extraSeatAnnualEurCents?: number;
   maxSeats: number;
   allowsDesktopOnline: boolean;
   allowsCloudSync: boolean;
@@ -416,6 +543,12 @@ export async function createSubscriptionPlan(
     throw new Error(`A subscription plan with code "${cleanCode}" already exists.`);
   }
 
+  const clampedMaxSeats = Math.max(1, Math.min(10000, Math.round(input.maxSeats)));
+  const clampedIncludedSeats = Math.max(
+    1,
+    Math.min(clampedMaxSeats, Math.round(input.includedSeats ?? Math.min(3, clampedMaxSeats))),
+  );
+
   const id = `plan_${crypto.randomBytes(5).toString('hex')}`;
   await db.insert(subscriptionPlans).values({
     id,
@@ -433,7 +566,14 @@ export async function createSubscriptionPlan(
     priceAnnualUsdCents: Math.max(0, Math.round(input.priceAnnualUsdCents)),
     priceMonthlyEurCents: Math.max(0, Math.round(input.priceMonthlyEurCents)),
     priceAnnualEurCents: Math.max(0, Math.round(input.priceAnnualEurCents)),
-    maxSeats: Math.max(1, Math.min(10000, Math.round(input.maxSeats))),
+    includedSeats: clampedIncludedSeats,
+    extraSeatMonthlyIrt: Math.max(0, Math.round(input.extraSeatMonthlyIrt ?? 0)),
+    extraSeatAnnualIrt: Math.max(0, Math.round(input.extraSeatAnnualIrt ?? 0)),
+    extraSeatMonthlyUsdCents: Math.max(0, Math.round(input.extraSeatMonthlyUsdCents ?? 0)),
+    extraSeatAnnualUsdCents: Math.max(0, Math.round(input.extraSeatAnnualUsdCents ?? 0)),
+    extraSeatMonthlyEurCents: Math.max(0, Math.round(input.extraSeatMonthlyEurCents ?? 0)),
+    extraSeatAnnualEurCents: Math.max(0, Math.round(input.extraSeatAnnualEurCents ?? 0)),
+    maxSeats: clampedMaxSeats,
     allowsDesktopOnline: Boolean(input.allowsDesktopOnline),
     allowsCloudSync: Boolean(input.allowsCloudSync),
     allowsStorefront: Boolean(input.allowsStorefront),
@@ -513,8 +653,38 @@ export async function updateSubscriptionPlan(
   if (input.priceAnnualEurCents !== undefined) {
     patch.priceAnnualEurCents = Math.max(0, Math.round(input.priceAnnualEurCents));
   }
+  const effectiveMaxSeats =
+    input.maxSeats !== undefined
+      ? Math.max(1, Math.min(10000, Math.round(input.maxSeats)))
+      : Math.max(1, Number(existing.maxSeats || 3));
   if (input.maxSeats !== undefined) {
-    patch.maxSeats = Math.max(1, Math.min(10000, Math.round(input.maxSeats)));
+    patch.maxSeats = effectiveMaxSeats;
+  }
+  if (input.includedSeats !== undefined) {
+    patch.includedSeats = Math.max(
+      1,
+      Math.min(effectiveMaxSeats, Math.round(input.includedSeats)),
+    );
+  } else if (input.maxSeats !== undefined && Number(existing.includedSeats || 1) > effectiveMaxSeats) {
+    patch.includedSeats = effectiveMaxSeats;
+  }
+  if (input.extraSeatMonthlyIrt !== undefined) {
+    patch.extraSeatMonthlyIrt = Math.max(0, Math.round(input.extraSeatMonthlyIrt));
+  }
+  if (input.extraSeatAnnualIrt !== undefined) {
+    patch.extraSeatAnnualIrt = Math.max(0, Math.round(input.extraSeatAnnualIrt));
+  }
+  if (input.extraSeatMonthlyUsdCents !== undefined) {
+    patch.extraSeatMonthlyUsdCents = Math.max(0, Math.round(input.extraSeatMonthlyUsdCents));
+  }
+  if (input.extraSeatAnnualUsdCents !== undefined) {
+    patch.extraSeatAnnualUsdCents = Math.max(0, Math.round(input.extraSeatAnnualUsdCents));
+  }
+  if (input.extraSeatMonthlyEurCents !== undefined) {
+    patch.extraSeatMonthlyEurCents = Math.max(0, Math.round(input.extraSeatMonthlyEurCents));
+  }
+  if (input.extraSeatAnnualEurCents !== undefined) {
+    patch.extraSeatAnnualEurCents = Math.max(0, Math.round(input.extraSeatAnnualEurCents));
   }
   if (input.allowsDesktopOnline !== undefined) {
     patch.allowsDesktopOnline = Boolean(input.allowsDesktopOnline);
@@ -724,6 +894,8 @@ export async function listPlatformBillingPayments(
     planId: payment.planId,
     planCode: payment.planCode,
     billingCycle: payment.billingCycle === 'annual' ? 'annual' : 'monthly',
+    seatCount: Math.max(1, Number(payment.seatCount || 1)),
+    checkoutMode: payment.checkoutMode === 'add_seats' ? 'add_seats' : 'plan',
     market: payment.market === 'iran' ? 'iran' : 'global',
     provider: (
       payment.provider === 'zibal' || payment.provider === 'paypal'
@@ -811,7 +983,9 @@ export async function activateOrganizationCloudTrial(
     1,
     Math.min(90, proPlan && proPlan.trialDays > 0 ? proPlan.trialDays : 30),
   );
-  const targetMaxSeats = proPlan && proPlan.maxSeats > 0 ? proPlan.maxSeats : 15;
+  const targetMaxSeats = proPlan
+    ? Math.max(proPlan.includedSeats, Math.min(proPlan.maxSeats, 10))
+    : 10;
 
   const currentSub = resolveUserSubscription(userRow, orgRow, {
     defaultTrialDays: trialDays,
@@ -919,7 +1093,7 @@ export async function activateOrganizationCloudTrial(
 }
 
 export async function getBillingCatalogForUser(auth: AuthContext) {
-  const [plans, gateways, subscription, myPayments, desktopDownloadLinks] =
+  const [plans, gateways, subscription, myPayments, desktopDownloadLinks, seatStats] =
     await Promise.all([
       listSubscriptionPlans({ activeOnly: true }),
       listPlatformPaymentGateways(),
@@ -927,11 +1101,44 @@ export async function getBillingCatalogForUser(auth: AuthContext) {
       db
         .select()
         .from(subscriptionPayments)
-        .where(eq(subscriptionPayments.userId, auth.userId))
+        .where(
+          auth.organizationId
+            ? eq(subscriptionPayments.organizationId, auth.organizationId)
+            : eq(subscriptionPayments.userId, auth.userId),
+        )
         .orderBy(desc(subscriptionPayments.createdAt))
         .limit(20),
       getDesktopDownloadLinks(),
+      auth.organizationId
+        ? getOrganizationSeatUsage(auth.organizationId)
+        : Promise.resolve({
+            activeMembers: 1,
+            pendingInvites: 0,
+            purchasedSeats: 3,
+            subscriptionPlanId: null as string | null,
+          }),
     ]);
+
+  const lastPaidPlanPayment = myPayments.find(
+    (p) => p.status === 'paid' && p.checkoutMode !== 'add_seats',
+  );
+  const expiresMs = subscription.expiresAt
+    ? new Date(subscription.expiresAt).getTime()
+    : 0;
+  const remainingDays =
+    expiresMs > Date.now()
+      ? Math.max(1, Math.ceil((expiresMs - Date.now()) / (24 * 60 * 60 * 1000)))
+      : null;
+  const currentBillingCycle: BillingCycle | null =
+    lastPaidPlanPayment?.billingCycle === 'annual'
+      ? 'annual'
+      : lastPaidPlanPayment?.billingCycle === 'monthly'
+        ? 'monthly'
+        : remainingDays && remainingDays > 35
+          ? 'annual'
+          : subscription.status === 'active' && subscription.plan !== 'free'
+            ? 'monthly'
+            : null;
 
   return {
     plans,
@@ -946,6 +1153,14 @@ export async function getBillingCatalogForUser(auth: AuthContext) {
         supportedCurrencies: g.supportedCurrencies,
       })),
     subscription,
+    seatUsage: {
+      activeMembers: Math.max(1, seatStats.activeMembers),
+      pendingInvites: seatStats.pendingInvites,
+      purchasedSeats: Math.max(1, subscription.maxSeats || seatStats.purchasedSeats),
+      currentPlanId: seatStats.subscriptionPlanId,
+      currentBillingCycle,
+      remainingDays,
+    },
     desktopDownloadLinks,
     payments: myPayments.map((p) => ({
       id: p.id,
@@ -954,6 +1169,8 @@ export async function getBillingCatalogForUser(auth: AuthContext) {
       planId: p.planId,
       planCode: p.planCode,
       billingCycle: (p.billingCycle === 'annual' ? 'annual' : 'monthly') as BillingCycle,
+      seatCount: Math.max(1, Number(p.seatCount || 1)),
+      checkoutMode: (p.checkoutMode === 'add_seats' ? 'add_seats' : 'plan') as CheckoutMode,
       market: (p.market === 'iran' ? 'iran' : 'global') as BillingMarket,
       provider: p.provider as PlatformPaymentProvider,
       currency: p.currency as BillingCurrency,
@@ -1013,8 +1230,15 @@ async function activatePaidSubscription(
   ipAddress: string | null,
 ) {
   const now = new Date();
+  const isAddSeats = payment.checkoutMode === 'add_seats';
   const durationDays = payment.billingCycle === 'annual' ? 365 : 30;
-  const expiresAt = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
+  const maxAllowed = Math.max(1, Number(plan.maxSeats || 3));
+  const includedSeats = Math.max(1, Math.min(maxAllowed, Number(plan.includedSeats || 3)));
+  const purchasedSeats = Math.max(
+    includedSeats,
+    Math.min(maxAllowed, Number(payment.seatCount || includedSeats)),
+  );
+
   const tier: SubscriptionPlan =
     plan.tier === 'enterprise' || plan.tier === 'pro' ? plan.tier : 'free';
   const allowsOnline = Boolean(plan.allowsDesktopOnline || tier !== 'free');
@@ -1028,29 +1252,76 @@ async function activatePaidSubscription(
     })
     .where(eq(subscriptionPayments.id, payment.id));
 
-  await db
-    .update(users)
-    .set({
-      subscriptionPlan: tier,
-      subscriptionPlanId: plan.id,
-      subscriptionStatus: 'active',
-      subscriptionExpiresAt: expiresAt,
-      desktopOnlineAccess: allowsOnline,
-      maxSeatsOverride: plan.maxSeats,
-    })
-    .where(eq(users.id, payment.userId));
+  let resolvedExpiresAt = new Date(
+    now.getTime() + durationDays * 24 * 60 * 60 * 1000,
+  );
 
-  if (payment.organizationId) {
+  if (isAddSeats) {
+    // Mid-cycle prorated seat top-up: preserve existing expiry date and raise seat capacity
+    if (payment.organizationId) {
+      const [org] = await db
+        .select({
+          maxSeats: organizations.maxSeats,
+          subscriptionExpiresAt: organizations.subscriptionExpiresAt,
+        })
+        .from(organizations)
+        .where(eq(organizations.id, payment.organizationId))
+        .limit(1);
+      const nextSeats = Math.max(Number(org?.maxSeats || 1), purchasedSeats);
+      if (org?.subscriptionExpiresAt) {
+        resolvedExpiresAt = org.subscriptionExpiresAt;
+      }
+      await db
+        .update(organizations)
+        .set({ maxSeats: nextSeats })
+        .where(eq(organizations.id, payment.organizationId));
+      await db
+        .update(users)
+        .set({ maxSeatsOverride: nextSeats })
+        .where(eq(users.id, payment.userId));
+    } else {
+      const [u] = await db
+        .select({
+          maxSeatsOverride: users.maxSeatsOverride,
+          subscriptionExpiresAt: users.subscriptionExpiresAt,
+        })
+        .from(users)
+        .where(eq(users.id, payment.userId))
+        .limit(1);
+      const nextSeats = Math.max(Number(u?.maxSeatsOverride || 1), purchasedSeats);
+      if (u?.subscriptionExpiresAt) {
+        resolvedExpiresAt = u.subscriptionExpiresAt;
+      }
+      await db
+        .update(users)
+        .set({ maxSeatsOverride: nextSeats })
+        .where(eq(users.id, payment.userId));
+    }
+  } else {
     await db
-      .update(organizations)
+      .update(users)
       .set({
         subscriptionPlan: tier,
         subscriptionPlanId: plan.id,
         subscriptionStatus: 'active',
-        subscriptionExpiresAt: expiresAt,
-        maxSeats: plan.maxSeats,
+        subscriptionExpiresAt: resolvedExpiresAt,
+        desktopOnlineAccess: allowsOnline,
+        maxSeatsOverride: purchasedSeats,
       })
-      .where(eq(organizations.id, payment.organizationId));
+      .where(eq(users.id, payment.userId));
+
+    if (payment.organizationId) {
+      await db
+        .update(organizations)
+        .set({
+          subscriptionPlan: tier,
+          subscriptionPlanId: plan.id,
+          subscriptionStatus: 'active',
+          subscriptionExpiresAt: resolvedExpiresAt,
+          maxSeats: purchasedSeats,
+        })
+        .where(eq(organizations.id, payment.organizationId));
+    }
   }
 
   const [userRow] = await db
@@ -1065,18 +1336,20 @@ async function activatePaidSubscription(
     actorUserId: payment.userId,
     actorEmail: userRow?.email ?? 'subscriber@brandyar.local',
     actorName: userRow?.fullName ?? 'Subscriber',
-    action: 'billing.subscription.activated',
+    action: isAddSeats ? 'billing.seats.added' : 'billing.subscription.activated',
     entityType: 'subscription_payment',
     entityId: payment.id,
     afterJson: {
       planCode: plan.code,
       tier,
       billingCycle: payment.billingCycle,
+      seatCount: purchasedSeats,
+      checkoutMode: isAddSeats ? 'add_seats' : 'plan',
       provider: payment.provider,
       currency: payment.currency,
       amountMinor: payment.amountMinor,
       refId,
-      expiresAt: expiresAt.toISOString(),
+      expiresAt: resolvedExpiresAt.toISOString(),
     },
     ipAddress,
   });
@@ -1084,7 +1357,8 @@ async function activatePaidSubscription(
   return {
     planCode: plan.code,
     tier,
-    expiresAt: expiresAt.toISOString(),
+    seatCount: purchasedSeats,
+    expiresAt: resolvedExpiresAt.toISOString(),
     refId,
   };
 }
@@ -1096,6 +1370,8 @@ export async function initiateSubscriptionCheckout(
     billingCycle: BillingCycle;
     provider: PlatformPaymentProvider;
     currency: BillingCurrency;
+    seatCount?: number;
+    checkoutMode?: CheckoutMode;
   },
   appBaseUrl: string,
   ipAddress: string | null,
@@ -1112,28 +1388,153 @@ export async function initiateSubscriptionCheckout(
     throw new Error('Selected subscription plan is not available.');
   }
 
-  // Determine exact server-authoritative amount from DB plan
+  const checkoutMode: CheckoutMode =
+    input.checkoutMode === 'add_seats' ? 'add_seats' : 'plan';
+
+  const [currentSub, seatStats] = await Promise.all([
+    getUserEffectiveSubscription(auth.userId, auth.organizationId),
+    auth.organizationId
+      ? getOrganizationSeatUsage(auth.organizationId)
+      : Promise.resolve({
+          activeMembers: 1,
+          pendingInvites: 0,
+          purchasedSeats: 3,
+          subscriptionPlanId: null as string | null,
+        }),
+  ]);
+
+  const requestedSeats =
+    typeof input.seatCount === 'number' && Number.isFinite(input.seatCount)
+      ? Math.floor(input.seatCount)
+      : Math.max(Number(plan.includedSeats || 3), seatStats.activeMembers);
+
+  if (requestedSeats > Number(plan.maxSeats || 3)) {
+    throw new Error(
+      `This plan supports up to ${plan.maxSeats} active seats. Please choose a higher tier for larger teams.`,
+    );
+  }
+
+  if (plan.tier !== 'free' && requestedSeats < seatStats.activeMembers) {
+    throw new Error(
+      `Your organization currently has ${seatStats.activeMembers} active members. Select at least ${seatStats.activeMembers} seats or deactivate unused members first.`,
+    );
+  }
+
+  let effectiveCycle: BillingCycle = input.billingCycle;
   let amountMinor = 0;
+  let effectiveSeats = Math.max(
+    Math.max(1, Number(plan.includedSeats || 3)),
+    Math.min(Math.max(1, Number(plan.maxSeats || 3)), requestedSeats),
+  );
+  let proratedDaysNote: number | null = null;
+  let addedSeatsCount = 0;
+
   const market: BillingMarket = input.currency === 'IRT' ? 'iran' : 'global';
-  if (input.currency === 'IRT') {
-    amountMinor =
-      input.billingCycle === 'annual'
-        ? Number(plan.priceAnnualIrt)
-        : Number(plan.priceMonthlyIrt);
-  } else if (input.currency === 'EUR') {
-    amountMinor =
-      input.billingCycle === 'annual'
-        ? Number(plan.priceAnnualEurCents)
-        : Number(plan.priceMonthlyEurCents);
+
+  if (checkoutMode === 'add_seats') {
+    if (
+      currentSub.plan === 'free' ||
+      currentSub.status !== 'active' ||
+      currentSub.isExpired ||
+      !currentSub.expiresAt
+    ) {
+      throw new Error(
+        'Mid-cycle prorated seat top-up requires an active paid subscription. Please purchase or renew a full plan instead.',
+      );
+    }
+    if (
+      (seatStats.subscriptionPlanId && plan.id !== seatStats.subscriptionPlanId) ||
+      (!seatStats.subscriptionPlanId && plan.tier !== currentSub.plan)
+    ) {
+      throw new Error(
+        'Mid-cycle seat top-ups must match your active subscription plan. Choose full checkout to switch plans.',
+      );
+    }
+    const currentPurchasedSeats = Math.max(
+      1,
+      currentSub.maxSeats || seatStats.purchasedSeats,
+    );
+    if (effectiveSeats <= currentPurchasedSeats) {
+      throw new Error(
+        `Select more than your current ${currentPurchasedSeats} seats to add capacity.`,
+      );
+    }
+    const expiresMs = new Date(currentSub.expiresAt).getTime();
+    const remainingMs = expiresMs - Date.now();
+    if (remainingMs <= 0) {
+      throw new Error('Your current billing cycle has expired. Please renew your plan.');
+    }
+
+    const [lastPaid] = await db
+      .select({ billingCycle: subscriptionPayments.billingCycle })
+      .from(subscriptionPayments)
+      .where(
+        and(
+          auth.organizationId
+            ? eq(subscriptionPayments.organizationId, auth.organizationId)
+            : eq(subscriptionPayments.userId, auth.userId),
+          eq(subscriptionPayments.status, 'paid'),
+          eq(subscriptionPayments.checkoutMode, 'plan'),
+        ),
+      )
+      .orderBy(desc(subscriptionPayments.createdAt))
+      .limit(1);
+
+    const remainingDays = Math.max(1, Math.ceil(remainingMs / (24 * 60 * 60 * 1000)));
+    effectiveCycle =
+      lastPaid?.billingCycle === 'annual'
+        ? 'annual'
+        : lastPaid?.billingCycle === 'monthly'
+          ? 'monthly'
+          : remainingDays > 35
+            ? 'annual'
+            : 'monthly';
+    const totalCycleDays = effectiveCycle === 'annual' ? 365 : 30;
+    const clampedRemainingDays = Math.min(totalCycleDays, remainingDays);
+    proratedDaysNote = clampedRemainingDays;
+    addedSeatsCount = effectiveSeats - currentPurchasedSeats;
+
+    const targetPricing = computePlanSeatPricing(
+      plan,
+      effectiveSeats,
+      input.currency,
+      effectiveCycle,
+    );
+    const currentPricing = computePlanSeatPricing(
+      plan,
+      currentPurchasedSeats,
+      input.currency,
+      effectiveCycle,
+    );
+    const fullCycleDelta = Math.max(
+      0,
+      targetPricing.totalMinor - currentPricing.totalMinor,
+    );
+    if (fullCycleDelta <= 0) {
+      throw new Error(
+        'Extra seat pricing is not configured for this plan and currency.',
+      );
+    }
+
+    const minCharge = input.currency === 'IRT' ? 1_000 : 100;
+    amountMinor = Math.max(
+      minCharge,
+      Math.round((fullCycleDelta * clampedRemainingDays) / totalCycleDays),
+    );
   } else {
-    amountMinor =
-      input.billingCycle === 'annual'
-        ? Number(plan.priceAnnualUsdCents)
-        : Number(plan.priceMonthlyUsdCents);
+    const pricing = computePlanSeatPricing(
+      plan,
+      effectiveSeats,
+      input.currency,
+      effectiveCycle,
+    );
+    effectiveSeats = pricing.effectiveSeats;
+    amountMinor = pricing.totalMinor;
   }
 
   // Free plan activation requires no payment gateway
   if (amountMinor <= 0 && plan.tier === 'free') {
+    const freeSeats = Math.max(1, Number(plan.maxSeats || 3));
     await db
       .update(users)
       .set({
@@ -1142,7 +1543,7 @@ export async function initiateSubscriptionCheckout(
         subscriptionStatus: 'active',
         subscriptionExpiresAt: null,
         desktopOnlineAccess: false,
-        maxSeatsOverride: plan.maxSeats,
+        maxSeatsOverride: freeSeats,
       })
       .where(eq(users.id, auth.userId));
 
@@ -1186,7 +1587,14 @@ export async function initiateSubscriptionCheckout(
 
   const merchantId = decryptGatewaySecret(gateway.merchantIdEnc);
   const secretKey = decryptGatewaySecret(gateway.secretKeyEnc);
-  const planTitle = `${plan.nameEn} (${input.billingCycle === 'annual' ? 'Annual' : 'Monthly'})`;
+  const planTitle =
+    checkoutMode === 'add_seats'
+      ? `${plan.nameEn} (+${addedSeatsCount} seats · ${proratedDaysNote}d prorated)`
+      : `${plan.nameEn} (${effectiveSeats} seats · ${effectiveCycle === 'annual' ? 'Annual' : 'Monthly'})`;
+  const zibalDescFa =
+    checkoutMode === 'add_seats'
+      ? `برندیار - افزودن ${addedSeatsCount} کاربر به ${plan.nameFa} (${proratedDaysNote} روز باقیمانده)`
+      : `اشتراک برندیار - ${plan.nameFa} (${effectiveSeats} کاربر · ${effectiveCycle === 'annual' ? 'سالانه' : 'ماهانه'})`;
 
   let initResult: { authority: string; paymentUrl: string; isLocalSandbox: boolean };
 
@@ -1211,7 +1619,7 @@ export async function initiateSubscriptionCheckout(
             amount: amountRials,
             callbackUrl,
             orderId: paymentId,
-            description: `Brandyar Subscription - ${plan.nameFa} (${input.billingCycle === 'annual' ? 'سالانه' : 'ماهانه'})`,
+            description: zibalDescFa,
           }),
           signal: AbortSignal.timeout(10_000),
         });
@@ -1376,7 +1784,9 @@ export async function initiateSubscriptionCheckout(
     workspaceId: auth.workspaceId,
     planId: plan.id,
     planCode: plan.code,
-    billingCycle: input.billingCycle,
+    billingCycle: effectiveCycle,
+    seatCount: effectiveSeats,
+    checkoutMode,
     market,
     provider: input.provider,
     currency: input.currency,
@@ -1397,7 +1807,9 @@ export async function initiateSubscriptionCheckout(
     entityId: paymentId,
     afterJson: {
       planCode: plan.code,
-      billingCycle: input.billingCycle,
+      billingCycle: effectiveCycle,
+      seatCount: effectiveSeats,
+      checkoutMode,
       provider: input.provider,
       currency: input.currency,
       amountMinor,
@@ -1414,6 +1826,8 @@ export async function initiateSubscriptionCheckout(
     isLocalSandbox: initResult.isLocalSandbox,
     amountMinor,
     currency: input.currency,
+    seatCount: effectiveSeats,
+    checkoutMode,
   };
 }
 
@@ -1642,6 +2056,8 @@ export async function inspectSandboxSubscriptionPayment(paymentId: string) {
     planNameFa: plan?.nameFa ?? payment.planCode,
     planNameEn: plan?.nameEn ?? payment.planCode,
     billingCycle: payment.billingCycle,
+    seatCount: Math.max(1, Number(payment.seatCount || 1)),
+    checkoutMode: (payment.checkoutMode === 'add_seats' ? 'add_seats' : 'plan') as CheckoutMode,
     provider: payment.provider,
     currency: payment.currency,
     amountMinor: Number(payment.amountMinor),

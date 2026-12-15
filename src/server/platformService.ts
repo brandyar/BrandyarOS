@@ -220,12 +220,12 @@ export function resolveUserSubscription(
         : null;
 
   const defaultSeats =
-    effectivePlan === 'enterprise' ? 50 : effectivePlan === 'pro' ? 15 : 3;
+    effectivePlan === 'enterprise' ? 10 : effectivePlan === 'pro' ? 3 : 3;
   const maxSeats =
-    typeof userRow.maxSeatsOverride === 'number' && userRow.maxSeatsOverride > 0
-      ? userRow.maxSeatsOverride
-      : typeof orgRow?.maxSeats === 'number' && orgRow.maxSeats > 0
-        ? Math.max(orgRow.maxSeats, defaultSeats)
+    typeof orgRow?.maxSeats === 'number' && orgRow.maxSeats > 0
+      ? orgRow.maxSeats
+      : typeof userRow.maxSeatsOverride === 'number' && userRow.maxSeatsOverride > 0
+        ? userRow.maxSeatsOverride
         : defaultSeats;
 
   return {
@@ -931,6 +931,86 @@ export async function queryAuditLogsPaginated(options: {
   };
 }
 
+export async function getOrganizationSeatUsage(organizationId: string): Promise<{
+  activeMembers: number;
+  pendingInvites: number;
+  purchasedSeats: number;
+  subscriptionPlanId: string | null;
+}> {
+  const [org] = await db
+    .select({
+      id: organizations.id,
+      maxSeats: organizations.maxSeats,
+      subscriptionPlan: organizations.subscriptionPlan,
+      subscriptionPlanId: organizations.subscriptionPlanId,
+    })
+    .from(organizations)
+    .where(eq(organizations.id, organizationId))
+    .limit(1);
+
+  const activeMembers = await db
+    .select({ email: users.email })
+    .from(memberships)
+    .innerJoin(workspaces, eq(memberships.workspaceId, workspaces.id))
+    .innerJoin(users, eq(memberships.userId, users.id))
+    .where(
+      and(
+        eq(workspaces.organizationId, organizationId),
+        eq(memberships.status, 'active'),
+        eq(users.status, 'active'),
+      ),
+    );
+  const activeEmails = new Set<string>(
+    activeMembers.map((m) => m.email.trim().toLowerCase()),
+  );
+
+  const pendingInvs = await db
+    .select({ email: invitations.email })
+    .from(invitations)
+    .where(
+      and(
+        eq(invitations.organizationId, organizationId),
+        eq(invitations.status, 'pending'),
+        gt(invitations.expiresAt, new Date()),
+      ),
+    );
+  const pendingOnly = new Set<string>();
+  for (const inv of pendingInvs) {
+    const em = inv.email.trim().toLowerCase();
+    if (!activeEmails.has(em)) pendingOnly.add(em);
+  }
+
+  let purchasedSeats = Number(org?.maxSeats || 0);
+  if (purchasedSeats <= 0 && org?.subscriptionPlanId) {
+    const [plan] = await db
+      .select({
+        includedSeats: subscriptionPlans.includedSeats,
+        maxSeats: subscriptionPlans.maxSeats,
+      })
+      .from(subscriptionPlans)
+      .where(eq(subscriptionPlans.id, org.subscriptionPlanId))
+      .limit(1);
+    if (plan) {
+      purchasedSeats = Number(plan.includedSeats || plan.maxSeats || 3);
+    }
+  }
+  if (purchasedSeats <= 0) {
+    purchasedSeats =
+      org?.subscriptionPlan === 'enterprise'
+        ? 10
+        : org?.subscriptionPlan === 'pro'
+          ? 3
+          : 3;
+  }
+
+  return {
+    activeMembers: activeEmails.size,
+    pendingInvites: pendingOnly.size,
+    purchasedSeats,
+    subscriptionPlanId: org?.subscriptionPlanId ?? null,
+  };
+}
+
 async function enforceOrganizationSeatLimit(
   organizationId: string,
   candidateEmail: string,
@@ -948,23 +1028,27 @@ async function enforceOrganizationSeatLimit(
     .limit(1);
   if (!org) return;
 
+  // org.maxSeats stores the exact purchased seat count for this organization.
   let seatLimit = Number(org.maxSeats || 0);
-  if (org.subscriptionPlanId) {
+  if (seatLimit <= 0 && org.subscriptionPlanId) {
     const [plan] = await db
-      .select({ maxSeats: subscriptionPlans.maxSeats })
+      .select({
+        includedSeats: subscriptionPlans.includedSeats,
+        maxSeats: subscriptionPlans.maxSeats,
+      })
       .from(subscriptionPlans)
       .where(eq(subscriptionPlans.id, org.subscriptionPlanId))
       .limit(1);
-    if (plan && Number(plan.maxSeats) > 0) {
-      seatLimit = Math.max(seatLimit, Number(plan.maxSeats));
+    if (plan) {
+      seatLimit = Number(plan.includedSeats || plan.maxSeats || 0);
     }
   }
   if (seatLimit <= 0) {
     seatLimit =
       org.subscriptionPlan === 'enterprise'
-        ? 50
+        ? 10
         : org.subscriptionPlan === 'pro'
-          ? 15
+          ? 3
           : 3;
   }
 
@@ -1011,7 +1095,7 @@ async function enforceOrganizationSeatLimit(
 
   if (occupiedEmails.size >= seatLimit) {
     throw new Error(
-      `Organization seat limit reached (${seatLimit} seats on your current plan). Upgrade your subscription in Settings > Billing to add more team members.`,
+      `Organization seat limit reached (${seatLimit} active seats purchased). Add more seats or upgrade in Settings > Billing.`,
     );
   }
 }
@@ -2048,8 +2132,7 @@ export function resolveDesktopDownloadLinks(
   );
 
   let derivedBaseDownload =
-    envBaseDownload ||
-    'https://github.com/brandyar/brandyar-desktop/releases/latest/download';
+    envBaseDownload || `https://dl.brandyar.com/${version}`;
 
   if (cfg.releasesUrl) {
     if (cfg.releasesUrl.endsWith('/download')) {
@@ -2061,12 +2144,18 @@ export function resolveDesktopDownloadLinks(
         /\/releases\/tag\//i,
         '/releases/download/',
       );
+    } else {
+      derivedBaseDownload = cfg.releasesUrl.endsWith(`/${version}`)
+        ? cfg.releasesUrl
+        : `${cfg.releasesUrl}/${version}`;
     }
   }
 
   const defaultReleasesUrl = derivedBaseDownload.endsWith('/download')
     ? derivedBaseDownload.slice(0, -'/download'.length)
-    : derivedBaseDownload;
+    : derivedBaseDownload.endsWith(`/${version}`)
+      ? derivedBaseDownload.slice(0, -`/${version}`.length)
+      : derivedBaseDownload;
 
   const releasesUrl = cfg.releasesUrl || envReleases || defaultReleasesUrl;
 

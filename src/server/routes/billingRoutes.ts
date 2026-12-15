@@ -47,6 +47,13 @@ const planBodySchema = z.object({
   priceAnnualUsdCents: z.number().int().min(0).max(100_000_000),
   priceMonthlyEurCents: z.number().int().min(0).max(10_000_000),
   priceAnnualEurCents: z.number().int().min(0).max(100_000_000),
+  includedSeats: z.number().int().min(1).max(10000).optional(),
+  extraSeatMonthlyIrt: z.number().int().min(0).max(5_000_000_000).optional(),
+  extraSeatAnnualIrt: z.number().int().min(0).max(50_000_000_000).optional(),
+  extraSeatMonthlyUsdCents: z.number().int().min(0).max(10_000_000).optional(),
+  extraSeatAnnualUsdCents: z.number().int().min(0).max(100_000_000).optional(),
+  extraSeatMonthlyEurCents: z.number().int().min(0).max(10_000_000).optional(),
+  extraSeatAnnualEurCents: z.number().int().min(0).max(100_000_000).optional(),
   maxSeats: z.number().int().min(1).max(10000),
   allowsDesktopOnline: z.boolean(),
   allowsCloudSync: z.boolean(),
@@ -77,6 +84,8 @@ const checkoutSchema = z.object({
   billingCycle: z.enum(['monthly', 'annual']).default('monthly'),
   provider: z.enum(['zibal', 'stripe', 'paypal']),
   currency: z.enum(['IRT', 'USD', 'EUR']),
+  seatCount: z.number().int().min(1).max(10000).optional(),
+  checkoutMode: z.enum(['plan', 'add_seats']).default('plan'),
 });
 
 export function registerBillingRoutes(app: express.Express): void {
