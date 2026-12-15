@@ -511,14 +511,79 @@ fn set_auto_check_updates(
     Ok(cfg.clone())
 }
 
-#[tauri::command]
-async fn check_for_update(app: AppHandle) -> Result<UpdateCheckResponse, String> {
-    let current_version = app.package_info().version.to_string();
-    let updater = app
-        .updater()
+async fn check_update_with_fallback(
+    app: &AppHandle,
+    timeout: Duration,
+    data_dir: &Path,
+) -> Result<Option<tauri_plugin_updater::Update>, String> {
+    let primary_updater = app
+        .updater_builder()
+        .timeout(timeout)
+        .build()
         .map_err(|e| format!("Updater initialization failed: {}", e))?;
 
-    match updater.check().await {
+    match primary_updater.check().await {
+        Ok(update) => {
+            if let Some(ref u) = update {
+                append_log(
+                    data_dir,
+                    &format!("[updater] update available: v{}", u.version),
+                );
+            }
+            Ok(update)
+        }
+        Err(first_err) => {
+            let first_msg = first_err.to_string();
+            append_log(
+                data_dir,
+                &format!(
+                    "[updater] primary check failed ({}); retrying without system proxy",
+                    first_msg
+                ),
+            );
+
+            let direct_updater = match app.updater_builder().no_proxy().timeout(timeout).build() {
+                Ok(u) => u,
+                Err(_) => return Err(format!("Failed to check for updates: {}", first_msg)),
+            };
+
+            match direct_updater.check().await {
+                Ok(update) => {
+                    append_log(
+                        data_dir,
+                        "[updater] direct no-proxy check succeeded",
+                    );
+                    Ok(update)
+                }
+                Err(second_err) => {
+                    let second_msg = second_err.to_string();
+                    append_log(
+                        data_dir,
+                        &format!("[updater] direct no-proxy check failed: {}", second_msg),
+                    );
+                    if first_msg == second_msg {
+                        Err(format!("Failed to check for updates: {}", first_msg))
+                    } else {
+                        Err(format!(
+                            "Failed to check for updates: {} | Direct retry: {}",
+                            first_msg, second_msg
+                        ))
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[tauri::command]
+async fn check_for_update(
+    app: AppHandle,
+    state: tauri::State<'_, SidecarState>,
+) -> Result<UpdateCheckResponse, String> {
+    let current_version = app.package_info().version.to_string();
+    let data_dir = state.data_dir.clone();
+
+    match check_update_with_fallback(&app, Duration::from_secs(15), &data_dir).await {
         Ok(Some(update)) => Ok(UpdateCheckResponse {
             available: true,
             current_version,
@@ -533,20 +598,18 @@ async fn check_for_update(app: AppHandle) -> Result<UpdateCheckResponse, String>
             notes: None,
             pub_date: None,
         }),
-        Err(e) => Err(format!("Failed to check for updates: {}", e)),
+        Err(e) => Err(e),
     }
 }
 
 #[tauri::command]
-async fn download_and_install_update(app: AppHandle) -> Result<(), String> {
-    let updater = app
-        .updater()
-        .map_err(|e| format!("Updater initialization failed: {}", e))?;
-
-    let update = updater
-        .check()
-        .await
-        .map_err(|e| format!("Update lookup failed: {}", e))?
+async fn download_and_install_update(
+    app: AppHandle,
+    state: tauri::State<'_, SidecarState>,
+) -> Result<(), String> {
+    let data_dir = state.data_dir.clone();
+    let update = check_update_with_fallback(&app, Duration::from_secs(300), &data_dir)
+        .await?
         .ok_or_else(|| "Application is already up to date.".to_string())?;
 
     let mut downloaded: u64 = 0;
@@ -574,7 +637,11 @@ async fn download_and_install_update(app: AppHandle) -> Result<(), String> {
             || {},
         )
         .await
-        .map_err(|e| format!("Update installation failed: {}", e))?;
+        .map_err(|e| {
+            let msg = format!("Update installation failed: {}", e);
+            append_log(&data_dir, &format!("[updater] {}", msg));
+            msg
+        })?;
 
     kill_sidecar_if_running(&app);
     app.restart()

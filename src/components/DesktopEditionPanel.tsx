@@ -68,6 +68,17 @@ interface UpdateState {
   latestVersion?: string;
   notes?: string;
   message?: string;
+  fallbackOnly?: boolean;
+}
+
+function extractUpdaterError(err: unknown): string {
+  if (typeof err === 'string' && err.trim()) return err.trim();
+  if (err instanceof Error && err.message.trim()) return err.message.trim();
+  if (err && typeof err === 'object' && 'message' in err) {
+    const msg = String((err as { message?: unknown }).message || '').trim();
+    if (msg) return msg;
+  }
+  return '';
 }
 
 export function DesktopEditionPanel() {
@@ -221,15 +232,44 @@ export function DesktopEditionPanel() {
             latestVersion: res.currentVersion,
           });
         }
+        return;
       } catch (err) {
+        const nativeError = extractUpdaterError(err);
+        // Fallback to local sidecar check when authenticated so users still see available updates
+        if (authToken) {
+          try {
+            const fallback = await apiCheckDesktopUpdate(
+              authToken,
+              desktopInfo?.version || runtime?.appVersion,
+            );
+            if (!fallback.offline) {
+              if (fallback.updateAvailable) {
+                setUpdateState({
+                  status: 'available',
+                  latestVersion: fallback.latestVersion,
+                  notes: fallback.notes,
+                  message: nativeError || undefined,
+                  fallbackOnly: true,
+                });
+              } else {
+                setUpdateState({
+                  status: 'up_to_date',
+                  latestVersion: fallback.latestVersion,
+                });
+              }
+              return;
+            }
+          } catch {
+            // Fall through to offline state with native diagnostic detail
+          }
+        }
         setUpdateState({
           status: 'offline',
           message:
-            err instanceof Error
-              ? err.message
-              : isFa
-                ? 'امکان اتصال به سرور بروزرسانی وجود ندارد.'
-                : 'Could not reach update server.',
+            nativeError ||
+            (isFa
+              ? 'امکان اتصال به سرور بروزرسانی وجود ندارد.'
+              : 'Could not reach update server.'),
         });
       }
       return;
@@ -259,11 +299,8 @@ export function DesktopEditionPanel() {
       setUpdateState({
         status: 'error',
         message:
-          err instanceof Error
-            ? err.message
-            : isFa
-              ? 'خطا در بررسی نسخه جدید.'
-              : 'Update check failed.',
+          extractUpdaterError(err) ||
+          (isFa ? 'خطا در بررسی نسخه جدید.' : 'Update check failed.'),
       });
     }
   };
@@ -278,11 +315,10 @@ export function DesktopEditionPanel() {
       setUpdateState({
         status: 'error',
         message:
-          err instanceof Error
-            ? err.message
-            : isFa
-              ? 'نصب بروزرسانی با خطا مواجه شد.'
-              : 'Update installation failed.',
+          extractUpdaterError(err) ||
+          (isFa
+            ? 'نصب بروزرسانی با خطا مواجه شد.'
+            : 'Update installation failed.'),
       });
       setInstalling(false);
     }
@@ -1116,15 +1152,43 @@ export function DesktopEditionPanel() {
                   </div>
                 </div>
               )}
+              {updateState.fallbackOnly && updateState.latestVersion && (
+                <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-[12px] text-amber-900 bg-amber-50 border border-amber-200 rounded-[12px] px-3 py-2">
+                  <span>
+                    {isFa
+                      ? 'نسخه جدید شناسایی شد. در صورت بروز خطا در نصب خودکار، می‌توانید فایل نصبی را مستقیم دانلود کنید.'
+                      : 'Update detected via fallback check. If automatic install fails, download directly.'}
+                  </span>
+                  <a
+                    href={`https://dl.brandyar.com/${updateState.latestVersion}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-medium text-[#0071e3] hover:underline shrink-0"
+                  >
+                    <span>{isFa ? 'دانلود مستقیم' : 'Direct Download'}</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              )}
             </div>
           )}
 
           {(updateState.status === 'offline' || updateState.status === 'error') && (
-            <div className="p-3.5 rounded-[14px] bg-amber-50 border border-amber-200 text-amber-900 text-[12.5px]">
-              {isFa
-                ? 'امکان اتصال به سرور بروزرسانی وجود ندارد. در حالت آفلاین مشکلی برای کار با برنامه پیش نمی‌آید.'
-                : updateState.message ||
-                  'Unable to reach update server. Offline operation is unaffected.'}
+            <div className="p-3.5 rounded-[14px] bg-amber-50 border border-amber-200 text-amber-900 text-[12.5px] space-y-1.5">
+              <div>
+                {updateState.status === 'error'
+                  ? isFa
+                    ? 'بررسی یا نصب بروزرسانی با خطا مواجه شد.'
+                    : 'Update check or installation failed.'
+                  : isFa
+                    ? 'امکان اتصال به سرور بروزرسانی وجود ندارد. در حالت آفلاین مشکلی برای کار با برنامه پیش نمی‌آید.'
+                    : 'Unable to reach update server. Offline operation is unaffected.'}
+              </div>
+              {updateState.message && (
+                <div className="font-mono text-[11px] text-amber-800/85 dir-ltr break-all">
+                  {updateState.message}
+                </div>
+              )}
             </div>
           )}
 

@@ -694,9 +694,12 @@ function BrandyarShell() {
       return <ScreenLoadingFallback fullPage />;
     }
     return (
-      <Suspense fallback={<ScreenLoadingFallback fullPage />}>
-        <AuthScreen />
-      </Suspense>
+      <>
+        <DesktopUpdateBanner />
+        <Suspense fallback={<ScreenLoadingFallback fullPage />}>
+          <AuthScreen />
+        </Suspense>
+      </>
     );
   }
 

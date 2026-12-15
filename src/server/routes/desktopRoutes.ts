@@ -707,7 +707,7 @@ export function registerDesktopRoutes(app: express.Express): void {
 
       try {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 8000);
+        const timer = setTimeout(() => controller.abort(), 12000);
         const upstream = await fetch(updater.endpoint, {
           headers: {
             Accept: 'application/json',
@@ -746,7 +746,11 @@ export function registerDesktopRoutes(app: express.Express): void {
           endpoint: updater.endpoint,
           offline: false,
         });
-      } catch {
+      } catch (err) {
+        const detail =
+          err instanceof Error && err.message
+            ? err.message
+            : 'Network error';
         res.json({
           checkedAt: new Date().toISOString(),
           currentVersion,
@@ -755,7 +759,7 @@ export function registerDesktopRoutes(app: express.Express): void {
           channel: updater.channel,
           endpoint: updater.endpoint,
           offline: true,
-          message: 'Unable to reach update server (offline or unreachable).',
+          message: `Unable to reach update server (${detail}).`,
         });
       }
     },
