@@ -241,10 +241,16 @@ function sanitizeAndReviveRow(
   return clean;
 }
 
+export interface ImportMigrationBundleOptions {
+  allowDifferentEmail?: boolean;
+  auditAction?: string;
+}
+
 export async function importCloudMigrationBundle(
   auth: AuthContext,
   bundle: unknown,
   ipAddress: string | null,
+  options?: ImportMigrationBundleOptions,
 ): Promise<{
   importedRecords: number;
   importedTables: number;
@@ -260,6 +266,7 @@ export async function importCloudMigrationBundle(
   }
 
   if (
+    !options?.allowDifferentEmail &&
     typed.exportedBy?.email &&
     typed.exportedBy.email.toLowerCase() !== auth.email.toLowerCase() &&
     !auth.isPlatformAdmin
@@ -341,7 +348,7 @@ export async function importCloudMigrationBundle(
     actorUserId: auth.userId,
     actorEmail: auth.email,
     actorName: auth.fullName,
-    action: 'desktop.cloud_migration.imported',
+    action: options?.auditAction || 'desktop.cloud_migration.imported',
     entityType: 'workspace',
     entityId: auth.workspaceId,
     afterJson: {

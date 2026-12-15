@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
+  Archive,
   ArrowDownToLine,
   Check,
   CheckCircle2,
@@ -20,6 +21,7 @@ import {
   RotateCcw,
   Save,
   Trash2,
+  Upload,
   Users,
   Wifi,
   X,
@@ -29,10 +31,12 @@ import {
   apiCheckDesktopUpdate,
   apiDiscardPendingCloudMigration,
   apiExportCloudMigrationBundle,
+  apiExportDesktopBackup,
   apiGetPendingCloudMigration,
   apiGetPublicDesktopDownloads,
   apiGetSystemRuntime,
   apiPullCloudDataToLocal,
+  apiRestoreDesktopBackup,
   apiSetDesktopLan,
   apiSyncDesktopEntitlement,
   apiUpdateDesktopCloudConfig,
@@ -128,6 +132,22 @@ export function DesktopEditionPanel() {
   const [pullPassword, setPullPassword] = useState('');
   const [pullConfirmOverwrite, setPullConfirmOverwrite] = useState(false);
   const [pullingCloud, setPullingCloud] = useState(false);
+
+  // Local Offline Database Backup & Restore
+  const backupFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [exportingBackup, setExportingBackup] = useState(false);
+  const [restoringBackup, setRestoringBackup] = useState(false);
+  const [backupError, setBackupError] = useState<string | null>(null);
+  const [backupSuccess, setBackupSuccess] = useState<string | null>(null);
+  const [stagedBackup, setStagedBackup] = useState<{
+    fileName: string;
+    bundle: Record<string, unknown>;
+    workspaceName: string;
+    exportedAt: string | null;
+    totalRecords: number;
+    tableCount: number;
+  } | null>(null);
+  const [restoreConfirmOverwrite, setRestoreConfirmOverwrite] = useState(false);
 
   const loadPendingMigration = useCallback(async () => {
     if (!authToken) return;
@@ -770,8 +790,156 @@ export function DesktopEditionPanel() {
     }
   };
 
+  const handleExportLocalBackup = async () => {
+    if (!authToken) return;
+    setExportingBackup(true);
+    setBackupError(null);
+    setBackupSuccess(null);
+    try {
+      const res = await apiExportDesktopBackup(authToken);
+      const blob = new Blob([JSON.stringify(res.bundle, null, 2)], {
+        type: 'application/json',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = res.filename || `brandyar-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setBackupSuccess(
+        isFa
+          ? `فایل پشتیبان با موفقیت ذخیره شد (${res.totalRecords.toLocaleString('fa-IR')} رکورد).`
+          : `Backup file downloaded (${res.totalRecords.toLocaleString('en-US')} records).`,
+      );
+    } catch (err) {
+      setBackupError(
+        err instanceof Error
+          ? translateError(locale, err.message)
+          : isFa
+            ? 'تهیه فایل پشتیبان با خطا مواجه شد.'
+            : 'Failed to export local backup.',
+      );
+    } finally {
+      setExportingBackup(false);
+    }
+  };
+
+  const handleSelectBackupFile = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setBackupError(null);
+    setBackupSuccess(null);
+    setStagedBackup(null);
+    setRestoreConfirmOverwrite(false);
+
+    if (file.size > 15 * 1024 * 1024) {
+      setBackupError(
+        isFa
+          ? 'حجم فایل پشتیبان بیش از حد مجاز (۱۵ مگابایت) است.'
+          : 'Backup file exceeds the 15 MB size limit.',
+      );
+      return;
+    }
+
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as Record<string, unknown>;
+      if (
+        !parsed ||
+        typeof parsed !== 'object' ||
+        parsed.schemaVersion !== 'brandyar-cloud-migration-v1' ||
+        !parsed.tables ||
+        typeof parsed.tables !== 'object' ||
+        Array.isArray(parsed.tables)
+      ) {
+        setBackupError(
+          isFa
+            ? 'ساختار فایل انتخاب‌شده معتبر نیست. لطفاً فایل بکاپ JSON ساخته‌شده توسط برندیار را انتخاب کنید.'
+            : 'Invalid backup file format. Please choose a valid Brandyar JSON backup file.',
+        );
+        return;
+      }
+
+      const tablesObj = parsed.tables as Record<string, unknown>;
+      let totalRecords = 0;
+      let tableCount = 0;
+      for (const rows of Object.values(tablesObj)) {
+        if (Array.isArray(rows) && rows.length > 0) {
+          totalRecords += rows.length;
+          tableCount += 1;
+        }
+      }
+
+      const meta =
+        parsed.workspaceMeta && typeof parsed.workspaceMeta === 'object'
+          ? (parsed.workspaceMeta as Record<string, unknown>)
+          : null;
+      const workspaceName =
+        (isFa
+          ? String(meta?.nameFa || meta?.nameEn || '')
+          : String(meta?.nameEn || meta?.nameFa || '')
+        ).trim() || (isFa ? 'فضای کاری برندیار' : 'Brandyar Workspace');
+
+      setStagedBackup({
+        fileName: file.name,
+        bundle: parsed,
+        workspaceName,
+        exportedAt:
+          typeof parsed.exportedAt === 'string' ? parsed.exportedAt : null,
+        totalRecords,
+        tableCount,
+      });
+    } catch {
+      setBackupError(
+        isFa
+          ? 'خواندن فایل JSON ممکن نشد. مطمئن شوید فایل سالم و بدون خطا است.'
+          : 'Could not read JSON file. Please verify the backup file is not corrupted.',
+      );
+    }
+  };
+
+  const handleConfirmRestoreBackup = async () => {
+    if (!authToken || !stagedBackup || !restoreConfirmOverwrite) return;
+    setRestoringBackup(true);
+    setBackupError(null);
+    setBackupSuccess(null);
+    try {
+      const res = await apiRestoreDesktopBackup(
+        authToken,
+        stagedBackup.bundle,
+        true,
+      );
+      setStagedBackup(null);
+      setRestoreConfirmOverwrite(false);
+      setBackupSuccess(
+        isFa
+          ? `بازیابی دیتابیس با موفقیت انجام شد (${res.importedRecords.toLocaleString('fa-IR')} رکورد). صفحه در حال بارگذاری مجدد است...`
+          : `Database restored successfully (${res.importedRecords.toLocaleString('en-US')} records). Reloading...`,
+      );
+      window.setTimeout(() => {
+        window.location.reload();
+      }, 900);
+    } catch (err) {
+      setBackupError(
+        err instanceof Error
+          ? translateError(locale, err.message)
+          : isFa
+            ? 'بازیابی دیتابیس از فایل پشتیبان ناموفق بود.'
+            : 'Failed to restore local backup.',
+      );
+    } finally {
+      setRestoringBackup(false);
+    }
+  };
+
   const showDesktopControls = Boolean(isLocalDesktopSidecar || insideTauri);
-  const currentVersion = desktopInfo?.version || runtime?.appVersion || '1.0.0';
+  const currentVersion = desktopInfo?.version || runtime?.appVersion || '1.0.1';
 
   const subscription = user?.subscription;
   const plan = subscription?.plan ?? 'free';
@@ -1635,6 +1803,181 @@ export function DesktopEditionPanel() {
               <div className="text-[11.5px] text-[#86868b] font-mono truncate">
                 {isFa ? 'مسیر دیتابیس محلی: ' : 'Local data folder: '}
                 {desktopInfo?.dataDir || runtime?.dataDir}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Local Offline Database Backup & Restore (Desktop Offline Host) */}
+        {isLocalDesktopSidecar && (
+          <div className="p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-[#f5f5f7] flex items-center justify-center shrink-0">
+                  <Archive className="w-5 h-5 text-[#1d1d1f]" />
+                </div>
+                <div>
+                  <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                    {isFa
+                      ? 'پشتیبان‌گیری و بازیابی دیتابیس محلی'
+                      : 'Local Database Backup & Restore'}
+                  </div>
+                  <div className="text-[12.5px] text-[#6e6e73] mt-0.5 leading-relaxed">
+                    {isFa
+                      ? 'با یک کلیک از کل اطلاعات فضای کاری (مشتریان، فاکتورها، انبار، خزانه‌داری و پروژه‌ها) فایل بکاپ JSON تهیه کنید یا نسخه قبلی را بازیابی نمایید.'
+                      : 'Create a complete JSON backup of your local workspace (customers, invoices, inventory, treasury, projects) or restore a previous snapshot.'}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={exportingBackup || restoringBackup}
+                onClick={() => void handleExportLocalBackup()}
+                className="inline-flex items-center gap-2 px-4 py-2 text-[12.5px] font-medium bg-[#0071e3] text-white rounded-full hover:bg-[#0077ed] disabled:opacity-60 transition-colors"
+              >
+                {exportingBackup ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Download className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {exportingBackup
+                    ? isFa
+                      ? 'در حال تهیه بکاپ...'
+                      : 'Exporting...'
+                    : isFa
+                      ? 'دانلود فایل بکاپ (JSON)'
+                      : 'Download Backup (.json)'}
+                </span>
+              </button>
+
+              <input
+                ref={backupFileInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={(e) => void handleSelectBackupFile(e)}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={exportingBackup || restoringBackup}
+                onClick={() => backupFileInputRef.current?.click()}
+                className="inline-flex items-center gap-2 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-60 transition-colors"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>
+                  {isFa
+                    ? 'بازیابی از فایل بکاپ'
+                    : 'Restore from Backup File'}
+                </span>
+              </button>
+            </div>
+
+            {stagedBackup && (
+              <div className="p-4 rounded-[14px] bg-[#f5f5f7] border border-[#d2d2d7] space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1 min-w-0">
+                    <div className="text-[13px] font-semibold text-[#1d1d1f] truncate">
+                      {stagedBackup.workspaceName}
+                    </div>
+                    <div className="text-[12px] text-[#6e6e73] flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+                      <span className="font-mono text-[#424245]">
+                        {stagedBackup.fileName}
+                      </span>
+                      <span>
+                        {isFa
+                          ? `${stagedBackup.totalRecords.toLocaleString('fa-IR')} رکورد در ${stagedBackup.tableCount.toLocaleString('fa-IR')} جدول`
+                          : `${stagedBackup.totalRecords.toLocaleString('en-US')} records across ${stagedBackup.tableCount} tables`}
+                      </span>
+                      {stagedBackup.exportedAt && (
+                        <span>
+                          {isFa ? 'تاریخ بکاپ: ' : 'Exported: '}
+                          {formatDate(stagedBackup.exportedAt, calendar, locale)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={restoringBackup}
+                    onClick={() => {
+                      setStagedBackup(null);
+                      setRestoreConfirmOverwrite(false);
+                    }}
+                    className="p-1 rounded-full text-[#6e6e73] hover:bg-white"
+                    aria-label={isFa ? 'بستن' : 'Dismiss'}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <label className="flex items-start gap-2.5 text-[12px] text-[#424245] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={restoreConfirmOverwrite}
+                    onChange={(e) =>
+                      setRestoreConfirmOverwrite(e.target.checked)
+                    }
+                    className="mt-0.5 rounded border-[#86868b]"
+                  />
+                  <span>
+                    {isFa
+                      ? 'تأیید می‌کنم تمام اطلاعات فعلی این فضای کاری در دیتابیس محلی با داده‌های این فایل بکاپ جایگزین شود.'
+                      : 'I confirm replacing all current local workspace records with the contents of this backup file.'}
+                  </span>
+                </label>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={restoringBackup || !restoreConfirmOverwrite}
+                    onClick={() => void handleConfirmRestoreBackup()}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-[12px] font-medium bg-[#1d1d1f] text-white rounded-full hover:bg-[#333336] disabled:opacity-50 transition-colors"
+                  >
+                    {restoringBackup ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <RotateCcw className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {restoringBackup
+                        ? isFa
+                          ? 'در حال بازیابی...'
+                          : 'Restoring...'
+                        : isFa
+                          ? 'تأیید و شروع بازیابی'
+                          : 'Confirm & Restore Now'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={restoringBackup}
+                    onClick={() => {
+                      setStagedBackup(null);
+                      setRestoreConfirmOverwrite(false);
+                    }}
+                    className="px-3.5 py-2 text-[12px] font-medium text-[#424245] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b]"
+                  >
+                    {isFa ? 'انصراف' : 'Cancel'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {backupError && (
+              <div className="p-3.5 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-800 text-[12.5px] flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{backupError}</span>
+              </div>
+            )}
+
+            {backupSuccess && (
+              <div className="p-3.5 rounded-[14px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-[12.5px] flex items-start gap-2">
+                <Check className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{backupSuccess}</span>
               </div>
             )}
           </div>

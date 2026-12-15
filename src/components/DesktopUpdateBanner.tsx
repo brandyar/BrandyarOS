@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowDownToLine, Loader2, Sparkles, X } from 'lucide-react';
+import { ArrowDownToLine, Loader2, RefreshCw, X } from 'lucide-react';
 import {
   checkTauriUpdate,
   downloadAndInstallTauriUpdate,
@@ -72,7 +72,7 @@ export function DesktopUpdateBanner() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3 min-w-0">
           <div className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center shrink-0 mt-0.5">
-            <Sparkles className="w-4 h-4 text-[#2997ff]" />
+            <RefreshCw className="w-4 h-4 text-[#2997ff]" />
           </div>
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">

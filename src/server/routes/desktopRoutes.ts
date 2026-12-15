@@ -26,6 +26,7 @@ import {
   toggleDesktopLanSharing,
 } from '../edition.ts';
 import {
+  MIGRATION_BUNDLE_VERSION,
   applyPendingCloudMigration,
   discardPendingCloudMigration,
   exportCloudMigrationBundle,
@@ -38,6 +39,7 @@ import {
   getUserEffectiveSubscription,
   normalizeSubscriptionPlan,
   normalizeSubscriptionStatus,
+  recordAuditLog,
   type UserSubscriptionSummary,
 } from '../platformService.ts';
 import { requirePermission } from '../rbac.ts';
@@ -95,7 +97,7 @@ function loadDesktopReleaseManifest(): TauriReleaseManifest {
   if (winSig) {
     platforms['windows-x86_64'] = {
       signature: winSig,
-      url: `${baseDownloadUrl}/Brandyar_${version}_x64-setup.nsis.zip`,
+      url: `${baseDownloadUrl}/Brandyar_${version}_x64-setup.exe`,
     };
   }
   const macArmSig = process.env.BRANDYAR_MAC_ARM64_SIG?.trim();
@@ -116,7 +118,7 @@ function loadDesktopReleaseManifest(): TauriReleaseManifest {
   if (linuxSig) {
     platforms['linux-x86_64'] = {
       signature: linuxSig,
-      url: `${baseDownloadUrl}/Brandyar_${version}_amd64.AppImage.tar.gz`,
+      url: `${baseDownloadUrl}/Brandyar_${version}_amd64.AppImage`,
     };
   }
 
@@ -364,6 +366,139 @@ export function registerDesktopRoutes(app: express.Express): void {
             err instanceof Error
               ? err.message
               : 'Failed to import workspace migration bundle.',
+        });
+      }
+    },
+  );
+
+  // --- One-Click Local Desktop Database Backup & Restore (Desktop Offline Host Only) ---
+  app.get(
+    '/api/workspace/desktop/backup',
+    requireAuth,
+    requirePermission('settings:manage'),
+    async (req: AuthenticatedRequest, res) => {
+      if (!isDesktopEdition()) {
+        res.status(400).json({
+          error: 'Local desktop backup is only available in Brandyar Desktop edition.',
+        });
+        return;
+      }
+      try {
+        const bundle = await exportCloudMigrationBundle(req.auth!);
+        const totalRecords = Object.values(bundle.counts).reduce(
+          (sum, n) => sum + (Number(n) || 0),
+          0,
+        );
+        const dateStamp = new Date().toISOString().slice(0, 10);
+        const filename = `brandyar-backup-${dateStamp}.json`;
+
+        await recordAuditLog({
+          organizationId: req.auth!.organizationId,
+          workspaceId: req.auth!.workspaceId,
+          actorUserId: req.auth!.userId,
+          actorEmail: req.auth!.email,
+          actorName: req.auth!.fullName,
+          action: 'desktop.local_backup.exported',
+          entityType: 'workspace',
+          entityId: req.auth!.workspaceId,
+          afterJson: {
+            filename,
+            totalRecords,
+            appVersion: getAppVersion(),
+          },
+          ipAddress: getClientIp(req),
+        });
+
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({
+          filename,
+          appVersion: getAppVersion(),
+          totalRecords,
+          bundle,
+        });
+      } catch (err) {
+        console.error('Desktop local backup export error:', err);
+        res.status(500).json({
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Failed to create local workspace backup.',
+        });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/desktop/restore',
+    requireAuth,
+    requirePermission('settings:manage'),
+    async (req: AuthenticatedRequest, res) => {
+      if (!isDesktopEdition()) {
+        res.status(400).json({
+          error:
+            'Local desktop backup restore is only available in Brandyar Desktop edition.',
+        });
+        return;
+      }
+
+      const restoreSchema = z.object({
+        confirmOverwrite: z.literal(true),
+        bundle: z.object({
+          schemaVersion: z.literal(MIGRATION_BUNDLE_VERSION),
+          exportedAt: z.string().max(64).optional(),
+          exportedBy: z
+            .object({
+              email: z.string().max(255).optional(),
+              fullName: z.string().max(255).optional(),
+            })
+            .optional(),
+          workspaceMeta: z.record(z.string(), z.unknown()).optional(),
+          counts: z.record(z.string(), z.number()).optional(),
+          tables: z.record(
+            z.string(),
+            z.array(z.record(z.string(), z.unknown())),
+          ),
+        }),
+      });
+
+      const parsed = restoreSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error:
+            'Invalid backup file or overwrite confirmation missing. Please select a valid Brandyar JSON backup file.',
+        });
+        return;
+      }
+
+      const totalRows = Object.values(parsed.data.bundle.tables).reduce(
+        (sum, rows) => sum + rows.length,
+        0,
+      );
+      if (totalRows > 200_000) {
+        res.status(413).json({
+          error: 'Backup file exceeds the maximum allowed record limit.',
+        });
+        return;
+      }
+
+      try {
+        const result = await importCloudMigrationBundle(
+          req.auth!,
+          parsed.data.bundle,
+          getClientIp(req),
+          {
+            allowDifferentEmail: true,
+            auditAction: 'desktop.local_backup.restored',
+          },
+        );
+        res.json(result);
+      } catch (err) {
+        console.error('Desktop local backup restore error:', err);
+        res.status(400).json({
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Failed to restore local workspace backup.',
         });
       }
     },

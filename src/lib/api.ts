@@ -1022,6 +1022,35 @@ export function apiImportCloudMigrationBundle(
   );
 }
 
+export interface DesktopLocalBackupExportResponse {
+  filename: string;
+  appVersion: string;
+  totalRecords: number;
+  bundle: Record<string, unknown>;
+}
+
+export function apiExportDesktopBackup(token: string) {
+  return apiRequest<DesktopLocalBackupExportResponse>(
+    '/api/workspace/desktop/backup',
+    { method: 'GET', token },
+  );
+}
+
+export function apiRestoreDesktopBackup(
+  token: string,
+  bundle: Record<string, unknown>,
+  confirmOverwrite: true,
+) {
+  return apiRequest<CloudMigrationImportResult>(
+    '/api/workspace/desktop/restore',
+    {
+      method: 'POST',
+      token,
+      body: { bundle, confirmOverwrite },
+    },
+  );
+}
+
 export function apiPullCloudDataToLocal(
   token: string,
   payload: { password: string; cloudServerUrl?: string },
