@@ -93,6 +93,7 @@ interface AgentToolSpec {
 let cachedClient: { key: string; client: GoogleGenAI } | null = null;
 
 function getGeminiClient(): GoogleGenAI | null {
+  if (getRuntimeEdition() === 'desktop') return null;
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) return null;
   if (cachedClient && cachedClient.key === apiKey) {
@@ -111,6 +112,7 @@ function getGeminiClient(): GoogleGenAI | null {
 }
 
 export function isAgentConfigured(): boolean {
+  if (getRuntimeEdition() === 'desktop') return false;
   return Boolean(process.env.GEMINI_API_KEY?.trim());
 }
 

@@ -974,8 +974,17 @@ pub fn run() {
         .expect("Error while building Brandyar Desktop application");
 
     app.run(|app_handle, event| {
-        if let RunEvent::Exit = event {
-            kill_sidecar_if_running(app_handle);
+        match event {
+            RunEvent::ExitRequested { .. } | RunEvent::Exit => {
+                kill_sidecar_if_running(app_handle);
+            }
+            RunEvent::WindowEvent {
+                event: tauri::WindowEvent::Destroyed,
+                ..
+            } => {
+                kill_sidecar_if_running(app_handle);
+            }
+            _ => {}
         }
     });
 }

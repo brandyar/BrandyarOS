@@ -225,6 +225,7 @@ export function AgentSidebar({
   const {
     authToken,
     state,
+    publicPlatformConfig,
     hasPermission,
     isModuleEnabled,
     refreshWorkspaceSession,
@@ -239,6 +240,10 @@ export function AgentSidebar({
   const [sending, setSending] = useState(false);
   const [status, setStatus] = useState<AgentStatusResponse | null>(null);
   const [statusLoading, setStatusLoading] = useState(false);
+  const isDesktopLocalEdition =
+    publicPlatformConfig?.isDesktop === true ||
+    publicPlatformConfig?.edition === 'desktop' ||
+    status?.edition === 'desktop';
 
   const listEndRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -253,9 +258,9 @@ export function AgentSidebar({
     saveStoredMessages(workspaceId, messages);
   }, [workspaceId, messages]);
 
-  // Fetch server agent capabilities when opened
+  // Fetch server agent capabilities when opened (skip unnecessary fetch in Desktop offline/LAN)
   useEffect(() => {
-    if (!open || !authToken) return;
+    if (!open || !authToken || isDesktopLocalEdition) return;
     let active = true;
     setStatusLoading(true);
     apiGetAgentStatus(authToken)
@@ -271,20 +276,20 @@ export function AgentSidebar({
     return () => {
       active = false;
     };
-  }, [open, authToken, workspaceId]);
+  }, [open, authToken, workspaceId, isDesktopLocalEdition]);
 
   // Auto-scroll to latest message
   useEffect(() => {
-    if (!open) return;
+    if (!open || isDesktopLocalEdition) return;
     listEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [open, messages, sending]);
+  }, [open, messages, sending, isDesktopLocalEdition]);
 
   // Focus input when opened
   useEffect(() => {
-    if (open) {
+    if (open && !isDesktopLocalEdition) {
       window.setTimeout(() => textareaRef.current?.focus(), 120);
     }
-  }, [open]);
+  }, [open, isDesktopLocalEdition]);
 
   // Escape closes on mobile drawer
   useEffect(() => {
@@ -454,9 +459,8 @@ export function AgentSidebar({
   if (!open) return null;
 
   const isDesktopOfflineProGate =
-    status !== null &&
-    !status.configured &&
-    (status.edition === 'desktop' || isTauriDesktop());
+    isDesktopLocalEdition ||
+    (status !== null && !status.configured && isTauriDesktop());
 
   const handleOpenCloudConnect = () => {
     onNavigateSubTab('settings', 'general');
