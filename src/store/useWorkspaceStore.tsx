@@ -480,6 +480,24 @@ interface WorkspaceContextValue {
     emailDelivered?: boolean;
     governance: WorkspaceGovernance;
   }>;
+  createDirectMember: (input: {
+    fullName: string;
+    email: string;
+    password: string;
+    role: WorkspaceRole;
+    createEmployee?: boolean;
+    employeeRoleTitle?: string;
+    departmentId?: string | null;
+    customRoleId?: string | null;
+  }) => Promise<{
+    member: {
+      id: string;
+      email: string;
+      fullName: string;
+      role: WorkspaceRole;
+    };
+    governance: WorkspaceGovernance;
+  }>;
   revokeInvitation: (invitationId: string) => Promise<WorkspaceGovernance>;
   updateMember: (
     membershipId: string,
@@ -1477,6 +1495,35 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       governance: WorkspaceGovernance;
       state?: WorkspaceState;
     }>('/api/workspace/invitations', {
+      method: 'POST',
+      token,
+      body: input,
+    });
+    if (res.state) applyValidState(res.state);
+    return res;
+  };
+
+  const createDirectMember = async (input: {
+    fullName: string;
+    email: string;
+    password: string;
+    role: WorkspaceRole;
+    createEmployee?: boolean;
+    employeeRoleTitle?: string;
+    departmentId?: string | null;
+    customRoleId?: string | null;
+  }) => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{
+      member: {
+        id: string;
+        email: string;
+        fullName: string;
+        role: WorkspaceRole;
+      };
+      governance: WorkspaceGovernance;
+      state?: WorkspaceState;
+    }>('/api/workspace/members/direct', {
       method: 'POST',
       token,
       body: input,
@@ -3235,6 +3282,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         createWorkspace,
         fetchGovernance,
         createInvitation,
+        createDirectMember,
         revokeInvitation,
         updateMember,
         removeMember,

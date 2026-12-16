@@ -295,18 +295,49 @@ export function getServerBindHost(): string {
   return '0.0.0.0';
 }
 
+function scoreLanCandidate(ifaceName: string, ip: string): number {
+  const name = ifaceName.toLowerCase();
+  const isVirtual =
+    /(vethernet|hyper-v|wsl|docker|vmnet|vbox|virtualbox|virbr|br-|tun|tap|utun|tailscale|zerotier|wg|hamachi|loopback|npcap)/.test(
+      name,
+    );
+  const isLinkLocal = ip.startsWith('169.254.');
+  let score = isVirtual ? 50 : 0;
+  if (isLinkLocal) score += 100;
+  if (ip.startsWith('192.168.')) {
+    score += 1;
+  } else if (ip.startsWith('10.')) {
+    score += 2;
+  } else if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(ip)) {
+    score += 3;
+  } else {
+    score += 10;
+  }
+  return score;
+}
+
 export function getLanUrls(port: number): string[] {
-  const urls: string[] = [];
+  const candidates: Array<{ url: string; score: number }> = [];
+  const seen = new Set<string>();
   const interfaces = os.networkInterfaces();
-  for (const entries of Object.values(interfaces)) {
+  for (const [ifaceName, entries] of Object.entries(interfaces)) {
     if (!entries) continue;
     for (const info of entries) {
       if (info.family === 'IPv4' && !info.internal && info.address) {
-        urls.push(`http://${info.address}:${port}`);
+        if (info.address.startsWith('169.254.')) continue;
+        const url = `http://${info.address}:${port}`;
+        if (!seen.has(url)) {
+          seen.add(url);
+          candidates.push({
+            url,
+            score: scoreLanCandidate(ifaceName, info.address),
+          });
+        }
       }
     }
   }
-  return Array.from(new Set(urls));
+  candidates.sort((a, b) => a.score - b.score);
+  return candidates.map((c) => c.url);
 }
 
 export interface UpdaterConfig {

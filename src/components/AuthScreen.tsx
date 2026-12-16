@@ -3,6 +3,7 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Building2,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -19,6 +20,7 @@ import type { InviteInspection, ResetTokenInspection } from '../lib/api';
 import {
   getDesktopInfo,
   isTauriDesktop,
+  parseInviteOrHostInput,
   probeLanHostTauri,
   setDesktopConnectionModeTauri,
   type DesktopConnectionMode,
@@ -106,7 +108,6 @@ export function AuthScreen() {
   const [showLanClientForm, setShowLanClientForm] = useState(false);
   const [lanHostInput, setLanHostInput] = useState('');
   const [lanHostUnreachableBanner, setLanHostUnreachableBanner] = useState(false);
-  const [probingLan, setProbingLan] = useState(false);
   const [lanProbeStatus, setLanProbeStatus] = useState<{
     ok: boolean;
     message: string;
@@ -198,47 +199,19 @@ export function AuthScreen() {
     }
   };
 
-  const handleProbeLanHost = async () => {
-    if (!insideTauri || !lanHostInput.trim()) return;
-    setProbingLan(true);
-    setLanProbeStatus(null);
-    setLocalError(null);
-    try {
-      const res = await probeLanHostTauri(lanHostInput.trim());
-      setLanHostInput(res.normalizedUrl);
-      setLanProbeStatus({
-        ok: res.reachable,
-        message: res.reachable
-          ? isFa
-            ? `اتصال به سرور شبکه (${res.normalizedUrl}) برقرار شد.`
-            : `LAN host reachable at ${res.normalizedUrl}.`
-          : isFa
-            ? `سرور شبکه در آدرس ${res.normalizedUrl} پاسخ نداد. مطمئن شوید برندیار روی سیستم میزبان باز است و «شبکه داخلی (LAN)» فعال شده.`
-            : `Could not reach ${res.normalizedUrl}. Make sure Brandyar is open on the host computer with LAN sharing enabled.`,
-      });
-    } catch (err) {
-      setLanProbeStatus({
-        ok: false,
-        message:
-          err instanceof Error
-            ? err.message
-            : isFa
-              ? 'آدرس سرور شبکه نامعتبر است.'
-              : 'Invalid LAN host address.',
-      });
-    } finally {
-      setProbingLan(false);
-    }
-  };
-
   const handleConnectLanClient = async () => {
     if (!insideTauri || !lanHostInput.trim()) return;
+    const parsed = parseInviteOrHostInput(lanHostInput);
+    const target = parsed.hostOrigin || lanHostInput.trim();
+
     setSwitchingDesktopMode(true);
     setLanProbeStatus(null);
     setLocalError(null);
     try {
-      const probe = await probeLanHostTauri(lanHostInput.trim());
-      setLanHostInput(probe.normalizedUrl);
+      const probe = await probeLanHostTauri(target);
+      if (!parsed.initialPath) {
+        setLanHostInput(probe.normalizedUrl);
+      }
       if (!probe.reachable) {
         setLanProbeStatus({
           ok: false,
@@ -249,20 +222,29 @@ export function AuthScreen() {
         setSwitchingDesktopMode(false);
         return;
       }
+      setLanProbeStatus({
+        ok: true,
+        message: isFa
+          ? `اتصال به ${probe.normalizedUrl} برقرار شد. در حال انتقال...`
+          : `Connected to ${probe.normalizedUrl}. Opening workspace...`,
+      });
       await setDesktopConnectionModeTauri(
         'lan_client',
         undefined,
         true,
         probe.normalizedUrl,
+        parsed.initialPath || undefined,
       );
     } catch (err) {
-      setLocalError(
-        err instanceof Error
-          ? err.message
-          : isFa
-            ? 'اتصال به سرور شبکه داخلی ناموفق بود.'
-            : 'Failed to connect to LAN host.',
-      );
+      setLanProbeStatus({
+        ok: false,
+        message:
+          err instanceof Error
+            ? err.message
+            : isFa
+              ? 'اتصال به سرور شبکه داخلی ناموفق بود.'
+              : 'Failed to connect to LAN host.',
+      });
       setSwitchingDesktopMode(false);
     }
   };
@@ -415,13 +397,65 @@ export function AuthScreen() {
   };
 
   const handleVerifyInvite = async () => {
-    const trimmed = inviteCode.trim();
-    if (!trimmed) return;
+    const raw = inviteCode.trim();
+    if (!raw) return;
+
+    const parsed = parseInviteOrHostInput(raw);
+    const token = parsed.token?.trim() || '';
+    if (token.length < 10) {
+      setInviteDetails(null);
+      setInviteLookupError(
+        isFa
+          ? 'کد یا لینک دعوت معتبر نیست.'
+          : 'Invalid invite code or link.',
+      );
+      return;
+    }
+
     setCheckingInvite(true);
     setInviteLookupError(null);
     clearAuthError();
     try {
-      const details = await inspectInvite(trimmed);
+      if (
+        insideTauri &&
+        parsed.hostOrigin &&
+        typeof window !== 'undefined' &&
+        parsed.hostOrigin.toLowerCase() !== window.location.origin.toLowerCase()
+      ) {
+        const nextInitialPath =
+          parsed.initialPath || `/?invite=${encodeURIComponent(token)}`;
+        if (parsed.hostOrigin.toLowerCase().startsWith('https://')) {
+          await setDesktopConnectionModeTauri(
+            'online',
+            parsed.hostOrigin,
+            false,
+            undefined,
+            nextInitialPath,
+          );
+          return;
+        }
+        const probe = await probeLanHostTauri(parsed.hostOrigin);
+        if (!probe.reachable) {
+          setInviteDetails(null);
+          setInviteLookupError(
+            isFa
+              ? `سیستم میزبان لینک دعوت (${probe.normalizedUrl}) در دسترس نیست. مطمئن شوید برندیار روی میزبان باز است و «شبکه داخلی (LAN)» فعال شده.`
+              : `Invite host (${probe.normalizedUrl}) is unreachable. Make sure Brandyar is open on the host with LAN sharing enabled.`,
+          );
+          return;
+        }
+        await setDesktopConnectionModeTauri(
+          'lan_client',
+          undefined,
+          true,
+          probe.normalizedUrl,
+          nextInitialPath,
+        );
+        return;
+      }
+
+      setInviteCode(token);
+      const details = await inspectInvite(token);
       setInviteDetails(details);
     } catch (err) {
       setInviteDetails(null);
@@ -473,8 +507,10 @@ export function AuthScreen() {
         password,
       });
     } else if (mode === 'invite' && inviteDetails) {
+      const normalizedToken =
+        parseInviteOrHostInput(inviteCode).token || inviteCode.trim();
       await acceptInvite({
-        token: inviteCode.trim(),
+        token: normalizedToken,
         fullName: inviteDetails.accountExists ? undefined : fullName.trim(),
         password,
       });
@@ -519,6 +555,12 @@ export function AuthScreen() {
 
   const NextArrow = isFa ? ArrowLeft : ArrowRight;
   const PrevArrow = isFa ? ArrowRight : ArrowLeft;
+  const showDesktopBootstrapChoice =
+    insideTauri &&
+    isDesktopLocal &&
+    Boolean(publicPlatformConfig?.isFirstRunBootstrap) &&
+    !userTouchedMode &&
+    !showLanClientForm;
 
   const desktopModeDescription =
     activeDesktopTab === 'lan_client'
@@ -649,7 +691,9 @@ export function AuthScreen() {
       <div className="lg:col-span-7 flex flex-col items-center justify-center p-5 sm:p-10">
         <div
           className={`w-full bg-white border border-[#d2d2d7]/80 rounded-[24px] p-6 sm:p-8 space-y-5 shadow-[0_12px_40px_rgba(0,0,0,0.06)] transition-all ${
-            mode === 'register' ? 'max-w-[500px]' : 'max-w-[440px]'
+            mode === 'register' && !showDesktopBootstrapChoice
+              ? 'max-w-[500px]'
+              : 'max-w-[440px]'
           }`}
         >
           {/* Mobile-only compact header (hidden on lg+ to avoid duplicate language switcher) */}
@@ -739,9 +783,20 @@ export function AuthScreen() {
                 })}
               </div>
 
-              <p className="text-[11.5px] text-[#6e6e73] leading-relaxed px-1">
-                {desktopModeDescription}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <p className="text-[11.5px] text-[#6e6e73] leading-relaxed">
+                  {desktopModeDescription}
+                </p>
+                {isLanClientDesktop && !showLanClientForm && (
+                  <button
+                    type="button"
+                    onClick={() => setShowLanClientForm(true)}
+                    className="text-[11.5px] font-medium text-[#0066cc] hover:underline whitespace-nowrap shrink-0"
+                  >
+                    {isFa ? 'تغییر آدرس میزبان' : 'Change host'}
+                  </button>
+                )}
+              </div>
 
               {lanHostUnreachableBanner && (
                 <div className="p-2.5 rounded-[12px] bg-amber-50 border border-amber-200 text-amber-900 text-[11.5px] flex items-start gap-2">
@@ -755,7 +810,7 @@ export function AuthScreen() {
               )}
 
               {showLanClientForm && (
-                <div className="pt-2 border-t border-[#d2d2d7]/70 space-y-2">
+                <div className="pt-2.5 border-t border-[#d2d2d7]/70 space-y-2">
                   <div className="flex flex-col sm:flex-row gap-2">
                     <input
                       type="text"
@@ -765,41 +820,40 @@ export function AuthScreen() {
                         setLanHostInput(e.target.value);
                         setLanProbeStatus(null);
                       }}
-                      placeholder="192.168.1.42:38420"
-                      className="flex-1 px-3.5 py-2 text-[12.5px] font-mono bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                      onKeyDown={(e) => {
+                        if (
+                          e.key === 'Enter' &&
+                          lanHostInput.trim() &&
+                          !switchingDesktopMode
+                        ) {
+                          e.preventDefault();
+                          void handleConnectLanClient();
+                        }
+                      }}
+                      placeholder={
+                        isFa
+                          ? '192.168.1.42:38420 یا لینک کامل دعوت'
+                          : '192.168.1.42:38420 or full invite link'
+                      }
+                      className="flex-1 min-w-0 px-3.5 py-2 text-[12.5px] font-mono bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
                     />
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        disabled={
-                          probingLan || switchingDesktopMode || !lanHostInput.trim()
-                        }
-                        onClick={() => void handleProbeLanHost()}
-                        className="px-3 py-2 text-[11.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] hover:border-[#86868b] rounded-full disabled:opacity-50"
-                      >
-                        {probingLan ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : isFa ? (
-                          'تست'
-                        ) : (
-                          'Test'
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={
-                          switchingDesktopMode || probingLan || !lanHostInput.trim()
-                        }
-                        onClick={() => void handleConnectLanClient()}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[11.5px] font-medium bg-[#1d1d1f] hover:bg-[#333336] text-white rounded-full disabled:opacity-50"
-                      >
-                        {switchingDesktopMode && (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        )}
-                        <span>{isFa ? 'اتصال' : 'Connect'}</span>
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      disabled={switchingDesktopMode || !lanHostInput.trim()}
+                      onClick={() => void handleConnectLanClient()}
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12px] font-medium bg-[#1d1d1f] hover:bg-[#333336] text-white rounded-full whitespace-nowrap shrink-0 disabled:opacity-50 transition-colors"
+                    >
+                      {switchingDesktopMode && (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      )}
+                      <span>{isFa ? 'بررسی و اتصال' : 'Verify & Connect'}</span>
+                    </button>
                   </div>
+                  <p className="text-[11px] text-[#6e6e73] px-1 leading-relaxed">
+                    {isFa
+                      ? 'آدرس IP سیستم میزبان یا لینک کامل دعوت را وارد کنید تا بلافاصله به دیتابیس دفتر متصل شوید.'
+                      : 'Enter the host IP:port or paste a full invite URL from your host to connect right away.'}
+                  </p>
                   {lanProbeStatus && (
                     <div
                       className={`p-2.5 rounded-[10px] text-[11.5px] flex items-start gap-1.5 ${
@@ -821,7 +875,98 @@ export function AuthScreen() {
             </div>
           )}
 
-          {/* Auth Mode Tabs (Login / Register / Invite) */}
+          {/* First-run Desktop role selection so teammates aren't pushed into creating a new org */}
+          {showDesktopBootstrapChoice ? (
+            <div className="space-y-4">
+              <div>
+                <h2 className="font-display text-[22px] font-semibold text-[#1d1d1f] leading-snug">
+                  {isFa
+                    ? 'به برندیار دسکتاپ خوش آمدید'
+                    : 'Welcome to Brandyar Desktop'}
+                </h2>
+                <p className="text-[13px] text-[#6e6e73] mt-1 leading-relaxed">
+                  {isFa
+                    ? 'نحوه استفاده از برنامه روی این سیستم را انتخاب کنید.'
+                    : 'Choose how you want to set up Brandyar on this computer.'}
+                </p>
+              </div>
+
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUserTouchedMode(true);
+                    setMode('register');
+                    setRegisterStep(1);
+                  }}
+                  className="w-full flex items-center gap-3.5 p-4 text-start rounded-[16px] border border-[#d2d2d7] bg-white hover:border-[#0071e3] hover:bg-[#0071e3]/[0.03] transition-all group"
+                >
+                  <div className="w-10 h-10 rounded-[12px] bg-[#f5f5f7] group-hover:bg-[#0071e3]/10 flex items-center justify-center shrink-0 transition-colors">
+                    <Building2 className="w-5 h-5 text-[#1d1d1f] group-hover:text-[#0071e3]" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[14px] font-semibold text-[#1d1d1f]">
+                      {isFa
+                        ? 'راه‌اندازی سازمان جدید (سیستم میزبان)'
+                        : 'Set up a new organization (Host)'}
+                    </div>
+                    <div className="text-[12px] text-[#6e6e73] mt-0.5 leading-snug">
+                      {isFa
+                        ? 'ایجاد فضای کاری و حساب مدیر اصلی روی همین سیستم'
+                        : 'Create the first owner account and local database here.'}
+                    </div>
+                  </div>
+                  <NextArrow className="w-4 h-4 text-[#86868b] group-hover:text-[#0071e3] shrink-0" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUserTouchedMode(true);
+                    setShowLanClientForm(true);
+                    setMode('login');
+                  }}
+                  className="w-full flex items-center gap-3.5 p-4 text-start rounded-[16px] border border-[#d2d2d7] bg-white hover:border-[#0071e3] hover:bg-[#0071e3]/[0.03] transition-all group"
+                >
+                  <div className="w-10 h-10 rounded-[12px] bg-[#f5f5f7] group-hover:bg-[#0071e3]/10 flex items-center justify-center shrink-0 transition-colors">
+                    <Wifi className="w-5 h-5 text-[#1d1d1f] group-hover:text-[#0071e3]" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[14px] font-semibold text-[#1d1d1f]">
+                      {isFa
+                        ? 'پیوستن به همکاران در شبکه دفتر'
+                        : 'Join an office team on LAN'}
+                    </div>
+                    <div className="text-[12px] text-[#6e6e73] mt-0.5 leading-snug">
+                      {isFa
+                        ? 'اتصال به کامپیوتر میزبان و ورود با حساب یا لینک دعوت'
+                        : 'Connect to the host computer with an account or invite link.'}
+                    </div>
+                  </div>
+                  <NextArrow className="w-4 h-4 text-[#86868b] group-hover:text-[#0071e3] shrink-0" />
+                </button>
+              </div>
+
+              <div className="pt-1 flex items-center justify-between gap-3 text-[12px]">
+                <button
+                  type="button"
+                  onClick={() => handleModeChange('invite')}
+                  className="font-medium text-[#0066cc] hover:underline"
+                >
+                  {isFa ? 'لینک یا کد دعوت دارم' : 'I have an invite link'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleModeChange('login')}
+                  className="text-[#6e6e73] hover:text-[#1d1d1f]"
+                >
+                  {isFa ? 'ورود با حساب موجود' : 'Sign in instead'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Auth Mode Tabs (Login / Register / Invite) */}
           <div className="space-y-4">
             <div
               className={`grid gap-1 p-1 bg-[#f5f5f7] rounded-full ${
@@ -999,14 +1144,46 @@ export function AuthScreen() {
 
           {mode === 'invite' && !inviteDetails && (
             <div className="space-y-4">
+              {insideTauri && (
+                <p className="text-[11.5px] text-[#6e6e73] leading-relaxed">
+                  {isLanClientDesktop
+                    ? isFa
+                      ? `دعوت‌نامه روی میزبان دفتر (${typeof window !== 'undefined' ? window.location.host : ''}) بررسی می‌شود.`
+                      : `Invitations are verified against your office host (${typeof window !== 'undefined' ? window.location.host : ''}).`
+                    : isDesktopLocal
+                      ? isFa
+                        ? 'در حال حاضر روی سیستم محلی هستید. برای پیوستن به شبکه دفتر، کل لینک دعوت (شامل آدرس IP میزبان) را وارد کنید تا خودکار متصل شوید.'
+                        : 'Currently on your local device. To join an office LAN team, paste the full invite link (including host IP) to connect automatically.'
+                      : isFa
+                        ? 'کد دعوت یا لینک کامل دعوت را جای‌گذاری کنید.'
+                        : 'Paste your invitation code or full invite link.'}
+                </p>
+              )}
               <div>
                 <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
                   {t(authLocale, 'authInviteCodeLabel')}
                 </label>
                 <input
                   value={inviteCode}
-                  onChange={(e) => setInviteCode(e.target.value)}
-                  placeholder={t(authLocale, 'authInviteCodePlaceholder')}
+                  onChange={(e) => {
+                    setInviteCode(e.target.value);
+                    setInviteLookupError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === 'Enter' &&
+                      !checkingInvite &&
+                      inviteCode.trim().length >= 10
+                    ) {
+                      e.preventDefault();
+                      void handleVerifyInvite();
+                    }
+                  }}
+                  placeholder={
+                    isFa
+                      ? 'کد دعوت یا لینک کامل دعوت (http://192.168...) را وارد کنید'
+                      : 'Paste invite code or full link (http://192.168...)'
+                  }
                   dir="ltr"
                   className="w-full px-4 py-2.5 text-[14px] font-mono text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
                 />
@@ -1469,6 +1646,8 @@ export function AuthScreen() {
                 </div>
               )}
             </div>
+          )}
+            </>
           )}
         </div>
 

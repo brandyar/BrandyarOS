@@ -165,6 +165,27 @@ fn validate_safe_lan_url(raw: &str) -> Result<String, String> {
     Ok(format!("{}://{}", scheme, normalized_authority))
 }
 
+fn validate_safe_initial_path(raw: Option<String>) -> Result<String, String> {
+    let Some(val) = raw else {
+        return Ok(String::new());
+    };
+    let trimmed = val.trim();
+    if trimmed.isEmpty() || trimmed == "/" {
+        return Ok(String::new());
+    }
+    if trimmed.len() > 512
+        || !trimmed.starts_with('/')
+        || trimmed.starts_with("//")
+        || trimmed.contains("..")
+        || trimmed.contains('\\')
+        || trimmed.contains('@')
+        || trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err("Invalid initial navigation path.".to_string());
+    }
+    Ok(trimmed.to_string())
+}
+
 fn extract_host_port(url: &str) -> Option<(String, u16)> {
     let lower = url.to_lowercase();
     let (default_port, rest) = if lower.starts_with("https://") {
@@ -391,6 +412,7 @@ fn set_desktop_connection_mode(
     cloud_url: Option<String>,
     lan_url: Option<String>,
     offline_opt_in: Option<bool>,
+    initial_path: Option<String>,
     app: AppHandle,
     state: tauri::State<'_, SidecarState>,
 ) -> Result<DesktopConfig, String> {
@@ -401,6 +423,8 @@ fn set_desktop_connection_mode(
     {
         return Err("Connection mode must be 'offline', 'online', or 'lan_client'.".to_string());
     }
+
+    let safe_path = validate_safe_initial_path(initial_path)?;
 
     let next_cfg = {
         let mut cfg = state.config.lock().map_err(|e| e.to_string())?;
@@ -427,7 +451,7 @@ fn set_desktop_connection_mode(
         // Free local sidecar resources when operating as a pure LAN client
         kill_sidecar_if_running(&app);
         if let Some(window) = app.get_webview_window("main") {
-            let target_url = validate_safe_lan_url(&next_cfg.lan_host_url)?;
+            let target_url = format!("{}{}", validate_safe_lan_url(&next_cfg.lan_host_url)?, safe_path);
             if let Ok(parsed) = target_url.parse() {
                 let _ = window.navigate(parsed);
             }
@@ -438,7 +462,7 @@ fn set_desktop_connection_mode(
     if normalized_mode == "offline" {
         if probe_local_server_once(next_cfg.port) {
             if let Some(window) = app.get_webview_window("main") {
-                let target_url = format!("http://127.0.0.1:{}", next_cfg.port);
+                let target_url = format!("http://127.0.0.1:{}{}", next_cfg.port, safe_path);
                 if let Ok(parsed) = target_url.parse() {
                     let _ = window.navigate(parsed);
                 }
@@ -451,7 +475,7 @@ fn set_desktop_connection_mode(
     }
 
     if let Some(window) = app.get_webview_window("main") {
-        let target_url = validate_safe_cloud_url(&next_cfg.cloud_server_url)?;
+        let target_url = format!("{}{}", validate_safe_cloud_url(&next_cfg.cloud_server_url)?, safe_path);
         if let Ok(parsed) = target_url.parse() {
             let _ = window.navigate(parsed);
         }

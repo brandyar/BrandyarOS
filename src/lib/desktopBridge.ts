@@ -100,12 +100,14 @@ export function setDesktopConnectionModeTauri(
   cloudUrl?: string,
   offlineOptIn?: boolean,
   lanUrl?: string,
+  initialPath?: string,
 ): Promise<TauriDesktopConfig> {
   return invokeTauri<TauriDesktopConfig>('set_desktop_connection_mode', {
     mode,
     cloudUrl: cloudUrl ?? null,
     lanUrl: lanUrl ?? null,
     offlineOptIn: typeof offlineOptIn === 'boolean' ? offlineOptIn : null,
+    initialPath: initialPath ?? null,
   });
 }
 
@@ -204,5 +206,75 @@ export async function resolveShareableAppOrigin(): Promise<{
     // fallback to current origin
   }
   return { origin: fallback, usedLanUrl: false, isDesktopLoopbackOnly: false };
+}
+
+export interface ParsedInviteOrHostInput {
+  token: string | null;
+  hostOrigin: string | null;
+  initialPath: string | null;
+}
+
+/**
+ * Extracts invite token and host origin whether a user pastes a bare invite code,
+ * a bare LAN IP/port, or a full invite URL such as `http://192.168.1.42:38420/?invite=TOKEN`.
+ */
+export function parseInviteOrHostInput(raw: string): ParsedInviteOrHostInput {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { token: null, hostOrigin: null, initialPath: null };
+  }
+
+  const looksLikeUrl =
+    /^https?:\/\//i.test(trimmed) ||
+    trimmed.includes('?invite=') ||
+    /^[a-z0-9.-]+(:\d+)?(\/|\?)/i.test(trimmed);
+
+  if (looksLikeUrl) {
+    try {
+      const candidate = /^https?:\/\//i.test(trimmed)
+        ? trimmed
+        : `http://${trimmed.replace(/^\/+/, '')}`;
+      const parsed = new URL(candidate);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        const inviteParam = parsed.searchParams.get('invite')?.trim() || null;
+        const langParam = parsed.searchParams.get('lang')?.trim() || null;
+        let initialPath: string | null = null;
+        if (inviteParam) {
+          const qs = new URLSearchParams({ invite: inviteParam });
+          if (langParam) qs.set('lang', langParam);
+          initialPath = `/?${qs.toString()}`;
+        }
+        return {
+          token: inviteParam,
+          hostOrigin: parsed.origin,
+          initialPath,
+        };
+      }
+    } catch {
+      // Fall back to search-param extraction or bare token
+    }
+  }
+
+  const match = trimmed.match(/[?&]invite=([^&#\s]+)/i);
+  if (match && match[1]) {
+    try {
+      const decoded = decodeURIComponent(match[1]).trim();
+      if (decoded) {
+        return {
+          token: decoded,
+          hostOrigin: null,
+          initialPath: `/?invite=${encodeURIComponent(decoded)}`,
+        };
+      }
+    } catch {
+      return {
+        token: match[1].trim(),
+        hostOrigin: null,
+        initialPath: `/?invite=${encodeURIComponent(match[1].trim())}`,
+      };
+    }
+  }
+
+  return { token: trimmed, hostOrigin: null, initialPath: null };
 }
 

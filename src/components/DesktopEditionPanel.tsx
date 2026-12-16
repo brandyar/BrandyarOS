@@ -49,6 +49,7 @@ import {
   downloadAndInstallTauriUpdate,
   getDesktopInfo,
   isTauriDesktop,
+  parseInviteOrHostInput,
   probeLanHostTauri,
   restartDesktopApp,
   setAutoCheckUpdates,
@@ -466,11 +467,13 @@ export function DesktopEditionPanel() {
 
   const handleProbeLanHost = async () => {
     if (!insideTauri || !lanHostInput.trim()) return;
+    const parsedInput = parseInviteOrHostInput(lanHostInput);
+    const target = parsedInput.hostOrigin || lanHostInput.trim();
     setProbingLanHost(true);
     setLanProbeMsg(null);
     setModeError(null);
     try {
-      const res = await probeLanHostTauri(lanHostInput.trim());
+      const res = await probeLanHostTauri(target);
       setLanHostInput(res.normalizedUrl);
       setLanProbeMsg({
         ok: res.reachable,
@@ -508,12 +511,14 @@ export function DesktopEditionPanel() {
       );
       return;
     }
+    const parsedInput = parseInviteOrHostInput(raw);
+    const target = parsedInput.hostOrigin || raw;
     setSwitchingMode('lan_client');
     setModeError(null);
     setModeSuccess(null);
     setLanProbeMsg(null);
     try {
-      const probe = await probeLanHostTauri(raw);
+      const probe = await probeLanHostTauri(target);
       setLanHostInput(probe.normalizedUrl);
       if (!probe.reachable) {
         setLanProbeMsg({
@@ -530,6 +535,7 @@ export function DesktopEditionPanel() {
         undefined,
         true,
         probe.normalizedUrl,
+        parsedInput.initialPath || undefined,
       );
     } catch (err) {
       setModeError(
@@ -1832,14 +1838,21 @@ export function DesktopEditionPanel() {
                     : 'Office LAN URLs for teammates (enter in Brandyar Desktop LAN Client mode or open in browser):'}
                 </div>
                 <div className="space-y-2">
-                  {runtime.lanUrls.map((url) => (
+                  {runtime.lanUrls.map((url, idx) => (
                     <div
                       key={url}
                       className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-[12px] bg-[#f5f5f7] border border-[#d2d2d7]/70"
                     >
-                      <code className="text-[13px] font-mono text-[#1d1d1f] dir-ltr select-all truncate">
-                        {url}
-                      </code>
+                      <div className="min-w-0 flex items-center gap-2">
+                        <code className="text-[13px] font-mono text-[#1d1d1f] dir-ltr select-all truncate">
+                          {url}
+                        </code>
+                        {idx === 0 && (
+                          <span className="text-[11px] font-medium text-[#0071e3] shrink-0">
+                            · {isFa ? 'اصلی' : 'Primary'}
+                          </span>
+                        )}
+                      </div>
                       <button
                         type="button"
                         onClick={() => void handleCopyUrl(url)}

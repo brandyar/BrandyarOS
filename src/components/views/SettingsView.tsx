@@ -107,9 +107,11 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
     state,
     user,
     authToken,
+    publicPlatformConfig,
     hasPermission,
     fetchGovernance,
     createInvitation,
+    createDirectMember,
     revokeInvitation,
     updateMember,
     removeMember,
@@ -284,6 +286,20 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
   const [inviteEmpJobTitle, setInviteEmpJobTitle] = useState('');
   const [inviteEmpDeptId, setInviteEmpDeptId] = useState('');
   const [inviteEmpCustomRoleId, setInviteEmpCustomRoleId] = useState('');
+  const [teamOnboardingMode, setTeamOnboardingMode] = useState<'invite' | 'direct'>(
+    'invite',
+  );
+  const [directFullName, setDirectFullName] = useState('');
+  const [directPassword, setDirectPassword] = useState('');
+  const [showDirectPassword, setShowDirectPassword] = useState(false);
+  const [creatingDirectMember, setCreatingDirectMember] = useState(false);
+  const [createdDirectSummary, setCreatedDirectSummary] = useState<{
+    email: string;
+    fullName: string;
+    role: WorkspaceRole;
+    connectUrl: string;
+    isDesktopLoopbackOnly: boolean;
+  } | null>(null);
   const [syncingMemberId, setSyncingMemberId] = useState<string | null>(null);
   const [creatingInvite, setCreatingInvite] = useState(false);
   const [generatedInvite, setGeneratedInvite] = useState<{
@@ -292,6 +308,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
     token: string;
     url: string;
     emailDelivered?: boolean;
+    isDesktopLoopbackOnly?: boolean;
   } | null>(null);
   const [generatedReset, setGeneratedReset] = useState<{
     email: string;
@@ -301,7 +318,14 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
   } | null>(null);
   const [issuingResetId, setIssuingResetId] = useState<string | null>(null);
   const [copiedField, setCopiedField] = useState<
-    'url' | 'code' | 'resetUrl' | 'mcpEndpoint' | 'apiSecret' | 'mcpSnippet' | null
+    | 'url'
+    | 'code'
+    | 'directUrl'
+    | 'resetUrl'
+    | 'mcpEndpoint'
+    | 'apiSecret'
+    | 'mcpSnippet'
+    | null
   >(null);
 
   // Scoped API Keys & MCP State
@@ -430,7 +454,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
             : null,
       });
       setGovernance(res.governance);
-      const { origin } = await resolveShareableAppOrigin();
+      const { origin, isDesktopLoopbackOnly } = await resolveShareableAppOrigin();
       const url = `${origin}/?invite=${encodeURIComponent(res.inviteToken)}`;
       setGeneratedInvite({
         email: res.inviteEmail,
@@ -438,7 +462,9 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
         token: res.inviteToken,
         url,
         emailDelivered: res.emailDelivered,
+        isDesktopLoopbackOnly,
       });
+      setCreatedDirectSummary(null);
       setInviteEmail('');
       setInviteEmpName('');
       setInviteEmpJobTitle('');
@@ -448,6 +474,74 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
       setGovError(err instanceof Error ? err.message : 'Failed to create invite.');
     } finally {
       setCreatingInvite(false);
+    }
+  };
+
+  const handleGenerateDirectPassword = () => {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$';
+    const bytes = new Uint8Array(12);
+    crypto.getRandomValues(bytes);
+    const pw = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+    setDirectPassword(pw);
+    setShowDirectPassword(true);
+  };
+
+  const handleCreateDirectMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteEmail.trim() || directFullName.trim().length < 2) return;
+    if (directPassword.length < 8) {
+      setGovError(
+        locale === 'fa'
+          ? 'رمز عبور اولیه باید حداقل ۸ کاراکتر باشد.'
+          : 'Initial password must be at least 8 characters.',
+      );
+      return;
+    }
+    setCreatingDirectMember(true);
+    setGovError(null);
+    try {
+      const res = await createDirectMember({
+        fullName: directFullName.trim(),
+        email: inviteEmail.trim(),
+        password: directPassword,
+        role: inviteRole,
+        createEmployee: canWriteHr && inviteCreateEmployee,
+        employeeRoleTitle:
+          canWriteHr && inviteCreateEmployee && inviteEmpJobTitle.trim()
+            ? inviteEmpJobTitle.trim()
+            : undefined,
+        departmentId:
+          canWriteHr && inviteCreateEmployee && inviteEmpDeptId
+            ? inviteEmpDeptId
+            : null,
+        customRoleId:
+          canWriteHr && inviteCreateEmployee && inviteEmpCustomRoleId
+            ? inviteEmpCustomRoleId
+            : null,
+      });
+      setGovernance(res.governance);
+      const { origin, isDesktopLoopbackOnly } = await resolveShareableAppOrigin();
+      setCreatedDirectSummary({
+        email: res.member.email,
+        fullName: res.member.fullName,
+        role: res.member.role,
+        connectUrl: origin,
+        isDesktopLoopbackOnly,
+      });
+      setGeneratedInvite(null);
+      setDirectFullName('');
+      setInviteEmail('');
+      setDirectPassword('');
+      setShowDirectPassword(false);
+      setInviteEmpJobTitle('');
+      setInviteEmpDeptId('');
+      setInviteEmpCustomRoleId('');
+    } catch (err) {
+      setGovError(
+        err instanceof Error ? err.message : 'Failed to create team member account.',
+      );
+    } finally {
+      setCreatingDirectMember(false);
     }
   };
 
@@ -468,7 +562,14 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
 
   const handleCopy = async (
     value: string,
-    field: 'url' | 'code' | 'resetUrl' | 'mcpEndpoint' | 'apiSecret' | 'mcpSnippet',
+    field:
+      | 'url'
+      | 'code'
+      | 'directUrl'
+      | 'resetUrl'
+      | 'mcpEndpoint'
+      | 'apiSecret'
+      | 'mcpSnippet',
   ) => {
     try {
       await navigator.clipboard.writeText(value);
@@ -759,55 +860,192 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
 
       {tab === 'team' && (
         <div className="space-y-6">
-          {/* Zero-SMTP Invite Link Composer */}
+          {/* Zero-SMTP Invite Link & Direct Member Provisioning */}
           {canManageMembers && (
             <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
-              <div className="flex items-start justify-between gap-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2">
                     <UserPlus className="h-4.5 w-4.5 text-[#0071e3]" />
-                    <span>{t(locale, 'inviteComposerTitle')}</span>
+                    <span>
+                      {teamOnboardingMode === 'invite'
+                        ? t(locale, 'inviteComposerTitle')
+                        : locale === 'fa'
+                          ? 'ساخت مستقیم حساب عضو با رمز عبور'
+                          : 'Create Team Member Directly'}
+                    </span>
                   </h3>
                   <p className="text-[13px] text-[#6e6e73] mt-1">
-                    {t(locale, 'inviteComposerDesc')}
+                    {teamOnboardingMode === 'invite'
+                      ? t(locale, 'inviteComposerDesc')
+                      : locale === 'fa'
+                        ? 'حساب همکار و رمز عبور اولیه را مستقیماً بسازید تا از سیستم خودش با اتصال به میزبان وارد شود.'
+                        : 'Provision a teammate email and initial password immediately so they can sign in right away.'}
                   </p>
+                </div>
+
+                <div className="inline-flex p-1 bg-[#f5f5f7] rounded-full self-start shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTeamOnboardingMode('invite');
+                      setGovError(null);
+                    }}
+                    className={`px-3.5 py-1.5 text-[12px] font-medium rounded-full transition-all whitespace-nowrap shrink-0 ${
+                      teamOnboardingMode === 'invite'
+                        ? 'bg-white text-[#1d1d1f] shadow-xs'
+                        : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                    }`}
+                  >
+                    {locale === 'fa' ? 'لینک دعوت' : 'Invite Link'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTeamOnboardingMode('direct');
+                      setGovError(null);
+                    }}
+                    className={`px-3.5 py-1.5 text-[12px] font-medium rounded-full transition-all whitespace-nowrap shrink-0 ${
+                      teamOnboardingMode === 'direct'
+                        ? 'bg-white text-[#1d1d1f] shadow-xs'
+                        : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                    }`}
+                  >
+                    {locale === 'fa' ? 'ساخت مستقیم با رمز' : 'Direct Account'}
+                  </button>
                 </div>
               </div>
 
-              <form onSubmit={handleCreateInvite} className="space-y-3.5">
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                  <input
-                    required
-                    type="email"
-                    value={inviteEmail}
-                    onChange={(e) => setInviteEmail(e.target.value)}
-                    placeholder="teammate@company.com"
-                    dir="ltr"
-                    className="sm:col-span-6 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
-                  />
-                  <select
-                    value={inviteRole}
-                    onChange={(e) => setInviteRole(e.target.value as WorkspaceRole)}
-                    className="sm:col-span-3 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
-                  >
-                    {ALL_ROLES.filter(
-                      (r) => user?.role === 'owner' || r !== 'owner',
-                    ).map((role) => (
-                      <option key={role} value={role}>
-                        {tRoleName(locale, role)}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="submit"
-                    disabled={creatingInvite}
-                    className="sm:col-span-3 px-4 py-2.5 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60 whitespace-nowrap"
-                  >
-                    {creatingInvite
-                      ? t(locale, 'generatingInvite')
-                      : t(locale, 'generateInviteBtn')}
-                  </button>
-                </div>
+              <form
+                onSubmit={
+                  teamOnboardingMode === 'invite'
+                    ? handleCreateInvite
+                    : (e) => void handleCreateDirectMember(e)
+                }
+                className="space-y-3.5"
+              >
+                {teamOnboardingMode === 'invite' ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                    <input
+                      required
+                      type="email"
+                      value={inviteEmail}
+                      onChange={(e) => setInviteEmail(e.target.value)}
+                      placeholder="teammate@company.com"
+                      dir="ltr"
+                      className="sm:col-span-6 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                    />
+                    <select
+                      value={inviteRole}
+                      onChange={(e) => setInviteRole(e.target.value as WorkspaceRole)}
+                      className="sm:col-span-3 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                    >
+                      {ALL_ROLES.filter(
+                        (r) => user?.role === 'owner' || r !== 'owner',
+                      ).map((role) => (
+                        <option key={role} value={role}>
+                          {tRoleName(locale, role)}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="submit"
+                      disabled={creatingInvite}
+                      className="sm:col-span-3 px-4 py-2.5 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60 whitespace-nowrap"
+                    >
+                      {creatingInvite
+                        ? t(locale, 'generatingInvite')
+                        : t(locale, 'generateInviteBtn')}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                    <input
+                      required
+                      type="text"
+                      value={directFullName}
+                      onChange={(e) => setDirectFullName(e.target.value)}
+                      placeholder={
+                        locale === 'fa' ? 'نام و نام خانوادگی' : 'Full name'
+                      }
+                      className="sm:col-span-3 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                    />
+                    <input
+                      required
+                      type="email"
+                      value={inviteEmail}
+                      onChange={(e) => setInviteEmail(e.target.value)}
+                      placeholder="teammate@company.com"
+                      dir="ltr"
+                      className="sm:col-span-3 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                    />
+                    <div className="sm:col-span-3 relative flex items-center">
+                      <input
+                        required
+                        type={showDirectPassword ? 'text' : 'password'}
+                        minLength={8}
+                        value={directPassword}
+                        onChange={(e) => setDirectPassword(e.target.value)}
+                        placeholder={
+                          locale === 'fa' ? 'رمز عبور (حداقل ۸)' : 'Password (min 8)'
+                        }
+                        dir="ltr"
+                        className="w-full ps-4 pe-24 py-2.5 text-[13px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                      />
+                      <div className="absolute right-2 flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={handleGenerateDirectPassword}
+                          className="px-2 py-1 text-[11px] font-medium text-[#0066cc] hover:bg-[#0071e3]/10 rounded-full whitespace-nowrap"
+                        >
+                          {locale === 'fa' ? 'تولید' : 'Gen'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowDirectPassword((v) => !v)}
+                          aria-label={
+                            showDirectPassword ? 'Hide password' : 'Show password'
+                          }
+                          className="p-1 text-[#6e6e73] hover:text-[#1d1d1f]"
+                        >
+                          {showDirectPassword ? (
+                            <EyeOff className="h-3.5 w-3.5" />
+                          ) : (
+                            <Eye className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                    <select
+                      value={inviteRole}
+                      onChange={(e) => setInviteRole(e.target.value as WorkspaceRole)}
+                      className="sm:col-span-3 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                    >
+                      {ALL_ROLES.filter(
+                        (r) => user?.role === 'owner' || r !== 'owner',
+                      ).map((role) => (
+                        <option key={role} value={role}>
+                          {tRoleName(locale, role)}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="sm:col-span-12 flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={creatingDirectMember}
+                        className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60 whitespace-nowrap"
+                      >
+                        {creatingDirectMember
+                          ? locale === 'fa'
+                            ? 'در حال ساخت حساب...'
+                            : 'Creating account...'
+                          : locale === 'fa'
+                            ? 'ساخت حساب و عضویت در تیم'
+                            : 'Create Account & Add Member'}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {canWriteHr && (
                   <div className="p-3.5 bg-[#f5f5f7]/70 border border-[#d2d2d7]/70 rounded-[16px] space-y-3">
@@ -829,14 +1067,22 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                     </label>
 
                     {inviteCreateEmployee && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 ps-6">
-                        <input
-                          type="text"
-                          value={inviteEmpName}
-                          onChange={(e) => setInviteEmpName(e.target.value)}
-                          placeholder={t(locale, 'teamInviteFullNamePh')}
-                          className="px-3.5 py-2 text-[12.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
-                        />
+                      <div
+                        className={`grid grid-cols-1 sm:grid-cols-2 ${
+                          teamOnboardingMode === 'invite'
+                            ? 'lg:grid-cols-4'
+                            : 'lg:grid-cols-3'
+                        } gap-2.5 ps-6`}
+                      >
+                        {teamOnboardingMode === 'invite' && (
+                          <input
+                            type="text"
+                            value={inviteEmpName}
+                            onChange={(e) => setInviteEmpName(e.target.value)}
+                            placeholder={t(locale, 'teamInviteFullNamePh')}
+                            className="px-3.5 py-2 text-[12.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                          />
+                        )}
                         <input
                           type="text"
                           value={inviteEmpJobTitle}
@@ -877,6 +1123,65 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                   </div>
                 )}
               </form>
+
+              {createdDirectSummary && (
+                <div className="p-4 bg-[#f5f5f7] border border-[#d2d2d7] rounded-[14px] space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[13px] font-medium text-[#1d1d1f] flex flex-wrap items-center gap-2">
+                      <Check className="h-4 w-4 text-emerald-600" />
+                      <span>
+                        {locale === 'fa'
+                          ? `حساب ${createdDirectSummary.fullName} (${createdDirectSummary.email}) آماده ورود است.`
+                          : `Account ready for ${createdDirectSummary.fullName} (${createdDirectSummary.email}).`}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setCreatedDirectSummary(null)}
+                      className="text-[12px] text-[#6e6e73] hover:text-[#1d1d1f]"
+                    >
+                      {t(locale, 'close')}
+                    </button>
+                  </div>
+                  {publicPlatformConfig?.isDesktop && (
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                      <input
+                        readOnly
+                        value={createdDirectSummary.connectUrl}
+                        dir="ltr"
+                        className="flex-1 px-4 py-1.5 text-[12px] font-mono bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopy(createdDirectSummary.connectUrl, 'directUrl')
+                        }
+                        className="inline-flex items-center justify-center gap-1.5 px-4 py-1.5 text-[12px] font-medium text-white bg-[#1d1d1f] rounded-full hover:bg-black whitespace-nowrap"
+                      >
+                        {copiedField === 'directUrl' ? (
+                          <Check className="h-3.5 w-3.5" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        <span>
+                          {copiedField === 'directUrl'
+                            ? t(locale, 'copied')
+                            : locale === 'fa'
+                              ? 'کپی آدرس اتصال میزبان'
+                              : 'Copy Host URL'}
+                        </span>
+                      </button>
+                    </div>
+                  )}
+                  {createdDirectSummary.isDesktopLoopbackOnly && (
+                    <p className="text-[12px] text-amber-800">
+                      {locale === 'fa'
+                        ? 'برای ورود همکار از سیستم دیگر، حالت «شبکه داخلی (LAN)» را در تنظیمات عمومی ← نسخه دسکتاپ روشن کنید.'
+                        : 'Enable Office Network (LAN) under General Settings → Desktop Edition so this teammate can connect from another computer.'}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {generatedInvite && (
                 <div className="p-4 bg-[#f5f5f7] border border-[#d2d2d7] rounded-[14px] space-y-3">
@@ -935,6 +1240,14 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                         : t(locale, 'copyCodeOnly')}
                     </button>
                   </div>
+
+                  {generatedInvite.isDesktopLoopbackOnly && (
+                    <p className="text-[12px] text-amber-800">
+                      {locale === 'fa'
+                        ? 'حالت شبکه داخلی (LAN) روی این دستگاه خاموش است و لینک با 127.0.0.1 ساخته شد. برای دعوت همکار از کامپیوتر دیگر، ابتدا شبکه داخلی را در تنظیمات عمومی ← نسخه دسکتاپ فعال کنید.'
+                        : 'LAN sharing is currently off, so this link uses 127.0.0.1. Enable Office Network (LAN) in General Settings → Desktop Edition first to invite teammates on other PCs.'}
+                    </p>
+                  )}
                 </div>
               )}
             </div>

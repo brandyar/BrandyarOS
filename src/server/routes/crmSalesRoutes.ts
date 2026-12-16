@@ -2,6 +2,7 @@ import type express from 'express';
 import { z } from 'zod';
 import { requireAuth, type AuthenticatedRequest } from '../auth.ts';
 import {
+  createDirectWorkspaceMember,
   createWorkspaceInvitation,
   getUserEffectiveSubscription,
   getUserWorkspaces,
@@ -71,6 +72,17 @@ const createInviteSchema = z.object({
   role: z.enum(['owner', 'admin', 'manager', 'member', 'viewer']).default('member'),
   createEmployee: z.boolean().optional(),
   employeeName: z.string().trim().max(140).optional(),
+  employeeRoleTitle: z.string().trim().max(120).optional(),
+  departmentId: z.string().trim().max(80).nullable().optional(),
+  customRoleId: z.string().trim().max(80).nullable().optional(),
+});
+
+const createDirectMemberSchema = z.object({
+  fullName: z.string().trim().min(2).max(120),
+  email: z.string().trim().email().max(180),
+  password: z.string().min(8).max(128),
+  role: z.enum(['owner', 'admin', 'manager', 'member', 'viewer']).default('member'),
+  createEmployee: z.boolean().optional(),
   employeeRoleTitle: z.string().trim().max(120).optional(),
   departmentId: z.string().trim().max(80).nullable().optional(),
   customRoleId: z.string().trim().max(80).nullable().optional(),
@@ -824,6 +836,41 @@ export function registerCrmSalesRoutes(app: express.Express) {
         const msg =
           err instanceof Error ? err.message : 'Failed to create invitation.';
         res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/members/direct',
+    requireAuth,
+    requirePermission('members:manage'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = createDirectMemberSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error:
+            'Please provide a valid full name, email, and password (minimum 8 characters).',
+        });
+        return;
+      }
+      if (parsed.data.createEmployee && !req.auth!.permissions.includes('hr:write')) {
+        res.status(403).json({
+          error: 'Insufficient permissions: requires hr:write.',
+        });
+        return;
+      }
+      try {
+        const result = await createDirectWorkspaceMember(
+          req.auth!,
+          parsed.data,
+          getClientIp(req),
+        );
+        res.status(201).json(result);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to create team member account.';
+        const status = msg.includes('already exists') ? 409 : 400;
+        res.status(status).json({ error: msg });
       }
     },
   );

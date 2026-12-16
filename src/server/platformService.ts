@@ -1451,6 +1451,145 @@ export async function createWorkspaceInvitation(
   };
 }
 
+export async function createDirectWorkspaceMember(
+  auth: AuthContext,
+  input: {
+    fullName: string;
+    email: string;
+    password: string;
+    role: WorkspaceRole;
+    createEmployee?: boolean;
+    employeeRoleTitle?: string;
+    departmentId?: string | null;
+    customRoleId?: string | null;
+  },
+  ipAddress?: string | null,
+) {
+  const cleanName = input.fullName.trim();
+  if (cleanName.length < 2) {
+    throw new Error('Please enter the team member full name.');
+  }
+  if (input.password.length < 8 || input.password.length > 128) {
+    throw new Error('Password must be at least 8 characters.');
+  }
+
+  if (input.createEmployee) {
+    if (!auth.permissions.includes('hr:write')) {
+      throw new Error(
+        'Insufficient permissions: requires hr:write to add HR employee profile.',
+      );
+    }
+    const hrEnabled = await isHrModuleEnabled(auth.workspaceId);
+    if (!hrEnabled) {
+      throw new Error('hr module is disabled in this workspace.');
+    }
+  }
+
+  const { alreadyMember, normalizedEmail } = await assertInvitationSeatEligibility(
+    auth,
+    input.email,
+    input.role,
+  );
+  if (alreadyMember) {
+    throw new Error('This user is already a member of the workspace.');
+  }
+
+  const [existingAccount] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.email, normalizedEmail))
+    .limit(1);
+
+  if (existingAccount) {
+    throw new Error(
+      'An account with this email already exists. Send an invite link so they can sign in with their existing password.',
+    );
+  }
+
+  const userId = uid('usr');
+  const passwordHash = hashPassword(input.password);
+
+  await db.transaction(async (tx) => {
+    await tx.insert(users).values({
+      id: userId,
+      email: normalizedEmail,
+      fullName: cleanName,
+      passwordHash,
+      isPlatformAdmin: false,
+      status: 'active',
+      registeredVia: isDesktopEdition() ? 'desktop_offline' : 'web',
+    });
+
+    await tx.insert(memberships).values({
+      id: uid('mem'),
+      workspaceId: auth.workspaceId,
+      userId,
+      role: input.role,
+      status: 'active',
+    });
+
+    await tx
+      .update(invitations)
+      .set({ status: 'revoked' })
+      .where(
+        and(
+          eq(invitations.workspaceId, auth.workspaceId),
+          eq(invitations.email, normalizedEmail),
+          eq(invitations.status, 'pending'),
+        ),
+      );
+  });
+
+  if (input.createEmployee) {
+    await ensureHrEmployeeForTeamMember(
+      auth,
+      {
+        email: normalizedEmail,
+        fullName: cleanName,
+        workspaceRole: input.role,
+        roleTitle: input.employeeRoleTitle,
+        departmentId: input.departmentId,
+        customRoleId: input.customRoleId,
+      },
+      ipAddress,
+    );
+  }
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'member.created_direct',
+    entityType: 'user',
+    entityId: userId,
+    afterJson: {
+      email: normalizedEmail,
+      fullName: cleanName,
+      role: input.role,
+      createEmployee: Boolean(input.createEmployee),
+    },
+    ipAddress,
+  });
+
+  const [governance, state] = await Promise.all([
+    getWorkspaceGovernance(auth.workspaceId),
+    getWorkspaceState(auth.workspaceId),
+  ]);
+
+  return {
+    member: {
+      id: userId,
+      email: normalizedEmail,
+      fullName: cleanName,
+      role: input.role,
+    },
+    governance,
+    state,
+  };
+}
+
 export async function syncWorkspaceMemberToHr(
   auth: AuthContext,
   membershipId: string,
