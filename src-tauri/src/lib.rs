@@ -50,7 +50,7 @@ impl Default for DesktopConfig {
             connection_mode: default_connection_mode(),
             cloud_server_url: default_cloud_server_url(),
             lan_host_url: String::new(),
-            offline_opt_in: false,
+            offline_opt_in: true,
         }
     }
 }
@@ -239,6 +239,24 @@ fn probe_http_health(url: &str, timeout_ms: u64) -> bool {
     false
 }
 
+fn kill_orphan_sidecars() {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        let _ = std::process::Command::new("taskkill")
+            .args(["/F", "/T", "/IM", "brandyar-server.exe"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = std::process::Command::new("pkill")
+            .args(["-9", "-x", "brandyar-server"])
+            .output();
+    }
+}
+
 fn kill_sidecar_if_running(app: &AppHandle) {
     if let Some(state) = app.try_state::<SidecarState>() {
         if let Ok(mut guard) = state.child.lock() {
@@ -247,6 +265,7 @@ fn kill_sidecar_if_running(app: &AppHandle) {
             }
         }
     }
+    kill_orphan_sidecars();
 }
 
 fn append_log(data_dir: &Path, line: &str) {
@@ -297,7 +316,7 @@ fn load_or_create_session_secret(data_dir: &Path) -> String {
 fn probe_local_server_once(port: u16) -> bool {
     let addr = format!("127.0.0.1:{}", port);
     if let Ok(mut stream) = TcpStream::connect(&addr) {
-        let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
+        let _ = stream.set_read_timeout(Some(Duration::from_millis(1200)));
         let req = format!(
             "GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n",
             port
@@ -468,12 +487,16 @@ fn set_desktop_connection_mode(
                 }
             }
         } else {
-            // Sidecar was not running (e.g. returning from LAN client mode); clean restart boots local DB
+            // Ensure no orphaned sidecar holds the port before relaunching local server
+            kill_sidecar_if_running(&app);
+            std::thread::sleep(Duration::from_millis(300));
             app.restart();
         }
         return Ok(next_cfg);
     }
 
+    // Switching to online Cloud mode frees the local sidecar and port cleanly
+    kill_sidecar_if_running(&app);
     if let Some(window) = app.get_webview_window("main") {
         let target_url = format!("{}{}", validate_safe_cloud_url(&next_cfg.cloud_server_url)?, safe_path);
         if let Ok(parsed) = target_url.parse() {
@@ -518,6 +541,8 @@ fn stage_cloud_migration_and_switch_offline(
             }
         }
     } else {
+        kill_sidecar_if_running(&app);
+        std::thread::sleep(Duration::from_millis(300));
         app.restart();
     }
 
@@ -638,6 +663,7 @@ async fn download_and_install_update(
 
     let mut downloaded: u64 = 0;
     let progress_app = app.clone();
+    let pre_install_app = app.clone();
 
     update
         .download_and_install(
@@ -658,7 +684,11 @@ async fn download_and_install_update(
                     },
                 );
             },
-            || {},
+            move || {
+                // Critical on Windows: stop brandyar-server.exe BEFORE NSIS runs so replacing binaries never triggers file-in-use dialogs
+                kill_sidecar_if_running(&pre_install_app);
+                std::thread::sleep(Duration::from_millis(600));
+            },
         )
         .await
         .map_err(|e| {
@@ -746,6 +776,10 @@ pub fn run() {
 
             #[cfg(not(debug_assertions))]
             if active_lan_client_url.is_none() {
+                // Reclaim port if a previous sidecar survived a forced close or installer update
+                kill_orphan_sidecars();
+                std::thread::sleep(Duration::from_millis(200));
+
                 let bind_host = if cfg.lan_enabled {
                     "0.0.0.0"
                 } else {
@@ -941,13 +975,7 @@ pub fn run() {
 
     app.run(|app_handle, event| {
         if let RunEvent::Exit = event {
-            if let Some(state) = app_handle.try_state::<SidecarState>() {
-                if let Ok(mut guard) = state.child.lock() {
-                    if let Some(child) = guard.take() {
-                        let _ = child.kill();
-                    }
-                }
-            }
+            kill_sidecar_if_running(app_handle);
         }
     });
 }

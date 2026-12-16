@@ -66,6 +66,7 @@ import {
   getDesktopMaxSeats,
   isDesktopEdition,
   setDesktopCloudServerUrl,
+  setDesktopConnectionMode,
   validateCloudServerUrl,
 } from '../edition.ts';
 
@@ -433,6 +434,10 @@ export function registerAuthRoutes(app: express.Express): void {
         ipAddress: getClientIp(req),
       });
 
+      if (isDesktopEdition()) {
+        setDesktopConnectionMode('offline', true);
+      }
+
       const welcomeOrigin = (getOriginUrl(req) || process.env.APP_URL || '').trim().replace(/\/$/, '');
       const effectiveWelcomeLocale = locale || (effectivePreset === 'iran' ? 'fa' : 'en');
       void sendWelcomeEmail({
@@ -699,7 +704,7 @@ export function registerAuthRoutes(app: express.Express): void {
           id: user.id,
           email: user.email,
           fullName: user.fullName,
-          isPlatformAdmin: user.isPlatformAdmin,
+          isPlatformAdmin: false,
           subscription,
         },
       });
@@ -764,7 +769,7 @@ export function registerAuthRoutes(app: express.Express): void {
           fullName: auth.fullName,
           role: auth.role,
           permissions: auth.permissions,
-          isPlatformAdmin: auth.isPlatformAdmin,
+          isPlatformAdmin: isDesktopEdition() ? false : auth.isPlatformAdmin,
           subscription,
         },
         workspaces: userWorkspaces,

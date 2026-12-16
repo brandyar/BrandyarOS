@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { HardDrive, Loader2, Plus, Search, X } from 'lucide-react';
 import type { GlobalSearchResult } from '../lib/api';
 import { formatMoney, pickText } from '../lib/format';
+import { isTauriDesktop } from '../lib/desktopBridge';
 import { t, tModuleCategory, tModuleName, translateError } from '../lib/i18n';
 import { canAccessNavSection } from '../lib/permissions';
 import { useWorkspace } from '../store/useWorkspaceStore';
@@ -37,8 +38,18 @@ export function CommandPalette({
   onNavigate,
   onQuickAction,
 }: CommandPaletteProps) {
-  const { state, user, hasPermission, isModuleEnabled, searchGlobal } =
-    useWorkspace();
+  const {
+    state,
+    user,
+    publicPlatformConfig,
+    hasPermission,
+    isModuleEnabled,
+    searchGlobal,
+  } = useWorkspace();
+  const effectiveIsPlatformAdmin =
+    Boolean(user?.isPlatformAdmin) &&
+    !isTauriDesktop() &&
+    !publicPlatformConfig?.isDesktop;
   const { locale, currency } = state.config;
   const isFa = locale === 'fa';
 
@@ -227,7 +238,7 @@ export function CommandPalette({
         meta: t(locale, 'searchSettingsMeta'),
         section: 'settings',
       });
-      if (user?.isPlatformAdmin) {
+      if (effectiveIsPlatformAdmin) {
         list.push({
           id: 'nav_platform',
           label: t(locale, 'platformAdmin'),
@@ -238,7 +249,7 @@ export function CommandPalette({
     }
 
     return list;
-  }, [query, state.modules, locale, user?.isPlatformAdmin, hasPermission, isModuleEnabled]);
+  }, [query, state.modules, locale, effectiveIsPlatformAdmin, hasPermission, isModuleEnabled]);
 
   const hits = useMemo<SearchHit[]>(() => {
     const trimmed = query.trim();

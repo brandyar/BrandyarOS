@@ -588,7 +588,7 @@ export async function createWorkspaceInOrganization(
       fullName: auth.fullName,
       role: 'owner' as WorkspaceRole,
       permissions: ownerPermissions,
-      isPlatformAdmin: auth.isPlatformAdmin,
+      isPlatformAdmin: isDesktopEdition() ? false : auth.isPlatformAdmin,
       subscription,
     },
     workspaces: availableWorkspaces,
@@ -657,7 +657,7 @@ export async function switchUserActiveWorkspace(
       fullName: auth.fullName,
       role,
       permissions,
-      isPlatformAdmin: auth.isPlatformAdmin,
+      isPlatformAdmin: isDesktopEdition() ? false : auth.isPlatformAdmin,
       subscription,
     },
     workspaces: availableWorkspaces,
@@ -1924,7 +1924,7 @@ export async function acceptInviteToken(input: {
     }
     userId = existingUser.id;
     fullName = existingUser.fullName;
-    isPlatformAdmin = existingUser.isPlatformAdmin;
+    isPlatformAdmin = isDesktopEdition() ? false : existingUser.isPlatformAdmin;
   } else {
     if (!input.fullName || input.fullName.trim().length < 2) {
       throw new Error('Please enter your full name to complete registration.');

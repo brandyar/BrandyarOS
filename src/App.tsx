@@ -1,5 +1,5 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Clock, Cloud, CloudDownload, Loader2, Trash2, X } from 'lucide-react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
+import { CheckCircle2, Clock, CloudDownload, Loader2, Trash2, X } from 'lucide-react';
 import { CascadeBanner } from './components/CascadeBanner';
 import {
   CommandPalette,
@@ -23,10 +23,7 @@ import {
   apiResolvePublicHost,
   type PendingCloudMigrationInfo,
 } from './lib/api';
-import {
-  isTauriDesktop,
-  setDesktopConnectionModeTauri,
-} from './lib/desktopBridge';
+import { isTauriDesktop } from './lib/desktopBridge';
 import { t, translateError } from './lib/i18n';
 import {
   DEFAULT_SUB_TABS,
@@ -313,8 +310,6 @@ function BrandyarShell() {
     useState<PendingCloudMigrationInfo | null>(null);
   const [applyingCloudMigration, setApplyingCloudMigration] = useState(false);
   const [cloudMigrationMsg, setCloudMigrationMsg] = useState<string | null>(null);
-  const [cloudAutoNotice, setCloudAutoNotice] = useState<string | null>(null);
-  const proCloudRouteAttemptedRef = useRef(false);
   const [hostResolvedStore, setHostResolvedStore] = useState<boolean>(false);
 
   // Automatic Host-Header Tenant Subdomain & Custom Domain resolution
@@ -470,13 +465,18 @@ function BrandyarShell() {
     ? subTabs[activeSection]
     : undefined;
 
+  const effectiveIsPlatformAdmin =
+    Boolean(user?.isPlatformAdmin) &&
+    !isTauriDesktop() &&
+    !publicPlatformConfig?.isDesktop;
+
   const handleSelectSubTab = (section: NavSection, subTab: string) => {
     if (
       !canAccessNavSection(
         section,
         hasPermission,
         isModuleEnabled,
-        user?.isPlatformAdmin,
+        effectiveIsPlatformAdmin,
       )
     ) {
       return;
@@ -519,7 +519,7 @@ function BrandyarShell() {
     refreshWorkspaceSession,
   ]);
 
-  // Pro Cloud-First Auto-Routing & Pending Cloud-to-Local Migration Inspection on Desktop Sidecar
+  // Pending Cloud-to-Local Migration Inspection on Desktop Sidecar (never auto-redirects away from local/LAN)
   useEffect(() => {
     if (!authenticated || !authToken) return;
     let active = true;
@@ -553,41 +553,6 @@ function BrandyarShell() {
             } catch {
               // ignore
             }
-            return;
-          }
-        }
-
-        // Pro users default to Cloud Online mode on their local loopback sidecar unless they opted into Offline or LAN Client mode
-        const isLoopbackHost = ['127.0.0.1', 'localhost', '::1'].includes(
-          window.location.hostname.toLowerCase(),
-        );
-        if (
-          isTauriDesktop() &&
-          isLoopbackHost &&
-          user?.subscription?.canUseDesktopOnline &&
-          !rt.offlineOptIn &&
-          !proCloudRouteAttemptedRef.current
-        ) {
-          proCloudRouteAttemptedRef.current = true;
-          const targetCloudUrl = rt.cloudServerUrl || 'https://my.brandyar.com';
-          const controller = new AbortController();
-          const timer = window.setTimeout(() => controller.abort(), 3500);
-          try {
-            await fetch(`${targetCloudUrl.replace(/\/+$/, '')}/api/health`, {
-              mode: 'no-cors',
-              signal: controller.signal,
-            });
-            window.clearTimeout(timer);
-            if (!active) return;
-            await setDesktopConnectionModeTauri('online', targetCloudUrl, false);
-          } catch {
-            window.clearTimeout(timer);
-            if (!active) return;
-            setCloudAutoNotice(
-              isFa
-                ? 'اتصال به سرور ابری پرو در دسترس نیست؛ به‌صورت موقت در حالت آفلاین هستید.'
-                : 'Cloud server is unreachable; running temporarily in Offline mode.',
-            );
           }
         }
       })
@@ -596,7 +561,7 @@ function BrandyarShell() {
     return () => {
       active = false;
     };
-  }, [authenticated, authToken, user?.subscription?.canUseDesktopOnline, isFa]);
+  }, [authenticated, authToken]);
 
   const isCloudPanelLocked = Boolean(
     authenticated &&
@@ -641,7 +606,7 @@ function BrandyarShell() {
         activeSection,
         hasPermission,
         isModuleEnabled,
-        user?.isPlatformAdmin,
+        effectiveIsPlatformAdmin,
       )
     ) {
       setActiveSection('overview');
@@ -651,7 +616,7 @@ function BrandyarShell() {
     state.modules,
     isModuleEnabled,
     hasPermission,
-    user?.isPlatformAdmin,
+    effectiveIsPlatformAdmin,
   ]);
 
   if (payInvoiceToken) {
@@ -807,7 +772,7 @@ function BrandyarShell() {
         section,
         hasPermission,
         isModuleEnabled,
-        user?.isPlatformAdmin,
+        effectiveIsPlatformAdmin,
       )
     ) {
       return;
@@ -981,21 +946,6 @@ function BrandyarShell() {
               <button
                 type="button"
                 onClick={() => setBillingBanner(null)}
-                className="p-1 rounded-full hover:bg-black/5 shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-          {cloudAutoNotice && (
-            <div className="mb-6 bg-amber-50 border border-amber-200 text-amber-900 rounded-[14px] px-4 py-3 text-[13px] flex items-center justify-between gap-4">
-              <div className="flex items-center gap-2">
-                <Cloud className="w-4 h-4 shrink-0" />
-                <span>{cloudAutoNotice}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCloudAutoNotice(null)}
                 className="p-1 rounded-full hover:bg-black/5 shrink-0"
               >
                 <X className="w-4 h-4" />
@@ -1202,7 +1152,7 @@ function BrandyarShell() {
               />
             )}
             {activeSection === 'platform' &&
-              canAccessNavSection('platform', hasPermission, isModuleEnabled, user?.isPlatformAdmin) && (
+              canAccessNavSection('platform', hasPermission, isModuleEnabled, effectiveIsPlatformAdmin) && (
               <PlatformAdminView
                 activeTab={subTabs.platform}
                 onTabChange={(next) => setSubTab('platform', next)}

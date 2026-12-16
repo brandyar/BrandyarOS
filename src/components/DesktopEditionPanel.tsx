@@ -981,7 +981,7 @@ export function DesktopEditionPanel() {
   };
 
   const showDesktopControls = Boolean(isLocalDesktopSidecar || insideTauri);
-  const currentVersion = desktopInfo?.version || runtime?.appVersion || '1.0.4';
+  const currentVersion = desktopInfo?.version || runtime?.appVersion || '1.0.5';
 
   const subscription = user?.subscription;
   const plan = subscription?.plan ?? 'free';
@@ -1262,11 +1262,11 @@ export function DesktopEditionPanel() {
                   <div className="text-[12.5px] text-[#6e6e73] mt-0.5 leading-relaxed">
                     {canUseOnline
                       ? isFa
-                        ? 'برای کاربران پرو، حالت پیش‌فرض همیشه «کلود آنلاین» است تا تمام اطلاعات به‌صورت امن و آنی روی سرور ذخیره شود. در صورت تمایل به کار آفلاین، با تأیید شما امکان انتقال دیتا به دیتابیس محلی فراهم است.'
-                        : 'For Pro subscribers, Online Cloud mode is always the default so data is saved online in real time. Switching to Offline requires confirmation and offers optional Cloud-to-Local data transfer.'
+                        ? 'اشتراک پرو برای شما فعال است. برنامه در حالت انتخابی شما (آفلاین/شبکه داخلی یا کلود آنلاین) باقی می‌ماند و هر زمان بخواهید می‌توانید بین آن‌ها جابه‌جا شوید.'
+                        : 'Your Pro subscription is active. Desktop stays in your selected mode (Local/LAN or Online Cloud) and you can switch anytime.'
                       : isFa
-                        ? 'در طرح رایگان می‌توانید به‌صورت آفلاین روی سیستم خود کار کنید. با ارتقا به اشتراک پرو، حالت آنلاین ابری به‌طور خودکار فعال می‌شود.'
-                        : 'On the Free plan you work locally offline. Upgrading to Pro unlocks automatic Online Cloud mode.'}
+                        ? 'در طرح رایگان می‌توانید به‌صورت آفلاین و روی شبکه دفتر کار کنید. با ارتقا به اشتراک پرو، اتصال به سرور ابری نیز فعال می‌شود.'
+                        : 'On the Free plan you work locally offline and on your office LAN. Upgrading to Pro also unlocks Online Cloud mode.'}
                   </div>
                   {subscription?.expiresAt && (
                     <div className="text-[11.5px] text-[#6e6e73] mt-1">
@@ -1286,12 +1286,12 @@ export function DesktopEditionPanel() {
                 <div className="text-[12.5px] text-[#1d1d1f] leading-relaxed">
                   <span className="font-semibold">
                     {isFa
-                      ? 'حالت پیش‌فرض اشتراک پرو، کلود آنلاین است.'
-                      : 'Online Cloud is the default for Pro accounts.'}
+                      ? 'دسترسی به کلود آنلاین پرو فعال است.'
+                      : 'Online Cloud access is unlocked.'}
                   </span>{' '}
                   {isFa
-                    ? 'شما هم‌اکنون در حالت آفلاین محلی هستید و تغییرات فعلی فقط روی همین سیستم ذخیره می‌شوند.'
-                    : 'You are currently working in local Offline mode; edits remain on this computer.'}
+                    ? 'در حال حاضر روی سرور محلی هستید و اطلاعات روی همین سیستم ذخیره می‌شود.'
+                    : 'You are currently working on your local server; edits remain on this computer.'}
                 </div>
                 <button
                   type="button"
@@ -1753,8 +1753,8 @@ export function DesktopEditionPanel() {
           </div>
         )}
 
-        {/* 3-User LAN Office Sharing (Desktop Offline Mode) */}
-        {isLocalDesktopSidecar && (
+        {/* 3-User LAN Office Sharing (Desktop Offline Mode - Host only) */}
+        {isLocalDesktopSidecar && isLoopbackOrigin && (
           <div className="p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-start gap-3">
@@ -1885,8 +1885,8 @@ export function DesktopEditionPanel() {
           </div>
         )}
 
-        {/* Local Offline Database Backup & Restore (Desktop Offline Host) */}
-        {isLocalDesktopSidecar && (
+        {/* Local Offline Database Backup & Restore (Desktop Offline Host only) */}
+        {isLocalDesktopSidecar && isLoopbackOrigin && (
           <div className="p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
               <div className="flex items-start gap-3">

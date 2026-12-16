@@ -31,6 +31,7 @@ import {
   type OnboardingBusinessTemplateId,
 } from '../lib/countries';
 import { OnboardingSetupFields } from './OnboardingSetupFields';
+import { isTauriDesktop } from '../lib/desktopBridge';
 import { getSectionSubmenus, hasSubTabSupport } from '../lib/navigation';
 import { canAccessNavSection } from '../lib/permissions';
 import { useWorkspace } from '../store/useWorkspaceStore';
@@ -72,6 +73,7 @@ export function Sidebar({
   const {
     state,
     user,
+    publicPlatformConfig,
     workspaces,
     hasPermission,
     isModuleEnabled,
@@ -79,6 +81,10 @@ export function Sidebar({
     createWorkspace,
     logout,
   } = useWorkspace();
+  const effectiveIsPlatformAdmin =
+    Boolean(user?.isPlatformAdmin) &&
+    !isTauriDesktop() &&
+    !publicPlatformConfig?.isDesktop;
   const { locale, uiConfig } = state.config;
   const submenuOpts = {
     canManageSettings: hasPermission('settings:manage'),
@@ -157,7 +163,7 @@ export function Sidebar({
       label: t(locale, 'settings'),
       Icon: Settings,
     },
-    ...(user?.isPlatformAdmin
+    ...(canAccessNavSection('platform', hasPermission, isModuleEnabled, effectiveIsPlatformAdmin)
       ? [
           {
             id: 'platform' as NavSection,
@@ -613,7 +619,7 @@ export function Sidebar({
                 </div>
                 <div className="text-[11px] text-[#6e6e73] truncate">
                   {tRoleName(locale, user.role)}
-                  {user.isPlatformAdmin ? ` · ${t(locale, 'superAdminBadge')}` : ''}
+                  {effectiveIsPlatformAdmin ? ` · ${t(locale, 'superAdminBadge')}` : ''}
                 </div>
               </div>
               <button

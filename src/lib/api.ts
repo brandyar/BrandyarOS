@@ -401,6 +401,7 @@ export async function apiRequest<T>(
     token?: string | null;
     body?: unknown;
     signal?: AbortSignal;
+    timeoutMs?: number;
   } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {
@@ -411,13 +412,44 @@ export async function apiRequest<T>(
     headers.Authorization = `Bearer ${options.token}`;
   }
 
-  const res = await fetch(path, {
-    method: options.method ?? 'GET',
-    headers,
-    credentials: 'include',
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-    signal: options.signal,
-  });
+  const isLongRunningRoute =
+    path.includes('/ai/') ||
+    path.includes('/desktop/backup') ||
+    path.includes('/desktop/restore') ||
+    path.includes('/migration') ||
+    path.includes('/import') ||
+    path.includes('/pull-cloud');
+
+  const resolvedTimeoutMs =
+    options.timeoutMs ?? (isLongRunningRoute ? 120_000 : 25_000);
+  const controller = !options.signal ? new AbortController() : null;
+  const timer =
+    controller && resolvedTimeoutMs > 0
+      ? window.setTimeout(() => controller.abort(), resolvedTimeoutMs)
+      : null;
+
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method: options.method ?? 'GET',
+      headers,
+      credentials: 'include',
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      signal: options.signal ?? controller?.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError' && controller) {
+      throw new ApiError(
+        'Connection timed out. Please verify the host or server is reachable.',
+        504,
+      );
+    }
+    throw err;
+  } finally {
+    if (timer !== null) {
+      window.clearTimeout(timer);
+    }
+  }
 
   const contentType = res.headers.get('content-type') || '';
   const isJson = contentType.toLowerCase().includes('application/json');

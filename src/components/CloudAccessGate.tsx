@@ -30,12 +30,12 @@ import { BillingPlansPanel } from './BillingPlansPanel';
 type GateView = 'overview' | 'upgrade' | 'desktop';
 
 const FALLBACK_DOWNLOAD_LINKS: DesktopDownloadLinks = {
-  version: '1.0.4',
+  version: '1.0.5',
   releasesUrl: 'https://dl.brandyar.com',
-  windowsUrl: 'https://dl.brandyar.com/1.0.4/Brandyar_1.0.4_x64-setup.exe',
-  macArmUrl: 'https://dl.brandyar.com/1.0.4/Brandyar_1.0.4_aarch64.dmg',
-  macIntelUrl: 'https://dl.brandyar.com/1.0.4/Brandyar_1.0.4_x64.dmg',
-  linuxUrl: 'https://dl.brandyar.com/1.0.4/Brandyar_1.0.4_amd64.AppImage',
+  windowsUrl: 'https://dl.brandyar.com/1.0.5/Brandyar_1.0.5_x64-setup.exe',
+  macArmUrl: 'https://dl.brandyar.com/1.0.5/Brandyar_1.0.5_aarch64.dmg',
+  macIntelUrl: 'https://dl.brandyar.com/1.0.5/Brandyar_1.0.5_x64.dmg',
+  linuxUrl: 'https://dl.brandyar.com/1.0.5/Brandyar_1.0.5_amd64.AppImage',
 };
 
 interface CloudAccessGateProps {

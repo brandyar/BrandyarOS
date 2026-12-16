@@ -20,9 +20,9 @@ export function getAppVersion(): string {
       version?: string;
     };
     const raw = parsed.version?.trim();
-    cachedPackageVersion = raw && raw !== '0.0.0' ? raw : '1.0.4';
+    cachedPackageVersion = raw && raw !== '0.0.0' ? raw : '1.0.5';
   } catch {
-    cachedPackageVersion = '1.0.4';
+    cachedPackageVersion = '1.0.5';
   }
   return cachedPackageVersion;
 }
@@ -100,7 +100,7 @@ export function writeDesktopConfigFile(
     autoCheckUpdates: current.autoCheckUpdates ?? true,
     connectionMode: current.connectionMode ?? 'offline',
     cloudServerUrl: current.cloudServerUrl ?? getDefaultCloudServerUrl(),
-    offlineOptIn: current.offlineOptIn ?? false,
+    offlineOptIn: current.offlineOptIn ?? true,
     ...patch,
   };
   fs.writeFileSync(getDesktopConfigPath(), JSON.stringify(next, null, 2), 'utf-8');
@@ -283,7 +283,11 @@ export function setDesktopConnectionMode(
 
 export function isDesktopOfflineOptIn(): boolean {
   if (!isDesktopEdition()) return false;
-  return Boolean(readDesktopConfigFile().offlineOptIn);
+  const cfg = readDesktopConfigFile();
+  if (typeof cfg.offlineOptIn === 'boolean') {
+    return cfg.offlineOptIn;
+  }
+  return cfg.connectionMode !== 'online';
 }
 
 export function getServerBindHost(): string {
