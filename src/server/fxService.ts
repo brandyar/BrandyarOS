@@ -66,11 +66,14 @@ export function isSupportedCurrency(value: unknown): value is CurrencyCode {
   );
 }
 
-export async function getWorkspaceFxRates(workspaceId: string): Promise<{
+export async function getWorkspaceFxRates(
+  workspaceId: string,
+  txDb: Pick<typeof db, 'select'> = db,
+): Promise<{
   rates: Record<CurrencyCode, number>;
   entries: FxRateEntry[];
 }> {
-  const rows = await db
+  const rows = await txDb
     .select()
     .from(workspaceFxRates)
     .where(eq(workspaceFxRates.workspaceId, workspaceId));

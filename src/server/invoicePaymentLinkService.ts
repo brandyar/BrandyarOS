@@ -861,7 +861,7 @@ export async function settleInvoicePaymentLinkTransactional(input: {
     }
 
     const now = new Date();
-    const fxSnap = await getWorkspaceFxRates(link.workspaceId);
+    const fxSnap = await getWorkspaceFxRates(link.workspaceId, tx);
     const invCur: CurrencyCode = isSupportedCurrency(inv.currencyCode)
       ? inv.currencyCode
       : isSupportedCurrency(link.currencyCode)

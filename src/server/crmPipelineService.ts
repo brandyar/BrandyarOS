@@ -96,6 +96,8 @@ export async function createDealRecord(
   ipAddress?: string | null,
 ): Promise<{ state: WorkspaceState; cascade: CascadeNotice | null }> {
   let cascade: CascadeNotice | null = null;
+  let createdDealId = '';
+  let createdDealCode = '';
 
   await db.transaction(async (tx) => {
     let party: typeof parties.$inferSelect | undefined;
@@ -284,18 +286,25 @@ export async function createDealRecord(
       };
     }
 
-    await recordAuditLog({
-      organizationId: auth.organizationId,
-      workspaceId: auth.workspaceId,
-      actorUserId: auth.userId,
-      actorEmail: auth.email,
-      actorName: auth.fullName,
-      action: 'crm.deal.created',
-      entityType: 'deal',
-      entityId: dealId,
-      afterJson: { code, stage: input.stage, valueUsd: input.valueUsd },
-      ipAddress,
-    });
+    createdDealId = dealId;
+    createdDealCode = code;
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'crm.deal.created',
+    entityType: 'deal',
+    entityId: createdDealId,
+    afterJson: {
+      code: createdDealCode,
+      stage: input.stage,
+      valueUsd: input.valueUsd,
+    },
+    ipAddress,
   });
 
   return { state: await getWorkspaceState(auth.workspaceId), cascade };
@@ -316,6 +325,12 @@ export async function updateDealRecord(
   ipAddress?: string | null,
 ): Promise<{ state: WorkspaceState; cascade: CascadeNotice | null }> {
   let cascade: CascadeNotice | null = null;
+  let stageAudit: {
+    action: string;
+    beforeStage: string;
+    afterStage: DealStage;
+    probability: number;
+  } | null = null;
 
   await db.transaction(async (tx) => {
     const [existing] = await tx
@@ -427,21 +442,36 @@ export async function updateDealRecord(
         };
       }
 
-      await recordAuditLog({
-        organizationId: auth.organizationId,
-        workspaceId: auth.workspaceId,
-        actorUserId: auth.userId,
-        actorEmail: auth.email,
-        actorName: auth.fullName,
+      stageAudit = {
         action: isWon ? 'crm.deal.won' : 'crm.deal.stage_changed',
-        entityType: 'deal',
-        entityId: dealId,
-        beforeJson: { stage: existing.stage },
-        afterJson: { stage: nextStage, probability: nextProbability },
-        ipAddress,
-      });
+        beforeStage: existing.stage,
+        afterStage: nextStage,
+        probability: nextProbability,
+      };
     }
   });
+
+  if (stageAudit) {
+    const audit = stageAudit as {
+      action: string;
+      beforeStage: string;
+      afterStage: DealStage;
+      probability: number;
+    };
+    await recordAuditLog({
+      organizationId: auth.organizationId,
+      workspaceId: auth.workspaceId,
+      actorUserId: auth.userId,
+      actorEmail: auth.email,
+      actorName: auth.fullName,
+      action: audit.action,
+      entityType: 'deal',
+      entityId: dealId,
+      beforeJson: { stage: audit.beforeStage },
+      afterJson: { stage: audit.afterStage, probability: audit.probability },
+      ipAddress,
+    });
+  }
 
   return { state: await getWorkspaceState(auth.workspaceId), cascade };
 }
@@ -451,6 +481,8 @@ export async function deleteDealRecord(
   dealId: string,
   ipAddress?: string | null,
 ): Promise<WorkspaceState> {
+  let deletedCode = '';
+
   await db.transaction(async (tx) => {
     const [existing] = await tx
       .select({ id: crmDeals.id, code: crmDeals.code })
@@ -464,24 +496,26 @@ export async function deleteDealRecord(
       throw new Error('Deal not found in workspace.');
     }
 
+    deletedCode = existing.code;
+
     await tx
       .delete(crmDeals)
       .where(
         and(eq(crmDeals.workspaceId, auth.workspaceId), eq(crmDeals.id, dealId)),
       );
+  });
 
-    await recordAuditLog({
-      organizationId: auth.organizationId,
-      workspaceId: auth.workspaceId,
-      actorUserId: auth.userId,
-      actorEmail: auth.email,
-      actorName: auth.fullName,
-      action: 'crm.deal.deleted',
-      entityType: 'deal',
-      entityId: dealId,
-      beforeJson: { code: existing.code },
-      ipAddress,
-    });
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'crm.deal.deleted',
+    entityType: 'deal',
+    entityId: dealId,
+    beforeJson: { code: deletedCode },
+    ipAddress,
   });
 
   return getWorkspaceState(auth.workspaceId);
@@ -879,6 +913,8 @@ export async function convertDealToDraftOrder(
   ipAddress?: string | null,
 ): Promise<{ state: WorkspaceState; cascade: CascadeNotice | null }> {
   let cascade: CascadeNotice | null = null;
+  let convertedOrderId = '';
+  let convertedOrderNumber = '';
 
   await db.transaction(async (tx) => {
     const [ws] = await tx
@@ -1006,18 +1042,8 @@ export async function convertDealToDraftOrder(
       summaryEn: `Deal ${deal.code} closed won and converted to draft order ${orderNumber}.`,
     });
 
-    await recordAuditLog({
-      organizationId: auth.organizationId,
-      workspaceId: auth.workspaceId,
-      actorUserId: auth.userId,
-      actorEmail: auth.email,
-      actorName: auth.fullName,
-      action: 'crm.deal.converted_to_order',
-      entityType: 'deal',
-      entityId: dealId,
-      afterJson: { orderId, orderNumber },
-      ipAddress,
-    });
+    convertedOrderId = orderId;
+    convertedOrderNumber = orderNumber;
 
     cascade = {
       id: uid('csc'),
@@ -1036,6 +1062,22 @@ export async function convertDealToDraftOrder(
         },
       ],
     };
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'crm.deal.converted_to_order',
+    entityType: 'deal',
+    entityId: dealId,
+    afterJson: {
+      orderId: convertedOrderId,
+      orderNumber: convertedOrderNumber,
+    },
+    ipAddress,
   });
 
   return { state: await getWorkspaceState(auth.workspaceId), cascade };

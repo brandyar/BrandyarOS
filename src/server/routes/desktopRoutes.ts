@@ -134,6 +134,8 @@ function loadDesktopReleaseManifest(): TauriReleaseManifest {
   };
 }
 
+let lastKnownActiveUsers = 0;
+
 export function registerDesktopRoutes(app: express.Express): void {
   // --- Live Runtime & Desktop Edition Metadata ---
   app.get('/api/system/runtime', async (_req, res) => {
@@ -141,15 +143,29 @@ export function registerDesktopRoutes(app: express.Express): void {
       const edition = getRuntimeEdition();
       const desktop = isDesktopEdition();
       const maxSeats = getDesktopMaxSeats();
-      let activeUsers = 0;
+      const dbDriver = getActiveDbDriver();
+      let activeUsers = lastKnownActiveUsers;
       try {
-        const activeRows = await db
+        const usersQuery = db
           .select({ id: users.id })
           .from(users)
-          .where(eq(users.status, 'active'));
-        activeUsers = activeRows.length;
+          .where(eq(users.status, 'active'))
+          .then((rows) => {
+            lastKnownActiveUsers = rows.length;
+            return rows.length;
+          });
+        if (dbDriver === 'pglite') {
+          activeUsers = await Promise.race<number>([
+            usersQuery,
+            new Promise<number>((resolve) =>
+              setTimeout(() => resolve(lastKnownActiveUsers), 600),
+            ),
+          ]);
+        } else {
+          activeUsers = await usersQuery;
+        }
       } catch {
-        activeUsers = 0;
+        activeUsers = lastKnownActiveUsers;
       }
 
       const lanEnabled = isLanSharingEnabled();
@@ -157,7 +173,7 @@ export function registerDesktopRoutes(app: express.Express): void {
         edition,
         isDesktop: desktop,
         appVersion: getAppVersion(),
-        dbDriver: getActiveDbDriver(),
+        dbDriver,
         dataDir: desktop ? getDesktopDataDir() : null,
         port: SERVER_PORT,
         lanEnabled,

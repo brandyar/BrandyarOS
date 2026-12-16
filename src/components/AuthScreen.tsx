@@ -113,6 +113,8 @@ export function AuthScreen() {
     message: string;
   } | null>(null);
 
+  const [confirmSwitchToCloud, setConfirmSwitchToCloud] = useState(false);
+
   const insideTauri = isTauriDesktop();
   const isLoopbackOrigin =
     typeof window !== 'undefined' &&
@@ -124,7 +126,9 @@ export function AuthScreen() {
     (desktopConnMode === 'lan_client' ||
       (Boolean(publicPlatformConfig?.isDesktop) && !isLoopbackOrigin));
   const isDesktopLocal =
-    Boolean(publicPlatformConfig?.isDesktop) && !isLanClientDesktop;
+    !isLanClientDesktop &&
+    (Boolean(publicPlatformConfig?.isDesktop) ||
+      (insideTauri && isLoopbackOrigin && desktopConnMode !== 'online'));
   const isFa = authLocale === 'fa';
 
   const activeDesktopTab: DesktopConnectionMode = showLanClientForm
@@ -166,11 +170,15 @@ export function AuthScreen() {
     };
   }, [insideTauri]);
 
-  const handleSelectDesktopTab = async (target: DesktopConnectionMode) => {
+  const handleSelectDesktopTab = async (
+    target: DesktopConnectionMode,
+    confirmedCloudSwitch = false,
+  ) => {
     if (!insideTauri || switchingDesktopMode) return;
     setLocalError(null);
 
     if (target === 'lan_client') {
+      setConfirmSwitchToCloud(false);
       setShowLanClientForm(true);
       return;
     }
@@ -181,9 +189,21 @@ export function AuthScreen() {
       (target === 'offline' && isDesktopLocal && !isLanClientDesktop) ||
       (target === 'online' && !isDesktopLocal && !isLanClientDesktop)
     ) {
+      setConfirmSwitchToCloud(false);
       return;
     }
 
+    if (
+      target === 'online' &&
+      isDesktopLocal &&
+      publicPlatformConfig?.isFirstRunBootstrap === false &&
+      !confirmedCloudSwitch
+    ) {
+      setConfirmSwitchToCloud(true);
+      return;
+    }
+
+    setConfirmSwitchToCloud(false);
     setSwitchingDesktopMode(true);
     try {
       await setDesktopConnectionModeTauri(
@@ -797,6 +817,33 @@ export function AuthScreen() {
                   </button>
                 )}
               </div>
+
+              {confirmSwitchToCloud && (
+                <div className="p-3 rounded-[12px] bg-amber-50 border border-amber-200 text-amber-950 text-[11.5px] space-y-2">
+                  <div className="leading-relaxed">
+                    {isFa
+                      ? 'با انتقال به کلود آنلاین، سرور محلی و دسترسی همکاران روی شبکه داخلی متوقف می‌شود. ادامه می‌دهید؟'
+                      : 'Switching to Online Cloud stops the local server and disconnects any LAN teammates. Continue?'}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={switchingDesktopMode}
+                      onClick={() => void handleSelectDesktopTab('online', true)}
+                      className="px-3 py-1 rounded-full text-[11.5px] font-medium bg-[#0071e3] text-white hover:bg-[#0077ed] disabled:opacity-50"
+                    >
+                      {isFa ? 'بله، برو به کلود' : 'Switch to Cloud'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmSwitchToCloud(false)}
+                      className="px-3 py-1 rounded-full text-[11.5px] font-medium bg-white border border-amber-300 text-amber-900 hover:bg-amber-100/50"
+                    >
+                      {isFa ? 'ماندن در سرور محلی' : 'Stay Local'}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {lanHostUnreachableBanner && (
                 <div className="p-2.5 rounded-[12px] bg-amber-50 border border-amber-200 text-amber-900 text-[11.5px] flex items-start gap-2">

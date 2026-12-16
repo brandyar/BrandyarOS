@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PGlite, type PGliteOptions } from '@electric-sql/pglite';
@@ -43,6 +44,13 @@ declare global {
   var _brandyarPglitePoolAdapter: SqlPoolLike | undefined;
   var _brandyarDrizzleDb: DbInstance | undefined;
 }
+
+interface PgliteTxStore {
+  tx: DbInstance;
+  active: boolean;
+}
+
+const pgliteTxStorage = new AsyncLocalStorage<PgliteTxStore>();
 
 function resolveSslConfig(connectionString: string | undefined) {
   const envSsl = (process.env.DATABASE_SSL || '').toLowerCase().trim();
@@ -101,10 +109,40 @@ function getPgliteClient(): PGlite {
 function getPglitePoolAdapter(): SqlPoolLike {
   if (!global._brandyarPglitePoolAdapter) {
     const client = getPgliteClient();
+    const resolveActiveQueryClient = () => {
+      const store = pgliteTxStorage.getStore();
+      if (store?.active) {
+        const txClient = (
+          store.tx as unknown as {
+            session?: {
+              client?: {
+                query<R = Record<string, unknown>>(
+                  text: string,
+                  params?: unknown[],
+                ): Promise<{ rows: R[]; affectedRows?: number }>;
+              };
+            };
+          }
+        )?.session?.client;
+        if (txClient && typeof txClient.query === 'function') {
+          return { txClient };
+        }
+      }
+      return null;
+    };
+
     const runQuery = async <T = Record<string, unknown>>(
       text: string,
       params?: unknown[],
     ): Promise<QueryResultLike<T>> => {
+      const activeTx = resolveActiveQueryClient();
+      if (activeTx) {
+        const res = await activeTx.txClient.query<T>(text, params);
+        return {
+          rows: res.rows,
+          rowCount: res.affectedRows ?? res.rows.length,
+        };
+      }
       await client.waitReady;
       const res = await client.query<T>(text, params);
       return {
@@ -116,7 +154,10 @@ function getPglitePoolAdapter(): SqlPoolLike {
     global._brandyarPglitePoolAdapter = {
       query: runQuery,
       async connect(): Promise<SqlClientLike> {
-        await client.waitReady;
+        const activeTx = resolveActiveQueryClient();
+        if (!activeTx) {
+          await client.waitReady;
+        }
         return {
           query: runQuery,
           release() {
@@ -191,9 +232,46 @@ export function getDb(): DbInstance {
 
 // Lazy proxy so importing server modules never crashes before Express boots when DATABASE_URL is missing
 export const db: DbInstance = new Proxy({} as DbInstance, {
-  get(_target, prop, receiver) {
-    const instance = getDb();
-    const value = Reflect.get(instance as object, prop, receiver);
+  get(_target, prop, _receiver) {
+    const isPglite = getActiveDbDriver() === 'pglite';
+    const activeStore = isPglite ? pgliteTxStorage.getStore() : undefined;
+    const instance = activeStore?.active ? activeStore.tx : getDb();
+
+    if (isPglite && prop === 'transaction') {
+      type TxRunner = (
+        cb: (tx: unknown) => Promise<unknown>,
+        cfg?: unknown,
+      ) => Promise<unknown>;
+
+      return (async (
+        callback: (tx: unknown) => Promise<unknown>,
+        config?: unknown,
+      ) => {
+        if (activeStore?.active) {
+          return (activeStore.tx as unknown as { transaction: TxRunner }).transaction(
+            callback,
+            config,
+          );
+        }
+        const baseDb = getDb();
+        return (baseDb as unknown as { transaction: TxRunner }).transaction(
+          async (tx) => {
+            const storeEntry: PgliteTxStore = {
+              tx: tx as DbInstance,
+              active: true,
+            };
+            try {
+              return await pgliteTxStorage.run(storeEntry, () => callback(tx));
+            } finally {
+              storeEntry.active = false;
+            }
+          },
+          config,
+        );
+      }) as DbInstance['transaction'];
+    }
+
+    const value = Reflect.get(instance as object, prop, instance);
     return typeof value === 'function' ? value.bind(instance) : value;
   },
 });

@@ -2,7 +2,7 @@ use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::{TcpListener, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -268,6 +268,26 @@ fn kill_sidecar_if_running(app: &AppHandle) {
     kill_orphan_sidecars();
 }
 
+#[allow(dead_code)]
+fn is_port_free(port: u16) -> bool {
+    let loopback_ok = TcpListener::bind(("127.0.0.1", port)).map(drop).is_ok();
+    if !loopback_ok {
+        return false;
+    }
+    TcpListener::bind(("0.0.0.0", port)).map(drop).is_ok()
+}
+
+#[allow(dead_code)]
+fn wait_for_port_release(port: u16, timeout_ms: u64) {
+    let deadline = std::time::Instant::now() + Duration::from_millis(timeout_ms);
+    while std::time::Instant::now() < deadline {
+        if is_port_free(port) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(120));
+    }
+}
+
 fn append_log(data_dir: &Path, line: &str) {
     let log_path = data_dir.join("brandyar-desktop.log");
     if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(log_path) {
@@ -294,6 +314,13 @@ fn save_config(data_dir: &Path, cfg: &DesktopConfig) -> Result<(), String> {
     fs::create_dir_all(data_dir).map_err(|e| e.to_string())?;
     let config_path = data_dir.join("desktop-config.json");
     let serialized = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
+    let tmp_path = data_dir.join("desktop-config.json.tmp");
+    if fs::write(&tmp_path, &serialized).is_ok() {
+        if fs::rename(&tmp_path, &config_path).is_ok() {
+            return Ok(());
+        }
+        let _ = fs::remove_file(&tmp_path);
+    }
     fs::write(config_path, serialized).map_err(|e| e.to_string())
 }
 
@@ -419,10 +446,12 @@ fn set_lan_sharing(
     enabled: bool,
     state: tauri::State<'_, SidecarState>,
 ) -> Result<DesktopConfig, String> {
-    let mut cfg = state.config.lock().map_err(|e| e.to_string())?;
+    let mut guard = state.config.lock().map_err(|e| e.to_string())?;
+    let mut cfg = load_or_create_config(&state.data_dir);
     cfg.lan_enabled = enabled;
     save_config(&state.data_dir, &cfg)?;
-    Ok(cfg.clone())
+    *guard = cfg.clone();
+    Ok(cfg)
 }
 
 #[tauri::command]
@@ -446,7 +475,8 @@ fn set_desktop_connection_mode(
     let safe_path = validate_safe_initial_path(initial_path)?;
 
     let next_cfg = {
-        let mut cfg = state.config.lock().map_err(|e| e.to_string())?;
+        let mut guard = state.config.lock().map_err(|e| e.to_string())?;
+        let mut cfg = load_or_create_config(&state.data_dir);
         if let Some(raw_url) = cloud_url {
             if !raw_url.trim().is_empty() {
                 cfg.cloud_server_url = validate_safe_cloud_url(&raw_url)?;
@@ -463,7 +493,8 @@ fn set_desktop_connection_mode(
         cfg.connection_mode = normalized_mode.clone();
         cfg.offline_opt_in = offline_opt_in.unwrap_or(normalized_mode != "online");
         save_config(&state.data_dir, &cfg)?;
-        cfg.clone()
+        *guard = cfg.clone();
+        cfg
     };
 
     if normalized_mode == "lan_client" {
@@ -489,7 +520,7 @@ fn set_desktop_connection_mode(
         } else {
             // Ensure no orphaned sidecar holds the port before relaunching local server
             kill_sidecar_if_running(&app);
-            std::thread::sleep(Duration::from_millis(300));
+            wait_for_port_release(next_cfg.port, 3000);
             app.restart();
         }
         return Ok(next_cfg);
@@ -526,11 +557,13 @@ fn stage_cloud_migration_and_switch_offline(
     fs::write(&target_file, bundle_json.as_bytes()).map_err(|e| e.to_string())?;
 
     let next_cfg = {
-        let mut cfg = state.config.lock().map_err(|e| e.to_string())?;
+        let mut guard = state.config.lock().map_err(|e| e.to_string())?;
+        let mut cfg = load_or_create_config(&state.data_dir);
         cfg.connection_mode = "offline".to_string();
         cfg.offline_opt_in = true;
         save_config(&state.data_dir, &cfg)?;
-        cfg.clone()
+        *guard = cfg.clone();
+        cfg
     };
 
     if probe_local_server_once(next_cfg.port) {
@@ -542,7 +575,7 @@ fn stage_cloud_migration_and_switch_offline(
         }
     } else {
         kill_sidecar_if_running(&app);
-        std::thread::sleep(Duration::from_millis(300));
+        wait_for_port_release(next_cfg.port, 3000);
         app.restart();
     }
 
@@ -554,10 +587,12 @@ fn set_auto_check_updates(
     enabled: bool,
     state: tauri::State<'_, SidecarState>,
 ) -> Result<DesktopConfig, String> {
-    let mut cfg = state.config.lock().map_err(|e| e.to_string())?;
+    let mut guard = state.config.lock().map_err(|e| e.to_string())?;
+    let mut cfg = load_or_create_config(&state.data_dir);
     cfg.auto_check_updates = enabled;
     save_config(&state.data_dir, &cfg)?;
-    Ok(cfg.clone())
+    *guard = cfg.clone();
+    Ok(cfg)
 }
 
 async fn check_update_with_fallback(
@@ -702,9 +737,10 @@ async fn download_and_install_update(
 }
 
 #[tauri::command]
-fn restart_desktop_app(app: AppHandle) {
+fn restart_desktop_app(app: AppHandle, state: tauri::State<'_, SidecarState>) {
+    let port = load_or_create_config(&state.data_dir).port;
     kill_sidecar_if_running(&app);
-    std::thread::sleep(Duration::from_millis(250));
+    wait_for_port_release(port, 3000);
     app.restart();
 }
 
@@ -778,7 +814,7 @@ pub fn run() {
             if active_lan_client_url.is_none() {
                 // Reclaim port if a previous sidecar survived a forced close or installer update
                 kill_orphan_sidecars();
-                std::thread::sleep(Duration::from_millis(200));
+                wait_for_port_release(cfg.port, 3000);
 
                 let bind_host = if cfg.lan_enabled {
                     "0.0.0.0"

@@ -83,7 +83,13 @@ function extractUpdaterError(err: unknown): string {
 }
 
 export function DesktopEditionPanel() {
-  const { state, authToken, user, updateCurrentUserSubscription } = useWorkspace();
+  const {
+    state,
+    authToken,
+    user,
+    publicPlatformConfig,
+    updateCurrentUserSubscription,
+  } = useWorkspace();
   const isFa = state.config.locale === 'fa';
   const locale = state.config.locale;
   const calendar = state.config.calendar;
@@ -173,18 +179,30 @@ export function DesktopEditionPanel() {
 
   useEffect(() => {
     let active = true;
-    apiGetSystemRuntime()
-      .then((res) => {
-        if (!active) return;
-        setRuntime(res);
-        if (res.cloudServerUrl) {
-          setCloudUrlInput((prev) => prev || res.cloudServerUrl || '');
-        }
-        if (res.isDesktop && res.hasPendingMigration && authToken) {
-          void loadPendingMigration();
-        }
-      })
-      .catch(() => {});
+    let retryTimer: number | null = null;
+
+    const loadRuntime = (attempt = 0) => {
+      apiGetSystemRuntime()
+        .then((res) => {
+          if (!active) return;
+          setRuntime(res);
+          if (res.cloudServerUrl) {
+            setCloudUrlInput((prev) => prev || res.cloudServerUrl || '');
+          }
+          if (res.isDesktop && res.hasPendingMigration && authToken) {
+            void loadPendingMigration();
+          }
+        })
+        .catch(() => {
+          if (active && attempt < 3) {
+            retryTimer = window.setTimeout(() => {
+              loadRuntime(attempt + 1);
+            }, 1200);
+          }
+        });
+    };
+
+    loadRuntime(0);
 
     if (insideTauri) {
       getDesktopInfo()
@@ -212,6 +230,9 @@ export function DesktopEditionPanel() {
 
     return () => {
       active = false;
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+      }
     };
   }, [insideTauri, authToken, loadPendingMigration]);
 
@@ -454,16 +475,26 @@ export function DesktopEditionPanel() {
     ['127.0.0.1', 'localhost', '::1'].includes(
       window.location.hostname.toLowerCase(),
     );
+  const effectiveIsDesktop = Boolean(
+    runtime?.isDesktop ?? publicPlatformConfig?.isDesktop,
+  );
   const isLanClientActive =
     insideTauri &&
     (desktopInfo?.connectionMode === 'lan_client' ||
-      (Boolean(runtime?.isDesktop) && !isLoopbackOrigin));
-  const isLocalDesktopSidecar = Boolean(runtime?.isDesktop) && !isLanClientActive;
+      (effectiveIsDesktop && !isLoopbackOrigin));
+  const isLocalDesktopSidecar =
+    !isLanClientActive &&
+    (effectiveIsDesktop ||
+      (insideTauri &&
+        isLoopbackOrigin &&
+        desktopInfo?.connectionMode !== 'online'));
   const currentConnectionMode: DesktopConnectionMode = isLanClientActive
     ? 'lan_client'
     : isLocalDesktopSidecar
       ? 'offline'
-      : 'online';
+      : runtime === null && insideTauri && desktopInfo?.connectionMode === 'offline'
+        ? 'offline'
+        : 'online';
 
   const handleProbeLanHost = async () => {
     if (!insideTauri || !lanHostInput.trim()) return;
@@ -981,7 +1012,7 @@ export function DesktopEditionPanel() {
   };
 
   const showDesktopControls = Boolean(isLocalDesktopSidecar || insideTauri);
-  const currentVersion = desktopInfo?.version || runtime?.appVersion || '1.0.6';
+  const currentVersion = desktopInfo?.version || runtime?.appVersion || '1.0.7';
 
   const subscription = user?.subscription;
   const plan = subscription?.plan ?? 'free';

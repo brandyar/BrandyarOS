@@ -3328,7 +3328,7 @@ export async function confirmOrderTransactional(
       const invId = uid('inv');
       linkedInvoiceId = invId;
 
-      const fxSnap = await getWorkspaceFxRates(workspaceId);
+      const fxSnap = await getWorkspaceFxRates(workspaceId, tx);
       const invCurrency: CurrencyCode = isSupportedCurrency(orderParty?.preferredCurrency)
         ? orderParty.preferredCurrency
         : isSupportedCurrency(ws.currency)
@@ -4299,7 +4299,7 @@ export async function recordInvoicePaymentTransactional(
       paidAt: now,
     });
 
-    const fxSnap = await getWorkspaceFxRates(workspaceId);
+    const fxSnap = await getWorkspaceFxRates(workspaceId, tx);
     const invCurrency = isSupportedCurrency(inv.currencyCode)
       ? inv.currencyCode
       : null;

@@ -144,7 +144,28 @@ async function startServer() {
     const dbDriver = getActiveDbDriver();
     const appVersion = getAppVersion();
     try {
-      await getPool().query('SELECT 1');
+      const pingPromise = getPool().query('SELECT 1');
+      if (dbDriver === 'pglite') {
+        const outcome = await Promise.race<'connected' | 'busy'>([
+          pingPromise.then(() => 'connected' as const),
+          new Promise<'busy'>((resolve) =>
+            setTimeout(() => resolve('busy'), 600),
+          ),
+        ]);
+        res.json({
+          ok: true,
+          status: 'healthy',
+          database: outcome,
+          dbDriver,
+          edition,
+          appVersion,
+          storageDriver,
+          uptimeSeconds: Math.floor(process.uptime()),
+        });
+        return;
+      }
+
+      await pingPromise;
       res.json({
         ok: true,
         status: 'healthy',

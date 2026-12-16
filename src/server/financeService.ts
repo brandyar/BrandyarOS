@@ -431,7 +431,7 @@ export async function convertQuoteToInvoiceTransactional(
         and(eq(parties.workspaceId, workspaceId), eq(parties.id, quote.partyId)),
       )
       .limit(1);
-    const fxSnap = await getWorkspaceFxRates(workspaceId);
+    const fxSnap = await getWorkspaceFxRates(workspaceId, tx);
     const invCurrency = isSupportedCurrency(quoteParty?.preferredCurrency)
       ? quoteParty.preferredCurrency
       : isSupportedCurrency(ws.currency)
@@ -653,7 +653,7 @@ export async function recordPartialInvoicePaymentTransactional(
     const isFullyPaid = nextPaidCents >= netTargetCents;
     const nextStatus = isFullyPaid ? 'paid' : 'partial';
 
-    const fxSnap = await getWorkspaceFxRates(workspaceId);
+    const fxSnap = await getWorkspaceFxRates(workspaceId, tx);
     const invCurrency = isSupportedCurrency(inv.currencyCode)
       ? inv.currencyCode
       : null;
@@ -836,8 +836,12 @@ export async function recordPartialInvoicePaymentTransactional(
   return { state: await getWorkspaceState(workspaceId), cascade: cascade! };
 }
 
-async function resolveAccountInfo(workspaceId: string, code: string) {
-  const [found] = await db
+async function resolveAccountInfo(
+  workspaceId: string,
+  code: string,
+  txDb: Pick<typeof db, 'select'> = db,
+) {
+  const [found] = await txDb
     .select()
     .from(ledgerAccounts)
     .where(
@@ -1056,7 +1060,7 @@ export async function updateExpenseStatusTransactional(
       );
 
     if (decision === 'approved') {
-      const account = await resolveAccountInfo(workspaceId, exp.accountCode);
+      const account = await resolveAccountInfo(workspaceId, exp.accountCode, tx);
       const entryId = uid('jrn');
       await tx.insert(journalEntries).values({
         id: entryId,

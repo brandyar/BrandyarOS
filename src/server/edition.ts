@@ -20,9 +20,9 @@ export function getAppVersion(): string {
       version?: string;
     };
     const raw = parsed.version?.trim();
-    cachedPackageVersion = raw && raw !== '0.0.0' ? raw : '1.0.6';
+    cachedPackageVersion = raw && raw !== '0.0.0' ? raw : '1.0.7';
   } catch {
-    cachedPackageVersion = '1.0.6';
+    cachedPackageVersion = '1.0.7';
   }
   return cachedPackageVersion;
 }
@@ -55,8 +55,9 @@ export interface DesktopConfigFile {
   lanEnabled?: boolean;
   maxSeats?: number;
   autoCheckUpdates?: boolean;
-  connectionMode?: DesktopConnectionMode;
+  connectionMode?: DesktopConnectionMode | 'lan_client';
   cloudServerUrl?: string;
+  lanHostUrl?: string;
   offlineOptIn?: boolean;
 }
 
@@ -100,10 +101,24 @@ export function writeDesktopConfigFile(
     autoCheckUpdates: current.autoCheckUpdates ?? true,
     connectionMode: current.connectionMode ?? 'offline',
     cloudServerUrl: current.cloudServerUrl ?? getDefaultCloudServerUrl(),
+    ...(current.lanHostUrl !== undefined ? { lanHostUrl: current.lanHostUrl } : {}),
     offlineOptIn: current.offlineOptIn ?? true,
     ...patch,
   };
-  fs.writeFileSync(getDesktopConfigPath(), JSON.stringify(next, null, 2), 'utf-8');
+  const cfgPath = getDesktopConfigPath();
+  const serialized = JSON.stringify(next, null, 2);
+  const tmpPath = `${cfgPath}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tmpPath, serialized, 'utf-8');
+    fs.renameSync(tmpPath, cfgPath);
+  } catch {
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // ignore cleanup failure
+    }
+    fs.writeFileSync(cfgPath, serialized, 'utf-8');
+  }
   return next;
 }
 
