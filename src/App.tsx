@@ -12,6 +12,7 @@ import {
   type LegalPageSlug,
 } from './components/PublicLegalPage';
 import { AgentSidebar } from './components/AgentSidebar';
+import { SectionSubTabBar } from './components/SectionSubTabBar';
 import { Sidebar } from './components/Sidebar';
 import { TopBar, type QuickCreateTarget } from './components/TopBar';
 import {
@@ -227,10 +228,7 @@ function BrandyarShell() {
   });
   const [agentSidebarOpen, setAgentSidebarOpen] = useState<boolean>(() => {
     try {
-      const saved = window.localStorage.getItem(AGENT_SIDEBAR_OPEN_STORAGE_KEY);
-      if (saved === '1') return true;
-      if (saved === '0') return false;
-      return window.innerWidth >= 1280;
+      return window.localStorage.getItem(AGENT_SIDEBAR_OPEN_STORAGE_KEY) === '1';
     } catch {
       return false;
     }
@@ -881,9 +879,7 @@ function BrandyarShell() {
     <div className="min-h-screen flex bg-[#f5f5f7] text-[#1d1d1f]">
       <Sidebar
         activeSection={activeSection}
-        activeSubTab={activeSubTab}
         onSelect={(next) => handleNavigate(next)}
-        onSelectSubTab={handleSelectSubTab}
         collapsed={sidebarCollapsed}
         onToggleCollapse={toggleSidebarCollapse}
         mobileOpen={mobileNavOpen}
@@ -902,7 +898,7 @@ function BrandyarShell() {
           onToggleAgent={toggleAgentSidebar}
         />
 
-        <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-8 lg:py-10">
+        <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 lg:py-8">
           {!publicPlatformConfig?.isDesktop &&
             !user?.isPlatformAdmin &&
             user?.subscription?.status === 'trial' &&
@@ -1061,6 +1057,11 @@ function BrandyarShell() {
           )}
           <DesktopUpdateBanner />
           <CascadeBanner />
+          <SectionSubTabBar
+            section={activeSection}
+            activeSubTab={activeSubTab}
+            onSelectSubTab={(next) => handleSelectSubTab(activeSection, next)}
+          />
 
           <Suspense fallback={<ScreenLoadingFallback />}>
             {activeSection === 'overview' && (

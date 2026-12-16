@@ -1,0 +1,72 @@
+import { t } from '../lib/i18n';
+import {
+  getSectionSubmenus,
+  hasSubTabSupport,
+  type SectionSubmenuOptions,
+} from '../lib/navigation';
+import { useWorkspace } from '../store/useWorkspaceStore';
+import type { NavSection } from '../types/os';
+
+interface SectionSubTabBarProps {
+  section: NavSection;
+  activeSubTab?: string;
+  onSelectSubTab: (subTab: string) => void;
+}
+
+export function SectionSubTabBar({
+  section,
+  activeSubTab,
+  onSelectSubTab,
+}: SectionSubTabBarProps) {
+  const { state, hasPermission } = useWorkspace();
+  const { locale } = state.config;
+
+  // WebsiteView already renders its own dedicated icon tab bar.
+  if (section === 'website' || !hasSubTabSupport(section)) {
+    return null;
+  }
+
+  const opts: SectionSubmenuOptions = {
+    canManageSettings: hasPermission('settings:manage'),
+    canReadMembers: hasPermission('members:read'),
+    canManageCustomRoles:
+      hasPermission('members:manage') ||
+      hasPermission('settings:manage') ||
+      hasPermission('hr:write'),
+    canReadAudit: hasPermission('audit:read'),
+  };
+
+  const items = getSectionSubmenus(section, opts);
+  if (items.length <= 1) {
+    return null;
+  }
+
+  return (
+    <div className="mb-6 flex items-center">
+      <div
+        role="tablist"
+        className="inline-flex max-w-full items-center gap-1 p-1 bg-[#e8e8ed]/80 rounded-full overflow-x-auto"
+      >
+        {items.map((item) => {
+          const isActive = activeSubTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => onSelectSubTab(item.id)}
+              className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all whitespace-nowrap shrink-0 ${
+                isActive
+                  ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
+                  : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+              }`}
+            >
+              {t(locale, item.labelKey)}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

@@ -5,13 +5,16 @@ import {
   Check,
   ChevronDown,
   ChevronsUpDown,
+  Cloud,
   FileSignature,
   FolderKanban,
   FolderOpen,
   Globe,
+  HardDrive,
   LayoutDashboard,
   LogOut,
   Megaphone,
+  MoreHorizontal,
   Package,
   PanelLeftClose,
   PanelLeftOpen,
@@ -32,7 +35,6 @@ import {
 } from '../lib/countries';
 import { OnboardingSetupFields } from './OnboardingSetupFields';
 import { isTauriDesktop } from '../lib/desktopBridge';
-import { getSectionSubmenus, hasSubTabSupport } from '../lib/navigation';
 import { canAccessNavSection } from '../lib/permissions';
 import { useWorkspace } from '../store/useWorkspaceStore';
 import type { ModuleId, NavSection } from '../types/os';
@@ -49,22 +51,32 @@ const MODULE_ICONS: Record<ModuleId, React.ComponentType<{ className?: string }>
   website: Globe,
 };
 
+const PRIMARY_CORE_SECTIONS = new Set<NavSection>([
+  'crm',
+  'sales',
+  'projects',
+  'finance',
+  'inventory',
+]);
+
 interface SidebarProps {
   activeSection: NavSection;
-  activeSubTab?: string;
   onSelect: (section: NavSection) => void;
-  onSelectSubTab: (section: NavSection, subTab: string) => void;
   collapsed: boolean;
   onToggleCollapse: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
 
+interface SidebarNavItem {
+  id: NavSection;
+  label: string;
+  Icon: React.ComponentType<{ className?: string }>;
+}
+
 export function Sidebar({
   activeSection,
-  activeSubTab,
   onSelect,
-  onSelectSubTab,
   collapsed,
   onToggleCollapse,
   mobileOpen,
@@ -81,20 +93,15 @@ export function Sidebar({
     createWorkspace,
     logout,
   } = useWorkspace();
+
+  const insideTauri = isTauriDesktop();
+  const isDesktopLocal = Boolean(publicPlatformConfig?.isDesktop);
+  const showDesktopModeRow = insideTauri || isDesktopLocal;
   const effectiveIsPlatformAdmin =
-    Boolean(user?.isPlatformAdmin) &&
-    !isTauriDesktop() &&
-    !publicPlatformConfig?.isDesktop;
+    Boolean(user?.isPlatformAdmin) && !insideTauri && !isDesktopLocal;
+
   const { locale, uiConfig } = state.config;
-  const submenuOpts = {
-    canManageSettings: hasPermission('settings:manage'),
-    canReadMembers: hasPermission('members:read'),
-    canManageCustomRoles:
-      hasPermission('members:manage') ||
-      hasPermission('settings:manage') ||
-      hasPermission('hr:write'),
-    canReadAudit: hasPermission('audit:read'),
-  };
+  const isFa = locale === 'fa';
 
   const hiddenSet = new Set<NavSection>(uiConfig?.hiddenNavSections ?? []);
   const orderList = uiConfig?.sidebarOrder ?? [];
@@ -108,7 +115,7 @@ export function Sidebar({
     });
   };
 
-  const workspaceNavItems = sortByOrder([
+  const allWorkspaceItems: SidebarNavItem[] = sortByOrder([
     ...state.modules
       .filter(
         (m) =>
@@ -141,13 +148,6 @@ export function Sidebar({
           },
         ]
       : []),
-  ]);
-
-  const systemNavItems: Array<{
-    id: NavSection;
-    label: string;
-    Icon: React.ComponentType<{ className?: string }>;
-  }> = [
     ...(canAccessNavSection('modules', hasPermission, isModuleEnabled, user?.isPlatformAdmin) &&
     !hiddenSet.has('modules')
       ? [
@@ -158,8 +158,23 @@ export function Sidebar({
           },
         ]
       : []),
+  ]);
+
+  const rawPrimaryItems = allWorkspaceItems.filter((item) =>
+    PRIMARY_CORE_SECTIONS.has(item.id),
+  );
+  const rawSecondaryItems = allWorkspaceItems.filter(
+    (item) => !PRIMARY_CORE_SECTIONS.has(item.id),
+  );
+
+  // If no primary modules are active, promote secondary items directly so the rail is never empty.
+  const primaryItems = rawPrimaryItems.length > 0 ? rawPrimaryItems : rawSecondaryItems;
+  const secondaryItems = rawPrimaryItems.length > 0 ? rawSecondaryItems : [];
+  const activeInSecondary = secondaryItems.some((item) => item.id === activeSection);
+
+  const footerNavItems: SidebarNavItem[] = [
     {
-      id: 'settings' as NavSection,
+      id: 'settings',
       label: t(locale, 'settings'),
       Icon: Settings,
     },
@@ -174,11 +189,9 @@ export function Sidebar({
       : []),
   ];
 
-  const [expandedSection, setExpandedSection] = useState<NavSection | null>(() =>
-    hasSubTabSupport(activeSection) ? activeSection : null,
-  );
-  const [flyoutSection, setFlyoutSection] = useState<NavSection | null>(null);
+  const [moreOpen, setMoreOpen] = useState<boolean>(activeInSecondary);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [newWsModalOpen, setNewWsModalOpen] = useState(false);
   const [newWsName, setNewWsName] = useState('');
   const [newWsCountryCode, setNewWsCountryCode] = useState<string>(
@@ -194,26 +207,24 @@ export function Sidebar({
 
   const sidebarRef = useRef<HTMLDivElement | null>(null);
 
-  // Keep active parent section expanded in accordion mode when navigating externally
   useEffect(() => {
-    if (hasSubTabSupport(activeSection)) {
-      setExpandedSection(activeSection);
+    if (activeInSecondary) {
+      setMoreOpen(true);
     }
-  }, [activeSection]);
+  }, [activeInSecondary]);
 
-  // Close collapsed flyouts & workspace switcher on outside click or Escape
   useEffect(() => {
-    if (!flyoutSection && !switcherOpen) return;
+    if (!switcherOpen && !userMenuOpen) return;
     const handleOutside = (e: MouseEvent) => {
       if (sidebarRef.current && !sidebarRef.current.contains(e.target as Node)) {
-        setFlyoutSection(null);
         setSwitcherOpen(false);
+        setUserMenuOpen(false);
       }
     };
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setFlyoutSection(null);
         setSwitcherOpen(false);
+        setUserMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutside);
@@ -222,43 +233,17 @@ export function Sidebar({
       document.removeEventListener('mousedown', handleOutside);
       window.removeEventListener('keydown', handleEsc);
     };
-  }, [flyoutSection, switcherOpen]);
+  }, [switcherOpen, userMenuOpen]);
 
   const currentWsSummary = workspaces.find((w) => w.id === state.config.id);
   const workspaceDisplayName = pickText(state.config.name, locale);
   const workspaceMonogram = (workspaceDisplayName.trim().charAt(0) || 'B').toUpperCase();
   const userMonogram = (user?.fullName?.trim().charAt(0) || 'U').toUpperCase();
 
-  const handleNavParent = (section: NavSection, isCompact: boolean) => {
-    const submenus = getSectionSubmenus(section, submenuOpts);
-    if (isCompact) {
-      if (submenus.length > 0) {
-        onSelect(section);
-        setFlyoutSection((prev) => (prev === section ? null : section));
-      } else {
-        setFlyoutSection(null);
-        onSelect(section);
-        onCloseMobile();
-      }
-      return;
-    }
-
-    if (submenus.length > 0) {
-      if (activeSection === section) {
-        setExpandedSection((prev) => (prev === section ? null : section));
-      } else {
-        onSelect(section);
-        setExpandedSection(section);
-      }
-    } else {
-      onSelect(section);
-      onCloseMobile();
-    }
-  };
-
-  const handleSelectChild = (section: NavSection, subId: string) => {
-    onSelectSubTab(section, subId);
-    setFlyoutSection(null);
+  const handleSelectSection = (section: NavSection) => {
+    setSwitcherOpen(false);
+    setUserMenuOpen(false);
+    onSelect(section);
     onCloseMobile();
   };
 
@@ -287,124 +272,48 @@ export function Sidebar({
 
   const navItemClass = (active: boolean, isCompact: boolean) =>
     isCompact
-      ? `w-10 h-10 mx-auto flex items-center justify-center rounded-[10px] transition-all duration-150 active:scale-[0.97] ${
+      ? `w-10 h-10 mx-auto flex items-center justify-center rounded-[10px] transition-colors duration-150 ${
           active
-            ? 'bg-[#1d1d1f] text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+            ? 'bg-[#1d1d1f] text-white'
             : 'text-[#424245] hover:bg-[#f5f5f7] hover:text-[#1d1d1f]'
         }`
-      : `w-full flex items-center justify-between gap-2.5 px-3 py-2 text-[13.5px] rounded-[10px] transition-all duration-150 text-start whitespace-nowrap active:scale-[0.985] ${
+      : `w-full flex items-center gap-3 px-3 py-2 text-[13.5px] rounded-[10px] transition-colors duration-150 text-start whitespace-nowrap ${
           active
-            ? 'bg-[#1d1d1f] text-white font-medium shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+            ? 'bg-[#1d1d1f] text-white font-medium'
             : 'text-[#424245] hover:bg-[#f5f5f7] hover:text-[#1d1d1f]'
         }`;
 
   const iconClass = (active: boolean) =>
     `h-4 w-4 shrink-0 transition-opacity ${active ? 'opacity-100' : 'opacity-75'}`;
 
-  const renderNavRow = (
-    item: {
-      id: NavSection;
-      label: string;
-      Icon: React.ComponentType<{ className?: string }>;
-    },
-    isCompact: boolean,
-  ) => {
+  const renderNavRow = (item: SidebarNavItem, isCompact: boolean) => {
     const { id, label, Icon } = item;
     const active = activeSection === id;
-    const submenus = getSectionSubmenus(id, submenuOpts);
-    const hasSubmenus = submenus.length > 0;
-    const isExpanded = !isCompact && hasSubmenus && expandedSection === id;
-    const isFlyoutOpen = isCompact && hasSubmenus && flyoutSection === id;
 
     return (
-      <div key={id} className="relative">
-        <button
-          type="button"
-          title={isCompact ? label : undefined}
-          aria-label={label}
-          aria-expanded={hasSubmenus ? (isCompact ? isFlyoutOpen : isExpanded) : undefined}
-          onClick={() => handleNavParent(id, isCompact)}
-          className={navItemClass(active, isCompact)}
-        >
-          {isCompact ? (
-            <Icon className={iconClass(active)} />
-          ) : (
-            <>
-              <span className="flex items-center gap-3 min-w-0">
-                <Icon className={iconClass(active)} />
-                <span className="truncate">{label}</span>
-              </span>
-              {hasSubmenus && (
-                <ChevronDown
-                  className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
-                    isExpanded ? 'rotate-180' : ''
-                  } ${active ? 'text-white/80' : 'text-[#86868b]'}`}
-                />
-              )}
-            </>
-          )}
-        </button>
-
-        {/* Inline Nested Submenu (Expanded Mode) */}
-        {isExpanded && (
-          <div className="ms-4 ps-2.5 mt-1 space-y-0.5 border-s border-[#d2d2d7]/80">
-            {submenus.map((sub) => {
-              const subActive = active && activeSubTab === sub.id;
-              return (
-                <button
-                  key={sub.id}
-                  type="button"
-                  onClick={() => handleSelectChild(id, sub.id)}
-                  className={`w-full text-start px-2.5 py-1.5 text-[12.5px] rounded-[8px] transition-colors truncate whitespace-nowrap ${
-                    subActive
-                      ? 'bg-[#eef4ff] text-[#0066cc] font-semibold'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-[#f5f5f7]'
-                  }`}
-                >
-                  {t(locale, sub.labelKey)}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Anchored Popover Submenu (Collapsed Mode) */}
-        {isFlyoutOpen && (
-          <div className="absolute start-full top-0 ms-2.5 w-56 bg-white border border-[#d2d2d7] rounded-[16px] shadow-[0_18px_48px_rgba(0,0,0,0.14)] p-1.5 z-50">
-            <div className="px-2.5 py-1.5 text-[11.5px] font-semibold text-[#1d1d1f] border-b border-[#f5f5f7] mb-1 truncate">
-              {label}
-            </div>
-            <div className="space-y-0.5 max-h-72 overflow-y-auto">
-              {submenus.map((sub) => {
-                const subActive = active && activeSubTab === sub.id;
-                return (
-                  <button
-                    key={sub.id}
-                    type="button"
-                    onClick={() => handleSelectChild(id, sub.id)}
-                    className={`w-full text-start px-2.5 py-1.5 text-[12.5px] rounded-[9px] transition-colors truncate ${
-                      subActive
-                        ? 'bg-[#eef4ff] text-[#0066cc] font-semibold'
-                        : 'text-[#424245] hover:text-[#1d1d1f] hover:bg-[#f5f5f7]'
-                    }`}
-                  >
-                    {t(locale, sub.labelKey)}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
+      <button
+        key={id}
+        type="button"
+        title={isCompact ? label : undefined}
+        aria-label={label}
+        aria-current={active ? 'page' : undefined}
+        onClick={() => handleSelectSection(id)}
+        className={navItemClass(active, isCompact)}
+      >
+        <Icon className={iconClass(active)} />
+        {!isCompact && <span className="truncate">{label}</span>}
+      </button>
     );
   };
 
+  const moreLabel = isFa ? 'بیشتر' : 'More';
+
   const renderSidebarContent = (isCompact: boolean) => (
     <div className="flex h-full flex-col bg-white border-e border-[#d2d2d7]/70">
-      {/* Organization & Workspace Switcher Header + Collapse Toggle (Matches TopBar h-[56px]) */}
+      {/* Workspace Switcher Header + Collapse Toggle */}
       <div
         className={`relative h-[56px] shrink-0 border-b border-[#d2d2d7]/70 flex items-center ${
-          isCompact ? 'px-2 justify-center' : 'px-3.5 justify-between'
+          isCompact ? 'px-2 justify-center' : 'px-3 justify-between'
         }`}
       >
         {isCompact ? (
@@ -413,7 +322,7 @@ export function Sidebar({
             title={workspaceDisplayName}
             aria-label={workspaceDisplayName}
             onClick={() => {
-              setFlyoutSection(null);
+              setUserMenuOpen(false);
               setSwitcherOpen((prev) => !prev);
             }}
             className="w-9 h-9 rounded-[10px] bg-[#1d1d1f] text-white font-display text-[14px] font-semibold flex items-center justify-center hover:bg-[#3a3a3c] transition-colors"
@@ -424,14 +333,17 @@ export function Sidebar({
           <div className="w-full flex items-center justify-between gap-1.5">
             <button
               type="button"
-              onClick={() => setSwitcherOpen((prev) => !prev)}
+              onClick={() => {
+                setUserMenuOpen(false);
+                setSwitcherOpen((prev) => !prev);
+              }}
               className="flex-1 min-w-0 flex items-center justify-between gap-2 px-2 py-1 rounded-[10px] hover:bg-[#f5f5f7] transition-colors text-start"
             >
               <div className="min-w-0">
-                <div className="font-display text-[14.5px] font-semibold tracking-tight text-[#1d1d1f] truncate leading-tight">
+                <div className="font-display text-[14px] font-semibold tracking-tight text-[#1d1d1f] truncate leading-tight">
                   {workspaceDisplayName}
                 </div>
-                <div className="text-[11px] text-[#6e6e73] truncate leading-tight mt-0.5">
+                <div className="text-[11px] text-[#86868b] truncate leading-tight mt-0.5">
                   {currentWsSummary
                     ? pickText(currentWsSummary.organizationName, locale)
                     : t(locale, 'brand')}
@@ -520,14 +432,14 @@ export function Sidebar({
         )}
       </div>
 
-      {/* Main Navigation */}
+      {/* Main Flat Navigation */}
       <nav
-        className={`flex-1 ${
-          isCompact ? 'overflow-visible px-2 py-3 space-y-2.5' : 'overflow-y-auto px-3 py-4 space-y-5'
+        className={`flex-1 overflow-y-auto ${
+          isCompact ? 'px-2 py-3 space-y-1.5' : 'px-3 py-3.5 space-y-1'
         }`}
       >
         {isCompact && (
-          <div className="flex justify-center">
+          <div className="flex justify-center pb-1">
             <button
               type="button"
               onClick={onToggleCollapse}
@@ -539,100 +451,166 @@ export function Sidebar({
             </button>
           </div>
         )}
-        <div>
-          <button
-            type="button"
-            title={isCompact ? t(locale, 'overview') : undefined}
-            aria-label={t(locale, 'overview')}
-            onClick={() => {
-              setFlyoutSection(null);
-              onSelect('overview');
-              onCloseMobile();
-            }}
-            className={navItemClass(activeSection === 'overview', isCompact)}
-          >
-            {isCompact ? (
-              <LayoutDashboard className={iconClass(activeSection === 'overview')} />
-            ) : (
-              <span className="flex items-center gap-3 min-w-0">
-                <LayoutDashboard className={iconClass(activeSection === 'overview')} />
-                <span className="truncate">{t(locale, 'overview')}</span>
-              </span>
-            )}
-          </button>
-        </div>
 
-        {workspaceNavItems.length > 0 && (
-          <div className="space-y-1">
-            {!isCompact && (
-              <div className="px-3 pb-1 text-[11px] font-medium text-[#86868b]">
-                {t(locale, 'coreModulesGroup')}
-              </div>
-            )}
-            {isCompact && <div className="mx-3 border-t border-[#d2d2d7]/50 my-1" />}
-            {workspaceNavItems.map((item) => renderNavRow(item, isCompact))}
+        {/* Overview */}
+        {renderNavRow(
+          {
+            id: 'overview',
+            label: t(locale, 'overview'),
+            Icon: LayoutDashboard,
+          },
+          isCompact,
+        )}
+
+        {/* Primary Core Modules */}
+        {primaryItems.length > 0 && (
+          <div className="pt-2 space-y-0.5">
+            {primaryItems.map((item) => renderNavRow(item, isCompact))}
           </div>
         )}
 
-        <div
-          className={
-            isCompact
-              ? 'pt-2 border-t border-[#d2d2d7]/50 space-y-1'
-              : 'pt-4 border-t border-[#d2d2d7]/50 space-y-1'
-          }
-        >
-          {!isCompact && (
-            <div className="px-3 pb-1 text-[11px] font-medium text-[#86868b]">
-              {t(locale, 'systemGroup')}
-            </div>
-          )}
-          {systemNavItems.map((item) => renderNavRow(item, isCompact))}
-        </div>
+        {/* Collapsible Secondary Modules ("More") */}
+        {secondaryItems.length > 0 && (
+          <div className="pt-2 mt-2 border-t border-[#d2d2d7]/50 space-y-0.5">
+            <button
+              type="button"
+              onClick={() => setMoreOpen((prev) => !prev)}
+              aria-expanded={moreOpen}
+              title={isCompact ? moreLabel : undefined}
+              className={
+                isCompact
+                  ? 'w-10 h-9 mx-auto flex items-center justify-center rounded-[10px] text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-[#f5f5f7] transition-colors'
+                  : 'w-full flex items-center justify-between gap-2 px-3 py-1.5 text-[12px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] rounded-[8px] transition-colors'
+              }
+            >
+              {isCompact ? (
+                <MoreHorizontal className="h-4 w-4" />
+              ) : (
+                <>
+                  <span>{moreLabel}</span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 text-[#86868b] transition-transform duration-150 ${
+                      moreOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </>
+              )}
+            </button>
+
+            {moreOpen && (
+              <div className="space-y-0.5 pt-0.5">
+                {secondaryItems.map((item) => renderNavRow(item, isCompact))}
+              </div>
+            )}
+          </div>
+        )}
       </nav>
 
-      {/* Bottom User Bar */}
-      {user && (
-        <div className={`border-t border-[#d2d2d7]/60 ${isCompact ? 'p-2 flex flex-col items-center gap-2' : 'p-3.5'}`}>
-          {isCompact ? (
-            <>
-              <div
-                title={`${user.fullName} · ${tRoleName(locale, user.role)}`}
-                className="w-8 h-8 rounded-full bg-[#f5f5f7] border border-[#d2d2d7]/70 flex items-center justify-center text-[12px] font-semibold text-[#1d1d1f]"
-              >
-                {userMonogram}
-              </div>
-              <button
-                type="button"
-                title={t(locale, 'signOut')}
-                aria-label={t(locale, 'signOut')}
-                onClick={() => void logout()}
-                className="w-9 h-8 rounded-[9px] flex items-center justify-center text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-[#f5f5f7] transition-colors"
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
-            </>
-          ) : (
-            <div className="flex items-center justify-between gap-2 px-1">
-              <div className="min-w-0">
-                <div className="text-[12.5px] font-medium text-[#1d1d1f] truncate">
-                  {user.fullName}
-                </div>
-                <div className="text-[11px] text-[#6e6e73] truncate">
-                  {tRoleName(locale, user.role)}
-                  {effectiveIsPlatformAdmin ? ` · ${t(locale, 'superAdminBadge')}` : ''}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => void logout()}
-                className="px-2.5 py-1 text-[11.5px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] bg-[#f5f5f7] rounded-full shrink-0"
-              >
-                {t(locale, 'signOut')}
-              </button>
-            </div>
-          )}
+      {/* Bottom Utility + User Profile Menu */}
+      <div className={`border-t border-[#d2d2d7]/60 ${isCompact ? 'p-2 space-y-1.5' : 'p-3 space-y-1.5'}`}>
+        <div className="space-y-0.5">
+          {footerNavItems.map((item) => renderNavRow(item, isCompact))}
         </div>
-      )}
+
+        {user && (
+          <div className="relative pt-1.5 border-t border-[#d2d2d7]/40">
+            <button
+              type="button"
+              onClick={() => {
+                setSwitcherOpen(false);
+                setUserMenuOpen((prev) => !prev);
+              }}
+              aria-expanded={userMenuOpen}
+              aria-haspopup="menu"
+              title={isCompact ? `${user.fullName} · ${tRoleName(locale, user.role)}` : undefined}
+              className={
+                isCompact
+                  ? 'w-10 h-10 mx-auto rounded-[10px] flex items-center justify-center hover:bg-[#f5f5f7] transition-colors'
+                  : 'w-full flex items-center justify-between gap-2.5 px-2 py-1.5 rounded-[10px] hover:bg-[#f5f5f7] transition-colors text-start'
+              }
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-7 h-7 rounded-full bg-[#f5f5f7] border border-[#d2d2d7]/80 flex items-center justify-center text-[11.5px] font-semibold text-[#1d1d1f] shrink-0">
+                  {userMonogram}
+                </div>
+                {!isCompact && (
+                  <div className="min-w-0">
+                    <div className="text-[12.5px] font-medium text-[#1d1d1f] truncate leading-tight">
+                      {user.fullName}
+                    </div>
+                    <div className="text-[11px] text-[#86868b] truncate leading-tight mt-0.5">
+                      {tRoleName(locale, user.role)}
+                      {effectiveIsPlatformAdmin ? ` · ${t(locale, 'superAdminBadge')}` : ''}
+                    </div>
+                  </div>
+                )}
+              </div>
+              {!isCompact && (
+                <ChevronsUpDown className="h-3.5 w-3.5 text-[#86868b] shrink-0" />
+              )}
+            </button>
+
+            {userMenuOpen && (
+              <div
+                role="menu"
+                className={
+                  isCompact
+                    ? 'absolute start-full bottom-0 ms-2.5 w-56 p-1.5 bg-white border border-[#d2d2d7] rounded-[14px] shadow-[0_18px_48px_rgba(0,0,0,0.14)] z-50'
+                    : 'absolute bottom-full start-0 end-0 mb-2 p-1.5 bg-white border border-[#d2d2d7] rounded-[14px] shadow-[0_18px_48px_rgba(0,0,0,0.14)] z-50'
+                }
+              >
+                <div className="px-2.5 py-2 border-b border-[#f5f5f7] mb-1">
+                  <div className="text-[12.5px] font-semibold text-[#1d1d1f] truncate">
+                    {user.fullName}
+                  </div>
+                  <div className="text-[11px] text-[#6e6e73] truncate">
+                    {user.email || tRoleName(locale, user.role)}
+                  </div>
+                </div>
+
+                {showDesktopModeRow && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => handleSelectSection('settings')}
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[9px] text-[12px] text-[#424245] hover:bg-[#f5f5f7] transition-colors text-start mb-0.5"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      {isDesktopLocal ? (
+                        <HardDrive className="h-3.5 w-3.5 text-[#6e6e73] shrink-0" />
+                      ) : (
+                        <Cloud className="h-3.5 w-3.5 text-[#0071e3] shrink-0" />
+                      )}
+                      <span className="truncate">
+                        {isDesktopLocal
+                          ? isFa
+                            ? 'دسکتاپ آفلاین'
+                            : 'Desktop Offline'
+                          : isFa
+                            ? 'دسکتاپ آنلاین (پرو)'
+                            : 'Desktop Online (Pro)'}
+                      </span>
+                    </span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setUserMenuOpen(false);
+                    void logout();
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[9px] text-[12.5px] text-rose-600 hover:bg-rose-50 transition-colors text-start"
+                >
+                  <LogOut className="h-3.5 w-3.5 shrink-0" />
+                  <span>{t(locale, 'signOut')}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 
@@ -640,7 +618,7 @@ export function Sidebar({
     <div ref={sidebarRef} className="shrink-0">
       <aside
         className={`hidden lg:block shrink-0 h-screen sticky top-0 z-40 transition-[width] duration-150 ${
-          collapsed ? 'w-[72px]' : 'w-64'
+          collapsed ? 'w-[68px]' : 'w-60'
         }`}
       >
         {renderSidebarContent(collapsed)}
@@ -648,7 +626,7 @@ export function Sidebar({
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-72 max-w-[85vw] h-full">{renderSidebarContent(false)}</div>
+          <div className="w-64 max-w-[85vw] h-full">{renderSidebarContent(false)}</div>
           <button
             type="button"
             aria-label={t(locale, 'close')}

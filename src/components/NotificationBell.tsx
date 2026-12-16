@@ -204,7 +204,10 @@ export function NotificationBell({ onNavigate }: NotificationBellProps) {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label={t(locale, 'notifBellLabel')}
-        className={`relative h-9 px-2.5 flex items-center justify-center gap-1.5 rounded-full border transition-colors ${
+        title={t(locale, 'notifTitle')}
+        className={`relative h-9 flex items-center justify-center gap-1.5 rounded-full border transition-colors shrink-0 ${
+          unreadNotificationCount > 0 ? 'px-2.5' : 'w-9'
+        } ${
           open
             ? 'bg-[#1d1d1f] text-white border-[#1d1d1f]'
             : 'bg-[#f5f5f7] text-[#424245] border-[#d2d2d7]/80 hover:border-[#86868b] hover:text-[#1d1d1f]'
