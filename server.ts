@@ -328,8 +328,13 @@ async function startServer() {
         next();
         return;
       }
+      if (req.path.startsWith('/assets/')) {
+        res.status(404).type('text/plain').send('Asset not found.');
+        return;
+      }
       const indexFile = path.join(distDir, 'index.html');
       if (fs.existsSync(indexFile)) {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         try {
           const baseHtml = fs.readFileSync(indexFile, 'utf-8');
           const html = await tryInjectStorefrontSeo(req, baseHtml);

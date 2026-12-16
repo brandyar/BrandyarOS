@@ -34,18 +34,40 @@ import { canAccessNavSection } from './lib/permissions';
 import { WorkspaceProvider, useWorkspace } from './store/useWorkspaceStore';
 import type { ModuleId, NavSection } from './types/os';
 
+function triggerGuardedChunkReload() {
+  try {
+    const key = 'brandyar_vite_preload_reloaded';
+    const last = Number(window.sessionStorage.getItem(key) ?? '0');
+    if (Date.now() - last > 10_000) {
+      window.sessionStorage.setItem(key, String(Date.now()));
+      window.location.reload();
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function lazyWithRetry<T extends React.ComponentType<any>>(
   factory: () => Promise<{ default: T }>,
 ) {
+  const loadValidated = async (): Promise<{ default: T }> => {
+    const mod = await factory();
+    if (!mod || !mod.default) {
+      throw new Error('Failed to load page module.');
+    }
+    return mod;
+  };
+
   return lazy(async () => {
     try {
-      return await factory();
+      return await loadValidated();
     } catch (firstError) {
       await new Promise((r) => setTimeout(r, 350));
       try {
-        return await factory();
-      } catch {
-        throw firstError;
+        return await loadValidated();
+      } catch (secondError) {
+        triggerGuardedChunkReload();
+        throw secondError instanceof Error ? secondError : firstError;
       }
     }
   });

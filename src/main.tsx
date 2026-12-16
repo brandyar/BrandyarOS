@@ -3,20 +3,8 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 
-// Recover automatically if Vite dev server invalidates an optimized dependency chunk
-window.addEventListener('vite:preloadError', (event) => {
-  event.preventDefault();
-  try {
-    const key = 'brandyar_vite_preload_reloaded';
-    const last = Number(window.sessionStorage.getItem(key) ?? '0');
-    if (Date.now() - last > 10_000) {
-      window.sessionStorage.setItem(key, String(Date.now()));
-      window.location.reload();
-    }
-  } catch {
-    window.location.reload();
-  }
-});
+// Dynamic import retries and loop-guarded reloads are handled in App's lazyWithRetry
+// so Vite preload errors always reject cleanly instead of resolving to undefined.
 
 interface ErrorBoundaryState {
   hasError: boolean;
