@@ -170,7 +170,7 @@ fn validate_safe_initial_path(raw: Option<String>) -> Result<String, String> {
         return Ok(String::new());
     };
     let trimmed = val.trim();
-    if trimmed.isEmpty() || trimmed == "/" {
+    if trimmed.is_empty() || trimmed == "/" {
         return Ok(String::new());
     }
     if trimmed.len() > 512
