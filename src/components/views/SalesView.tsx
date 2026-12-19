@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Download, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { CalendarClock, Download, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { usePaginatedQuery } from '../../hooks/usePaginatedQuery';
 import { usePersistedViewMode } from '../../hooks/usePersistedViewMode';
 import {
@@ -19,6 +19,7 @@ import type {
   Party,
   SalesOrder,
 } from '../../types/os';
+import { QuickTaskModal, type QuickTaskTarget } from '../QuickTaskModal';
 import { PaginationBar } from '../ui/PaginationBar';
 import { SearchableSelect } from '../ui/SearchableSelect';
 import { ViewModeSwitcher } from '../ui/ViewModeSwitcher';
@@ -74,6 +75,30 @@ export function SalesView({
   const [returnTargetOrder, setReturnTargetOrder] = useState<SalesOrder | null>(null);
   const [returnReason, setReturnReason] = useState('');
   const [returningBusy, setReturningBusy] = useState(false);
+  const [quickTaskTarget, setQuickTaskTarget] = useState<QuickTaskTarget | null>(null);
+
+  const openTasksByOrderId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const wt of state.workspaceTasks ?? []) {
+      if (wt.entityType === 'order' && wt.entityId && wt.status !== 'done') {
+        map.set(wt.entityId, (map.get(wt.entityId) ?? 0) + 1);
+      }
+    }
+    return map;
+  }, [state.workspaceTasks]);
+
+  const openOrderQuickTask = (order: SalesOrder, partyName?: string) => {
+    setQuickTaskTarget({
+      entityType: 'order',
+      entityId: order.id,
+      entityLabel: partyName ? `${order.number} · ${partyName}` : order.number,
+      defaultTitle:
+        locale === 'fa'
+          ? `پیگیری سفارش ${order.number}`
+          : `Follow up on order ${order.number}`,
+      defaultTaskType: 'followup',
+    });
+  };
 
   const ordersQuery = usePaginatedQuery<SalesOrder>({
     resource: 'orders',
@@ -562,6 +587,29 @@ export function SalesView({
                       </div>
 
                       <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openOrderQuickTask(
+                              order,
+                              party ? pickText(party.name, locale) : undefined,
+                            )
+                          }
+                          title={
+                            locale === 'fa'
+                              ? 'ثبت پیگیری یا وظیفه برای این سفارش'
+                              : 'Schedule follow-up task for this order'
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11.5px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e5e5ea] rounded-full transition-colors"
+                        >
+                          <CalendarClock className="w-3.5 h-3.5 text-[#0071e3]" />
+                          <span>{locale === 'fa' ? 'پیگیری' : 'Task'}</span>
+                          {(openTasksByOrderId.get(order.id) ?? 0) > 0 && (
+                            <span className="px-1.5 rounded-full bg-[#0071e3] text-white text-[10px] tabular-nums">
+                              {openTasksByOrderId.get(order.id)}
+                            </span>
+                          )}
+                        </button>
                         {order.status === 'draft' && canConfirm && (
                           <button
                             type="button"
@@ -748,6 +796,29 @@ export function SalesView({
                     </td>
                     <td className={`${isCompact ? 'px-4 py-2' : 'px-6 py-4'} align-top text-end whitespace-nowrap`}>
                       <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openOrderQuickTask(
+                              order,
+                              party ? pickText(party.name, locale) : undefined,
+                            )
+                          }
+                          title={
+                            locale === 'fa'
+                              ? 'ثبت پیگیری یا وظیفه برای این سفارش'
+                              : 'Schedule follow-up task for this order'
+                          }
+                          className={`inline-flex items-center gap-1 ${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e5e5ea] rounded-full transition-colors`}
+                        >
+                          <CalendarClock className="w-3.5 h-3.5 text-[#0071e3]" />
+                          {!isCompact && <span>{locale === 'fa' ? 'پیگیری' : 'Task'}</span>}
+                          {(openTasksByOrderId.get(order.id) ?? 0) > 0 && (
+                            <span className="px-1.5 rounded-full bg-[#0071e3] text-white text-[10px] tabular-nums">
+                              {openTasksByOrderId.get(order.id)}
+                            </span>
+                          )}
+                        </button>
                         {order.status === 'draft' && canConfirm && (
                           <button
                             type="button"
@@ -1199,6 +1270,10 @@ export function SalesView({
           </form>
         </div>
       )}
+      <QuickTaskModal
+        target={quickTaskTarget}
+        onClose={() => setQuickTaskTarget(null)}
+      />
     </div>
   );
 }

@@ -75,7 +75,7 @@ export function isDatabaseConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.trim().length > 0);
 }
 
-const DESKTOP_SCHEMA_BACKUP_TAG = '2026.12.v2-flow-and-sync';
+const DESKTOP_SCHEMA_BACKUP_TAG = '2026.12.v3-central-tasks';
 
 function backupExistingPgliteBeforeUpgrade(dataDir: string): void {
   try {

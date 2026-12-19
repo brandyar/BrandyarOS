@@ -112,6 +112,8 @@ import type {
   TextDirection,
   WorkspaceFile,
   WorkspaceRole,
+  WorkspaceTaskEntityType,
+  WorkspaceTaskType,
   WorkspaceUiConfig,
 } from '../types/os';
 
@@ -787,6 +789,39 @@ interface WorkspaceContextValue {
     notes?: string;
     markPaidImmediately?: boolean;
   }) => Promise<boolean>;
+  createWorkspaceTask: (input: {
+    title: string;
+    description?: string;
+    taskType?: WorkspaceTaskType;
+    priority?: TaskPriority;
+    entityType?: WorkspaceTaskEntityType;
+    entityId?: string | null;
+    assigneeUserId?: string | null;
+    dueAt?: string | null;
+  }) => Promise<boolean>;
+  updateWorkspaceTask: (
+    taskId: string,
+    patch: {
+      title?: string;
+      description?: string | null;
+      taskType?: WorkspaceTaskType;
+      status?: TaskStatus;
+      priority?: TaskPriority;
+      assigneeUserId?: string | null;
+      dueAt?: string | null;
+      outcomeNote?: string | null;
+    },
+  ) => Promise<boolean>;
+  completeWorkspaceTask: (
+    taskId: string,
+    input?: {
+      outcomeNote?: string;
+      nextFollowUpDueAt?: string | null;
+      nextFollowUpTitle?: string;
+      nextFollowUpType?: WorkspaceTaskType;
+    },
+  ) => Promise<boolean>;
+  deleteWorkspaceTask: (taskId: string) => Promise<boolean>;
   updateQuoteStatus: (
     quoteId: string,
     status: Exclude<QuoteStatus, 'converted'>,
@@ -2577,6 +2612,51 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     return runMutation('/api/workspace/finance/invoices', 'POST', input);
   };
 
+  const createWorkspaceTask = (input: {
+    title: string;
+    description?: string;
+    taskType?: WorkspaceTaskType;
+    priority?: TaskPriority;
+    entityType?: WorkspaceTaskEntityType;
+    entityId?: string | null;
+    assigneeUserId?: string | null;
+    dueAt?: string | null;
+  }) => {
+    return runMutation('/api/workspace/tasks', 'POST', input);
+  };
+
+  const updateWorkspaceTask = (
+    taskId: string,
+    patch: {
+      title?: string;
+      description?: string | null;
+      taskType?: WorkspaceTaskType;
+      status?: TaskStatus;
+      priority?: TaskPriority;
+      assigneeUserId?: string | null;
+      dueAt?: string | null;
+      outcomeNote?: string | null;
+    },
+  ) => {
+    return runMutation(`/api/workspace/tasks/${taskId}`, 'PATCH', patch);
+  };
+
+  const completeWorkspaceTask = (
+    taskId: string,
+    input: {
+      outcomeNote?: string;
+      nextFollowUpDueAt?: string | null;
+      nextFollowUpTitle?: string;
+      nextFollowUpType?: WorkspaceTaskType;
+    } = {},
+  ) => {
+    return runMutation(`/api/workspace/tasks/${taskId}/complete`, 'POST', input);
+  };
+
+  const deleteWorkspaceTask = (taskId: string) => {
+    return runMutation(`/api/workspace/tasks/${taskId}`, 'DELETE');
+  };
+
   const updateQuoteStatus = (
     quoteId: string,
     status: Exclude<QuoteStatus, 'converted'>,
@@ -3666,6 +3746,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         exportCsvResource,
         importCsvResource,
         createManualInvoice,
+        createWorkspaceTask,
+        updateWorkspaceTask,
+        completeWorkspaceTask,
+        deleteWorkspaceTask,
       }}
     >
       {children}

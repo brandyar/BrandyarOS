@@ -5,6 +5,7 @@ import { db } from '../db/index.ts';
 import {
   employees,
   hrCustomRoles,
+  hrDepartments,
   memberships,
   sessions,
   users,
@@ -21,7 +22,7 @@ import {
 } from './rbac.ts';
 import { getSessionSecret } from './sessionSecret.ts';
 import { isDesktopEdition } from './edition.ts';
-import type { DataVisibilityScope } from '../types/os.ts';
+import type { BilingualText, DataVisibilityScope } from '../types/os.ts';
 
 const SESSION_TTL_DAYS = 30;
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * SESSION_TTL_DAYS; // 30 days sliding window
@@ -203,6 +204,9 @@ export async function resolveEffectiveWorkspaceDataScope(
   if (membershipDataScope === 'own') {
     return 'own';
   }
+  if (membershipDataScope === 'department') {
+    return 'department';
+  }
   try {
     const normalizedEmail = userEmail.trim().toLowerCase();
     const [emp] = await db
@@ -233,11 +237,113 @@ export async function resolveEffectiveWorkspaceDataScope(
       if (customRole?.dataScope === 'own') {
         return 'own';
       }
+      if (customRole?.dataScope === 'department') {
+        return 'department';
+      }
     }
   } catch {
     // Fallback to 'all' if table/column not yet migrated
   }
   return 'all';
+}
+
+export interface WorkspaceDepartmentContext {
+  departmentId: string | null;
+  departmentName: BilingualText | null;
+  departmentUserIds: string[];
+  isDepartmentManager: boolean;
+}
+
+export async function resolveWorkspaceDepartmentContext(
+  workspaceId: string,
+  userId: string,
+  userEmail: string,
+): Promise<WorkspaceDepartmentContext> {
+  const fallback: WorkspaceDepartmentContext = {
+    departmentId: null,
+    departmentName: null,
+    departmentUserIds: [userId],
+    isDepartmentManager: false,
+  };
+  try {
+    const normalizedEmail = userEmail.trim().toLowerCase();
+    const [empRows, deptRows, memberRows] = await Promise.all([
+      db
+        .select({
+          id: employees.id,
+          email: employees.email,
+          departmentId: employees.departmentId,
+        })
+        .from(employees)
+        .where(eq(employees.workspaceId, workspaceId)),
+      db
+        .select({
+          id: hrDepartments.id,
+          nameFa: hrDepartments.nameFa,
+          nameEn: hrDepartments.nameEn,
+          managerEmployeeId: hrDepartments.managerEmployeeId,
+        })
+        .from(hrDepartments)
+        .where(eq(hrDepartments.workspaceId, workspaceId)),
+      db
+        .select({
+          userId: memberships.userId,
+          email: users.email,
+        })
+        .from(memberships)
+        .innerJoin(users, eq(memberships.userId, users.id))
+        .where(
+          and(
+            eq(memberships.workspaceId, workspaceId),
+            eq(memberships.status, 'active'),
+            eq(users.status, 'active'),
+          ),
+        ),
+    ]);
+
+    const myEmp = empRows.find(
+      (e) => e.email.trim().toLowerCase() === normalizedEmail,
+    );
+    if (!myEmp) return fallback;
+
+    const managedDepts = deptRows.filter((d) => d.managerEmployeeId === myEmp.id);
+    const relevantDeptIds = new Set<string>();
+    if (myEmp.departmentId) relevantDeptIds.add(myEmp.departmentId);
+    for (const d of managedDepts) relevantDeptIds.add(d.id);
+
+    if (relevantDeptIds.size === 0) {
+      return fallback;
+    }
+
+    const primaryDept =
+      managedDepts[0] ??
+      deptRows.find((d) => d.id === myEmp.departmentId) ??
+      null;
+
+    const memberIdByEmail = new Map<string, string>();
+    for (const m of memberRows) {
+      memberIdByEmail.set(m.email.trim().toLowerCase(), m.userId);
+    }
+
+    const allowedUserIds = new Set<string>([userId]);
+    for (const e of empRows) {
+      if (e.departmentId && relevantDeptIds.has(e.departmentId)) {
+        const uid = memberIdByEmail.get(e.email.trim().toLowerCase());
+        if (uid) allowedUserIds.add(uid);
+      }
+    }
+
+    return {
+      departmentId: primaryDept?.id ?? myEmp.departmentId ?? null,
+      departmentName: primaryDept
+        ? { fa: primaryDept.nameFa, en: primaryDept.nameEn }
+        : null,
+      departmentUserIds: Array.from(allowedUserIds),
+      isDepartmentManager: managedDepts.length > 0,
+    };
+  } catch {
+    return fallback;
+  }
 }
 
 function getSigningKey(): string {
@@ -386,6 +492,10 @@ export interface AuthContext {
   role: WorkspaceRole;
   permissions: PermissionKey[];
   dataScope: DataVisibilityScope;
+  departmentId: string | null;
+  departmentName: BilingualText | null;
+  departmentUserIds: string[];
+  isDepartmentManager: boolean;
   rawToken: string;
   deviceId: string | null;
 }
@@ -525,7 +635,7 @@ export async function requireAuth(
     }
 
     const role = activeMembership.role as WorkspaceRole;
-    const [permissions, dataScope] = await Promise.all([
+    const [permissions, dataScope, deptCtx] = await Promise.all([
       resolveEffectiveWorkspacePermissions(
         activeMembership.workspaceId,
         sess.email,
@@ -536,6 +646,11 @@ export async function requireAuth(
         sess.email,
         role,
         activeMembership.dataScope,
+      ),
+      resolveWorkspaceDepartmentContext(
+        activeMembership.workspaceId,
+        sess.userId,
+        sess.email,
       ),
     ]);
 
@@ -550,6 +665,10 @@ export async function requireAuth(
       role,
       permissions,
       dataScope,
+      departmentId: deptCtx.departmentId,
+      departmentName: deptCtx.departmentName,
+      departmentUserIds: deptCtx.departmentUserIds,
+      isDepartmentManager: deptCtx.isDepartmentManager,
       rawToken,
       deviceId: sess.deviceId ?? null,
     };
@@ -571,8 +690,16 @@ export async function requireAuth(
         ) {
           const activePerms = req.auth?.permissions ?? permissions;
           const activeScope = req.auth
-            ? { userId: req.auth.userId, dataScope: req.auth.dataScope }
-            : { userId: sess.userId, dataScope };
+            ? {
+                userId: req.auth.userId,
+                dataScope: req.auth.dataScope,
+                departmentUserIds: req.auth.departmentUserIds,
+              }
+            : {
+                userId: sess.userId,
+                dataScope,
+                departmentUserIds: deptCtx.departmentUserIds,
+              };
           return originalJson({
             ...(body as Record<string, unknown>),
             state: redactWorkspaceStateForAuth(candidate, activePerms, activeScope),

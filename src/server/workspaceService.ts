@@ -69,6 +69,7 @@ import {
   workflowRuns,
   workspaceModules,
   workspaces,
+  workspaceTasks,
   workspaceUiConfig,
 } from '../db/schema.ts';
 import {
@@ -119,6 +120,8 @@ import type {
   TeamOwnerSummary,
   VendorBillStatus,
   WorkspaceRole,
+  WorkspaceTaskEntityType,
+  WorkspaceTaskType,
   WorkspaceUiConfig,
 } from '../types/os.ts';
 import type { AuthContext } from './auth.ts';
@@ -271,6 +274,7 @@ export async function seedWorkspaceData(
       }
     } else {
       // Wipe workspace domain tables cleanly in FK-safe order before re-seeding or starting clean
+      await tx.delete(workspaceTasks).where(eq(workspaceTasks.workspaceId, workspaceId));
       await tx.delete(contractMilestones).where(eq(contractMilestones.workspaceId, workspaceId));
       await tx.delete(contracts).where(eq(contracts.workspaceId, workspaceId));
       await tx.delete(vendorBillPayments).where(eq(vendorBillPayments.workspaceId, workspaceId));
@@ -1202,6 +1206,8 @@ export async function getWorkspaceState(
     leadFormRows,
     wsMemberAccessRows,
     wsPendingInviteRows,
+    wsTaskRows,
+    wsContractLabelRows,
   ] = await Promise.all([
     db.select().from(workspaces).where(eq(workspaces.id, workspaceId)).limit(1),
     db
@@ -1471,6 +1477,19 @@ export async function getWorkspaceState(
         ),
       )
       .orderBy(desc(invitations.createdAt)),
+    db
+      .select()
+      .from(workspaceTasks)
+      .where(eq(workspaceTasks.workspaceId, workspaceId))
+      .orderBy(asc(workspaceTasks.dueAt), desc(workspaceTasks.createdAt)),
+    db
+      .select({
+        id: contracts.id,
+        number: contracts.number,
+        title: contracts.title,
+      })
+      .from(contracts)
+      .where(eq(contracts.workspaceId, workspaceId)),
   ]);
 
   const ws = wsRows[0];
@@ -1733,11 +1752,22 @@ export async function getWorkspaceState(
     (ws.countryPack === 'pack-ir-essentials' ? 'IR' : 'US');
   const wsCountryProfile = getCountryProfile(resolvedWsCountryCode);
 
+  const deptById = new Map(
+    deptRows.map((d) => [d.id, { fa: d.nameFa, en: d.nameEn }]),
+  );
+  const empDeptByEmail = new Map<string, string>();
+  for (const emp of empRowsInitial) {
+    if (emp.departmentId) {
+      empDeptByEmail.set(emp.email.trim().toLowerCase(), emp.departmentId);
+    }
+  }
+
   const userNameById = new Map<string, string>();
   const teamOwners: TeamOwnerSummary[] = [];
   for (const m of wsMemberAccessRows) {
     userNameById.set(m.userId, m.fullName);
     if (m.status === 'active' && m.userStatus === 'active') {
+      const deptId = empDeptByEmail.get(m.email.trim().toLowerCase());
       teamOwners.push({
         userId: m.userId,
         fullName: m.fullName,
@@ -1747,6 +1777,8 @@ export async function getWorkspaceState(
           m.role === 'owner' || m.role === 'admin'
             ? 'all'
             : normalizeDataScope(m.dataScope),
+        departmentId: deptId,
+        departmentName: deptId ? deptById.get(deptId) : undefined,
       });
     }
   }
@@ -2505,6 +2537,45 @@ export async function getWorkspaceState(
       submissionsCount: lf.submissionsCount,
       createdAt: lf.createdAt.toISOString(),
     })),
+    workspaceTasks: (() => {
+      const contractLabelMap = new Map(
+        wsContractLabelRows.map((c) => [c.id, `${c.number} · ${c.title}`]),
+      );
+      const invoiceLabelMap = new Map(invoiceRows.map((i) => [i.id, i.number]));
+      const orderLabelMap = new Map(orderRows.map((o) => [o.id, o.number]));
+      return wsTaskRows.map((wt) => {
+        let entityLabel: string | undefined;
+        if (wt.entityType === 'contract' && wt.entityId) {
+          entityLabel = contractLabelMap.get(wt.entityId);
+        } else if (wt.entityType === 'invoice' && wt.entityId) {
+          entityLabel = invoiceLabelMap.get(wt.entityId);
+        } else if (wt.entityType === 'order' && wt.entityId) {
+          entityLabel = orderLabelMap.get(wt.entityId);
+        }
+        return {
+          id: wt.id,
+          title: wt.title,
+          description: wt.description ?? undefined,
+          taskType: (wt.taskType || 'todo') as WorkspaceTaskType,
+          status: (wt.status || 'todo') as TaskStatus,
+          priority: (wt.priority || 'medium') as TaskPriority,
+          entityType: (wt.entityType || 'general') as WorkspaceTaskEntityType,
+          entityId: wt.entityId ?? undefined,
+          entityLabel,
+          assigneeUserId: wt.assigneeUserId ?? undefined,
+          assigneeName:
+            (wt.assigneeUserId ? userNameById.get(wt.assigneeUserId) : undefined) ??
+            wt.assigneeName ??
+            undefined,
+          createdByUserId: wt.createdByUserId ?? undefined,
+          dueAt: wt.dueAt ? wt.dueAt.toISOString() : undefined,
+          completedAt: wt.completedAt ? wt.completedAt.toISOString() : undefined,
+          outcomeNote: wt.outcomeNote ?? undefined,
+          createdAt: wt.createdAt.toISOString(),
+          updatedAt: wt.updatedAt.toISOString(),
+        };
+      });
+    })(),
     teamOwners,
   };
 }

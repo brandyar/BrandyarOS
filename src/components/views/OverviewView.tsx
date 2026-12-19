@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
+  Calendar as CalendarIcon,
+  Check,
   CheckCircle2,
+  CheckSquare,
   CreditCard,
   FileText,
   Package,
@@ -15,6 +18,7 @@ import {
   type TreasuryCheckItem,
 } from '../../lib/api';
 import { formatDate, formatMoney, formatNumber, pickText } from '../../lib/format';
+import { getTodayIsoDate } from '../../lib/jalali';
 import { t } from '../../lib/i18n';
 import { GlobalOnboardingWizard } from '../GlobalOnboardingWizard';
 import { useWorkspace } from '../../store/useWorkspaceStore';
@@ -34,8 +38,15 @@ export function OverviewView({
   onNavigateSubTab,
   onOpenNewOrder,
 }: OverviewViewProps) {
-  const { state, authToken, hasPermission, isModuleEnabled, confirmOrder } =
-    useWorkspace();
+  const {
+    state,
+    user,
+    authToken,
+    hasPermission,
+    isModuleEnabled,
+    confirmOrder,
+    completeWorkspaceTask,
+  } = useWorkspace();
   const { locale, calendar, currency } = state.config;
   const isFa = locale === 'fa';
   const [heroImgFailed, setHeroImgFailed] = useState(false);
@@ -189,10 +200,29 @@ export function OverviewView({
       });
   }, [state.deals]);
 
+  const todayIso = useMemo(() => getTodayIsoDate(), []);
+
+  const urgentTasks = useMemo(() => {
+    return (state.workspaceTasks ?? [])
+      .filter((wt) => {
+        if (wt.status === 'done') return false;
+        if (!wt.dueAt) return false;
+        if (user) {
+          const assignedToMe = wt.assigneeUserId
+            ? wt.assigneeUserId === user.id
+            : wt.createdByUserId === user.id;
+          if (!assignedToMe) return false;
+        }
+        return wt.dueAt.slice(0, 10) <= todayIso;
+      })
+      .sort((a, b) => (a.dueAt ?? '').localeCompare(b.dueAt ?? ''));
+  }, [state.workspaceTasks, todayIso, user]);
+
   const showTodayActionCenter =
-    canReadFinance || canReadInventory || canReadCrm;
+    true || canReadFinance || canReadInventory || canReadCrm;
 
   const totalActionItems =
+    urgentTasks.length +
     (canReadFinance ? urgentInvoices.length + dueChecks.length : 0) +
     (canReadInventory ? lowStockCount : 0) +
     (canReadCrm ? openDeals.length : 0);
@@ -439,6 +469,110 @@ export function OverviewView({
                 </span>
               )}
             </div>
+          </div>
+
+          {/* Compact Tasks & Calendar Strip (keeps dashboard calm & minimal) */}
+          <div className="px-6 py-4 bg-white border-b border-[#e5e5ea] space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <CheckSquare className="w-4 h-4 text-[#0071e3] shrink-0" />
+                <span className="text-[13.5px] font-semibold text-[#1d1d1f]">
+                  {isFa ? 'وظایف و پیگیری‌های امروز' : "Today's Tasks & Follow-ups"}
+                </span>
+                <span className="text-[12px] text-[#86868b] tabular-nums">
+                  ({formatNumber(urgentTasks.length, locale)})
+                </span>
+              </div>
+              <div className="flex items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => goSection('tasks', 'calendar')}
+                  className="text-[12px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] inline-flex items-center gap-1 transition-colors"
+                >
+                  <CalendarIcon className="w-3.5 h-3.5" />
+                  <span>{isFa ? 'تقویم' : 'Calendar'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => goSection('tasks', 'list')}
+                  className="text-[12px] font-medium text-[#0066cc] hover:underline inline-flex items-center gap-0.5"
+                >
+                  <span>{t(locale, 'viewAll')}</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {urgentTasks.length === 0 ? (
+              <div className="flex items-center gap-2 text-[12.5px] text-emerald-700">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>
+                  {isFa
+                    ? 'هیچ وظیفه یا پیگیری عقب‌افتاده یا امروزی باقی نمانده است.'
+                    : 'No overdue or due-today tasks remaining.'}
+                </span>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                {urgentTasks.slice(0, 4).map((wt) => {
+                  const isOverdue = Boolean(
+                    wt.dueAt && wt.dueAt.slice(0, 10) < todayIso,
+                  );
+                  const linkedParty =
+                    wt.entityType === 'party' && wt.entityId
+                      ? partyById.get(wt.entityId)
+                      : undefined;
+                  return (
+                    <div
+                      key={wt.id}
+                      className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-[12px] bg-[#fbfbfd] border border-[#e5e5ea]/80 hover:border-[#d2d2d7] transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => void completeWorkspaceTask(wt.id, {})}
+                          title={isFa ? 'تکمیل وظیفه' : 'Complete task'}
+                          className="w-4 h-4 rounded-full border border-[#c7c7cc] hover:border-[#0071e3] flex items-center justify-center shrink-0 text-transparent hover:text-[#0071e3] transition-colors"
+                        >
+                          <Check className="w-2.5 h-2.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => goSection('tasks', 'list')}
+                          className="min-w-0 text-start"
+                        >
+                          <div className="text-[13px] font-medium text-[#1d1d1f] truncate">
+                            {wt.title}
+                          </div>
+                          {linkedParty && (
+                            <div className="text-[11px] text-[#6e6e73] truncate">
+                              {pickText(linkedParty.name, locale)}
+                            </div>
+                          )}
+                        </button>
+                      </div>
+                      {wt.dueAt && (
+                        <span
+                          className={`text-[11px] tabular-nums shrink-0 ${
+                            isOverdue
+                              ? 'text-rose-600 font-medium'
+                              : 'text-[#0071e3] font-medium'
+                          }`}
+                        >
+                          {isOverdue
+                            ? isFa
+                              ? 'معوق'
+                              : 'Overdue'
+                            : isFa
+                              ? 'امروز'
+                              : 'Today'}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:grid-flow-row gap-px bg-[#e5e5ea]">

@@ -184,7 +184,13 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
     setCustomRoleName(pickText(role.name, locale));
     setCustomRoleDesc(role.description ?? '');
     setCustomRolePerms(role.permissions);
-    setCustomRoleDataScope(role.dataScope === 'own' ? 'own' : 'all');
+    setCustomRoleDataScope(
+      role.dataScope === 'own'
+        ? 'own'
+        : role.dataScope === 'department'
+          ? 'department'
+          : 'all',
+    );
     setRoleModalOpen(true);
   };
 
@@ -1002,7 +1008,10 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       className="sm:col-span-3 px-3.5 py-2.5 text-[13px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors disabled:opacity-60"
                     >
                       <option value="all">
-                        {locale === 'fa' ? 'همه اطلاعات تیم' : 'All team records'}
+                        {locale === 'fa' ? 'کل سازمان' : 'All workspace'}
+                      </option>
+                      <option value="department">
+                        {locale === 'fa' ? 'دپارتمان خودش' : 'Own department'}
                       </option>
                       <option value="own">
                         {locale === 'fa' ? 'فقط اطلاعات خودش' : 'Own records only'}
@@ -1113,7 +1122,10 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                           className="px-3.5 py-1.5 text-[12.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
                         >
                           <option value="all">
-                            {locale === 'fa' ? 'همه اطلاعات تیم' : 'All team records'}
+                            {locale === 'fa' ? 'کل سازمان' : 'All workspace'}
+                          </option>
+                          <option value="department">
+                            {locale === 'fa' ? 'دپارتمان خودش' : 'Own department'}
                           </option>
                           <option value="own">
                             {locale === 'fa' ? 'فقط اطلاعات خودش' : 'Own records only'}
@@ -1455,11 +1467,16 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                           : m.dataScope === 'own' ||
                               m.hrEmployee?.customRoleDataScope === 'own'
                             ? 'own'
-                            : 'all');
+                            : m.dataScope === 'department' ||
+                                m.hrEmployee?.customRoleDataScope === 'department'
+                              ? 'department'
+                              : 'all');
                       const restrictedByCustomRole =
                         !isPrivilegedRole &&
-                        m.dataScope !== 'own' &&
-                        m.hrEmployee?.customRoleDataScope === 'own';
+                        ((m.dataScope !== 'own' &&
+                          m.hrEmployee?.customRoleDataScope === 'own') ||
+                          (m.dataScope === 'all' &&
+                            m.hrEmployee?.customRoleDataScope === 'department'));
                       return (
                         <tr key={m.membershipId} className="hover:bg-[#f5f5f7]/60">
                           <td className="px-6 py-3.5">
@@ -1504,12 +1521,18 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                           <td className="px-4 py-3.5">
                             {isPrivilegedRole ? (
                               <span className="text-[12px] text-[#6e6e73]">
-                                {locale === 'fa' ? 'همه اطلاعات تیم' : 'All team data'}
+                                {locale === 'fa' ? 'کل سازمان' : 'All workspace'}
                               </span>
                             ) : canEditRow ? (
                               <div className="space-y-1">
                                 <select
-                                  value={m.dataScope === 'own' ? 'own' : 'all'}
+                                  value={
+                                    m.dataScope === 'own'
+                                      ? 'own'
+                                      : m.dataScope === 'department'
+                                        ? 'department'
+                                        : 'all'
+                                  }
                                   onChange={(e) =>
                                     void handleDataScopeChange(
                                       m.membershipId,
@@ -1520,8 +1543,13 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                                 >
                                   <option value="all">
                                     {locale === 'fa'
-                                      ? 'همه اطلاعات تیم'
-                                      : 'All team data'}
+                                      ? 'کل سازمان'
+                                      : 'All workspace'}
+                                  </option>
+                                  <option value="department">
+                                    {locale === 'fa'
+                                      ? 'دپارتمان خودش'
+                                      : 'Own department'}
                                   </option>
                                   <option value="own">
                                     {locale === 'fa'
@@ -1531,9 +1559,13 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                                 </select>
                                 {restrictedByCustomRole && (
                                   <div className="text-[11px] text-amber-700">
-                                    {locale === 'fa'
-                                      ? 'محدود به خودش (از نقش سفارشی)'
-                                      : 'Own-only via custom role'}
+                                    {m.hrEmployee?.customRoleDataScope === 'department'
+                                      ? locale === 'fa'
+                                        ? 'محدود به دپارتمان (از نقش سفارشی)'
+                                        : 'Department-only via custom role'
+                                      : locale === 'fa'
+                                        ? 'محدود به خودش (از نقش سفارشی)'
+                                        : 'Own-only via custom role'}
                                   </div>
                                 )}
                               </div>
@@ -1542,16 +1574,22 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                                 className={`text-[12px] ${
                                   effectiveScope === 'own'
                                     ? 'text-amber-700 font-medium'
-                                    : 'text-[#6e6e73]'
+                                    : effectiveScope === 'department'
+                                      ? 'text-[#0066cc] font-medium'
+                                      : 'text-[#6e6e73]'
                                 }`}
                               >
                                 {effectiveScope === 'own'
                                   ? locale === 'fa'
                                     ? 'فقط اطلاعات خودش'
                                     : 'Own records only'
-                                  : locale === 'fa'
-                                    ? 'همه اطلاعات تیم'
-                                    : 'All team data'}
+                                  : effectiveScope === 'department'
+                                    ? locale === 'fa'
+                                      ? 'دپارتمان خودش'
+                                      : 'Own department'
+                                    : locale === 'fa'
+                                      ? 'کل سازمان'
+                                      : 'All workspace'}
                               </span>
                             )}
                           </td>
@@ -1725,13 +1763,23 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       </div>
                       <div className="text-[12px] text-[#6e6e73] flex flex-wrap items-center gap-2">
                         <span>{tRoleName(locale, inv.role)}</span>
-                        {inv.dataScope === 'own' && (
+                        {(inv.dataScope === 'own' || inv.dataScope === 'department') && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="text-amber-700 font-medium">
-                              {locale === 'fa'
-                                ? 'فقط اطلاعات خودش'
-                                : 'Own records only'}
+                            <span
+                              className={`font-medium ${
+                                inv.dataScope === 'department'
+                                  ? 'text-[#0066cc]'
+                                  : 'text-amber-700'
+                              }`}
+                            >
+                              {inv.dataScope === 'department'
+                                ? locale === 'fa'
+                                  ? 'دپارتمان خودش'
+                                  : 'Own department'
+                                : locale === 'fa'
+                                  ? 'فقط اطلاعات خودش'
+                                  : 'Own records only'}
                             </span>
                           </>
                         )}
@@ -1867,16 +1915,22 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                             className={
                               customRole.dataScope === 'own'
                                 ? 'text-amber-700 font-medium'
-                                : 'text-[#6e6e73]'
+                                : customRole.dataScope === 'department'
+                                  ? 'text-[#0066cc] font-medium'
+                                  : 'text-[#6e6e73]'
                             }
                           >
                             {customRole.dataScope === 'own'
                               ? locale === 'fa'
                                 ? 'فقط اطلاعات خودش'
                                 : 'Own records only'
-                              : locale === 'fa'
-                                ? 'همه اطلاعات تیم'
-                                : 'All team data'}
+                              : customRole.dataScope === 'department'
+                                ? locale === 'fa'
+                                  ? 'دپارتمان خودش'
+                                  : 'Own department'
+                                : locale === 'fa'
+                                  ? 'کل سازمان'
+                                  : 'All workspace'}
                           </span>
                         </div>
                         <span className="text-[#0066cc] font-medium tabular-nums">
@@ -3349,24 +3403,35 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                 <button
                   type="button"
                   onClick={() => setCustomRoleDataScope('all')}
-                  className={`px-3.5 py-1.5 text-[12px] font-medium rounded-full transition-all whitespace-nowrap ${
+                  className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-all whitespace-nowrap ${
                     customRoleDataScope === 'all'
                       ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
                       : 'text-[#6e6e73] hover:text-[#1d1d1f]'
                   }`}
                 >
-                  {locale === 'fa' ? 'همه اطلاعات تیم' : 'All Team Data'}
+                  {locale === 'fa' ? 'کل سازمان' : 'All Workspace'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCustomRoleDataScope('department')}
+                  className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-all whitespace-nowrap ${
+                    customRoleDataScope === 'department'
+                      ? 'bg-white text-[#0066cc] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
+                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                  }`}
+                >
+                  {locale === 'fa' ? 'دپارتمان خودش' : 'Own Department'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setCustomRoleDataScope('own')}
-                  className={`px-3.5 py-1.5 text-[12px] font-medium rounded-full transition-all whitespace-nowrap ${
+                  className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-all whitespace-nowrap ${
                     customRoleDataScope === 'own'
                       ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
                       : 'text-[#6e6e73] hover:text-[#1d1d1f]'
                   }`}
                 >
-                  {locale === 'fa' ? 'فقط اطلاعات خودم' : 'Own Records Only'}
+                  {locale === 'fa' ? 'فقط خودش' : 'Own Only'}
                 </button>
               </div>
             </div>

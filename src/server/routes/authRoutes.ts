@@ -20,6 +20,7 @@ import {
   requireAuth,
   resolveEffectiveWorkspaceDataScope,
   resolveEffectiveWorkspacePermissions,
+  resolveWorkspaceDepartmentContext,
   revokeSession,
   setSessionCookies,
   verifyPassword,
@@ -622,7 +623,7 @@ export function registerAuthRoutes(app: express.Express): void {
         deviceId,
       });
       setSessionCookies(req, res, token, deviceId);
-      const [rawState, subscription, permissions, dataScope] = await Promise.all([
+      const [rawState, subscription, permissions, dataScope, deptCtx] = await Promise.all([
         getWorkspaceState(initialWs.id),
         getUserEffectiveSubscription(user.id, initialWs.organizationId),
         resolveEffectiveWorkspacePermissions(
@@ -636,6 +637,7 @@ export function registerAuthRoutes(app: express.Express): void {
           initialWs.role as WorkspaceRole,
           initialWs.dataScope,
         ),
+        resolveWorkspaceDepartmentContext(initialWs.id, user.id, user.email),
       ]);
 
       await recordAuditLog({
@@ -658,6 +660,10 @@ export function registerAuthRoutes(app: express.Express): void {
           fullName: user.fullName,
           role: initialWs.role,
           dataScope,
+          departmentId: deptCtx.departmentId,
+          departmentName: deptCtx.departmentName,
+          departmentUserIds: deptCtx.departmentUserIds,
+          isDepartmentManager: deptCtx.isDepartmentManager,
           permissions,
           isPlatformAdmin: isDesktopEdition() ? false : user.isPlatformAdmin,
           subscription,
@@ -666,7 +672,11 @@ export function registerAuthRoutes(app: express.Express): void {
         state: redactWorkspaceStateForAuth(
           rawState,
           subscription.hasCloudPanelAccess ? permissions : [],
-          { userId: user.id, dataScope },
+          {
+            userId: user.id,
+            dataScope,
+            departmentUserIds: deptCtx.departmentUserIds,
+          },
         ),
       });
     } catch (err) {
@@ -780,6 +790,10 @@ export function registerAuthRoutes(app: express.Express): void {
           fullName: auth.fullName,
           role: auth.role,
           dataScope: auth.dataScope,
+          departmentId: auth.departmentId,
+          departmentName: auth.departmentName,
+          departmentUserIds: auth.departmentUserIds,
+          isDepartmentManager: auth.isDepartmentManager,
           permissions: auth.permissions,
           isPlatformAdmin: isDesktopEdition() ? false : auth.isPlatformAdmin,
           subscription,
@@ -788,7 +802,11 @@ export function registerAuthRoutes(app: express.Express): void {
         state: redactWorkspaceStateForAuth(
           rawState,
           subscription.hasCloudPanelAccess ? auth.permissions : [],
-          { userId: auth.userId, dataScope: auth.dataScope },
+          {
+            userId: auth.userId,
+            dataScope: auth.dataScope,
+            departmentUserIds: auth.departmentUserIds,
+          },
         ),
       });
     } catch (err) {

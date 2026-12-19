@@ -35,6 +35,7 @@ import type {
   WarehouseStock,
   WorkflowRun,
   WorkspaceConfig,
+  WorkspaceTask,
   WorkspaceUiConfig,
 } from '../types/os';
 
@@ -182,6 +183,7 @@ export interface WorkspaceState {
   hrPayslips: HrPayslip[];
   campaigns: Campaign[];
   marketingLeadForms: MarketingLeadForm[];
+  workspaceTasks?: WorkspaceTask[];
   teamOwners?: TeamOwnerSummary[];
 }
 

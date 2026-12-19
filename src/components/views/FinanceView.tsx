@@ -1,4 +1,5 @@
 import {
+  CalendarClock,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -68,6 +69,7 @@ import { PaginationBar } from '../ui/PaginationBar';
 import { SearchableSelect } from '../ui/SearchableSelect';
 import { ViewModeSwitcher } from '../ui/ViewModeSwitcher';
 import type { FinanceTab } from '../../lib/navigation';
+import { QuickTaskModal, type QuickTaskTarget } from '../QuickTaskModal';
 import { InvoicePrintModal } from './InvoicePrintModal';
 import { ChecksPanel } from './finance/ChecksPanel';
 import { TaxCompliancePanel } from './finance/TaxCompliancePanel';
@@ -243,6 +245,31 @@ export function FinanceView({
   const [ledPage, setLedPage] = useState(1);
   const [ledPageSize, setLedPageSize] = useState(10);
   const [ledQuery, setLedQuery] = useState('');
+
+  const [quickTaskTarget, setQuickTaskTarget] = useState<QuickTaskTarget | null>(null);
+
+  const openTasksByInvoiceId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const wt of state.workspaceTasks ?? []) {
+      if (wt.entityType === 'invoice' && wt.entityId && wt.status !== 'done') {
+        map.set(wt.entityId, (map.get(wt.entityId) ?? 0) + 1);
+      }
+    }
+    return map;
+  }, [state.workspaceTasks]);
+
+  const openInvoiceQuickTask = (inv: Invoice, partyName?: string) => {
+    setQuickTaskTarget({
+      entityType: 'invoice',
+      entityId: inv.id,
+      entityLabel: partyName ? `${inv.number} · ${partyName}` : inv.number,
+      defaultTitle:
+        locale === 'fa'
+          ? `پیگیری وصول فاکتور ${inv.number}`
+          : `Follow up on invoice ${inv.number}`,
+      defaultTaskType: 'followup',
+    });
+  };
 
   const invoicesQuery = usePaginatedQuery<Invoice>({
     resource: 'invoices',
@@ -1551,6 +1578,30 @@ export function FinanceView({
                       <div className="flex flex-wrap items-center justify-end gap-1.5 pt-2.5 border-t border-[#f2f2f5]">
                         <button
                           type="button"
+                          onClick={() =>
+                            openInvoiceQuickTask(
+                              inv,
+                              party ? pickText(party.name, locale) : undefined,
+                            )
+                          }
+                          title={
+                            locale === 'fa'
+                              ? 'ثبت پیگیری یا وظیفه برای این فاکتور'
+                              : 'Schedule follow-up task for this invoice'
+                          }
+                          className="px-3 py-1.5 text-[11.5px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                        >
+                          <CalendarClock className="w-3.5 h-3.5 text-[#0071e3]" />
+                          <span>{locale === 'fa' ? 'پیگیری' : 'Task'}</span>
+                          {(openTasksByInvoiceId.get(inv.id) ?? 0) > 0 && (
+                            <span className="px-1.5 rounded-full bg-[#0071e3] text-white text-[10px] tabular-nums">
+                              {openTasksByInvoiceId.get(inv.id)}
+                            </span>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
                           onClick={() => setPrintTarget({ invoice: inv })}
                           className="px-3 py-1.5 text-[11.5px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors"
                         >
@@ -1778,6 +1829,30 @@ export function FinanceView({
                           </td>
                           <td className={`${edgePx} ${cellPy} text-end whitespace-nowrap`}>
                             <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openInvoiceQuickTask(
+                                    inv,
+                                    party ? pickText(party.name, locale) : undefined,
+                                  )
+                                }
+                                title={
+                                  locale === 'fa'
+                                    ? 'ثبت پیگیری یا وظیفه برای این فاکتور'
+                                    : 'Schedule follow-up task for this invoice'
+                                }
+                                className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors`}
+                              >
+                                <CalendarClock className="w-3.5 h-3.5 text-[#0071e3]" />
+                                {!isCompact && (locale === 'fa' ? 'پیگیری' : 'Task')}
+                                {(openTasksByInvoiceId.get(inv.id) ?? 0) > 0 && (
+                                  <span className="px-1.5 rounded-full bg-[#0071e3] text-white text-[10px] tabular-nums">
+                                    {openTasksByInvoiceId.get(inv.id)}
+                                  </span>
+                                )}
+                              </button>
+
                               <button
                                 type="button"
                                 onClick={() => setPrintTarget({ invoice: inv })}
@@ -5396,6 +5471,11 @@ export function FinanceView({
           onClose={() => setPrintTarget(null)}
         />
       )}
+
+      <QuickTaskModal
+        target={quickTaskTarget}
+        onClose={() => setQuickTaskTarget(null)}
+      />
     </div>
   );
 }

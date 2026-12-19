@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  CalendarClock,
   CheckCircle2,
   Download,
   FileSignature,
@@ -35,6 +36,7 @@ import type {
   Project,
   WorkspaceFile,
 } from '../../types/os';
+import { QuickTaskModal, type QuickTaskTarget } from '../QuickTaskModal';
 import { DatePicker } from '../ui/DatePicker';
 import { PaginationBar } from '../ui/PaginationBar';
 import { SearchableSelect } from '../ui/SearchableSelect';
@@ -150,6 +152,30 @@ export function ContractsView({
     new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
   );
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [quickTaskTarget, setQuickTaskTarget] = useState<QuickTaskTarget | null>(null);
+
+  const openTasksByContractId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const wt of state.workspaceTasks ?? []) {
+      if (wt.entityType === 'contract' && wt.entityId && wt.status !== 'done') {
+        map.set(wt.entityId, (map.get(wt.entityId) ?? 0) + 1);
+      }
+    }
+    return map;
+  }, [state.workspaceTasks]);
+
+  const openContractQuickTask = (ctr: Contract) => {
+    setQuickTaskTarget({
+      entityType: 'contract',
+      entityId: ctr.id,
+      entityLabel: `${ctr.number} · ${ctr.title}`,
+      defaultTitle:
+        locale === 'fa'
+          ? `پیگیری قرارداد ${ctr.title}`
+          : `Follow up on contract ${ctr.title}`,
+      defaultTaskType: 'followup',
+    });
+  };
 
   const selectedContract = useMemo(
     () => contractsQuery.items.find((c) => c.id === selectedContractId) ?? null,
@@ -485,16 +511,35 @@ export function ContractsView({
                     ) : (
                       <span />
                     )}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedContractId(ctr.id);
-                      }}
-                      className="px-3 py-1 text-[11.5px] font-medium text-[#0066cc] bg-[#0071e3]/8 hover:bg-[#0071e3]/15 rounded-full transition-colors whitespace-nowrap"
-                    >
-                      {t(locale, 'contractViewDetails')}
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openContractQuickTask(ctr);
+                        }}
+                        title={locale === 'fa' ? 'ثبت پیگیری یا وظیفه برای این قرارداد' : 'Schedule task for this contract'}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e5e5ea] rounded-full transition-colors whitespace-nowrap"
+                      >
+                        <CalendarClock className="h-3 w-3 text-[#0071e3]" />
+                        <span>{locale === 'fa' ? 'پیگیری' : 'Task'}</span>
+                        {(openTasksByContractId.get(ctr.id) ?? 0) > 0 && (
+                          <span className="px-1.5 py-0.2 rounded-full bg-[#0071e3] text-white text-[10px] tabular-nums">
+                            {openTasksByContractId.get(ctr.id)}
+                          </span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedContractId(ctr.id);
+                        }}
+                        className="px-3 py-1 text-[11.5px] font-medium text-[#0066cc] bg-[#0071e3]/8 hover:bg-[#0071e3]/15 rounded-full transition-colors whitespace-nowrap"
+                      >
+                        {t(locale, 'contractViewDetails')}
+                      </button>
+                    </div>
                   </div>
                 </div>
               );
@@ -585,16 +630,35 @@ export function ContractsView({
                         {formatMoney(ctr.totalUsd, currency, locale)}
                       </td>
                       <td className={`${edgePx} ${cellPy} text-end`}>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedContractId(ctr.id);
-                          }}
-                          className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3.5 py-1.5 text-[12px]'} font-medium text-[#0066cc] bg-[#0071e3]/8 hover:bg-[#0071e3]/15 rounded-full transition-colors whitespace-nowrap`}
-                        >
-                          {t(locale, 'contractViewDetails')}
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openContractQuickTask(ctr);
+                            }}
+                            title={locale === 'fa' ? 'ثبت پیگیری یا وظیفه برای این قرارداد' : 'Schedule task for this contract'}
+                            className={`inline-flex items-center gap-1 ${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e5e5ea] rounded-full transition-colors whitespace-nowrap`}
+                          >
+                            <CalendarClock className="h-3.5 w-3.5 text-[#0071e3]" />
+                            {!isCompact && <span>{locale === 'fa' ? 'پیگیری' : 'Task'}</span>}
+                            {(openTasksByContractId.get(ctr.id) ?? 0) > 0 && (
+                              <span className="px-1.5 rounded-full bg-[#0071e3] text-white text-[10px] tabular-nums">
+                                {openTasksByContractId.get(ctr.id)}
+                              </span>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedContractId(ctr.id);
+                            }}
+                            className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3.5 py-1.5 text-[12px]'} font-medium text-[#0066cc] bg-[#0071e3]/8 hover:bg-[#0071e3]/15 rounded-full transition-colors whitespace-nowrap`}
+                          >
+                            {t(locale, 'contractViewDetails')}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -950,7 +1014,21 @@ export function ContractsView({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => openContractQuickTask(selectedContract)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] hover:border-[#0071e3] rounded-full transition-colors"
+                >
+                  <CalendarClock className="h-3.5 w-3.5 text-[#0071e3]" />
+                  <span>{locale === 'fa' ? 'وظیفه / پیگیری' : 'Task / Follow-up'}</span>
+                  {(openTasksByContractId.get(selectedContract.id) ?? 0) > 0 && (
+                    <span className="px-1.5 rounded-full bg-[#0071e3] text-white text-[10.5px] tabular-nums">
+                      {openTasksByContractId.get(selectedContract.id)}
+                    </span>
+                  )}
+                </button>
+
                 <select
                   aria-label={t(locale, 'contractStatus')}
                   disabled={!canWrite}
@@ -1099,6 +1177,10 @@ export function ContractsView({
           </div>
         </div>
       )}
+      <QuickTaskModal
+        target={quickTaskTarget}
+        onClose={() => setQuickTaskTarget(null)}
+      />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   crmDeals,
@@ -13,15 +13,46 @@ import type { DataVisibilityScope, PermissionKey, WorkspaceRole } from '../types
 import type { AuthContext } from './auth.ts';
 
 export function normalizeDataScope(raw: unknown): DataVisibilityScope {
-  return raw === 'own' ? 'own' : 'all';
+  if (raw === 'own') return 'own';
+  if (raw === 'department') return 'department';
+  return 'all';
+}
+
+export function getAllowedOwnerUserIds(
+  auth?: Pick<AuthContext, 'userId' | 'dataScope'> & {
+    departmentUserIds?: string[];
+  },
+): string[] | null {
+  if (!auth || auth.dataScope === 'all') return null;
+  if (auth.dataScope === 'department') {
+    const ids = new Set<string>([auth.userId, ...(auth.departmentUserIds ?? [])]);
+    return Array.from(ids);
+  }
+  return [auth.userId];
+}
+
+export function isUserIdInScope(
+  auth: Pick<AuthContext, 'userId' | 'dataScope'> & {
+    departmentUserIds?: string[];
+  },
+  targetUserId?: string | null,
+): boolean {
+  const allowed = getAllowedOwnerUserIds(auth);
+  if (allowed === null) return true;
+  if (!targetUserId) return false;
+  return allowed.includes(targetUserId);
 }
 
 export function canManageRecordOwners(auth: {
   role: WorkspaceRole;
   permissions?: PermissionKey[];
   dataScope?: DataVisibilityScope;
+  isDepartmentManager?: boolean;
 }): boolean {
   if (auth.dataScope === 'own') return false;
+  if (auth.dataScope === 'department') {
+    return true;
+  }
   if (auth.role === 'owner' || auth.role === 'admin' || auth.role === 'manager') {
     return true;
   }
@@ -31,7 +62,13 @@ export function canManageRecordOwners(auth: {
 
 export async function resolveAssignedOwner(
   workspaceId: string,
-  auth: Pick<AuthContext, 'userId' | 'fullName' | 'role' | 'permissions' | 'dataScope'>,
+  auth: Pick<
+    AuthContext,
+    'userId' | 'fullName' | 'role' | 'permissions' | 'dataScope'
+  > & {
+    departmentUserIds?: string[];
+    isDepartmentManager?: boolean;
+  },
   requestedOwnerUserId?: string | null,
 ): Promise<{ ownerUserId: string | null; ownerName: string }> {
   // Own-scoped users can never assign or reassign records to another teammate.
@@ -40,12 +77,21 @@ export async function resolveAssignedOwner(
   }
 
   if (requestedOwnerUserId === null) {
+    if (auth.dataScope === 'department') {
+      return { ownerUserId: auth.userId, ownerName: auth.fullName };
+    }
     return { ownerUserId: null, ownerName: auth.fullName };
   }
 
   const trimmed = requestedOwnerUserId?.trim();
   if (!trimmed || trimmed === auth.userId) {
     return { ownerUserId: auth.userId, ownerName: auth.fullName };
+  }
+
+  if (auth.dataScope === 'department' && !isUserIdInScope(auth, trimmed)) {
+    throw new Error(
+      'Access denied: you can only assign records to members of your own department.',
+    );
   }
 
   const [member] = await db
@@ -74,39 +120,52 @@ export async function resolveAssignedOwner(
 
 export async function getOwnedPartyIds(
   workspaceId: string,
-  userId: string,
+  userIdOrIds: string | string[],
 ): Promise<string[]> {
+  const ids = Array.isArray(userIdOrIds) ? userIdOrIds : [userIdOrIds];
+  if (ids.length === 0) return [];
   const rows = await db
     .select({ id: parties.id })
     .from(parties)
     .where(
-      and(eq(parties.workspaceId, workspaceId), eq(parties.ownerUserId, userId)),
+      and(
+        eq(parties.workspaceId, workspaceId),
+        ids.length === 1
+          ? eq(parties.ownerUserId, ids[0])
+          : inArray(parties.ownerUserId, ids),
+      ),
     );
   return rows.map((r) => r.id);
 }
 
 export async function assertPartyAccess(
   workspaceId: string,
-  auth: Pick<AuthContext, 'userId' | 'dataScope'>,
+  auth: Pick<AuthContext, 'userId' | 'dataScope'> & {
+    departmentUserIds?: string[];
+  },
   partyId: string,
 ): Promise<void> {
-  if (auth.dataScope !== 'own') return;
+  const allowed = getAllowedOwnerUserIds(auth);
+  if (allowed === null) return;
   const [party] = await db
     .select({ id: parties.id, ownerUserId: parties.ownerUserId })
     .from(parties)
     .where(and(eq(parties.workspaceId, workspaceId), eq(parties.id, partyId)))
     .limit(1);
-  if (!party || party.ownerUserId !== auth.userId) {
+  if (!party || !party.ownerUserId || !allowed.includes(party.ownerUserId)) {
     throw new Error('Access denied: this customer belongs to another team member.');
   }
 }
 
 export async function assertDealAccess(
   workspaceId: string,
-  auth: Pick<AuthContext, 'userId' | 'dataScope'>,
+  auth: Pick<AuthContext, 'userId' | 'dataScope'> & {
+    departmentUserIds?: string[];
+  },
   dealId: string,
 ): Promise<void> {
-  if (auth.dataScope !== 'own') return;
+  const allowed = getAllowedOwnerUserIds(auth);
+  if (allowed === null) return;
   const [deal] = await db
     .select({
       id: crmDeals.id,
@@ -119,16 +178,19 @@ export async function assertDealAccess(
   if (!deal) {
     throw new Error('Deal not found.');
   }
-  if (deal.ownerUserId === auth.userId) return;
+  if (deal.ownerUserId && allowed.includes(deal.ownerUserId)) return;
   await assertPartyAccess(workspaceId, auth, deal.partyId);
 }
 
 export async function assertOrderAccess(
   workspaceId: string,
-  auth: Pick<AuthContext, 'userId' | 'dataScope'>,
+  auth: Pick<AuthContext, 'userId' | 'dataScope'> & {
+    departmentUserIds?: string[];
+  },
   orderId: string,
 ): Promise<void> {
-  if (auth.dataScope !== 'own') return;
+  const allowed = getAllowedOwnerUserIds(auth);
+  if (allowed === null) return;
   const [order] = await db
     .select({
       id: salesOrders.id,
@@ -143,16 +205,19 @@ export async function assertOrderAccess(
   if (!order) {
     throw new Error('Order not found.');
   }
-  if (order.ownerUserId === auth.userId) return;
+  if (order.ownerUserId && allowed.includes(order.ownerUserId)) return;
   await assertPartyAccess(workspaceId, auth, order.partyId);
 }
 
 export async function assertQuoteAccess(
   workspaceId: string,
-  auth: Pick<AuthContext, 'userId' | 'dataScope'>,
+  auth: Pick<AuthContext, 'userId' | 'dataScope'> & {
+    departmentUserIds?: string[];
+  },
   quoteId: string,
 ): Promise<void> {
-  if (auth.dataScope !== 'own') return;
+  const allowed = getAllowedOwnerUserIds(auth);
+  if (allowed === null) return;
   const [quote] = await db
     .select({
       id: financeQuotes.id,
@@ -167,16 +232,19 @@ export async function assertQuoteAccess(
   if (!quote) {
     throw new Error('Quote not found.');
   }
-  if (quote.ownerUserId === auth.userId) return;
+  if (quote.ownerUserId && allowed.includes(quote.ownerUserId)) return;
   await assertPartyAccess(workspaceId, auth, quote.partyId);
 }
 
 export async function assertInvoiceAccess(
   workspaceId: string,
-  auth: Pick<AuthContext, 'userId' | 'dataScope'>,
+  auth: Pick<AuthContext, 'userId' | 'dataScope'> & {
+    departmentUserIds?: string[];
+  },
   invoiceId: string,
 ): Promise<void> {
-  if (auth.dataScope !== 'own') return;
+  const allowed = getAllowedOwnerUserIds(auth);
+  if (allowed === null) return;
   const [inv] = await db
     .select({
       id: invoices.id,
@@ -189,6 +257,6 @@ export async function assertInvoiceAccess(
   if (!inv) {
     throw new Error('Invoice not found.');
   }
-  if (inv.ownerUserId === auth.userId) return;
+  if (inv.ownerUserId && allowed.includes(inv.ownerUserId)) return;
   await assertPartyAccess(workspaceId, auth, inv.partyId);
 }

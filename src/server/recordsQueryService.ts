@@ -83,7 +83,7 @@ import type {
   WorkspaceFile,
 } from '../types/os.ts';
 import type { AuthContext } from './auth.ts';
-import { getOwnedPartyIds } from './dataScope.ts';
+import { getAllowedOwnerUserIds, getOwnedPartyIds } from './dataScope.ts';
 import { hasAnyEffectivePermission } from './rbac.ts';
 
 export type PaginatedResource =
@@ -177,13 +177,15 @@ async function resolveUserNameMap(workspaceId: string): Promise<Map<string, stri
 function buildOwnerOrPartyScope(
   ownerCol: typeof salesOrders.ownerUserId | typeof invoices.ownerUserId | typeof financeQuotes.ownerUserId,
   partyIdCol: typeof salesOrders.partyId | typeof invoices.partyId | typeof financeQuotes.partyId,
-  userId: string,
+  ownerIds: string[],
   ownedPartyIds: string[],
 ): SQL {
+  const ownerCond =
+    ownerIds.length === 1 ? eq(ownerCol, ownerIds[0]) : inArray(ownerCol, ownerIds);
   if (ownedPartyIds.length > 0) {
-    return or(eq(ownerCol, userId), inArray(partyIdCol, ownedPartyIds))!;
+    return or(ownerCond, inArray(partyIdCol, ownedPartyIds))!;
   }
-  return eq(ownerCol, userId);
+  return ownerCond;
 }
 
 function buildPartyOnlyScope(
@@ -206,6 +208,7 @@ export async function queryPaginatedRecords(
   params: PaginatedQueryParams,
 ): Promise<PaginatedResult<unknown>> {
   const workspaceId = auth.workspaceId;
+  const allowedOwnerIds = getAllowedOwnerUserIds(auth);
   const page = Math.max(1, Math.floor(params.page || 1));
   const pageSize = Math.min(100, Math.max(1, Math.floor(params.pageSize || 10)));
   const q = params.q?.trim() || '';
@@ -235,8 +238,12 @@ export async function queryPaginatedRecords(
           sql`${parties.roles} @> ${JSON.stringify([params.role])}::jsonb`,
         );
       }
-      if (auth.dataScope === 'own') {
-        filters.push(eq(parties.ownerUserId, auth.userId));
+      if (allowedOwnerIds !== null) {
+        filters.push(
+          allowedOwnerIds.length === 1
+            ? eq(parties.ownerUserId, allowedOwnerIds[0])
+            : inArray(parties.ownerUserId, allowedOwnerIds),
+        );
       } else if (params.ownerUserId && params.ownerUserId !== 'all') {
         if (params.ownerUserId === 'unassigned') {
           filters.push(isNull(parties.ownerUserId));
@@ -749,13 +756,13 @@ export async function queryPaginatedRecords(
     case 'orders': {
       assertAnyPermission(auth, ['sales:read']);
       const filters: SQL[] = [eq(salesOrders.workspaceId, workspaceId)];
-      if (auth.dataScope === 'own') {
-        const ownedPartyIds = await getOwnedPartyIds(workspaceId, auth.userId);
+      if (allowedOwnerIds !== null) {
+        const ownedPartyIds = await getOwnedPartyIds(workspaceId, allowedOwnerIds);
         filters.push(
           buildOwnerOrPartyScope(
             salesOrders.ownerUserId,
             salesOrders.partyId,
-            auth.userId,
+            allowedOwnerIds,
             ownedPartyIds,
           ),
         );
@@ -837,8 +844,8 @@ export async function queryPaginatedRecords(
     case 'projects': {
       assertAnyPermission(auth, ['projects:read', 'finance:read']);
       const filters: SQL[] = [eq(projects.workspaceId, workspaceId)];
-      if (auth.dataScope === 'own') {
-        const ownedPartyIds = await getOwnedPartyIds(workspaceId, auth.userId);
+      if (allowedOwnerIds !== null) {
+        const ownedPartyIds = await getOwnedPartyIds(workspaceId, allowedOwnerIds);
         filters.push(buildPartyOnlyScope(projects.partyId, ownedPartyIds));
       }
       if (params.status && params.status !== 'all') {
@@ -881,8 +888,8 @@ export async function queryPaginatedRecords(
     case 'time_entries': {
       assertAnyPermission(auth, ['projects:read']);
       const filters: SQL[] = [eq(timeEntries.workspaceId, workspaceId)];
-      if (auth.dataScope === 'own') {
-        const ownedPartyIds = await getOwnedPartyIds(workspaceId, auth.userId);
+      if (allowedOwnerIds !== null) {
+        const ownedPartyIds = await getOwnedPartyIds(workspaceId, allowedOwnerIds);
         const ownedProjectRows =
           ownedPartyIds.length > 0
             ? await db
@@ -950,13 +957,13 @@ export async function queryPaginatedRecords(
     case 'invoices': {
       assertAnyPermission(auth, ['finance:read']);
       const filters: SQL[] = [eq(invoices.workspaceId, workspaceId)];
-      if (auth.dataScope === 'own') {
-        const ownedPartyIds = await getOwnedPartyIds(workspaceId, auth.userId);
+      if (allowedOwnerIds !== null) {
+        const ownedPartyIds = await getOwnedPartyIds(workspaceId, allowedOwnerIds);
         filters.push(
           buildOwnerOrPartyScope(
             invoices.ownerUserId,
             invoices.partyId,
-            auth.userId,
+            allowedOwnerIds,
             ownedPartyIds,
           ),
         );
@@ -1077,13 +1084,13 @@ export async function queryPaginatedRecords(
     case 'quotes': {
       assertAnyPermission(auth, ['finance:read', 'sales:read']);
       const filters: SQL[] = [eq(financeQuotes.workspaceId, workspaceId)];
-      if (auth.dataScope === 'own') {
-        const ownedPartyIds = await getOwnedPartyIds(workspaceId, auth.userId);
+      if (allowedOwnerIds !== null) {
+        const ownedPartyIds = await getOwnedPartyIds(workspaceId, allowedOwnerIds);
         filters.push(
           buildOwnerOrPartyScope(
             financeQuotes.ownerUserId,
             financeQuotes.partyId,
-            auth.userId,
+            allowedOwnerIds,
             ownedPartyIds,
           ),
         );
@@ -1164,8 +1171,8 @@ export async function queryPaginatedRecords(
     case 'credit_notes': {
       assertAnyPermission(auth, ['finance:read']);
       const filters: SQL[] = [eq(creditNotes.workspaceId, workspaceId)];
-      if (auth.dataScope === 'own') {
-        const ownedPartyIds = await getOwnedPartyIds(workspaceId, auth.userId);
+      if (allowedOwnerIds !== null) {
+        const ownedPartyIds = await getOwnedPartyIds(workspaceId, allowedOwnerIds);
         filters.push(buildPartyOnlyScope(creditNotes.partyId, ownedPartyIds));
       }
       if (pattern) {
@@ -1227,8 +1234,8 @@ export async function queryPaginatedRecords(
     case 'recurring_invoices': {
       assertAnyPermission(auth, ['finance:read']);
       const filters: SQL[] = [eq(recurringInvoices.workspaceId, workspaceId)];
-      if (auth.dataScope === 'own') {
-        const ownedPartyIds = await getOwnedPartyIds(workspaceId, auth.userId);
+      if (allowedOwnerIds !== null) {
+        const ownedPartyIds = await getOwnedPartyIds(workspaceId, allowedOwnerIds);
         filters.push(buildPartyOnlyScope(recurringInvoices.partyId, ownedPartyIds));
       }
       if (params.status && params.status !== 'all') {
@@ -1608,8 +1615,8 @@ export async function queryPaginatedRecords(
     case 'contracts': {
       assertAnyPermission(auth, ['contracts:read']);
       const filters: SQL[] = [eq(contracts.workspaceId, workspaceId)];
-      if (auth.dataScope === 'own') {
-        const ownedPartyIds = await getOwnedPartyIds(workspaceId, auth.userId);
+      if (allowedOwnerIds !== null) {
+        const ownedPartyIds = await getOwnedPartyIds(workspaceId, allowedOwnerIds);
         filters.push(buildPartyOnlyScope(contracts.partyId, ownedPartyIds));
       }
       if (params.status && params.status !== 'all') {

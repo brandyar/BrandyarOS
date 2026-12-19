@@ -3,6 +3,7 @@ import {
   Blocks,
   Briefcase,
   Check,
+  CheckSquare,
   ChevronDown,
   ChevronsUpDown,
   Cloud,
@@ -28,6 +29,7 @@ import {
   X,
 } from 'lucide-react';
 import { pickText } from '../lib/format';
+import { getTodayIsoDate } from '../lib/jalali';
 import { t, tModuleName, tRoleName } from '../lib/i18n';
 import {
   BUSINESS_TEMPLATES,
@@ -72,6 +74,7 @@ interface SidebarNavItem {
   id: NavSection;
   label: string;
   Icon: React.ComponentType<{ className?: string }>;
+  badge?: number;
 }
 
 export function Sidebar({
@@ -287,7 +290,7 @@ export function Sidebar({
     `h-4 w-4 shrink-0 transition-opacity ${active ? 'opacity-100' : 'opacity-75'}`;
 
   const renderNavRow = (item: SidebarNavItem, isCompact: boolean) => {
-    const { id, label, Icon } = item;
+    const { id, label, Icon, badge } = item;
     const active = activeSection === id;
 
     return (
@@ -301,10 +304,37 @@ export function Sidebar({
         className={navItemClass(active, isCompact)}
       >
         <Icon className={iconClass(active)} />
-        {!isCompact && <span className="truncate">{label}</span>}
+        {!isCompact && (
+          <span className="flex-1 truncate flex items-center justify-between gap-2">
+            <span className="truncate">{label}</span>
+            {typeof badge === 'number' && badge > 0 && (
+              <span
+                className={`px-1.5 py-0.5 text-[10.5px] font-semibold rounded-full tabular-nums ${
+                  active
+                    ? 'bg-white/20 text-white'
+                    : 'bg-[#0071e3]/10 text-[#0071e3]'
+                }`}
+              >
+                {badge > 99 ? '99+' : badge}
+              </span>
+            )}
+          </span>
+        )}
       </button>
     );
   };
+
+  const todayIso = getTodayIsoDate();
+  const urgentTasksBadge = (state.workspaceTasks ?? []).filter((wt) => {
+    if (wt.status === 'done' || !wt.dueAt) return false;
+    if (user) {
+      const assignedToMe = wt.assigneeUserId
+        ? wt.assigneeUserId === user.id
+        : wt.createdByUserId === user.id;
+      if (!assignedToMe) return false;
+    }
+    return wt.dueAt.slice(0, 10) <= todayIso;
+  }).length;
 
   const moreLabel = isFa ? 'بیشتر' : 'More';
 
@@ -452,7 +482,7 @@ export function Sidebar({
           </div>
         )}
 
-        {/* Overview */}
+        {/* Overview & Central Tasks */}
         {renderNavRow(
           {
             id: 'overview',
@@ -461,6 +491,16 @@ export function Sidebar({
           },
           isCompact,
         )}
+        {!hiddenSet.has('tasks') &&
+          renderNavRow(
+            {
+              id: 'tasks',
+              label: t(locale, 'tasksNav'),
+              Icon: CheckSquare,
+              badge: urgentTasksBadge,
+            },
+            isCompact,
+          )}
 
         {/* Primary Core Modules */}
         {primaryItems.length > 0 && (

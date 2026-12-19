@@ -1477,6 +1477,29 @@ const SCHEMA_STATEMENTS: string[] = [
   `ALTER TABLE parties ADD COLUMN IF NOT EXISTS manual_lifetime_value_cents BIGINT NOT NULL DEFAULT 0;`,
   `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS lines JSONB;`,
   `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS notes TEXT;`,
+  `CREATE TABLE IF NOT EXISTS workspace_tasks (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    description TEXT,
+    task_type TEXT NOT NULL DEFAULT 'todo',
+    status TEXT NOT NULL DEFAULT 'todo',
+    priority TEXT NOT NULL DEFAULT 'medium',
+    entity_type TEXT NOT NULL DEFAULT 'general',
+    entity_id TEXT,
+    assignee_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    assignee_name TEXT,
+    created_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    due_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    outcome_note TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );`,
+  `CREATE INDEX IF NOT EXISTS idx_ws_tasks_ws ON workspace_tasks(workspace_id);`,
+  `CREATE INDEX IF NOT EXISTS idx_ws_tasks_due ON workspace_tasks(workspace_id, status, due_at);`,
+  `CREATE INDEX IF NOT EXISTS idx_ws_tasks_entity ON workspace_tasks(workspace_id, entity_type, entity_id);`,
+  `CREATE INDEX IF NOT EXISTS idx_ws_tasks_assignee ON workspace_tasks(workspace_id, assignee_user_id);`,
 ];
 
 export function ensureDatabaseSchema(): Promise<void> {

@@ -19,6 +19,7 @@ import {
   creditNotes,
   workspaceModules,
   workspaces,
+  workspaceTasks,
 } from '../db/schema.ts';
 import type { AuthContext } from './auth.ts';
 import {
@@ -1449,6 +1450,16 @@ export async function mergeDuplicateParties(
     await tx.update(projects).set({ partyId: primary.id }).where(and(wsCond(projects.workspaceId), eq(projects.partyId, duplicate.id)));
     await tx.update(purchaseOrders).set({ vendorId: primary.id }).where(and(wsCond(purchaseOrders.workspaceId), eq(purchaseOrders.vendorId, duplicate.id)));
     await tx.update(vendorBills).set({ vendorId: primary.id }).where(and(wsCond(vendorBills.workspaceId), eq(vendorBills.vendorId, duplicate.id)));
+    await tx
+      .update(workspaceTasks)
+      .set({ entityId: primary.id })
+      .where(
+        and(
+          wsCond(workspaceTasks.workspaceId),
+          eq(workspaceTasks.entityType, 'party'),
+          eq(workspaceTasks.entityId, duplicate.id),
+        ),
+      );
 
     const mergedRoles = Array.from(new Set([...primary.roles, ...duplicate.roles]));
     const primaryPhones = Array.isArray(primary.phones) ? primary.phones : [];

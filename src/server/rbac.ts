@@ -239,7 +239,11 @@ export function isWorkspaceStateRedacted(state: WorkspaceState): boolean {
 export function redactWorkspaceStateForAuth(
   state: WorkspaceState,
   permissions: PermissionKey[],
-  scope?: { userId?: string; dataScope?: 'all' | 'own' },
+  scope?: {
+    userId?: string;
+    dataScope?: 'all' | 'department' | 'own';
+    departmentUserIds?: string[];
+  },
 ): WorkspaceState {
   const permSet = new Set<PermissionKey>(permissions);
   const hasAny = (...keys: PermissionKey[]) =>
@@ -281,13 +285,23 @@ export function redactWorkspaceStateForAuth(
     'settings:manage',
   );
 
-  const ownOnly = scope?.dataScope === 'own' && Boolean(scope.userId);
-  const ownerUid = scope?.userId ?? '';
+  const ownOnly =
+    (scope?.dataScope === 'own' || scope?.dataScope === 'department') &&
+    Boolean(scope.userId);
+  const allowedOwnerIds = new Set<string>(
+    scope?.dataScope === 'department'
+      ? [scope.userId ?? '', ...(scope.departmentUserIds ?? [])].filter(Boolean)
+      : scope?.userId
+        ? [scope.userId]
+        : [],
+  );
+  const isAllowedOwner = (uid?: string | null) =>
+    Boolean(uid && allowedOwnerIds.has(uid));
 
   const visibleParties = !canReadParties
     ? []
     : ownOnly
-      ? state.parties.filter((p) => p.ownerUserId === ownerUid)
+      ? state.parties.filter((p) => isAllowedOwner(p.ownerUserId))
       : state.parties;
   const visiblePartyIds = new Set(visibleParties.map((p) => p.id));
 
@@ -295,7 +309,7 @@ export function redactWorkspaceStateForAuth(
     ? []
     : ownOnly
       ? state.deals.filter(
-          (d) => d.ownerUserId === ownerUid || visiblePartyIds.has(d.partyId),
+          (d) => isAllowedOwner(d.ownerUserId) || visiblePartyIds.has(d.partyId),
         )
       : state.deals;
   const visibleDealIds = new Set(visibleDeals.map((d) => d.id));
@@ -310,7 +324,7 @@ export function redactWorkspaceStateForAuth(
     ? []
     : ownOnly
       ? state.orders.filter(
-          (o) => o.ownerUserId === ownerUid || visiblePartyIds.has(o.partyId),
+          (o) => isAllowedOwner(o.ownerUserId) || visiblePartyIds.has(o.partyId),
         )
       : state.orders;
   const visibleOrderIds = new Set(visibleOrders.map((o) => o.id));
@@ -319,7 +333,7 @@ export function redactWorkspaceStateForAuth(
     ? []
     : ownOnly
       ? state.quotes.filter(
-          (q) => q.ownerUserId === ownerUid || visiblePartyIds.has(q.partyId),
+          (q) => isAllowedOwner(q.ownerUserId) || visiblePartyIds.has(q.partyId),
         )
       : state.quotes;
   const visibleQuoteIds = new Set(visibleQuotes.map((q) => q.id));
@@ -328,7 +342,8 @@ export function redactWorkspaceStateForAuth(
     ? []
     : ownOnly
       ? state.invoices.filter(
-          (inv) => inv.ownerUserId === ownerUid || visiblePartyIds.has(inv.partyId),
+          (inv) =>
+            isAllowedOwner(inv.ownerUserId) || visiblePartyIds.has(inv.partyId),
         )
       : state.invoices;
   const visibleInvoiceIds = new Set(visibleInvoices.map((inv) => inv.id));
@@ -428,6 +443,18 @@ export function redactWorkspaceStateForAuth(
     hrSalaryAdvances: canReadHr ? state.hrSalaryAdvances : [],
     hrPayslips: canReadHr ? state.hrPayslips : [],
     hrCustomRoles: canReadCustomRoles ? state.hrCustomRoles : [],
+    workspaceTasks: ownOnly
+      ? (state.workspaceTasks ?? []).filter(
+          (wt) =>
+            isAllowedOwner(wt.assigneeUserId) ||
+            isAllowedOwner(wt.createdByUserId) ||
+            (wt.entityType === 'party' && wt.entityId && visiblePartyIds.has(wt.entityId)) ||
+            (wt.entityType === 'deal' && wt.entityId && visibleDealIds.has(wt.entityId)) ||
+            (wt.entityType === 'project' && wt.entityId && visibleProjectIds.has(wt.entityId)) ||
+            (wt.entityType === 'invoice' && wt.entityId && visibleInvoiceIds.has(wt.entityId)) ||
+            (wt.entityType === 'order' && wt.entityId && visibleOrderIds.has(wt.entityId)),
+        )
+      : (state.workspaceTasks ?? []),
   };
 
   redactedStateSet.add(redacted);

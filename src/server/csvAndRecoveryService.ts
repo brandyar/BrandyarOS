@@ -22,7 +22,7 @@ import {
 import { getCountryProfile } from '../lib/countries.ts';
 import type { CsvImportResult } from '../types/os.ts';
 import { hashPassword, hashToken, type AuthContext } from './auth.ts';
-import { getOwnedPartyIds } from './dataScope.ts';
+import { getAllowedOwnerUserIds, getOwnedPartyIds } from './dataScope.ts';
 import { sendPasswordResetEmail } from './emailService.ts';
 import { recordAuditLog } from './platformService.ts';
 import { hasEffectivePermission } from './rbac.ts';
@@ -373,12 +373,16 @@ export async function exportWorkspaceCsv(
     if (!hasEffectivePermission(auth, 'crm:read')) {
       throw new Error('Insufficient permissions: requires crm:read.');
     }
+    const allowedOwnerIds = getAllowedOwnerUserIds(auth);
     const rows = await db
       .select()
       .from(parties)
       .where(
-        auth.dataScope === 'own'
-          ? and(eq(parties.workspaceId, wsId), eq(parties.ownerUserId, auth.userId))
+        allowedOwnerIds !== null
+          ? and(
+              eq(parties.workspaceId, wsId),
+              inArray(parties.ownerUserId, allowedOwnerIds),
+            )
           : eq(parties.workspaceId, wsId),
       )
       .orderBy(desc(parties.createdAt));
@@ -437,18 +441,21 @@ export async function exportWorkspaceCsv(
     if (!hasEffectivePermission(auth, 'sales:read')) {
       throw new Error('Insufficient permissions: requires sales:read.');
     }
+    const allowedOwnerIds = getAllowedOwnerUserIds(auth);
     const ownedPartyIds =
-      auth.dataScope === 'own' ? await getOwnedPartyIds(wsId, auth.userId) : [];
+      allowedOwnerIds !== null
+        ? await getOwnedPartyIds(wsId, allowedOwnerIds)
+        : [];
     const orderWhere =
-      auth.dataScope === 'own'
+      allowedOwnerIds !== null
         ? and(
             eq(salesOrders.workspaceId, wsId),
             ownedPartyIds.length > 0
               ? or(
-                  eq(salesOrders.ownerUserId, auth.userId),
+                  inArray(salesOrders.ownerUserId, allowedOwnerIds),
                   inArray(salesOrders.partyId, ownedPartyIds),
                 )
-              : eq(salesOrders.ownerUserId, auth.userId),
+              : inArray(salesOrders.ownerUserId, allowedOwnerIds),
           )
         : eq(salesOrders.workspaceId, wsId);
     const [orderRows, partyRows] = await Promise.all([
@@ -478,18 +485,21 @@ export async function exportWorkspaceCsv(
     if (!hasEffectivePermission(auth, 'finance:read')) {
       throw new Error('Insufficient permissions: requires finance:read.');
     }
+    const allowedOwnerIds = getAllowedOwnerUserIds(auth);
     const ownedPartyIds =
-      auth.dataScope === 'own' ? await getOwnedPartyIds(wsId, auth.userId) : [];
+      allowedOwnerIds !== null
+        ? await getOwnedPartyIds(wsId, allowedOwnerIds)
+        : [];
     const invWhere =
-      auth.dataScope === 'own'
+      allowedOwnerIds !== null
         ? and(
             eq(invoices.workspaceId, wsId),
             ownedPartyIds.length > 0
               ? or(
-                  eq(invoices.ownerUserId, auth.userId),
+                  inArray(invoices.ownerUserId, allowedOwnerIds),
                   inArray(invoices.partyId, ownedPartyIds),
                 )
-              : eq(invoices.ownerUserId, auth.userId),
+              : inArray(invoices.ownerUserId, allowedOwnerIds),
           )
         : eq(invoices.workspaceId, wsId);
     const [invRows, partyRows] = await Promise.all([

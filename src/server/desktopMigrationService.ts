@@ -43,12 +43,14 @@ import {
   treasuryAccounts,
   treasuryChecks,
   treasuryTransactions,
+  users,
   vendorBillPayments,
   vendorBills,
   warehouses,
   warehouseStocks,
   workspaceModules,
   workspaces,
+  workspaceTasks,
   workspaceUiConfig,
 } from '../db/schema.ts';
 import type { AuthContext } from './auth.ts';
@@ -66,7 +68,7 @@ interface TableSpec {
   key: string;
   table: PgTable;
   hasWorkspaceId: boolean;
-  remapUserIdField?: string;
+  remapUserIdFields?: string[];
 }
 
 // Ordered strictly in foreign-key dependency order (parents before children).
@@ -79,16 +81,41 @@ const WORKSPACE_TABLE_SPECS: TableSpec[] = [
   { key: 'productVariants', table: productVariants, hasWorkspaceId: true },
   { key: 'warehouses', table: warehouses, hasWorkspaceId: true },
   { key: 'warehouseStocks', table: warehouseStocks, hasWorkspaceId: true },
-  { key: 'parties', table: parties, hasWorkspaceId: true },
-  { key: 'crmDeals', table: crmDeals, hasWorkspaceId: true },
+  {
+    key: 'parties',
+    table: parties,
+    hasWorkspaceId: true,
+    remapUserIdFields: ['ownerUserId'],
+  },
+  {
+    key: 'crmDeals',
+    table: crmDeals,
+    hasWorkspaceId: true,
+    remapUserIdFields: ['ownerUserId'],
+  },
   { key: 'partyNotes', table: partyNotes, hasWorkspaceId: true },
-  { key: 'salesOrders', table: salesOrders, hasWorkspaceId: true },
+  {
+    key: 'salesOrders',
+    table: salesOrders,
+    hasWorkspaceId: true,
+    remapUserIdFields: ['ownerUserId'],
+  },
   { key: 'projects', table: projects, hasWorkspaceId: true },
   { key: 'projectTasks', table: projectTasks, hasWorkspaceId: true },
   { key: 'projectSubtasks', table: projectSubtasks, hasWorkspaceId: true },
   { key: 'ledgerAccounts', table: ledgerAccounts, hasWorkspaceId: true },
-  { key: 'financeQuotes', table: financeQuotes, hasWorkspaceId: true },
-  { key: 'invoices', table: invoices, hasWorkspaceId: true },
+  {
+    key: 'financeQuotes',
+    table: financeQuotes,
+    hasWorkspaceId: true,
+    remapUserIdFields: ['ownerUserId'],
+  },
+  {
+    key: 'invoices',
+    table: invoices,
+    hasWorkspaceId: true,
+    remapUserIdFields: ['ownerUserId'],
+  },
   { key: 'creditNotes', table: creditNotes, hasWorkspaceId: true },
   { key: 'recurringInvoices', table: recurringInvoices, hasWorkspaceId: true },
   { key: 'invoicePayments', table: invoicePayments, hasWorkspaceId: true },
@@ -97,7 +124,7 @@ const WORKSPACE_TABLE_SPECS: TableSpec[] = [
     key: 'timeEntries',
     table: timeEntries,
     hasWorkspaceId: true,
-    remapUserIdField: 'userId',
+    remapUserIdFields: ['userId'],
   },
   { key: 'purchaseOrders', table: purchaseOrders, hasWorkspaceId: true },
   { key: 'vendorBills', table: vendorBills, hasWorkspaceId: true },
@@ -122,6 +149,12 @@ const WORKSPACE_TABLE_SPECS: TableSpec[] = [
   { key: 'treasuryTransactions', table: treasuryTransactions, hasWorkspaceId: true },
   { key: 'taxComplianceProfiles', table: taxComplianceProfiles, hasWorkspaceId: true },
   { key: 'invoiceESubmissions', table: invoiceESubmissions, hasWorkspaceId: true },
+  {
+    key: 'workspaceTasks',
+    table: workspaceTasks,
+    hasWorkspaceId: true,
+    remapUserIdFields: ['assigneeUserId', 'createdByUserId'],
+  },
   { key: 'activities', table: activities, hasWorkspaceId: true },
 ];
 
@@ -205,6 +238,7 @@ function sanitizeAndReviveRow(
   spec: TableSpec,
   targetWorkspaceId: string,
   targetUserId: string,
+  existingUserIds: Set<string>,
 ): Record<string, unknown> {
   const cols = getTableColumns(spec.table) as Record<
     string,
@@ -217,8 +251,15 @@ function sanitizeAndReviveRow(
       clean[colKey] = targetWorkspaceId;
       continue;
     }
-    if (spec.remapUserIdField && colKey === spec.remapUserIdField) {
-      clean[colKey] = rawRow[colKey] ? targetUserId : null;
+    if (spec.remapUserIdFields?.includes(colKey)) {
+      const rawUserId = typeof rawRow[colKey] === 'string' ? rawRow[colKey].trim() : '';
+      if (!rawUserId) {
+        clean[colKey] = null;
+      } else if (existingUserIds.has(rawUserId)) {
+        clean[colKey] = rawUserId;
+      } else {
+        clean[colKey] = targetUserId;
+      }
       continue;
     }
     if (!(colKey in rawRow)) continue;
@@ -318,6 +359,9 @@ export async function importCloudMigrationBundle(
         .where(eq(wsCol as Parameters<typeof eq>[0], auth.workspaceId));
     }
 
+    const localUsers = await tx.select({ id: users.id }).from(users);
+    const existingUserIds = new Set(localUsers.map((u) => u.id));
+
     // 3. Insert Cloud rows in forward FK order
     for (const spec of WORKSPACE_TABLE_SPECS) {
       const rawList = typed.tables?.[spec.key];
@@ -325,7 +369,15 @@ export async function importCloudMigrationBundle(
 
       const sanitizedRows = rawList
         .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
-        .map((r) => sanitizeAndReviveRow(r, spec, auth.workspaceId, auth.userId));
+        .map((r) =>
+          sanitizeAndReviveRow(
+            r,
+            spec,
+            auth.workspaceId,
+            auth.userId,
+            existingUserIds,
+          ),
+        );
 
       if (sanitizedRows.length === 0) continue;
 

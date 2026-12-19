@@ -1012,7 +1012,7 @@ export function DesktopEditionPanel() {
   };
 
   const showDesktopControls = Boolean(isLocalDesktopSidecar || insideTauri);
-  const currentVersion = desktopInfo?.version || runtime?.appVersion || '1.0.8';
+  const currentVersion = desktopInfo?.version || runtime?.appVersion || '1.0.9';
 
   const subscription = user?.subscription;
   const plan = subscription?.plan ?? 'free';

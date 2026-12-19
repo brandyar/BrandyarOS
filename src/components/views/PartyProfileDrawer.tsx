@@ -7,6 +7,7 @@ import {
   Pencil,
   Phone,
   Plus,
+  Repeat,
   Star,
   Trash2,
   X,
@@ -19,6 +20,7 @@ import {
   pickText,
   usdToCurrencyInput,
 } from '../../lib/format';
+import { getTodayIsoDate, parseIsoDateParts, toIsoDateString } from '../../lib/jalali';
 import { t, tNoteKind, tPartySource } from '../../lib/i18n';
 import {
   getTaxTreatmentLabel,
@@ -35,6 +37,7 @@ import type {
   PartyPhoneContact,
   PartyRole,
   PartySource,
+  WorkspaceTaskType,
 } from '../../types/os';
 import { DatePicker } from '../ui/DatePicker';
 
@@ -89,6 +92,10 @@ export function PartyProfileDrawer({
     convertLeadToCustomer,
     updatePartyProfile,
     addPartyNote,
+    createWorkspaceTask,
+    completeWorkspaceTask,
+    updateWorkspaceTask,
+    deleteWorkspaceTask,
   } = useWorkspace();
   const { locale, calendar, currency } = state.config;
   const canWrite = hasPermission('crm:write');
@@ -118,9 +125,58 @@ export function PartyProfileDrawer({
     return [];
   }, [party.id, party.phone, party.phones, party.contactName, locale]);
 
-  const [drawerTab, setDrawerTab] = useState<'timeline' | 'deals' | 'ops'>(
+  const [drawerTab, setDrawerTab] = useState<'timeline' | 'tasks' | 'deals' | 'ops'>(
     'timeline',
   );
+  const todayIso = useMemo(() => getTodayIsoDate(), []);
+  const addDays = (days: number) => {
+    const p = parseIsoDateParts(todayIso);
+    const d = p ? new Date(p.gy, p.gm - 1, p.gd) : new Date();
+    d.setDate(d.getDate() + days);
+    return toIsoDateString({ gy: d.getFullYear(), gm: d.getMonth() + 1, gd: d.getDate() });
+  };
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTaskType, setNewTaskType] = useState<WorkspaceTaskType>('followup');
+  const [newTaskDue, setNewTaskDue] = useState(() => addDays(2));
+  const [savingTask, setSavingTask] = useState(false);
+
+  const partyDealIds = useMemo(
+    () => new Set(state.deals.filter((d) => d.partyId === party.id).map((d) => d.id)),
+    [state.deals, party.id],
+  );
+  const partyTasks = useMemo(
+    () =>
+      (state.workspaceTasks ?? [])
+        .filter(
+          (wt) =>
+            (wt.entityType === 'party' && wt.entityId === party.id) ||
+            (wt.entityType === 'deal' && wt.entityId && partyDealIds.has(wt.entityId)),
+        )
+        .sort((a, b) => {
+          if (a.status === 'done' && b.status !== 'done') return 1;
+          if (a.status !== 'done' && b.status === 'done') return -1;
+          return (a.dueAt ?? '9999').localeCompare(b.dueAt ?? '9999');
+        }),
+    [state.workspaceTasks, party.id, partyDealIds],
+  );
+  const openPartyTasksCount = partyTasks.filter((tItem) => tItem.status !== 'done').length;
+
+  const handleCreatePartyTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTaskTitle.trim()) return;
+    setSavingTask(true);
+    const ok = await createWorkspaceTask({
+      title: newTaskTitle.trim(),
+      taskType: newTaskType,
+      entityType: 'party',
+      entityId: party.id,
+      dueAt: newTaskDue || null,
+    });
+    setSavingTask(false);
+    if (ok) {
+      setNewTaskTitle('');
+    }
+  };
   const manualLtvUsd = party.manualLifetimeValueUsd ?? 0;
   const systemLtvUsd = Math.max(
     0,
@@ -923,10 +979,14 @@ export function PartyProfileDrawer({
         </div>
 
         {/* Drawer Segmented Tabs */}
-        <div className="inline-flex items-center gap-1 p-1 bg-[#e8e8ed]/80 rounded-full">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#e8e8ed]/80 rounded-full">
           {(
             [
               ['timeline', `${t(locale, 'drawerTabTimeline')} (${unifiedTimeline.length})`],
+              [
+                'tasks',
+                `${locale === 'fa' ? 'پیگیری‌ها و وظایف' : 'Tasks'} (${openPartyTasksCount})`,
+              ],
               ['deals', `${t(locale, 'drawerTabDeals')} (${linkedDeals.length})`],
               [
                 'ops',
@@ -948,6 +1008,202 @@ export function PartyProfileDrawer({
             </button>
           ))}
         </div>
+
+        {/* Tab: Tasks & Follow-ups for this Customer */}
+        {drawerTab === 'tasks' && (
+          <div className="space-y-4">
+            {canWrite && (
+              <form
+                onSubmit={handleCreatePartyTask}
+                className="p-4 bg-[#f5f5f7] rounded-[14px] space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[12.5px] font-semibold text-[#1d1d1f] flex items-center gap-1.5">
+                    <Repeat className="h-3.5 w-3.5 text-[#0071e3]" />
+                    <span>
+                      {locale === 'fa'
+                        ? 'ثبت وظیفه یا تاریخ پیگیری بعدی'
+                        : 'Schedule Follow-up or Task'}
+                    </span>
+                  </div>
+                  <select
+                    value={newTaskType}
+                    onChange={(e) =>
+                      setNewTaskType(e.target.value as WorkspaceTaskType)
+                    }
+                    className="px-3 py-1 text-[12px] bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3]"
+                  >
+                    <option value="followup">
+                      {locale === 'fa' ? 'پیگیری' : 'Follow-up'}
+                    </option>
+                    <option value="call">
+                      {locale === 'fa' ? 'تماس تلفنی' : 'Call'}
+                    </option>
+                    <option value="meeting">
+                      {locale === 'fa' ? 'جلسه' : 'Meeting'}
+                    </option>
+                    <option value="email">
+                      {locale === 'fa' ? 'ایمیل / پیام' : 'Message'}
+                    </option>
+                    <option value="todo">
+                      {locale === 'fa' ? 'وظیفه' : 'Task'}
+                    </option>
+                  </select>
+                </div>
+
+                <input
+                  type="text"
+                  required
+                  value={newTaskTitle}
+                  onChange={(e) => setNewTaskTitle(e.target.value)}
+                  placeholder={
+                    locale === 'fa'
+                      ? 'مثلاً: تماس برای بررسی نهایی پیش‌فاکتور...'
+                      : 'e.g. Call to follow up on proposal...'
+                  }
+                  className="w-full px-3.5 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                />
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="w-44">
+                      <DatePicker
+                        value={newTaskDue}
+                        onChange={setNewTaskDue}
+                        className="w-full px-3 py-1 text-[12px] bg-white border border-[#d2d2d7] rounded-full tabular-nums"
+                      />
+                    </div>
+                    {[
+                      { label: locale === 'fa' ? 'فردا' : 'Tomorrow', d: 1 },
+                      { label: locale === 'fa' ? '۳ روز بعد' : '+3d', d: 3 },
+                      { label: locale === 'fa' ? 'هفته بعد' : '+7d', d: 7 },
+                    ].map((chip) => (
+                      <button
+                        key={chip.d}
+                        type="button"
+                        onClick={() => setNewTaskDue(addDays(chip.d))}
+                        className="px-2.5 py-1 text-[11px] font-medium text-[#424245] bg-white border border-[#d2d2d7]/70 hover:border-[#0071e3] rounded-full"
+                      >
+                        {chip.label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={savingTask || !newTaskTitle.trim()}
+                    className="px-4 py-1.5 text-[12.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full"
+                  >
+                    {savingTask
+                      ? t(locale, 'savingEllipsis')
+                      : locale === 'fa'
+                        ? 'ثبت پیگیری'
+                        : 'Schedule'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {partyTasks.length === 0 ? (
+              <div className="py-6 text-center text-[13px] text-[#6e6e73]">
+                {locale === 'fa'
+                  ? 'هنوز هیچ پیگیری یا وظیفه‌ای برای این طرف حساب ثبت نشده است.'
+                  : 'No follow-ups or tasks scheduled for this party yet.'}
+              </div>
+            ) : (
+              <div className="divide-y divide-[#f5f5f7]">
+                {partyTasks.map((wt) => {
+                  const isOverdue = Boolean(
+                    wt.status !== 'done' &&
+                      wt.dueAt &&
+                      wt.dueAt.slice(0, 10) < todayIso,
+                  );
+                  return (
+                    <div
+                      key={wt.id}
+                      className="py-3 flex items-start justify-between gap-3"
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <button
+                          type="button"
+                          disabled={!canWrite}
+                          onClick={() =>
+                            wt.status === 'done'
+                              ? void updateWorkspaceTask(wt.id, { status: 'todo' })
+                              : void completeWorkspaceTask(wt.id, {})
+                          }
+                          className={`mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                            wt.status === 'done'
+                              ? 'bg-emerald-500 border-emerald-500 text-white'
+                              : 'border-[#c7c7cc] hover:border-[#0071e3] text-transparent'
+                          }`}
+                        >
+                          <Check className="w-2.5 h-2.5" />
+                        </button>
+                        <div className="min-w-0">
+                          <div
+                            className={`text-[13.5px] font-medium ${
+                              wt.status === 'done'
+                                ? 'line-through text-[#86868b]'
+                                : 'text-[#1d1d1f]'
+                            }`}
+                          >
+                            {wt.title}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11.5px] text-[#6e6e73] tabular-nums">
+                            {wt.dueAt && (
+                              <span
+                                className={
+                                  isOverdue ? 'text-rose-600 font-medium' : ''
+                                }
+                              >
+                                {isOverdue
+                                  ? `${locale === 'fa' ? 'معوق · ' : 'Overdue · '}`
+                                  : ''}
+                                {formatDate(wt.dueAt, calendar, locale)}
+                              </span>
+                            )}
+                            {wt.assigneeName && <span>· {wt.assigneeName}</span>}
+                          </div>
+                        </div>
+                      </div>
+
+                      {canWrite && (
+                        <div className="flex items-center gap-1 shrink-0">
+                          {wt.status !== 'done' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void completeWorkspaceTask(wt.id, {
+                                  nextFollowUpDueAt: addDays(3),
+                                })
+                              }
+                              title={
+                                locale === 'fa'
+                                  ? 'تکمیل و ثبت پیگیری بعدی برای ۳ روز دیگر'
+                                  : 'Complete & schedule next in 3 days'
+                              }
+                              className="px-2.5 py-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-full whitespace-nowrap"
+                            >
+                              {locale === 'fa' ? 'تکمیل + ۳ روز بعد' : 'Done + 3d'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void deleteWorkspaceTask(wt.id)}
+                            className="p-1 text-[#86868b] hover:text-rose-600"
+                            aria-label={t(locale, 'delete')}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Tab 1: Interaction Notes Composer + Unified Timeline */}
         {drawerTab === 'timeline' && (

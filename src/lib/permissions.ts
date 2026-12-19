@@ -111,6 +111,7 @@ export function canAccessNavSection(
 ): boolean {
   switch (section) {
     case 'overview':
+    case 'tasks':
     case 'settings':
       return true;
     case 'crm':

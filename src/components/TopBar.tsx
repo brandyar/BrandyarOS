@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  CheckSquare,
   FileSignature,
   FolderKanban,
   Handshake,
@@ -19,6 +20,7 @@ import type { NavSection } from '../types/os';
 import { NotificationBell } from './NotificationBell';
 
 export type QuickCreateTarget =
+  | 'task'
   | 'party'
   | 'deal'
   | 'project'
@@ -74,6 +76,7 @@ export function TopBar({
 
   const sectionLabel = (() => {
     if (activeSection === 'overview') return t(locale, 'overview');
+    if (activeSection === 'tasks') return t(locale, 'tasksNav');
     if (activeSection === 'contracts') return t(locale, 'contractsNav');
     if (activeSection === 'files') return t(locale, 'filesNav');
     if (activeSection === 'modules') return t(locale, 'modules');
@@ -99,6 +102,18 @@ export function TopBar({
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [];
+
+  if (
+    hasPermission('crm:write') ||
+    hasPermission('projects:write') ||
+    hasPermission('sales:write')
+  ) {
+    availableActions.push({
+      target: 'task',
+      label: isFa ? 'وظیفه / پیگیری جدید' : 'New Task / Follow-up',
+      icon: CheckSquare,
+    });
+  }
 
   if (isModuleEnabled('crm') && hasPermission('crm:write')) {
     availableActions.push({

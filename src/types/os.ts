@@ -38,6 +38,7 @@ export type ModuleId =
 
 export type NavSection =
   | 'overview'
+  | 'tasks'
   | ModuleId
   | 'contracts'
   | 'files'
@@ -46,7 +47,7 @@ export type NavSection =
   | 'platform';
 
 export type WorkspaceRole = 'owner' | 'admin' | 'manager' | 'member' | 'viewer';
-export type DataVisibilityScope = 'all' | 'own';
+export type DataVisibilityScope = 'all' | 'department' | 'own';
 
 export interface TeamOwnerSummary {
   userId: string;
@@ -54,6 +55,8 @@ export interface TeamOwnerSummary {
   email: string;
   role: WorkspaceRole;
   dataScope: DataVisibilityScope;
+  departmentId?: string;
+  departmentName?: BilingualText;
 }
 
 export type PermissionKey =
@@ -98,6 +101,35 @@ export type OrderStatus = 'draft' | 'confirmed' | 'paid' | 'cancelled' | 'return
 export type InvoiceStatus = 'unpaid' | 'partial' | 'paid' | 'credited';
 export type TaskStatus = 'todo' | 'in_progress' | 'done';
 export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent';
+export type WorkspaceTaskType = 'todo' | 'followup' | 'call' | 'meeting' | 'email';
+export type WorkspaceTaskEntityType =
+  | 'general'
+  | 'party'
+  | 'deal'
+  | 'project'
+  | 'invoice'
+  | 'contract'
+  | 'order';
+
+export interface WorkspaceTask {
+  id: string;
+  title: string;
+  description?: string;
+  taskType: WorkspaceTaskType;
+  status: TaskStatus;
+  priority: TaskPriority;
+  entityType: WorkspaceTaskEntityType;
+  entityId?: string;
+  entityLabel?: string;
+  assigneeUserId?: string;
+  assigneeName?: string;
+  createdByUserId?: string;
+  dueAt?: string;
+  completedAt?: string;
+  outcomeNote?: string;
+  createdAt: string;
+  updatedAt: string;
+}
 export type AccountType = 'asset' | 'liability' | 'equity' | 'revenue' | 'expense';
 export type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'declined' | 'converted';
 export type RecurringFrequency = 'weekly' | 'monthly' | 'quarterly' | 'annual';

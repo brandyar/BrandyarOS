@@ -1,6 +1,7 @@
 import type { UiKey } from './i18n';
 import type { NavSection } from '../types/os';
 
+export type TasksTab = 'list' | 'kanban' | 'calendar';
 export type CrmTab = 'pipeline' | 'directory';
 export type InventoryTab = 'catalog' | 'categories' | 'warehouses' | 'purchaseOrders';
 export type ProjectsTab = 'kanban' | 'list' | 'timeline' | 'time';
@@ -55,6 +56,7 @@ export type PlatformTab =
   | 'audit';
 
 export type SubTabMap = {
+  tasks: TasksTab;
   crm: CrmTab;
   inventory: InventoryTab;
   projects: ProjectsTab;
@@ -73,6 +75,7 @@ export interface NavSubmenuItem {
 }
 
 export const DEFAULT_SUB_TABS: SubTabMap = {
+  tasks: 'list',
   crm: 'pipeline',
   inventory: 'catalog',
   projects: 'kanban',
@@ -87,6 +90,7 @@ export const DEFAULT_SUB_TABS: SubTabMap = {
 
 export function hasSubTabSupport(section: NavSection): section is keyof SubTabMap {
   return (
+    section === 'tasks' ||
     section === 'crm' ||
     section === 'inventory' ||
     section === 'projects' ||
@@ -112,6 +116,12 @@ export function getSectionSubmenus(
   opts?: SectionSubmenuOptions,
 ): NavSubmenuItem[] {
   switch (section) {
+    case 'tasks':
+      return [
+        { id: 'list', labelKey: 'tasksTabList' },
+        { id: 'kanban', labelKey: 'tasksTabKanban' },
+        { id: 'calendar', labelKey: 'tasksTabCalendar' },
+      ];
     case 'crm':
       return [
         { id: 'pipeline', labelKey: 'crmPipelineTab' },

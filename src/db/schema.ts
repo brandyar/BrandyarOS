@@ -2250,5 +2250,40 @@ export const invoicePaymentLinks = pgTable(
   ],
 );
 
+export const workspaceTasks = pgTable(
+  'workspace_tasks',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    description: text('description'),
+    taskType: text('task_type').notNull().default('todo'), // 'todo' | 'followup' | 'call' | 'meeting' | 'email'
+    status: text('status').notNull().default('todo'), // 'todo' | 'in_progress' | 'done'
+    priority: text('priority').notNull().default('medium'), // 'low' | 'medium' | 'high' | 'urgent'
+    entityType: text('entity_type').notNull().default('general'), // 'general' | 'party' | 'deal' | 'project' | 'invoice' | 'contract' | 'order'
+    entityId: text('entity_id'),
+    assigneeUserId: text('assignee_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    assigneeName: text('assignee_name'),
+    createdByUserId: text('created_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    dueAt: timestamp('due_at', { withTimezone: true }),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    outcomeNote: text('outcome_note'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_ws_tasks_ws').on(table.workspaceId),
+    index('idx_ws_tasks_due').on(table.workspaceId, table.status, table.dueAt),
+    index('idx_ws_tasks_entity').on(table.workspaceId, table.entityType, table.entityId),
+    index('idx_ws_tasks_assignee').on(table.workspaceId, table.assigneeUserId),
+  ],
+);
+
 
 

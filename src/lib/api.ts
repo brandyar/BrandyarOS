@@ -39,6 +39,10 @@ export interface AuthUser {
   fullName: string;
   role: WorkspaceRole;
   dataScope?: DataVisibilityScope;
+  departmentId?: string | null;
+  departmentName?: BilingualText | null;
+  departmentUserIds?: string[];
+  isDepartmentManager?: boolean;
   permissions: PermissionKey[];
   isPlatformAdmin: boolean;
   subscription?: UserSubscriptionSummary;

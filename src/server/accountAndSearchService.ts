@@ -20,7 +20,7 @@ import {
   workspaces,
 } from '../db/schema.ts';
 import { hashPassword, verifyPassword, type AuthContext } from './auth.ts';
-import { getOwnedPartyIds } from './dataScope.ts';
+import { getAllowedOwnerUserIds, getOwnedPartyIds } from './dataScope.ts';
 import { isDesktopEdition } from './edition.ts';
 import { recordAuditLog } from './platformService.ts';
 import {
@@ -287,6 +287,7 @@ export async function searchWorkspaceGlobal(
     permissions?: PermissionKey[];
     userId?: string;
     dataScope?: DataVisibilityScope;
+    departmentUserIds?: string[];
   },
   rawQuery: string,
   allowedPermissions?: PermissionKey[],
@@ -320,12 +321,19 @@ export async function searchWorkspaceGlobal(
   const canFiles = canPerm('files:read');
   const canContracts = canPerm('contracts:read');
 
-  const isOwnScope = auth.dataScope === 'own' && Boolean(auth.userId);
-  const ownedPartyIds = isOwnScope
-    ? await getOwnedPartyIds(auth.workspaceId, auth.userId!)
+  const allowedOwnerIds = auth.userId
+    ? getAllowedOwnerUserIds({
+        userId: auth.userId,
+        dataScope: auth.dataScope ?? 'all',
+        departmentUserIds: auth.departmentUserIds,
+      })
+    : null;
+  const isScoped = allowedOwnerIds !== null;
+  const ownedPartyIds = isScoped
+    ? await getOwnedPartyIds(auth.workspaceId, allowedOwnerIds)
     : [];
   const ownedProjectIds =
-    isOwnScope && canProjects && ownedPartyIds.length > 0
+    isScoped && canProjects && ownedPartyIds.length > 0
       ? (
           await db
             .select({ id: projects.id })
@@ -357,7 +365,7 @@ export async function searchWorkspaceGlobal(
             .where(
               and(
                 eq(parties.workspaceId, auth.workspaceId),
-                ...(isOwnScope ? [eq(parties.ownerUserId, auth.userId!)] : []),
+                ...(isScoped ? [inArray(parties.ownerUserId, allowedOwnerIds)] : []),
                 or(
                   ilike(parties.code, pattern),
                   ilike(parties.nameFa, pattern),
@@ -379,14 +387,14 @@ export async function searchWorkspaceGlobal(
             .where(
               and(
                 eq(crmDeals.workspaceId, auth.workspaceId),
-                ...(isOwnScope
+                ...(isScoped
                   ? [
                       ownedPartyIds.length > 0
                         ? or(
-                            eq(crmDeals.ownerUserId, auth.userId!),
+                            inArray(crmDeals.ownerUserId, allowedOwnerIds),
                             inArray(crmDeals.partyId, ownedPartyIds),
                           )
-                        : eq(crmDeals.ownerUserId, auth.userId!),
+                        : inArray(crmDeals.ownerUserId, allowedOwnerIds),
                     ]
                   : []),
                 or(
@@ -407,14 +415,14 @@ export async function searchWorkspaceGlobal(
             .where(
               and(
                 eq(salesOrders.workspaceId, auth.workspaceId),
-                ...(isOwnScope
+                ...(isScoped
                   ? [
                       ownedPartyIds.length > 0
                         ? or(
-                            eq(salesOrders.ownerUserId, auth.userId!),
+                            inArray(salesOrders.ownerUserId, allowedOwnerIds),
                             inArray(salesOrders.partyId, ownedPartyIds),
                           )
-                        : eq(salesOrders.ownerUserId, auth.userId!),
+                        : inArray(salesOrders.ownerUserId, allowedOwnerIds),
                     ]
                   : []),
                 or(
@@ -442,14 +450,14 @@ export async function searchWorkspaceGlobal(
             )
             .limit(6)
         : Promise.resolve([]),
-      canProjects && (!isOwnScope || ownedPartyIds.length > 0)
+      canProjects && (!isScoped || ownedPartyIds.length > 0)
         ? db
             .select()
             .from(projects)
             .where(
               and(
                 eq(projects.workspaceId, auth.workspaceId),
-                ...(isOwnScope ? [inArray(projects.partyId, ownedPartyIds)] : []),
+                ...(isScoped ? [inArray(projects.partyId, ownedPartyIds)] : []),
                 or(
                   ilike(projects.code, pattern),
                   ilike(projects.titleFa, pattern),
@@ -459,14 +467,14 @@ export async function searchWorkspaceGlobal(
             )
             .limit(5)
         : Promise.resolve([]),
-      canProjects && (!isOwnScope || ownedProjectIds.length > 0)
+      canProjects && (!isScoped || ownedProjectIds.length > 0)
         ? db
             .select()
             .from(projectTasks)
             .where(
               and(
                 eq(projectTasks.workspaceId, auth.workspaceId),
-                ...(isOwnScope
+                ...(isScoped
                   ? [inArray(projectTasks.projectId, ownedProjectIds)]
                   : []),
                 or(
@@ -486,14 +494,14 @@ export async function searchWorkspaceGlobal(
             .where(
               and(
                 eq(invoices.workspaceId, auth.workspaceId),
-                ...(isOwnScope
+                ...(isScoped
                   ? [
                       ownedPartyIds.length > 0
                         ? or(
-                            eq(invoices.ownerUserId, auth.userId!),
+                            inArray(invoices.ownerUserId, allowedOwnerIds),
                             inArray(invoices.partyId, ownedPartyIds),
                           )
-                        : eq(invoices.ownerUserId, auth.userId!),
+                        : inArray(invoices.ownerUserId, allowedOwnerIds),
                     ]
                   : []),
                 or(
@@ -518,14 +526,14 @@ export async function searchWorkspaceGlobal(
             .orderBy(desc(workspaceFiles.updatedAt))
             .limit(5)
         : Promise.resolve([]),
-      canContracts && (!isOwnScope || ownedPartyIds.length > 0)
+      canContracts && (!isScoped || ownedPartyIds.length > 0)
         ? db
             .select()
             .from(contracts)
             .where(
               and(
                 eq(contracts.workspaceId, auth.workspaceId),
-                ...(isOwnScope ? [inArray(contracts.partyId, ownedPartyIds)] : []),
+                ...(isScoped ? [inArray(contracts.partyId, ownedPartyIds)] : []),
                 or(
                   ilike(contracts.number, pattern),
                   ilike(contracts.title, pattern),

@@ -126,6 +126,11 @@ const OverviewView = lazyWithRetry(() =>
     default: m.OverviewView,
   })),
 );
+const TasksView = lazyWithRetry(() =>
+  import('./components/views/TasksView').then((m) => ({
+    default: m.TasksView,
+  })),
+);
 const PlatformAdminView = lazyWithRetry(() =>
   import('./components/views/PlatformAdminView').then((m) => ({
     default: m.PlatformAdminView,
@@ -237,6 +242,7 @@ function BrandyarShell() {
   const [commandOpen, setCommandOpen] = useState(false);
   const [selectedPartyId, setSelectedPartyId] = useState<string | null>(null);
   const [newOrderModalOpen, setNewOrderModalOpen] = useState(false);
+  const [newTaskModalOpen, setNewTaskModalOpen] = useState(false);
   const [newPartyModalOpen, setNewPartyModalOpen] = useState(false);
   const [newDealModalOpen, setNewDealModalOpen] = useState(false);
   const [newProjectModalOpen, setNewProjectModalOpen] = useState(false);
@@ -813,6 +819,10 @@ function BrandyarShell() {
 
   const handleQuickCreate = (target: QuickCreateTarget) => {
     switch (target) {
+      case 'task':
+        setActiveSection('tasks');
+        setNewTaskModalOpen(true);
+        break;
       case 'party':
         if (!isModuleEnabled('crm') || !hasPermission('crm:write')) return;
         setActiveSection('crm');
@@ -1071,6 +1081,22 @@ function BrandyarShell() {
                   handleSelectSubTab(section, subTab)
                 }
                 onOpenNewOrder={openHybridOrder}
+              />
+            )}
+            {activeSection === 'tasks' && (
+              <TasksView
+                activeTab={subTabs.tasks}
+                onTabChange={(next) => setSubTab('tasks', next)}
+                onNavigate={(next) => handleNavigate(next)}
+                onNavigateSubTab={(section, subTab) =>
+                  handleSelectSubTab(section, subTab)
+                }
+                onOpenParty={(partyId) => {
+                  setSelectedPartyId(partyId);
+                  handleSelectSubTab('crm', 'directory');
+                }}
+                newTaskModalOpen={newTaskModalOpen}
+                onCloseNewTaskModal={() => setNewTaskModalOpen(false)}
               />
             )}
             {activeSection === 'crm' &&

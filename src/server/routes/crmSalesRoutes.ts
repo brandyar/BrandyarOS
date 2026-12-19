@@ -70,7 +70,7 @@ import { isModuleAllowedInEdition } from '../edition.ts';
 const createInviteSchema = z.object({
   email: z.string().trim().email().max(180),
   role: z.enum(['owner', 'admin', 'manager', 'member', 'viewer']).default('member'),
-  dataScope: z.enum(['all', 'own']).optional(),
+  dataScope: z.enum(['all', 'department', 'own']).optional(),
   createEmployee: z.boolean().optional(),
   employeeName: z.string().trim().max(140).optional(),
   employeeRoleTitle: z.string().trim().max(120).optional(),
@@ -83,7 +83,7 @@ const createDirectMemberSchema = z.object({
   email: z.string().trim().email().max(180),
   password: z.string().min(8).max(128),
   role: z.enum(['owner', 'admin', 'manager', 'member', 'viewer']).default('member'),
-  dataScope: z.enum(['all', 'own']).optional(),
+  dataScope: z.enum(['all', 'department', 'own']).optional(),
   createEmployee: z.boolean().optional(),
   employeeRoleTitle: z.string().trim().max(120).optional(),
   departmentId: z.string().trim().max(80).nullable().optional(),
@@ -93,7 +93,7 @@ const createDirectMemberSchema = z.object({
 const updateMemberSchema = z.object({
   role: z.enum(['owner', 'admin', 'manager', 'member', 'viewer']).optional(),
   status: z.enum(['active', 'suspended']).optional(),
-  dataScope: z.enum(['all', 'own']).optional(),
+  dataScope: z.enum(['all', 'department', 'own']).optional(),
 });
 
 const settingsSchema = z.object({
@@ -752,6 +752,10 @@ export function registerCrmSalesRoutes(app: express.Express) {
           fullName: req.auth!.fullName,
           role: req.auth!.role,
           dataScope: req.auth!.dataScope,
+          departmentId: req.auth!.departmentId,
+          departmentName: req.auth!.departmentName,
+          departmentUserIds: req.auth!.departmentUserIds,
+          isDepartmentManager: req.auth!.isDepartmentManager,
           permissions: req.auth!.permissions,
           isPlatformAdmin: req.auth!.isPlatformAdmin,
           subscription,
@@ -760,7 +764,11 @@ export function registerCrmSalesRoutes(app: express.Express) {
         state: redactWorkspaceStateForAuth(
           rawState,
           subscription.hasCloudPanelAccess ? req.auth!.permissions : [],
-          { userId: req.auth!.userId, dataScope: req.auth!.dataScope },
+          {
+            userId: req.auth!.userId,
+            dataScope: req.auth!.dataScope,
+            departmentUserIds: req.auth!.departmentUserIds,
+          },
         ),
       });
     } catch (err) {

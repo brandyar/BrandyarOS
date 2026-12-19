@@ -870,6 +870,12 @@ export const UI_STRINGS = {
     errFileNotFound: 'فایل مورد نظر یافت نشد.',
     errFolderNotFound: 'پوشه مورد نظر یافت نشد.',
 
+    // --- Central Tasks & Follow-ups Hub ---
+    tasksNav: 'وظایف',
+    tasksTabList: 'فهرست کارها',
+    tasksTabKanban: 'کانبان',
+    tasksTabCalendar: 'تقویم',
+
     // --- Contracts & Payment Milestones ---
     contractsNav: 'قراردادها',
     contractsTitle: 'مدیریت قراردادها و مراحل پرداخت',
@@ -2891,6 +2897,12 @@ export const UI_STRINGS = {
     errFileEmpty: 'Uploaded file cannot be empty.',
     errFileNotFound: 'File not found.',
     errFolderNotFound: 'Folder not found.',
+
+    // --- Central Tasks & Follow-ups Hub ---
+    tasksNav: 'Tasks',
+    tasksTabList: 'Task List',
+    tasksTabKanban: 'Kanban',
+    tasksTabCalendar: 'Calendar',
 
     // --- Contracts & Payment Milestones ---
     contractsNav: 'Contracts',

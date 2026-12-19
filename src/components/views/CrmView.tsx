@@ -3,6 +3,7 @@ import {
   ArrowRightLeft,
   CheckCircle2,
   ChevronDown,
+  Clock,
   Download,
   ExternalLink,
   FileSignature,
@@ -26,6 +27,7 @@ import {
   formatMoney,
   pickText,
 } from '../../lib/format';
+import { getTodayIsoDate, parseIsoDateParts, toIsoDateString } from '../../lib/jalali';
 import { t, tPartySource, type UiKey } from '../../lib/i18n';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type {
@@ -132,6 +134,7 @@ export function CrmView({
     mergeParties,
     exportCsvResource,
     importCsvResource,
+    createWorkspaceTask,
   } = useWorkspace();
   const { locale, calendar, currency, uiConfig } = state.config;
   const canWriteCrm = hasPermission('crm:write');
@@ -182,6 +185,36 @@ export function CrmView({
     kind: 'quote' | 'order' | 'project' | 'contract';
     dealTitle: string;
   } | null>(null);
+
+  const todayIso = useMemo(() => getTodayIsoDate(), []);
+  const defaultFollowUpIso = useMemo(() => {
+    const p = parseIsoDateParts(todayIso);
+    const d = p ? new Date(p.gy, p.gm - 1, p.gd) : new Date();
+    d.setDate(d.getDate() + 2);
+    return toIsoDateString({ gy: d.getFullYear(), gm: d.getMonth() + 1, gd: d.getDate() });
+  }, [todayIso]);
+
+  const [followUpDealId, setFollowUpDealId] = useState<string | null>(null);
+  const [followUpTitle, setFollowUpTitle] = useState('');
+  const [followUpDate, setFollowUpDate] = useState(defaultFollowUpIso);
+  const [savingFollowUp, setSavingFollowUp] = useState(false);
+
+  const handleQuickDealFollowUp = async (dealId: string, defaultTitle: string) => {
+    const title = followUpTitle.trim() || defaultTitle;
+    setSavingFollowUp(true);
+    const ok = await createWorkspaceTask({
+      title,
+      taskType: 'followup',
+      entityType: 'deal',
+      entityId: dealId,
+      dueAt: followUpDate || defaultFollowUpIso,
+    });
+    setSavingFollowUp(false);
+    if (ok) {
+      setFollowUpDealId(null);
+      setFollowUpTitle('');
+    }
+  };
 
   const handleDealConversion = async (
     dealId: string,
@@ -1055,6 +1088,123 @@ export function CrmView({
                                 )}
                               </span>
                             </div>
+
+                            {/* Next Follow-up Indicator & Inline Quick Scheduler */}
+                            {deal.stage !== 'won' && deal.stage !== 'lost' && (() => {
+                              const openFollowUps = (state.workspaceTasks ?? [])
+                                .filter(
+                                  (wt) =>
+                                    wt.status !== 'done' &&
+                                    ((wt.entityType === 'deal' && wt.entityId === deal.id) ||
+                                      (wt.entityType === 'party' && wt.entityId === deal.partyId)),
+                                )
+                                .sort((a, b) => (a.dueAt ?? '9999').localeCompare(b.dueAt ?? '9999'));
+                              const nextFu = openFollowUps[0];
+                              const isOverdue = Boolean(
+                                nextFu?.dueAt && nextFu.dueAt.slice(0, 10) < todayIso,
+                              );
+                              const isEditingThis = followUpDealId === deal.id;
+
+                              return (
+                                <div className="pt-1 border-t border-[#f5f5f7] space-y-1.5">
+                                  <div className="flex items-center justify-between gap-1.5">
+                                    {nextFu ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => onNavigateSubTab?.('tasks', 'list')}
+                                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium truncate max-w-full ${
+                                          isOverdue
+                                            ? 'bg-rose-50 text-rose-700'
+                                            : 'bg-emerald-50 text-emerald-700'
+                                        }`}
+                                        title={nextFu.title}
+                                      >
+                                        <Clock className="w-2.5 h-2.5 shrink-0" />
+                                        <span className="truncate">
+                                          {isOverdue
+                                            ? locale === 'fa'
+                                              ? 'پیگیری معوق'
+                                              : 'Overdue'
+                                            : locale === 'fa'
+                                              ? 'پیگیری'
+                                              : 'Follow-up'}
+                                          {nextFu.dueAt
+                                            ? ` · ${formatDate(nextFu.dueAt, calendar, locale)}`
+                                            : ''}
+                                        </span>
+                                      </button>
+                                    ) : (
+                                      <span className="text-[10.5px] text-[#86868b]">
+                                        {locale === 'fa'
+                                          ? 'بدون پیگیری بعدی'
+                                          : 'No follow-up'}
+                                      </span>
+                                    )}
+                                    {canWriteCrm && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (isEditingThis) {
+                                            setFollowUpDealId(null);
+                                          } else {
+                                            setFollowUpDealId(deal.id);
+                                            setFollowUpTitle('');
+                                            setFollowUpDate(defaultFollowUpIso);
+                                          }
+                                        }}
+                                        className="text-[10.5px] font-medium text-[#0066cc] hover:underline shrink-0"
+                                      >
+                                        {isEditingThis
+                                          ? t(locale, 'cancel')
+                                          : locale === 'fa'
+                                            ? '+ پیگیری'
+                                            : '+ Follow-up'}
+                                      </button>
+                                    )}
+                                  </div>
+
+                                  {isEditingThis && (
+                                    <div className="p-2 rounded-[10px] bg-[#f5f5f7] space-y-1.5">
+                                      <input
+                                        type="text"
+                                        value={followUpTitle}
+                                        onChange={(e) => setFollowUpTitle(e.target.value)}
+                                        placeholder={
+                                          locale === 'fa'
+                                            ? `پیگیری: ${pickText(deal.title, locale)}`
+                                            : `Follow-up: ${pickText(deal.title, locale)}`
+                                        }
+                                        className="w-full px-2.5 py-1 text-[11.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                                      />
+                                      <div className="flex items-center gap-1.5">
+                                        <div className="flex-1">
+                                          <DatePicker
+                                            value={followUpDate}
+                                            onChange={setFollowUpDate}
+                                            className="w-full px-2.5 py-1 text-[11px] bg-white border border-[#d2d2d7] rounded-full tabular-nums"
+                                          />
+                                        </div>
+                                        <button
+                                          type="button"
+                                          disabled={savingFollowUp}
+                                          onClick={() =>
+                                            void handleQuickDealFollowUp(
+                                              deal.id,
+                                              locale === 'fa'
+                                                ? `پیگیری: ${pickText(deal.title, locale)}`
+                                                : `Follow-up: ${pickText(deal.title, locale)}`,
+                                            )
+                                          }
+                                          className="px-2.5 py-1 text-[11px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full shrink-0"
+                                        >
+                                          {locale === 'fa' ? 'ثبت' : 'Save'}
+                                        </button>
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
 
                             {(linkedOrder ||
                               deal.linkedProjectId ||

@@ -39,6 +39,7 @@ import { registerDesktopRoutes } from './src/server/routes/desktopRoutes.ts';
 import { registerBillingRoutes } from './src/server/routes/billingRoutes.ts';
 import { registerMediaRoutes } from './src/server/routes/mediaRoutes.ts';
 import { registerAgentRoutes } from './src/server/routes/agentRoutes.ts';
+import { registerTasksRoutes } from './src/server/routes/tasksRoutes.ts';
 import {
   broadcastWorkspaceChange,
   subscribeWorkspaceClient,
@@ -311,6 +312,7 @@ async function startServer() {
 
   // --- Modular Domain Route Registration ---
   registerAuthRoutes(app);
+  registerTasksRoutes(app);
   registerCrmSalesRoutes(app);
   registerInventoryRoutes(app);
   registerProjectsRoutes(app);

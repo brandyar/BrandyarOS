@@ -352,7 +352,7 @@ export function registerHrRoutes(app: express.Express) {
           descriptionFa: z.string().trim().max(400).optional(),
           descriptionEn: z.string().trim().max(400).optional(),
           permissions: z.array(z.string().trim().max(80)).min(1),
-          dataScope: z.enum(['all', 'own']).optional(),
+          dataScope: z.enum(['all', 'department', 'own']).optional(),
         })
         .safeParse(req.body);
       if (!parsed.success) {
@@ -392,7 +392,7 @@ export function registerHrRoutes(app: express.Express) {
           descriptionFa: z.string().trim().max(400).optional(),
           descriptionEn: z.string().trim().max(400).optional(),
           permissions: z.array(z.string().trim().max(80)).min(1).optional(),
-          dataScope: z.enum(['all', 'own']).optional(),
+          dataScope: z.enum(['all', 'department', 'own']).optional(),
         })
         .safeParse(req.body);
       if (!parsed.success) {
