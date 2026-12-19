@@ -46,6 +46,15 @@ export type NavSection =
   | 'platform';
 
 export type WorkspaceRole = 'owner' | 'admin' | 'manager' | 'member' | 'viewer';
+export type DataVisibilityScope = 'all' | 'own';
+
+export interface TeamOwnerSummary {
+  userId: string;
+  fullName: string;
+  email: string;
+  role: WorkspaceRole;
+  dataScope: DataVisibilityScope;
+}
 
 export type PermissionKey =
   | 'crm:read'
@@ -197,7 +206,10 @@ export interface Party {
   taxId?: string;
   taxCountryCode?: string;
   taxExemptReason?: 'none' | 'eu_reverse_charge' | 'export_zero_rated' | 'tax_exempt_org';
+  ownerUserId?: string;
+  ownerDisplayName?: string;
   lifetimeValueUsd: number;
+  manualLifetimeValueUsd?: number;
   createdAt: string;
 }
 
@@ -210,6 +222,8 @@ export interface Deal {
   valueUsd: number;
   probability: number;
   expectedCloseAt: string;
+  ownerUserId?: string;
+  ownerDisplayName?: string;
   ownerName: BilingualText;
   source: PartySource;
   linkedOrderId?: string;
@@ -422,7 +436,8 @@ export interface CatalogItem {
 }
 
 export interface OrderLine {
-  itemId: string;
+  itemId?: string;
+  description?: string;
   quantity: number;
   unitPriceUsd: number;
 }
@@ -442,6 +457,8 @@ export interface SalesOrder {
   confirmedAt?: string;
   linkedInvoiceId?: string;
   linkedProjectId?: string;
+  ownerUserId?: string;
+  ownerDisplayName?: string;
 }
 
 export interface ProjectSubtask {
@@ -536,6 +553,8 @@ export interface FinanceQuote {
   validUntil: string;
   notes?: string;
   linkedInvoiceId?: string;
+  ownerUserId?: string;
+  ownerDisplayName?: string;
   createdAt: string;
 }
 
@@ -628,6 +647,10 @@ export interface Invoice {
   issuedAt: string;
   dueDate?: string;
   paidAt?: string;
+  ownerUserId?: string;
+  ownerDisplayName?: string;
+  lines?: QuoteLine[];
+  notes?: string;
   payments: InvoicePayment[];
 }
 
@@ -746,6 +769,7 @@ export interface HrCustomRole {
   name: BilingualText;
   description?: string;
   permissions: PermissionKey[];
+  dataScope?: DataVisibilityScope;
   createdAt: string;
 }
 

@@ -1461,6 +1461,22 @@ const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_inv_pay_links_ws ON invoice_payment_links(workspace_id);`,
   `CREATE INDEX IF NOT EXISTS idx_inv_pay_links_inv ON invoice_payment_links(invoice_id);`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_inv_pay_links_token ON invoice_payment_links(token);`,
+  `ALTER TABLE memberships ADD COLUMN IF NOT EXISTS data_scope TEXT NOT NULL DEFAULT 'all';`,
+  `ALTER TABLE invitations ADD COLUMN IF NOT EXISTS data_scope TEXT NOT NULL DEFAULT 'all';`,
+  `ALTER TABLE hr_custom_roles ADD COLUMN IF NOT EXISTS data_scope TEXT NOT NULL DEFAULT 'all';`,
+  `ALTER TABLE parties ADD COLUMN IF NOT EXISTS owner_user_id TEXT REFERENCES users(id) ON DELETE SET NULL;`,
+  `ALTER TABLE crm_deals ADD COLUMN IF NOT EXISTS owner_user_id TEXT REFERENCES users(id) ON DELETE SET NULL;`,
+  `ALTER TABLE sales_orders ADD COLUMN IF NOT EXISTS owner_user_id TEXT REFERENCES users(id) ON DELETE SET NULL;`,
+  `ALTER TABLE finance_quotes ADD COLUMN IF NOT EXISTS owner_user_id TEXT REFERENCES users(id) ON DELETE SET NULL;`,
+  `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS owner_user_id TEXT REFERENCES users(id) ON DELETE SET NULL;`,
+  `CREATE INDEX IF NOT EXISTS idx_parties_ws_owner ON parties(workspace_id, owner_user_id);`,
+  `CREATE INDEX IF NOT EXISTS idx_deals_ws_owner ON crm_deals(workspace_id, owner_user_id);`,
+  `CREATE INDEX IF NOT EXISTS idx_orders_ws_owner ON sales_orders(workspace_id, owner_user_id);`,
+  `CREATE INDEX IF NOT EXISTS idx_quotes_ws_owner ON finance_quotes(workspace_id, owner_user_id);`,
+  `CREATE INDEX IF NOT EXISTS idx_invoices_ws_owner ON invoices(workspace_id, owner_user_id);`,
+  `ALTER TABLE parties ADD COLUMN IF NOT EXISTS manual_lifetime_value_cents BIGINT NOT NULL DEFAULT 0;`,
+  `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS lines JSONB;`,
+  `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS notes TEXT;`,
 ];
 
 export function ensureDatabaseSchema(): Promise<void> {

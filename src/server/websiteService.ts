@@ -3463,12 +3463,16 @@ export async function getPublicCustomerPortalByToken(
       taxUsd: fromCents(o.taxCents),
       totalUsd: fromCents(o.totalCents),
       createdAt: o.createdAt.toISOString(),
-      lines: (o.lines ?? []).map((l) => ({
-        itemId: l.itemId,
-        itemName: catalogNameMap.get(l.itemId) ?? { fa: l.itemId, en: l.itemId },
-        quantity: l.quantity,
-        unitPriceUsd: fromCents(l.unitPriceCents),
-      })),
+      lines: (o.lines ?? []).map((l) => {
+        const mapped = l.itemId ? catalogNameMap.get(l.itemId) : undefined;
+        const fallbackLabel = l.description || l.itemId || 'Custom item';
+        return {
+          itemId: l.itemId ?? 'custom',
+          itemName: mapped ?? { fa: fallbackLabel, en: fallbackLabel },
+          quantity: l.quantity,
+          unitPriceUsd: fromCents(l.unitPriceCents),
+        };
+      }),
     })),
     invoices: invoiceRows.map((inv) => ({
       id: inv.id,

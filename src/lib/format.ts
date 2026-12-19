@@ -59,6 +59,16 @@ export function currencyInputToUsd(
   return Number((amountInCurrency / rate).toFixed(2));
 }
 
+export function usdToCurrencyInput(
+  amountUsd: number,
+  currency: CurrencyCode,
+): number {
+  const rate = getExchangeRate(currency);
+  const converted = amountUsd * rate;
+  if (currency === 'IRT') return Math.round(converted);
+  return Number(converted.toFixed(2));
+}
+
 export function getTaxRateForPack(pack: CountryPackId): number {
   return pack === 'pack-ir-essentials' ? 0.1 : 0.085;
 }

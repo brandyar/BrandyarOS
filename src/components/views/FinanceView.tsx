@@ -122,11 +122,13 @@ export function FinanceView({
 }: FinanceViewProps) {
   const {
     state,
+    user,
     authToken,
     hasPermission,
     actionError,
     clearActionError,
     recordPartialPayment,
+    createManualInvoice,
     createLedgerAccount,
     createQuote,
     updateQuoteStatus,
@@ -148,9 +150,18 @@ export function FinanceView({
   const { locale, calendar, currency, countryPack } = state.config;
   const canPay = hasPermission('finance:pay');
   const canWriteQuotes = hasPermission('sales:write');
+  const canCreateManualInvoice = canPay || canWriteQuotes;
   const canConvertQuotes = hasPermission('sales:confirm');
   const canSubmitExpenses = canPay || canConvertQuotes;
   const canCreateVendorBill = canPay || hasPermission('inventory:write');
+  const teamOwners = state.teamOwners ?? [];
+  const canManageOwners =
+    user?.dataScope !== 'own' &&
+    (user?.role === 'owner' ||
+      user?.role === 'admin' ||
+      user?.role === 'manager' ||
+      hasPermission('members:manage')) &&
+    teamOwners.length > 0;
 
   const [localTab, setLocalTab] = useState<FinanceTab>('invoices');
   const [invDisplayMode, setInvDisplayMode] = usePersistedViewMode('finance_invoices', 'table');
@@ -196,11 +207,14 @@ export function FinanceView({
   const [invPageSize, setInvPageSize] = useState(10);
   const [invQuery, setInvQuery] = useState('');
   const [invStatus, setInvStatus] = useState<'all' | InvoiceStatus>('all');
+  const [invOwnerFilter, setInvOwnerFilter] = useState<string>('all');
 
   const [qtPage, setQtPage] = useState(1);
   const [qtPageSize, setQtPageSize] = useState(10);
   const [qtQuery, setQtQuery] = useState('');
   const [qtStatus, setQtStatus] = useState<'all' | QuoteStatus>('all');
+  const [qtOwnerFilter, setQtOwnerFilter] = useState<string>('all');
+  const [qtOwnerUserId, setQtOwnerUserId] = useState<string>('');
 
   const [cnPage, setCnPage] = useState(1);
   const [cnPageSize, setCnPageSize] = useState(10);
@@ -235,7 +249,7 @@ export function FinanceView({
     page: invPage,
     pageSize: invPageSize,
     q: invQuery,
-    filters: { status: invStatus },
+    filters: { status: invStatus, ownerUserId: invOwnerFilter },
     enabled: tab === 'invoices',
     initialItems: state.invoices,
   });
@@ -245,7 +259,7 @@ export function FinanceView({
     page: qtPage,
     pageSize: qtPageSize,
     q: qtQuery,
-    filters: { status: qtStatus },
+    filters: { status: qtStatus, ownerUserId: qtOwnerFilter },
     enabled: tab === 'quotes',
     initialItems: state.quotes,
   });
@@ -371,6 +385,23 @@ export function FinanceView({
     null,
   );
 
+  // Standalone Manual Invoice Modal State
+  const [manualInvOpen, setManualInvOpen] = useState(false);
+  const [miPartyId, setMiPartyId] = useState(state.parties[0]?.id ?? '');
+  const [miOwnerUserId, setMiOwnerUserId] = useState('');
+  const [miDueDate, setMiDueDate] = useState('');
+  const [miNotes, setMiNotes] = useState('');
+  const [miMarkPaid, setMiMarkPaid] = useState(false);
+  const [miLines, setMiLines] = useState<
+    Array<{
+      description: string;
+      quantity: string;
+      unitPriceInput: string;
+      itemId?: string;
+    }>
+  >([{ description: '', quantity: '1', unitPriceInput: '' }]);
+  const [miBusy, setMiBusy] = useState(false);
+
   // Expense Modal State
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [expVendor, setExpVendor] = useState('');
@@ -438,6 +469,12 @@ export function FinanceView({
       setRecPartyId(state.parties[0].id);
     }
   }, [recModalOpen, recPartyId, state.parties]);
+
+  useEffect(() => {
+    if (manualInvOpen && !miPartyId && state.parties[0]) {
+      setMiPartyId(state.parties[0].id);
+    }
+  }, [manualInvOpen, miPartyId, state.parties]);
 
   const expenseAccounts = useMemo(
     () => state.accounts.filter((a) => a.type === 'expense'),
@@ -825,6 +862,7 @@ export function FinanceView({
     setQtBusy(true);
     const ok = await createQuote({
       partyId: qtPartyId,
+      ownerUserId: qtOwnerUserId || undefined,
       lines: validLines,
       validUntil: qtValidUntil || undefined,
       notes: qtNotes.trim() || undefined,
@@ -834,8 +872,62 @@ export function FinanceView({
       setQtLines([{ description: '', quantity: '1', unitPriceInput: '' }]);
       setQtNotes('');
       setQtValidUntil('');
+      setQtOwnerUserId('');
       closeQuoteDialog();
       setTab('quotes');
+    }
+  };
+
+  const manualInvPreview = useMemo(() => {
+    const taxRate = getTaxRateForPack(countryPack);
+    const subUsd = miLines.reduce((sum, l) => {
+      const qty = Math.max(0, Number(l.quantity) || 0);
+      const priceInCurr = Math.max(0, Number(l.unitPriceInput) || 0);
+      return sum + qty * currencyInputToUsd(priceInCurr, currency);
+    }, 0);
+    const taxUsd = subUsd * taxRate;
+    return {
+      subtotalUsd: Number(subUsd.toFixed(2)),
+      taxRate,
+      taxUsd: Number(taxUsd.toFixed(2)),
+      totalUsd: Number((subUsd + taxUsd).toFixed(2)),
+    };
+  }, [miLines, countryPack, currency]);
+
+  const handleCreateManualInvoiceSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!miPartyId) return;
+    const validLines = miLines
+      .map((l) => ({
+        description: l.description.trim(),
+        quantity: Math.max(1, Math.round(Number(l.quantity) || 1)),
+        unitPriceUsd: currencyInputToUsd(
+          Math.max(0, Number(l.unitPriceInput) || 0),
+          currency,
+        ),
+        itemId: l.itemId,
+      }))
+      .filter((l) => l.description.length > 0 && l.unitPriceUsd > 0);
+    if (validLines.length === 0) return;
+
+    setMiBusy(true);
+    const ok = await createManualInvoice({
+      partyId: miPartyId,
+      ownerUserId: miOwnerUserId || undefined,
+      lines: validLines,
+      dueDate: miDueDate || undefined,
+      notes: miNotes.trim() || undefined,
+      markPaidImmediately: canPay ? miMarkPaid : false,
+    });
+    setMiBusy(false);
+    if (ok) {
+      setMiLines([{ description: '', quantity: '1', unitPriceInput: '' }]);
+      setMiNotes('');
+      setMiDueDate('');
+      setMiOwnerUserId('');
+      setMiMarkPaid(false);
+      setManualInvOpen(false);
+      setTab('invoices');
     }
   };
 
@@ -1072,6 +1164,16 @@ export function FinanceView({
               {t(locale, 'csvExportBtn')}
             </button>
           )}
+          {tab === 'invoices' && canCreateManualInvoice && (
+            <button
+              type="button"
+              onClick={() => setManualInvOpen(true)}
+              className="px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {locale === 'fa' ? 'فاکتور جدید' : 'New Invoice'}
+            </button>
+          )}
           {tab === 'quotes' && canWriteQuotes && (
             <button
               type="button"
@@ -1180,6 +1282,32 @@ export function FinanceView({
                 <option value="credited">{t(locale, 'finStatusCredited')}</option>
               </select>
 
+              {canManageOwners && (
+                <select
+                  aria-label={
+                    locale === 'fa' ? 'فیلتر کارشناس مسئول' : 'Filter by owner'
+                  }
+                  value={invOwnerFilter}
+                  onChange={(e) => {
+                    setInvOwnerFilter(e.target.value);
+                    setInvPage(1);
+                  }}
+                  className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                >
+                  <option value="all">
+                    {locale === 'fa' ? 'همه کارشناسان' : 'All owners'}
+                  </option>
+                  {teamOwners.map((owner) => (
+                    <option key={owner.userId} value={owner.userId}>
+                      {owner.fullName}
+                    </option>
+                  ))}
+                  <option value="unassigned">
+                    {locale === 'fa' ? 'بدون مسئول' : 'Unassigned'}
+                  </option>
+                </select>
+              )}
+
               <ViewModeSwitcher
                 value={invDisplayMode}
                 onChange={setInvDisplayMode}
@@ -1273,6 +1401,12 @@ export function FinanceView({
                           <div className="text-[13px] font-medium text-[#424245] truncate mt-0.5">
                             {party ? pickText(party.name, locale) : '—'}
                           </div>
+                          {inv.ownerDisplayName && (
+                            <div className="text-[11px] text-[#6e6e73] truncate mt-0.5">
+                              {locale === 'fa' ? 'مسئول: ' : 'Owner: '}
+                              {inv.ownerDisplayName}
+                            </div>
+                          )}
                           {linkedProject && (
                             <div className="text-[11px] text-[#86868b] mt-0.5">
                               {t(locale, 'projectsSourceProject')} · {linkedProject.code}
@@ -1533,7 +1667,12 @@ export function FinanceView({
                             )}
                           </td>
                           <td className={`${cellPx} ${cellPy} text-[#1d1d1f] font-medium`}>
-                            {party ? pickText(party.name, locale) : '—'}
+                            <div>{party ? pickText(party.name, locale) : '—'}</div>
+                            {inv.ownerDisplayName && (
+                              <div className="text-[11px] text-[#6e6e73] font-normal mt-0.5">
+                                {inv.ownerDisplayName}
+                              </div>
+                            )}
                           </td>
                           <td className={`${cellPx} ${cellPy} text-[12px] text-[#6e6e73] tabular-nums whitespace-nowrap`}>
                             <div>{formatDate(inv.issuedAt, calendar, locale)}</div>
@@ -1805,6 +1944,32 @@ export function FinanceView({
                 )}
               </select>
 
+              {canManageOwners && (
+                <select
+                  aria-label={
+                    locale === 'fa' ? 'فیلتر کارشناس مسئول' : 'Filter by owner'
+                  }
+                  value={qtOwnerFilter}
+                  onChange={(e) => {
+                    setQtOwnerFilter(e.target.value);
+                    setQtPage(1);
+                  }}
+                  className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                >
+                  <option value="all">
+                    {locale === 'fa' ? 'همه کارشناسان' : 'All owners'}
+                  </option>
+                  {teamOwners.map((owner) => (
+                    <option key={owner.userId} value={owner.userId}>
+                      {owner.fullName}
+                    </option>
+                  ))}
+                  <option value="unassigned">
+                    {locale === 'fa' ? 'بدون مسئول' : 'Unassigned'}
+                  </option>
+                </select>
+              )}
+
               <ViewModeSwitcher
                 value={qtDisplayMode}
                 onChange={setQtDisplayMode}
@@ -1844,7 +2009,7 @@ export function FinanceView({
           </div>
           {quotesQuery.items.length === 0 ? (
             <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b]">
-              {qtQuery || qtStatus !== 'all'
+              {qtQuery || qtStatus !== 'all' || qtOwnerFilter !== 'all'
                 ? t(locale, 'noResults')
                 : t(locale, 'finNoQuotesYet')}
             </div>
@@ -1868,6 +2033,12 @@ export function FinanceView({
                         <div className="text-[13px] font-medium text-[#424245] truncate mt-0.5">
                           {party ? pickText(party.name, locale) : '—'}
                         </div>
+                        {qt.ownerDisplayName && (
+                          <div className="text-[11px] text-[#6e6e73] truncate mt-0.5">
+                            {locale === 'fa' ? 'مسئول: ' : 'Owner: '}
+                            {qt.ownerDisplayName}
+                          </div>
+                        )}
                         {linkedInv && (
                           <div className="text-[11px] text-emerald-700 font-mono mt-0.5">
                             → {linkedInv.number}
@@ -2006,7 +2177,12 @@ export function FinanceView({
                           )}
                         </td>
                         <td className={`${cellPx} ${cellPy} text-[#1d1d1f] font-medium`}>
-                          {party ? pickText(party.name, locale) : '—'}
+                          <div>{party ? pickText(party.name, locale) : '—'}</div>
+                          {qt.ownerDisplayName && (
+                            <div className="text-[11px] text-[#6e6e73] font-normal mt-0.5">
+                              {qt.ownerDisplayName}
+                            </div>
+                          )}
                         </td>
                         <td className={`${cellPx} ${cellPy} text-[12px] text-[#6e6e73] tabular-nums whitespace-nowrap`}>
                           {formatDate(qt.validUntil, calendar, locale)}
@@ -3748,6 +3924,30 @@ export function FinanceView({
                 </div>
               </div>
 
+              {canManageOwners && (
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {locale === 'fa' ? 'کاربر مسئول' : 'Record Owner'}
+                  </label>
+                  <select
+                    value={qtOwnerUserId}
+                    onChange={(e) => setQtOwnerUserId(e.target.value)}
+                    className={PILL_INPUT}
+                  >
+                    <option value="">
+                      {locale === 'fa'
+                        ? 'خودکار (مسئول مشتری / شما)'
+                        : 'Auto (Customer owner / You)'}
+                    </option>
+                    {teamOwners.map((owner) => (
+                      <option key={owner.userId} value={owner.userId}>
+                        {owner.fullName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               {/* Dynamic Line Items */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
@@ -3939,6 +4139,319 @@ export function FinanceView({
                   className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full transition-colors"
                 >
                   {qtBusy ? t(locale, 'savingEllipsis') : t(locale, 'create')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL: STANDALONE MANUAL INVOICE ==================== */}
+      {manualInvOpen && (
+        <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-[24px] w-full max-w-2xl shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+              <div>
+                <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  {locale === 'fa'
+                    ? 'صدور فاکتور دستی جدید'
+                    : 'Issue Standalone Invoice'}
+                </h2>
+                <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                  {locale === 'fa'
+                    ? 'بدون نیاز به تعریف قبلی کالا در انبار — می‌توانید شرح خدمات یا ردیف‌ها را مستقیم وارد کنید.'
+                    : 'No pre-defined catalog product required — type any service or item line directly.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setManualInvOpen(false)}
+                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
+                aria-label={t(locale, 'close')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleCreateManualInvoiceSubmit}
+              className="p-6 space-y-4"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {t(locale, 'selectParty')}
+                  </label>
+                  <SearchableSelect<Party>
+                    resource="parties"
+                    value={miPartyId}
+                    onChange={(id) => setMiPartyId(id)}
+                    selectedLabel={(() => {
+                      const p = state.parties.find((x) => x.id === miPartyId);
+                      return p ? pickText(p.name, locale) : undefined;
+                    })()}
+                    selectedSublabel={
+                      state.parties.find((x) => x.id === miPartyId)?.code
+                    }
+                    placeholder={t(locale, 'selectParty')}
+                    getOptionId={(p) => p.id}
+                    getOptionLabel={(p) => pickText(p.name, locale)}
+                    getOptionSublabel={(p) => `${p.code} · ${p.email}`}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {locale === 'fa' ? 'تاریخ سررسید (اختیاری)' : 'Due Date (Optional)'}
+                  </label>
+                  <DatePicker
+                    value={miDueDate}
+                    onChange={setMiDueDate}
+                    className={`${PILL_INPUT} tabular-nums`}
+                  />
+                </div>
+              </div>
+
+              {canManageOwners && (
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {locale === 'fa' ? 'کاربر مسئول' : 'Record Owner'}
+                  </label>
+                  <select
+                    value={miOwnerUserId}
+                    onChange={(e) => setMiOwnerUserId(e.target.value)}
+                    className={PILL_INPUT}
+                  >
+                    <option value="">
+                      {locale === 'fa'
+                        ? 'خودکار (مسئول مشتری / شما)'
+                        : 'Auto (Customer owner / You)'}
+                    </option>
+                    {teamOwners.map((owner) => (
+                      <option key={owner.userId} value={owner.userId}>
+                        {owner.fullName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Dynamic Line Items (Catalog optional, free-text first-class) */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-[12px] font-medium text-[#6e6e73]">
+                    {t(locale, 'finQuoteLinesLabel')} ({currency})
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMiLines((prev) => [
+                        ...prev,
+                        { description: '', quantity: '1', unitPriceInput: '' },
+                      ])
+                    }
+                    className="text-[12px] font-medium text-[#0066cc] hover:underline inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    {t(locale, 'addLine')}
+                  </button>
+                </div>
+
+                {miLines.map((line, idx) => {
+                  const matchedCat = line.itemId
+                    ? state.catalog.find((c) => c.id === line.itemId)
+                    : undefined;
+                  return (
+                    <div
+                      key={idx}
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
+                    >
+                      <div className="sm:col-span-3">
+                        <SearchableSelect<CatalogItem>
+                          resource="catalog"
+                          size="sm"
+                          clearable
+                          value={line.itemId ?? ''}
+                          selectedLabel={
+                            matchedCat
+                              ? pickText(matchedCat.name, locale)
+                              : undefined
+                          }
+                          placeholder={t(locale, 'finQuoteFromCatalogPh')}
+                          getOptionId={(c) => c.id}
+                          getOptionLabel={(c) => pickText(c.name, locale)}
+                          getOptionSublabel={(c) =>
+                            `${c.sku} · ${formatMoney(c.unitPriceUsd, currency, locale)}`
+                          }
+                          onChange={(id, cat) => {
+                            if (!id || !cat) {
+                              setMiLines((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx
+                                    ? { ...item, itemId: undefined }
+                                    : item,
+                                ),
+                              );
+                              return;
+                            }
+                            setMiLines((prev) =>
+                              prev.map((item, i) =>
+                                i === idx
+                                  ? {
+                                      ...item,
+                                      itemId: cat.id,
+                                      description: pickText(cat.name, locale),
+                                      unitPriceInput: usdToCurrencyDisplayNumber(
+                                        cat.unitPriceUsd,
+                                        currency,
+                                      ),
+                                    }
+                                  : item,
+                              ),
+                            );
+                          }}
+                        />
+                      </div>
+                      <div className="sm:col-span-4">
+                        <input
+                          type="text"
+                          required
+                          value={line.description}
+                          onChange={(e) =>
+                            setMiLines((prev) =>
+                              prev.map((item, i) =>
+                                i === idx
+                                  ? { ...item, description: e.target.value }
+                                  : item,
+                              ),
+                            )
+                          }
+                          placeholder={t(locale, 'finQuoteLineDescPh')}
+                          className={PILL_INPUT}
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <input
+                          type="number"
+                          required
+                          min={1}
+                          value={line.quantity}
+                          onChange={(e) =>
+                            setMiLines((prev) =>
+                              prev.map((item, i) =>
+                                i === idx
+                                  ? { ...item, quantity: e.target.value }
+                                  : item,
+                              ),
+                            )
+                          }
+                          placeholder={t(locale, 'quantity')}
+                          className={`${PILL_INPUT} tabular-nums text-center`}
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <input
+                          type="number"
+                          required
+                          min={0.01}
+                          step="any"
+                          value={line.unitPriceInput}
+                          onChange={(e) =>
+                            setMiLines((prev) =>
+                              prev.map((item, i) =>
+                                i === idx
+                                  ? { ...item, unitPriceInput: e.target.value }
+                                  : item,
+                              ),
+                            )
+                          }
+                          placeholder={t(locale, 'unitPrice')}
+                          className={`${PILL_INPUT} tabular-nums`}
+                        />
+                      </div>
+                      <div className="sm:col-span-1 flex justify-end">
+                        {miLines.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMiLines((prev) =>
+                                prev.filter((_, i) => i !== idx),
+                              )
+                            }
+                            className="text-[#86868b] hover:text-rose-600 p-1"
+                            aria-label={t(locale, 'remove')}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {t(locale, 'notesLabel')}
+                </label>
+                <textarea
+                  rows={2}
+                  value={miNotes}
+                  onChange={(e) => setMiNotes(e.target.value)}
+                  placeholder={t(locale, 'finQuoteNotesPh')}
+                  className={ROUNDED_TEXTAREA}
+                />
+              </div>
+
+              {canPay && (
+                <label className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-[14px] bg-emerald-50/70 border border-emerald-200/70 text-[13px] text-[#1d1d1f] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={miMarkPaid}
+                    onChange={(e) => setMiMarkPaid(e.target.checked)}
+                    className="w-4 h-4 rounded accent-[#0071e3]"
+                  />
+                  <span>
+                    {locale === 'fa'
+                      ? 'ثبت به‌عنوان پرداخت‌شده (تسویه نقدی/بانکی فوری و ثبت در ارزش مشتری)'
+                      : 'Mark as paid immediately (posts cash/bank settlement & updates customer LTV)'}
+                  </span>
+                </label>
+              )}
+
+              {/* Totals Preview */}
+              <div className="bg-[#f5f5f7]/70 rounded-[14px] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                <div className="text-[#6e6e73] tabular-nums">
+                  {t(locale, 'subtotal')}:{' '}
+                  {formatMoney(manualInvPreview.subtotalUsd, currency, locale)}{' '}
+                  · {t(locale, 'tax')} (
+                  {(manualInvPreview.taxRate * 100).toFixed(1)}%):{' '}
+                  {formatMoney(manualInvPreview.taxUsd, currency, locale)}
+                </div>
+                <div className="font-semibold text-[15px] text-[#1d1d1f] tabular-nums">
+                  {t(locale, 'total')}:{' '}
+                  {formatMoney(manualInvPreview.totalUsd, currency, locale)}
+                </div>
+              </div>
+
+              <div className="pt-1 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setManualInvOpen(false)}
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors"
+                >
+                  {t(locale, 'cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={miBusy || !miPartyId || manualInvPreview.subtotalUsd <= 0}
+                  className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full transition-colors"
+                >
+                  {miBusy
+                    ? t(locale, 'savingEllipsis')
+                    : locale === 'fa'
+                      ? 'صدور فاکتور'
+                      : 'Issue Invoice'}
                 </button>
               </div>
             </form>

@@ -70,6 +70,7 @@ import { isModuleAllowedInEdition } from '../edition.ts';
 const createInviteSchema = z.object({
   email: z.string().trim().email().max(180),
   role: z.enum(['owner', 'admin', 'manager', 'member', 'viewer']).default('member'),
+  dataScope: z.enum(['all', 'own']).optional(),
   createEmployee: z.boolean().optional(),
   employeeName: z.string().trim().max(140).optional(),
   employeeRoleTitle: z.string().trim().max(120).optional(),
@@ -82,6 +83,7 @@ const createDirectMemberSchema = z.object({
   email: z.string().trim().email().max(180),
   password: z.string().min(8).max(128),
   role: z.enum(['owner', 'admin', 'manager', 'member', 'viewer']).default('member'),
+  dataScope: z.enum(['all', 'own']).optional(),
   createEmployee: z.boolean().optional(),
   employeeRoleTitle: z.string().trim().max(120).optional(),
   departmentId: z.string().trim().max(80).nullable().optional(),
@@ -91,6 +93,7 @@ const createDirectMemberSchema = z.object({
 const updateMemberSchema = z.object({
   role: z.enum(['owner', 'admin', 'manager', 'member', 'viewer']).optional(),
   status: z.enum(['active', 'suspended']).optional(),
+  dataScope: z.enum(['all', 'own']).optional(),
 });
 
 const settingsSchema = z.object({
@@ -188,6 +191,7 @@ const partySchema = z.object({
     .enum(['direct', 'inbound', 'referral', 'campaign', 'partner'])
     .optional(),
   leadScore: z.number().int().min(0).max(100).optional(),
+  ownerUserId: z.string().trim().max(80).nullable().optional(),
   initialDeal: z
     .object({
       titleFa: z.string().trim().min(2).max(180),
@@ -209,6 +213,7 @@ const updatePartySchema = z.object({
     .optional(),
   leadScore: z.number().int().min(0).max(100).optional(),
   nextFollowUpAt: z.string().max(64).nullable().optional(),
+  ownerUserId: z.string().trim().max(80).nullable().optional(),
   roles: z
     .array(z.enum(['lead', 'customer', 'vendor', 'partner']))
     .min(1)
@@ -231,6 +236,12 @@ const updatePartySchema = z.object({
   taxExemptReason: z
     .enum(['none', 'eu_reverse_charge', 'export_zero_rated', 'tax_exempt_org'])
     .nullable()
+    .optional(),
+  manualLifetimeValueUsd: z
+    .number()
+    .finite()
+    .min(0)
+    .max(1_000_000_000)
     .optional(),
 });
 
@@ -268,6 +279,7 @@ const createDealSchema = z
       .enum(['direct', 'inbound', 'referral', 'campaign', 'partner'])
       .optional(),
     notes: z.string().max(1500).optional(),
+    ownerUserId: z.string().trim().max(80).nullable().optional(),
   })
   .refine(
     (data) =>
@@ -288,6 +300,7 @@ const updateDealSchema = z.object({
   notes: z.string().max(1500).optional(),
   titleFa: z.string().trim().min(2).max(180).optional(),
   titleEn: z.string().trim().min(2).max(180).optional(),
+  ownerUserId: z.string().trim().max(80).nullable().optional(),
 });
 
 const partyNoteSchema = z.object({
@@ -302,12 +315,25 @@ const partyNoteSchema = z.object({
 const orderSchema = z.object({
   partyId: z.string().min(1),
   warehouseId: z.string().trim().max(80).optional(),
+  ownerUserId: z.string().trim().max(80).nullable().optional(),
   lines: z
     .array(
-      z.object({
-        itemId: z.string().min(1),
-        quantity: z.number().int().min(1).max(10000),
-      }),
+      z
+        .object({
+          itemId: z.string().trim().max(80).optional(),
+          description: z.string().trim().max(240).optional(),
+          quantity: z.number().int().min(1).max(10000),
+          unitPriceUsd: z.number().finite().min(0).max(100_000_000).optional(),
+        })
+        .refine(
+          (l) =>
+            Boolean(l.itemId && l.itemId.length > 0) ||
+            Boolean(l.description && l.description.length > 0),
+          {
+            message:
+              'Each order line must reference a catalog item or provide a description.',
+          },
+        ),
     )
     .min(1),
   confirmImmediately: z.boolean().default(false),
@@ -443,7 +469,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
           err instanceof Error
             ? err.message
             : 'Failed to convert deal to project.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -477,7 +503,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
           err instanceof Error
             ? err.message
             : 'Failed to convert deal to quote.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -511,7 +537,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
           err instanceof Error
             ? err.message
             : 'Failed to convert deal to contract.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -548,7 +574,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to create contract.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -574,7 +600,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to update contract.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -594,7 +620,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to delete contract.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -620,7 +646,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to add milestone.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -655,7 +681,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
           err instanceof Error
             ? err.message
             : 'Failed to invoice contract milestone.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -725,6 +751,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
           email: req.auth!.email,
           fullName: req.auth!.fullName,
           role: req.auth!.role,
+          dataScope: req.auth!.dataScope,
           permissions: req.auth!.permissions,
           isPlatformAdmin: req.auth!.isPlatformAdmin,
           subscription,
@@ -733,6 +760,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
         state: redactWorkspaceStateForAuth(
           rawState,
           subscription.hasCloudPanelAccess ? req.auth!.permissions : [],
+          { userId: req.auth!.userId, dataScope: req.auth!.dataScope },
         ),
       });
     } catch (err) {
@@ -1062,6 +1090,10 @@ export function registerCrmSalesRoutes(app: express.Express) {
         typeof req.query.linkedEntityId === 'string'
           ? req.query.linkedEntityId.slice(0, 80)
           : undefined;
+      const ownerUserId =
+        typeof req.query.ownerUserId === 'string'
+          ? req.query.ownerUserId.slice(0, 80)
+          : undefined;
 
       try {
         const result = await queryPaginatedRecords(
@@ -1083,6 +1115,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
             folderId,
             linkedEntityType,
             linkedEntityId,
+            ownerUserId,
           },
         );
         res.json(result);
@@ -1201,11 +1234,18 @@ export function registerCrmSalesRoutes(app: express.Express) {
           req.auth!.workspaceId,
           req.auth!.fullName,
           { ...parsed.data, roles: parsed.data.roles as PartyRole[] },
+          req.auth!,
         );
         res.status(201).json({ state });
       } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to create party.';
+        if (msg.startsWith('Access denied:')) {
+          res.status(403).json({ error: msg });
+          return;
+        }
         console.error('Create party error:', err);
-        res.status(500).json({ error: 'Failed to create party.' });
+        res.status(400).json({ error: msg });
       }
     },
   );
@@ -1220,11 +1260,13 @@ export function registerCrmSalesRoutes(app: express.Express) {
           req.auth!.workspaceId,
           String(req.params.partyId),
           req.auth!.fullName,
+          req.auth!,
         );
         res.json({ state });
       } catch (err) {
-        console.error('Convert lead error:', err);
-        res.status(400).json({ error: 'Failed to convert lead.' });
+        const msg =
+          err instanceof Error ? err.message : 'Failed to convert lead.';
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -1253,7 +1295,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to update party.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -1283,7 +1325,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to save interaction note.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -1294,7 +1336,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
     requirePermission('crm:read'),
     async (req: AuthenticatedRequest, res) => {
       try {
-        const groups = await findDuplicateParties(req.auth!.workspaceId);
+        const groups = await findDuplicateParties(req.auth!.workspaceId, req.auth!);
         res.json({ groups });
       } catch (err) {
         console.error('Find CRM duplicates error:', err);
@@ -1329,7 +1371,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to merge duplicate parties.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -1358,7 +1400,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to create deal.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -1395,7 +1437,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to update deal.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -1415,7 +1457,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to delete deal.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -1449,7 +1491,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
           err instanceof Error
             ? err.message
             : 'Failed to convert deal to sales order.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -1478,6 +1520,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
           req.auth!.workspaceId,
           req.auth!.fullName,
           parsed.data,
+          req.auth!,
         );
         if (parsed.data.confirmImmediately) {
           void dispatchWorkspaceWorkflowEvent(
@@ -1491,7 +1534,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to create order.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -1505,6 +1548,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
         const result = await confirmOrderTransactional(
           req.auth!.workspaceId,
           String(req.params.orderId),
+          req.auth!,
         );
         void notifyWorkspaceMembers({
           workspaceId: req.auth!.workspaceId,
@@ -1525,6 +1569,12 @@ export function registerCrmSalesRoutes(app: express.Express) {
         ).catch(() => undefined);
         res.json(result);
       } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to confirm order.';
+        if (msg.startsWith('Access denied:')) {
+          res.status(403).json({ error: msg });
+          return;
+        }
         console.error('Confirm order error:', err);
         res.status(500).json({ error: 'Failed to confirm order.' });
       }
@@ -1546,7 +1596,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to cancel order.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -1574,7 +1624,7 @@ export function registerCrmSalesRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to return order.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );

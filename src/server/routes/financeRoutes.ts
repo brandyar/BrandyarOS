@@ -1,6 +1,7 @@
 import type express from 'express';
 import { z } from 'zod';
 import { requireAuth, type AuthenticatedRequest } from '../auth.ts';
+import { assertInvoiceAccess } from '../dataScope.ts';
 import { recordAuditLog } from '../platformService.ts';
 import { requireAnyPermission, requirePermission } from '../rbac.ts';
 import { getWorkspaceState, recordInvoicePaymentTransactional } from '../workspaceService.ts';
@@ -28,6 +29,7 @@ import {
   convertQuoteToInvoiceTransactional,
   createExpenseRecord,
   createLedgerAccountRecord,
+  createManualInvoiceTransactional,
   createQuoteRecord,
   createRecurringInvoiceRecord,
   deleteExpenseRecord,
@@ -88,6 +90,7 @@ const createLedgerAccountSchema = z.object({
 
 const createQuoteSchema = z.object({
   partyId: z.string().trim().min(1).max(80),
+  ownerUserId: z.string().trim().max(80).nullable().optional(),
   lines: z
     .array(
       z.object({
@@ -100,6 +103,24 @@ const createQuoteSchema = z.object({
     .min(1),
   validUntil: z.string().max(64).optional(),
   notes: z.string().max(1500).optional(),
+});
+
+const createManualInvoiceSchema = z.object({
+  partyId: z.string().trim().min(1).max(80),
+  ownerUserId: z.string().trim().max(80).nullable().optional(),
+  lines: z
+    .array(
+      z.object({
+        description: z.string().trim().min(1).max(240),
+        quantity: z.number().int().min(1).max(10000),
+        unitPriceUsd: z.number().finite().min(0.01).max(100_000_000),
+        itemId: z.string().trim().max(80).optional(),
+      }),
+    )
+    .min(1),
+  dueDate: z.string().max(64).optional(),
+  notes: z.string().max(1500).optional(),
+  markPaidImmediately: z.boolean().optional(),
 });
 
 const updateQuoteStatusSchema = z.object({
@@ -186,6 +207,7 @@ export function registerFinanceRoutes(app: express.Express) {
         const result = await recordInvoicePaymentTransactional(
           req.auth!.workspaceId,
           String(req.params.invoiceId),
+          req.auth!,
         );
         await recordAuditLog({
           organizationId: req.auth!.organizationId,
@@ -217,8 +239,56 @@ export function registerFinanceRoutes(app: express.Express) {
         ).catch(() => undefined);
         res.json(result);
       } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to record invoice payment.';
+        if (msg.startsWith('Access denied:')) {
+          res.status(403).json({ error: msg });
+          return;
+        }
         console.error('Invoice payment error:', err);
         res.status(500).json({ error: 'Failed to record invoice payment.' });
+      }
+    },
+  );
+
+  // --- Standalone Manual Invoice Creation ---
+  app.post(
+    '/api/workspace/finance/invoices',
+    requireAuth,
+    requireAnyPermission('finance:pay', 'sales:write'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = createManualInvoiceSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid invoice fields.' });
+        return;
+      }
+      if (
+        parsed.data.markPaidImmediately &&
+        !req.auth!.permissions.includes('finance:pay')
+      ) {
+        res.status(403).json({
+          error: 'Insufficient permissions: requires finance:pay to mark paid immediately.',
+        });
+        return;
+      }
+      try {
+        const result = await createManualInvoiceTransactional(
+          req.auth!,
+          parsed.data,
+          getClientIp(req),
+        );
+        if (parsed.data.markPaidImmediately) {
+          void dispatchWorkspaceWorkflowEvent(
+            req.auth!.workspaceId,
+            'invoice.paid',
+            { partyId: parsed.data.partyId },
+            req.auth!.fullName,
+          ).catch(() => undefined);
+        }
+        res.status(201).json(result);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to issue invoice.';
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -251,7 +321,7 @@ export function registerFinanceRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to record payment.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -301,7 +371,7 @@ export function registerFinanceRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to create quote.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -327,7 +397,7 @@ export function registerFinanceRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to update quote.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -347,7 +417,7 @@ export function registerFinanceRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to convert quote.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -472,7 +542,7 @@ export function registerFinanceRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to issue credit note.';
-        res.status(400).json({ error: msg });
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
@@ -748,9 +818,11 @@ export function registerFinanceRoutes(app: express.Express) {
     requirePermission('finance:read'),
     async (req: AuthenticatedRequest, res) => {
       try {
+        const invoiceId = String(req.params.invoiceId);
+        await assertInvoiceAccess(req.auth!.workspaceId, req.auth!, invoiceId);
         const ctx = await loadInvoiceForEInvoice(
           req.auth!.workspaceId,
-          String(req.params.invoiceId),
+          invoiceId,
         );
         const xml = generatePeppolUblXml(ctx);
         const safeNum = sanitizeFilenamePart(ctx.invoiceNumber);
@@ -763,7 +835,15 @@ export function registerFinanceRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Unable to export Peppol XML.';
-        res.status(msg.includes('not found') ? 404 : 400).json({ error: msg });
+        res
+          .status(
+            msg.startsWith('Access denied:')
+              ? 403
+              : msg.includes('not found')
+                ? 404
+                : 400,
+          )
+          .json({ error: msg });
       }
     },
   );
@@ -774,9 +854,11 @@ export function registerFinanceRoutes(app: express.Express) {
     requirePermission('finance:read'),
     async (req: AuthenticatedRequest, res) => {
       try {
+        const invoiceId = String(req.params.invoiceId);
+        await assertInvoiceAccess(req.auth!.workspaceId, req.auth!, invoiceId);
         const ctx = await loadInvoiceForEInvoice(
           req.auth!.workspaceId,
-          String(req.params.invoiceId),
+          invoiceId,
         );
         const payload = generateZatcaEInvoice(ctx);
         if (String(req.query.download || '') === '1') {
@@ -793,7 +875,15 @@ export function registerFinanceRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Unable to generate ZATCA e-invoice.';
-        res.status(msg.includes('not found') ? 404 : 400).json({ error: msg });
+        res
+          .status(
+            msg.startsWith('Access denied:')
+              ? 403
+              : msg.includes('not found')
+                ? 404
+                : 400,
+          )
+          .json({ error: msg });
       }
     },
   );
@@ -814,9 +904,11 @@ export function registerFinanceRoutes(app: express.Express) {
         return;
       }
       try {
+        const invoiceId = String(req.params.invoiceId);
+        await assertInvoiceAccess(req.auth!.workspaceId, req.auth!, invoiceId);
         const link = await createOrGetInvoicePaymentLink(
           req.auth!,
-          String(req.params.invoiceId),
+          invoiceId,
           parsed.data,
           getOriginUrl(req),
           getClientIp(req),
@@ -827,7 +919,15 @@ export function registerFinanceRoutes(app: express.Express) {
           err instanceof Error
             ? err.message
             : 'Unable to create invoice payment link.';
-        res.status(msg.includes('not found') ? 404 : 400).json({ error: msg });
+        res
+          .status(
+            msg.startsWith('Access denied:')
+              ? 403
+              : msg.includes('not found')
+                ? 404
+                : 400,
+          )
+          .json({ error: msg });
       }
     },
   );
@@ -838,9 +938,11 @@ export function registerFinanceRoutes(app: express.Express) {
     requirePermission('finance:read'),
     async (req: AuthenticatedRequest, res) => {
       try {
+        const invoiceId = String(req.params.invoiceId);
+        await assertInvoiceAccess(req.auth!.workspaceId, req.auth!, invoiceId);
         const result = await sendInvoiceEmailToCustomer(
           req.auth!,
-          String(req.params.invoiceId),
+          invoiceId,
           getOriginUrl(req),
           getClientIp(req),
         );
@@ -848,7 +950,15 @@ export function registerFinanceRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Unable to send invoice email.';
-        res.status(msg.includes('not found') ? 404 : 400).json({ error: msg });
+        res
+          .status(
+            msg.startsWith('Access denied:')
+              ? 403
+              : msg.includes('not found')
+                ? 404
+                : 400,
+          )
+          .json({ error: msg });
       }
     },
   );

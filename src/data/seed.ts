@@ -28,6 +28,7 @@ import type {
   RecurringInvoiceSchedule,
   SalesOrder,
   StockMovement,
+  TeamOwnerSummary,
   TimeEntry,
   VendorBill,
   Warehouse,
@@ -181,6 +182,7 @@ export interface WorkspaceState {
   hrPayslips: HrPayslip[];
   campaigns: Campaign[];
   marketingLeadForms: MarketingLeadForm[];
+  teamOwners?: TeamOwnerSummary[];
 }
 
 export function createInitialWorkspaceState(): WorkspaceState {

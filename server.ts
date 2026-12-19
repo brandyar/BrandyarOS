@@ -39,6 +39,10 @@ import { registerDesktopRoutes } from './src/server/routes/desktopRoutes.ts';
 import { registerBillingRoutes } from './src/server/routes/billingRoutes.ts';
 import { registerMediaRoutes } from './src/server/routes/mediaRoutes.ts';
 import { registerAgentRoutes } from './src/server/routes/agentRoutes.ts';
+import {
+  broadcastWorkspaceChange,
+  subscribeWorkspaceClient,
+} from './src/server/realtimeHub.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -263,6 +267,48 @@ async function startServer() {
     },
   );
 
+  // Real-time multi-user sync: broadcast lightweight workspace invalidation signals
+  // whenever any authenticated mutation succeeds on /api/workspace/*.
+  app.use('/api/workspace', (req: AuthenticatedRequest, res, next) => {
+    const method = req.method.toUpperCase();
+    const isMutating =
+      method === 'POST' ||
+      method === 'PUT' ||
+      method === 'PATCH' ||
+      method === 'DELETE';
+    if (isMutating && req.path !== '/events') {
+      res.on('finish', () => {
+        if (
+          res.statusCode >= 200 &&
+          res.statusCode < 300 &&
+          req.auth?.workspaceId
+        ) {
+          const segment = req.path.split('/').filter(Boolean)[0] ?? 'workspace';
+          broadcastWorkspaceChange(req.auth.workspaceId, {
+            actorUserId: req.auth.userId,
+            resource: segment,
+            method,
+          });
+        }
+      });
+    }
+    next();
+  });
+
+  // Authenticated Server-Sent Events stream for live multi-user workspace sync (Cloud + LAN)
+  app.get(
+    '/api/workspace/events',
+    requireAuth,
+    (req: AuthenticatedRequest, res) => {
+      subscribeWorkspaceClient(
+        req.auth!.workspaceId,
+        req.auth!.userId,
+        req,
+        res,
+      );
+    },
+  );
+
   // --- Modular Domain Route Registration ---
   registerAuthRoutes(app);
   registerCrmSalesRoutes(app);
@@ -317,7 +363,25 @@ async function startServer() {
     }
   };
 
-  if (!IS_PROD) {
+  const distDir =
+    process.env.BRANDYAR_FRONTEND_DIR?.trim() ||
+    path.resolve(__dirname, 'dist');
+  const hasBuiltDist = fs.existsSync(path.join(distDir, 'index.html'));
+
+  let useViteMiddleware = !IS_PROD;
+  if (IS_PROD && !hasBuiltDist && !isDesktopEdition()) {
+    try {
+      await import('vite');
+      useViteMiddleware = true;
+      console.warn(
+        '[server] Production dist/index.html not found; falling back to Vite middleware.',
+      );
+    } catch {
+      useViteMiddleware = false;
+    }
+  }
+
+  if (useViteMiddleware) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -340,9 +404,6 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir =
-      process.env.BRANDYAR_FRONTEND_DIR?.trim() ||
-      path.resolve(__dirname, 'dist');
     app.use(express.static(distDir, { index: false }));
     app.get('*', async (req, res, next) => {
       if (req.path.startsWith('/api/')) {

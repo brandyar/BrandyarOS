@@ -352,6 +352,7 @@ export function registerHrRoutes(app: express.Express) {
           descriptionFa: z.string().trim().max(400).optional(),
           descriptionEn: z.string().trim().max(400).optional(),
           permissions: z.array(z.string().trim().max(80)).min(1),
+          dataScope: z.enum(['all', 'own']).optional(),
         })
         .safeParse(req.body);
       if (!parsed.success) {
@@ -367,6 +368,7 @@ export function registerHrRoutes(app: express.Express) {
             description:
               parsed.data.descriptionFa || parsed.data.descriptionEn || undefined,
             permissions: parsed.data.permissions as PermissionKey[],
+            dataScope: parsed.data.dataScope,
           },
           getClientIp(req),
         );
@@ -390,6 +392,7 @@ export function registerHrRoutes(app: express.Express) {
           descriptionFa: z.string().trim().max(400).optional(),
           descriptionEn: z.string().trim().max(400).optional(),
           permissions: z.array(z.string().trim().max(80)).min(1).optional(),
+          dataScope: z.enum(['all', 'own']).optional(),
         })
         .safeParse(req.body);
       if (!parsed.success) {
@@ -406,6 +409,7 @@ export function registerHrRoutes(app: express.Express) {
             description:
               parsed.data.descriptionFa ?? parsed.data.descriptionEn,
             permissions: parsed.data.permissions as PermissionKey[] | undefined,
+            dataScope: parsed.data.dataScope,
           },
           getClientIp(req),
         );

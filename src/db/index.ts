@@ -75,10 +75,49 @@ export function isDatabaseConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.trim().length > 0);
 }
 
+const DESKTOP_SCHEMA_BACKUP_TAG = '2026.12.v2-flow-and-sync';
+
+function backupExistingPgliteBeforeUpgrade(dataDir: string): void {
+  try {
+    const pgVersionFile = path.join(dataDir, 'PG_VERSION');
+    if (!fs.existsSync(pgVersionFile)) return; // Fresh install — nothing to back up
+
+    const parentDir = path.dirname(dataDir);
+    const markerFile = path.join(parentDir, '.brandyar-schema-tag');
+    const prevTag = fs.existsSync(markerFile)
+      ? fs.readFileSync(markerFile, 'utf8').trim()
+      : '';
+    if (prevTag === DESKTOP_SCHEMA_BACKUP_TAG) return;
+
+    const backupRoot = path.join(parentDir, 'auto-backups');
+    fs.mkdirSync(backupRoot, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const backupTarget = path.join(backupRoot, `pglite-${stamp}`);
+    fs.cpSync(dataDir, backupTarget, { recursive: true });
+
+    // Retain at most the 3 newest automatic pre-upgrade backups to protect disk space
+    const entries = fs
+      .readdirSync(backupRoot, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && d.name.startsWith('pglite-'))
+      .map((d) => d.name)
+      .sort()
+      .reverse();
+    for (const stale of entries.slice(3)) {
+      fs.rmSync(path.join(backupRoot, stale), { recursive: true, force: true });
+    }
+
+    fs.writeFileSync(markerFile, DESKTOP_SCHEMA_BACKUP_TAG, 'utf8');
+  } catch (err) {
+    // Non-fatal: log and proceed without blocking desktop boot
+    console.warn('[Brandyar DB] Automatic pre-upgrade PGlite backup skipped:', err);
+  }
+}
+
 function getPgliteClient(): PGlite {
   if (!global._brandyarPgliteClient) {
     const dataDir = getPgliteDataDir();
     fs.mkdirSync(dataDir, { recursive: true });
+    backupExistingPgliteBeforeUpgrade(dataDir);
 
     const options: PGliteOptions = { dataDir };
     const assetsDir = process.env.BRANDYAR_PGLITE_DIR?.trim();

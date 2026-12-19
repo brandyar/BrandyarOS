@@ -1110,7 +1110,10 @@ export async function activateOrganizationCloudTrial(
   return {
     subscription,
     workspaces: userWorkspaces,
-    state: redactWorkspaceStateForAuth(rawState, auth.permissions),
+    state: redactWorkspaceStateForAuth(rawState, auth.permissions, {
+      userId: auth.userId,
+      dataScope: auth.dataScope,
+    }),
     trialDays,
     expiresAt: expiresAt.toISOString(),
   };

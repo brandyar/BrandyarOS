@@ -23,7 +23,8 @@ export interface StoredPartyPhoneContact {
 }
 
 export interface StoredOrderLine {
-  itemId: string;
+  itemId?: string;
+  description?: string;
   quantity: number;
   unitPriceCents: number;
 }
@@ -174,6 +175,7 @@ export const memberships = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     role: text('role').notNull().default('owner'), // 'owner' | 'admin' | 'manager' | 'member' | 'viewer'
+    dataScope: text('data_scope').notNull().default('all'), // 'all' | 'own'
     status: text('status').notNull().default('active'), // 'active' | 'suspended'
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
@@ -195,6 +197,7 @@ export const invitations = pgTable(
       .references(() => workspaces.id, { onDelete: 'cascade' }),
     email: text('email').notNull(),
     role: text('role').notNull().default('member'),
+    dataScope: text('data_scope').notNull().default('all'), // 'all' | 'own'
     tokenHash: text('token_hash').notNull().unique(),
     tokenHint: text('token_hint').notNull(),
     invitedByUserId: text('invited_by_user_id').references(() => users.id, {
@@ -316,12 +319,21 @@ export const parties = pgTable(
     taxId: text('tax_id'),
     taxCountryCode: text('tax_country_code'),
     taxExemptReason: text('tax_exempt_reason'),
+    ownerUserId: text('owner_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
     lifetimeValueCents: bigint('lifetime_value_cents', { mode: 'number' })
+      .notNull()
+      .default(0),
+    manualLifetimeValueCents: bigint('manual_lifetime_value_cents', { mode: 'number' })
       .notNull()
       .default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [index('idx_parties_ws').on(table.workspaceId)],
+  (table) => [
+    index('idx_parties_ws').on(table.workspaceId),
+    index('idx_parties_ws_owner').on(table.workspaceId, table.ownerUserId),
+  ],
 );
 
 export const crmDeals = pgTable(
@@ -341,6 +353,9 @@ export const crmDeals = pgTable(
     valueCents: bigint('value_cents', { mode: 'number' }).notNull().default(0),
     probability: integer('probability').notNull().default(25),
     expectedCloseAt: timestamp('expected_close_at', { withTimezone: true }).notNull(),
+    ownerUserId: text('owner_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
     ownerNameFa: text('owner_name_fa').notNull(),
     ownerNameEn: text('owner_name_en').notNull(),
     source: text('source').notNull().default('direct'),
@@ -355,6 +370,7 @@ export const crmDeals = pgTable(
   (table) => [
     index('idx_deals_ws').on(table.workspaceId),
     index('idx_deals_party').on(table.partyId),
+    index('idx_deals_ws_owner').on(table.workspaceId, table.ownerUserId),
   ],
 );
 
@@ -669,10 +685,16 @@ export const salesOrders = pgTable(
     totalCents: bigint('total_cents', { mode: 'number' }).notNull(),
     linkedInvoiceId: text('linked_invoice_id'),
     linkedProjectId: text('linked_project_id'),
+    ownerUserId: text('owner_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
   },
-  (table) => [index('idx_orders_ws').on(table.workspaceId)],
+  (table) => [
+    index('idx_orders_ws').on(table.workspaceId),
+    index('idx_orders_ws_owner').on(table.workspaceId, table.ownerUserId),
+  ],
 );
 
 export const projects = pgTable(
@@ -788,9 +810,15 @@ export const financeQuotes = pgTable(
     validUntil: timestamp('valid_until', { withTimezone: true }).notNull(),
     notes: text('notes'),
     linkedInvoiceId: text('linked_invoice_id'),
+    ownerUserId: text('owner_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [index('idx_finance_quotes_ws').on(table.workspaceId)],
+  (table) => [
+    index('idx_finance_quotes_ws').on(table.workspaceId),
+    index('idx_quotes_ws_owner').on(table.workspaceId, table.ownerUserId),
+  ],
 );
 
 export const invoices = pgTable(
@@ -833,8 +861,16 @@ export const invoices = pgTable(
     issuedAt: timestamp('issued_at', { withTimezone: true }).defaultNow().notNull(),
     dueDate: timestamp('due_date', { withTimezone: true }),
     paidAt: timestamp('paid_at', { withTimezone: true }),
+    lines: jsonb('lines').$type<StoredQuoteLine[] | null>(),
+    notes: text('notes'),
+    ownerUserId: text('owner_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
   },
-  (table) => [index('idx_invoices_ws').on(table.workspaceId)],
+  (table) => [
+    index('idx_invoices_ws').on(table.workspaceId),
+    index('idx_invoices_ws_owner').on(table.workspaceId, table.ownerUserId),
+  ],
 );
 
 export const creditNotes = pgTable(
@@ -1410,6 +1446,7 @@ export const hrCustomRoles = pgTable(
     nameEn: text('name_en').notNull(),
     description: text('description'),
     permissions: jsonb('permissions').$type<string[]>().notNull().default([]),
+    dataScope: text('data_scope').notNull().default('all'), // 'all' | 'own'
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [index('idx_hr_custom_roles_ws').on(table.workspaceId)],

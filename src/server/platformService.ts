@@ -24,11 +24,13 @@ import {
   createSession,
   hashPassword,
   hashToken,
+  resolveEffectiveWorkspaceDataScope,
   resolveEffectiveWorkspacePermissions,
   setSessionActiveWorkspace,
   verifyPassword,
   type AuthContext,
 } from './auth.ts';
+import { normalizeDataScope } from './dataScope.ts';
 import {
   canAssignRole,
   getPermissionsForRole,
@@ -41,7 +43,7 @@ import {
   getCountryProfile,
   type OnboardingBusinessTemplateId,
 } from '../lib/countries.ts';
-import type { ModuleId } from '../types/os.ts';
+import type { DataVisibilityScope, ModuleId } from '../types/os.ts';
 import { sendWorkspaceInviteEmail } from './emailService.ts';
 import { getSessionSecretStatus } from './sessionSecret.ts';
 import {
@@ -383,6 +385,7 @@ export interface UserWorkspaceSummary {
   role: WorkspaceRole;
   currency: string;
   locale: string;
+  dataScope?: DataVisibilityScope;
 }
 
 export async function getUserWorkspaces(
@@ -398,6 +401,7 @@ export async function getUserWorkspaces(
       orgNameFa: organizations.nameFa,
       orgNameEn: organizations.nameEn,
       role: memberships.role,
+      dataScope: memberships.dataScope,
       currency: workspaces.currency,
       locale: workspaces.locale,
     })
@@ -423,6 +427,7 @@ export async function getUserWorkspaces(
       en: r.orgNameEn ?? r.nameEn,
     },
     role: r.role as WorkspaceRole,
+    dataScope: normalizeDataScope(r.dataScope),
     currency: r.currency,
     locale: r.locale,
   }));
@@ -587,6 +592,7 @@ export async function createWorkspaceInOrganization(
       email: auth.email,
       fullName: auth.fullName,
       role: 'owner' as WorkspaceRole,
+      dataScope: 'all' as DataVisibilityScope,
       permissions: ownerPermissions,
       isPlatformAdmin: isDesktopEdition() ? false : auth.isPlatformAdmin,
       subscription,
@@ -595,6 +601,7 @@ export async function createWorkspaceInOrganization(
     state: redactWorkspaceStateForAuth(
       rawState,
       subscription.hasCloudPanelAccess ? ownerPermissions : [],
+      { userId: auth.userId, dataScope: 'all' },
     ),
   };
 }
@@ -608,6 +615,7 @@ export async function switchUserActiveWorkspace(
     .select({
       workspaceId: memberships.workspaceId,
       role: memberships.role,
+      dataScope: memberships.dataScope,
       organizationId: workspaces.organizationId,
     })
     .from(memberships)
@@ -643,12 +651,19 @@ export async function switchUserActiveWorkspace(
   });
 
   const role = mem.role as WorkspaceRole;
-  const [rawState, availableWorkspaces, permissions, subscription] = await Promise.all([
-    getWorkspaceState(targetWorkspaceId),
-    getUserWorkspaces(auth.userId),
-    resolveEffectiveWorkspacePermissions(targetWorkspaceId, auth.email, role),
-    getUserEffectiveSubscription(auth.userId, mem.organizationId),
-  ]);
+  const [rawState, availableWorkspaces, permissions, dataScope, subscription] =
+    await Promise.all([
+      getWorkspaceState(targetWorkspaceId),
+      getUserWorkspaces(auth.userId),
+      resolveEffectiveWorkspacePermissions(targetWorkspaceId, auth.email, role),
+      resolveEffectiveWorkspaceDataScope(
+        targetWorkspaceId,
+        auth.email,
+        role,
+        mem.dataScope,
+      ),
+      getUserEffectiveSubscription(auth.userId, mem.organizationId),
+    ]);
 
   return {
     user: {
@@ -656,6 +671,7 @@ export async function switchUserActiveWorkspace(
       email: auth.email,
       fullName: auth.fullName,
       role,
+      dataScope,
       permissions,
       isPlatformAdmin: isDesktopEdition() ? false : auth.isPlatformAdmin,
       subscription,
@@ -664,6 +680,7 @@ export async function switchUserActiveWorkspace(
     state: redactWorkspaceStateForAuth(
       rawState,
       subscription.hasCloudPanelAccess ? permissions : [],
+      { userId: auth.userId, dataScope },
     ),
   };
 }
@@ -692,6 +709,7 @@ export async function getWorkspaceGovernance(workspaceId: string) {
           fullName: users.fullName,
           email: users.email,
           role: memberships.role,
+          dataScope: memberships.dataScope,
           status: memberships.status,
           isPlatformAdmin: users.isPlatformAdmin,
           joinedAt: memberships.createdAt,
@@ -733,6 +751,7 @@ export async function getWorkspaceGovernance(workspaceId: string) {
           nameFa: hrCustomRoles.nameFa,
           nameEn: hrCustomRoles.nameEn,
           permissions: hrCustomRoles.permissions,
+          dataScope: hrCustomRoles.dataScope,
         })
         .from(hrCustomRoles)
         .where(eq(hrCustomRoles.workspaceId, workspaceId)),
@@ -765,12 +784,24 @@ export async function getWorkspaceGovernance(workspaceId: string) {
       const rolePermCount = Array.isArray(customRole?.permissions)
         ? customRole.permissions.length
         : 0;
+      const memberScope =
+        m.role === 'owner' || m.role === 'admin'
+          ? ('all' as DataVisibilityScope)
+          : normalizeDataScope(m.dataScope);
+      const effectiveDataScope: DataVisibilityScope =
+        m.role === 'owner' || m.role === 'admin'
+          ? 'all'
+          : memberScope === 'own' || customRole?.dataScope === 'own'
+            ? 'own'
+            : 'all';
       return {
         membershipId: m.membershipId,
         userId: m.userId,
         fullName: m.fullName,
         email: m.email,
         role: m.role as WorkspaceRole,
+        dataScope: memberScope,
+        effectiveDataScope,
         status: m.status as 'active' | 'suspended',
         isPlatformAdmin: m.isPlatformAdmin,
         joinedAt: m.joinedAt.toISOString(),
@@ -785,6 +816,9 @@ export async function getWorkspaceGovernance(workspaceId: string) {
               customRoleName: customRole
                 ? { fa: customRole.nameFa, en: customRole.nameEn }
                 : undefined,
+              customRoleDataScope: customRole
+                ? normalizeDataScope(customRole.dataScope)
+                : undefined,
               customPermissionsCount:
                 directPermCount > 0 ? directPermCount : rolePermCount,
             }
@@ -797,6 +831,10 @@ export async function getWorkspaceGovernance(workspaceId: string) {
         id: inv.id,
         email: inv.email,
         role: inv.role as WorkspaceRole,
+        dataScope:
+          inv.role === 'owner' || inv.role === 'admin'
+            ? ('all' as DataVisibilityScope)
+            : normalizeDataScope(inv.dataScope),
         tokenHint: inv.tokenHint,
         status: inv.status as 'pending' | 'accepted' | 'revoked',
         expiresAt: inv.expiresAt.toISOString(),
@@ -1317,6 +1355,7 @@ export async function createWorkspaceInvitation(
   input: {
     email: string;
     role: WorkspaceRole;
+    dataScope?: DataVisibilityScope;
     createEmployee?: boolean;
     employeeName?: string;
     employeeRoleTitle?: string;
@@ -1362,6 +1401,10 @@ export async function createWorkspaceInvitation(
   const tokenHint = rawToken.slice(0, 8);
   const inviteId = uid('invt');
   const expiresAt = new Date(Date.now() + 1000 * 60 * 60 * 24 * 7); // 7 days
+  const resolvedInviteScope: DataVisibilityScope =
+    input.role === 'owner' || input.role === 'admin'
+      ? 'all'
+      : normalizeDataScope(input.dataScope);
 
   await db.insert(invitations).values({
     id: inviteId,
@@ -1369,6 +1412,7 @@ export async function createWorkspaceInvitation(
     workspaceId: auth.workspaceId,
     email: normalizedEmail,
     role: input.role,
+    dataScope: resolvedInviteScope,
     tokenHash,
     tokenHint,
     invitedByUserId: auth.userId,
@@ -1403,6 +1447,7 @@ export async function createWorkspaceInvitation(
     afterJson: {
       email: normalizedEmail,
       role: input.role,
+      dataScope: resolvedInviteScope,
       createEmployee: Boolean(input.createEmployee),
     },
     ipAddress,
@@ -1458,6 +1503,7 @@ export async function createDirectWorkspaceMember(
     email: string;
     password: string;
     role: WorkspaceRole;
+    dataScope?: DataVisibilityScope;
     createEmployee?: boolean;
     employeeRoleTitle?: string;
     departmentId?: string | null;
@@ -1508,6 +1554,10 @@ export async function createDirectWorkspaceMember(
 
   const userId = uid('usr');
   const passwordHash = hashPassword(input.password);
+  const resolvedMemberScope: DataVisibilityScope =
+    input.role === 'owner' || input.role === 'admin'
+      ? 'all'
+      : normalizeDataScope(input.dataScope);
 
   await db.transaction(async (tx) => {
     await tx.insert(users).values({
@@ -1525,6 +1575,7 @@ export async function createDirectWorkspaceMember(
       workspaceId: auth.workspaceId,
       userId,
       role: input.role,
+      dataScope: resolvedMemberScope,
       status: 'active',
     });
 
@@ -1568,6 +1619,7 @@ export async function createDirectWorkspaceMember(
       email: normalizedEmail,
       fullName: cleanName,
       role: input.role,
+      dataScope: resolvedMemberScope,
       createEmployee: Boolean(input.createEmployee),
     },
     ipAddress,
@@ -1691,7 +1743,11 @@ export async function revokeWorkspaceInvitation(
 export async function updateWorkspaceMember(
   auth: AuthContext,
   membershipId: string,
-  patch: { role?: WorkspaceRole; status?: 'active' | 'suspended' },
+  patch: {
+    role?: WorkspaceRole;
+    status?: 'active' | 'suspended';
+    dataScope?: DataVisibilityScope;
+  },
   ipAddress?: string | null,
 ) {
   const [target] = await db
@@ -1743,10 +1799,16 @@ export async function updateWorkspaceMember(
 
   const nextRole = patch.role ?? (target.role as WorkspaceRole);
   const nextStatus = patch.status ?? (target.status as 'active' | 'suspended');
+  const nextDataScope: DataVisibilityScope =
+    nextRole === 'owner' || nextRole === 'admin'
+      ? 'all'
+      : patch.dataScope !== undefined
+        ? normalizeDataScope(patch.dataScope)
+        : normalizeDataScope(target.dataScope);
 
   await db
     .update(memberships)
-    .set({ role: nextRole, status: nextStatus })
+    .set({ role: nextRole, status: nextStatus, dataScope: nextDataScope })
     .where(eq(memberships.id, membershipId));
 
   await recordAuditLog({
@@ -1758,8 +1820,16 @@ export async function updateWorkspaceMember(
     action: 'member.updated',
     entityType: 'membership',
     entityId: membershipId,
-    beforeJson: { role: target.role, status: target.status },
-    afterJson: { role: nextRole, status: nextStatus },
+    beforeJson: {
+      role: target.role,
+      status: target.status,
+      dataScope: normalizeDataScope(target.dataScope),
+    },
+    afterJson: {
+      role: nextRole,
+      status: nextStatus,
+      dataScope: nextDataScope,
+    },
     ipAddress,
   });
 
@@ -1992,6 +2062,11 @@ export async function acceptInviteToken(input: {
     }
   }
 
+  const resolvedAcceptedScope: DataVisibilityScope =
+    inv.role === 'owner' || inv.role === 'admin'
+      ? 'all'
+      : normalizeDataScope(inv.dataScope);
+
   await db.transaction(async (tx) => {
     const [existingMem] = await tx
       .select({ id: memberships.id })
@@ -2007,7 +2082,7 @@ export async function acceptInviteToken(input: {
     if (existingMem) {
       await tx
         .update(memberships)
-        .set({ role: inv.role, status: 'active' })
+        .set({ role: inv.role, dataScope: resolvedAcceptedScope, status: 'active' })
         .where(eq(memberships.id, existingMem.id));
     } else {
       await tx.insert(memberships).values({
@@ -2015,6 +2090,7 @@ export async function acceptInviteToken(input: {
         workspaceId: inv.workspaceId,
         userId,
         role: inv.role,
+        dataScope: resolvedAcceptedScope,
         status: 'active',
       });
     }
@@ -2050,7 +2126,7 @@ export async function acceptInviteToken(input: {
     action: 'invitation.accepted',
     entityType: 'invitation',
     entityId: inv.id,
-    afterJson: { email: inv.email, role: inv.role },
+    afterJson: { email: inv.email, role: inv.role, dataScope: resolvedAcceptedScope },
     ipAddress: input.ipAddress,
   });
 
@@ -2065,12 +2141,19 @@ export async function acceptInviteToken(input: {
     .from(workspaces)
     .where(eq(workspaces.id, inv.workspaceId))
     .limit(1);
-  const [rawState, availableWorkspaces, permissions, subscription] = await Promise.all([
-    getWorkspaceState(inv.workspaceId),
-    getUserWorkspaces(userId),
-    resolveEffectiveWorkspacePermissions(inv.workspaceId, inv.email, role),
-    getUserEffectiveSubscription(userId, wsRow?.organizationId ?? null),
-  ]);
+  const [rawState, availableWorkspaces, permissions, dataScope, subscription] =
+    await Promise.all([
+      getWorkspaceState(inv.workspaceId),
+      getUserWorkspaces(userId),
+      resolveEffectiveWorkspacePermissions(inv.workspaceId, inv.email, role),
+      resolveEffectiveWorkspaceDataScope(
+        inv.workspaceId,
+        inv.email,
+        role,
+        resolvedAcceptedScope,
+      ),
+      getUserEffectiveSubscription(userId, wsRow?.organizationId ?? null),
+    ]);
 
   return {
     token: sessionToken,
@@ -2079,6 +2162,7 @@ export async function acceptInviteToken(input: {
       email: inv.email,
       fullName,
       role,
+      dataScope,
       permissions,
       isPlatformAdmin,
       subscription,
@@ -2087,6 +2171,7 @@ export async function acceptInviteToken(input: {
     state: redactWorkspaceStateForAuth(
       rawState,
       subscription.hasCloudPanelAccess ? permissions : [],
+      { userId, dataScope },
     ),
   };
 }

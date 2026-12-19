@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowRightLeft,
+  CheckCircle2,
   ChevronDown,
   Download,
+  ExternalLink,
   FileSignature,
   FolderKanban,
   GitMerge,
+  MoreHorizontal,
   Phone,
   Plus,
   Receipt,
@@ -29,6 +32,7 @@ import type {
   CsvImportResult,
   DealStage,
   DuplicatePartyGroup,
+  NavSection,
   Party,
   PartyRole,
   PartySource,
@@ -43,6 +47,8 @@ import { PartyProfileDrawer } from './PartyProfileDrawer';
 interface CrmViewProps {
   activeTab?: CrmTab;
   onTabChange?: (tab: CrmTab) => void;
+  onNavigate?: (section: NavSection) => void;
+  onNavigateSubTab?: (section: NavSection, subTab: string) => void;
   selectedPartyId: string | null;
   onSelectParty: (id: string | null) => void;
   newPartyModalOpen: boolean;
@@ -99,6 +105,8 @@ const PARTY_SOURCES: PartySource[] = [
 export function CrmView({
   activeTab,
   onTabChange,
+  onNavigate,
+  onNavigateSubTab,
   selectedPartyId,
   onSelectParty,
   newPartyModalOpen,
@@ -109,6 +117,7 @@ export function CrmView({
 }: CrmViewProps) {
   const {
     state,
+    user,
     hasPermission,
     isModuleEnabled,
     createParty,
@@ -126,6 +135,14 @@ export function CrmView({
   } = useWorkspace();
   const { locale, calendar, currency, uiConfig } = state.config;
   const canWriteCrm = hasPermission('crm:write');
+  const teamOwners = state.teamOwners ?? [];
+  const canManageOwners =
+    user?.dataScope !== 'own' &&
+    (user?.role === 'owner' ||
+      user?.role === 'admin' ||
+      user?.role === 'manager' ||
+      hasPermission('members:manage')) &&
+    teamOwners.length > 0;
   const conversionTargets = new Set(
     uiConfig?.dealConversionTargets ?? ['project', 'contract', 'quote', 'order'],
   );
@@ -159,8 +176,50 @@ export function CrmView({
   const [draggedDealId, setDraggedDealId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<DealStage | null>(null);
   const [expandedDealActionsId, setExpandedDealActionsId] = useState<string | null>(null);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [convertingDealId, setConvertingDealId] = useState<string | null>(null);
+  const [conversionFeedback, setConversionFeedback] = useState<{
+    kind: 'quote' | 'order' | 'project' | 'contract';
+    dealTitle: string;
+  } | null>(null);
+
+  const handleDealConversion = async (
+    dealId: string,
+    dealTitle: string,
+    kind: 'quote' | 'order' | 'project' | 'contract',
+  ) => {
+    setExpandedDealActionsId(null);
+    setConvertingDealId(dealId);
+    setConversionFeedback(null);
+    try {
+      let ok = false;
+      if (kind === 'quote') ok = await convertDealToQuote(dealId);
+      else if (kind === 'order') ok = await convertDealToOrder(dealId);
+      else if (kind === 'project') ok = await convertDealToProject(dealId);
+      else ok = await convertDealToContract(dealId);
+      if (ok) {
+        setConversionFeedback({ kind, dealTitle });
+      }
+    } finally {
+      setConvertingDealId(null);
+    }
+  };
+
+  const openLinkedTarget = (kind: 'quote' | 'order' | 'project' | 'contract') => {
+    if (kind === 'quote') {
+      if (onNavigateSubTab) onNavigateSubTab('finance', 'quotes');
+      else onNavigate?.('finance');
+    } else if (kind === 'order') {
+      onNavigate?.('sales');
+    } else if (kind === 'project') {
+      onNavigate?.('projects');
+    } else {
+      onNavigate?.('contracts');
+    }
+  };
 
   const [roleFilter, setRoleFilter] = useState<'all' | PartyRole>('all');
+  const [ownerFilter, setOwnerFilter] = useState<string>('all');
   const [query, setQuery] = useState('');
   const [dirPage, setDirPage] = useState(1);
   const [dirPageSize, setDirPageSize] = useState(10);
@@ -171,7 +230,7 @@ export function CrmView({
     page: dirPage,
     pageSize: dirPageSize,
     q: query,
-    filters: { role: roleFilter },
+    filters: { role: roleFilter, ownerUserId: ownerFilter },
     enabled: viewMode === 'directory',
     initialItems: state.parties,
   });
@@ -187,6 +246,7 @@ export function CrmView({
   const [city, setCity] = useState('');
   const [role, setRole] = useState<PartyRole>('lead');
   const [partySource, setPartySource] = useState<PartySource>('inbound');
+  const [partyOwnerUserId, setPartyOwnerUserId] = useState('');
   const [alsoCreateDeal, setAlsoCreateDeal] = useState(false);
   const [partyDealTitle, setPartyDealTitle] = useState('');
   const [partyDealAmount, setPartyDealAmount] = useState('');
@@ -221,6 +281,7 @@ export function CrmView({
     return dt.toISOString().slice(0, 10);
   });
   const [dealNotes, setDealNotes] = useState('');
+  const [dealOwnerUserId, setDealOwnerUserId] = useState('');
   const [creatingDeal, setCreatingDeal] = useState(false);
 
   // Duplicate Detection & Merge Modal State
@@ -264,13 +325,21 @@ export function CrmView({
     [state.quotes],
   );
 
+  const ownerScopedDeals = useMemo(() => {
+    if (ownerFilter === 'all') return state.deals;
+    if (ownerFilter === 'unassigned') {
+      return state.deals.filter((d) => !d.ownerUserId);
+    }
+    return state.deals.filter((d) => d.ownerUserId === ownerFilter);
+  }, [state.deals, ownerFilter]);
+
   // Pipeline KPI Metrics
   const pipelineStats = useMemo(() => {
-    const openDeals = state.deals.filter(
+    const openDeals = ownerScopedDeals.filter(
       (d) => d.stage !== 'won' && d.stage !== 'lost',
     );
-    const wonDeals = state.deals.filter((d) => d.stage === 'won');
-    const lostDeals = state.deals.filter((d) => d.stage === 'lost');
+    const wonDeals = ownerScopedDeals.filter((d) => d.stage === 'won');
+    const lostDeals = ownerScopedDeals.filter((d) => d.stage === 'lost');
 
     const openTotalUsd = openDeals.reduce((sum, d) => sum + d.valueUsd, 0);
     const weightedUsd = openDeals.reduce(
@@ -291,20 +360,21 @@ export function CrmView({
       lostCount: lostDeals.length,
       winRatePct,
     };
-  }, [state.deals]);
+  }, [ownerScopedDeals]);
 
   const filteredDeals = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return state.deals;
-    return state.deals.filter((d) => {
+    if (!q) return ownerScopedDeals;
+    return ownerScopedDeals.filter((d) => {
       const party = partyById.get(d.partyId);
       return (
         pickText(d.title, locale).toLowerCase().includes(q) ||
         d.code.toLowerCase().includes(q) ||
+        (d.ownerDisplayName && d.ownerDisplayName.toLowerCase().includes(q)) ||
         (party && pickText(party.name, locale).toLowerCase().includes(q))
       );
     });
-  }, [state.deals, query, locale, partyById]);
+  }, [ownerScopedDeals, query, locale, partyById]);
 
   const selectedParty =
     state.parties.find((p) => p.id === selectedPartyId) ??
@@ -327,6 +397,7 @@ export function CrmView({
       setDealProbability('25');
       setDealProbTouched(false);
       setDealNotes('');
+      setDealOwnerUserId('');
     }
   }, [externalNewDealOpen, state.parties]);
 
@@ -344,6 +415,7 @@ export function CrmView({
     setDealProbability('25');
     setDealProbTouched(false);
     setDealNotes('');
+    setDealOwnerUserId('');
     setNewDealModalOpen(true);
   };
 
@@ -386,6 +458,7 @@ export function CrmView({
         cityEn: city.trim() || '—',
         roles: [role],
         source: partySource,
+        ownerUserId: partyOwnerUserId || undefined,
         leadScore: role === 'customer' ? 85 : 55,
         initialDeal:
           alsoCreateDeal && partyDealTitle.trim()
@@ -411,6 +484,7 @@ export function CrmView({
         setEmail('');
         setPhoneRows([{ number: '', role: '', contactPerson: '' }]);
         setCity('');
+        setPartyOwnerUserId('');
         setAlsoCreateDeal(false);
         setPartyDealTitle('');
         setPartyDealAmount('');
@@ -468,9 +542,11 @@ export function CrmView({
           ? new Date(dealCloseDate).toISOString()
           : undefined,
         source: dealPartyMode === 'new' ? quickPartySource : undefined,
+        ownerUserId: dealOwnerUserId || undefined,
         notes: dealNotes.trim() || undefined,
       });
       if (ok) {
+        setDealOwnerUserId('');
         setNewDealModalOpen(false);
         setViewMode('pipeline');
         if (dealPartyMode === 'new') {
@@ -588,8 +664,8 @@ export function CrmView({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative flex-1 sm:flex-initial sm:w-64">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 sm:flex-initial sm:w-52 lg:w-60">
             <Search className="h-4 w-4 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2" />
             <input
               value={query}
@@ -598,15 +674,41 @@ export function CrmView({
                 setDirPage(1);
               }}
               placeholder={t(locale, 'searchPlaceholder')}
-              className="w-full ps-10 pe-4 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] placeholder:text-[#86868b] focus:outline-none focus:border-[#0071e3]"
+              className="w-full h-9 ps-10 pe-4 text-[13px] bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] placeholder:text-[#86868b] focus:outline-none focus:border-[#0071e3]"
             />
           </div>
+
+          {canManageOwners && (
+            <select
+              aria-label={
+                locale === 'fa' ? 'فیلتر کارشناس مسئول' : 'Filter by owner'
+              }
+              value={ownerFilter}
+              onChange={(e) => {
+                setOwnerFilter(e.target.value);
+                setDirPage(1);
+              }}
+              className="h-9 rounded-full bg-white border border-[#d2d2d7] px-3.5 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:outline-none"
+            >
+              <option value="all">
+                {locale === 'fa' ? 'همه کارشناسان' : 'All owners'}
+              </option>
+              {teamOwners.map((owner) => (
+                <option key={owner.userId} value={owner.userId}>
+                  {owner.fullName}
+                </option>
+              ))}
+              <option value="unassigned">
+                {locale === 'fa' ? 'بدون مسئول' : 'Unassigned'}
+              </option>
+            </select>
+          )}
 
           {viewMode === 'pipeline' && canWriteCrm && (
             <button
               type="button"
               onClick={() => openNewDealModal()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 h-9 px-4 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] whitespace-nowrap shrink-0"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>{t(locale, 'newDeal')}</span>
@@ -621,55 +723,142 @@ export function CrmView({
                 locale={locale}
               />
 
-              <button
-                type="button"
-                disabled={exportingCsv}
-                onClick={() => void handleExportPartiesCsv()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-50 whitespace-nowrap shrink-0"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>{t(locale, 'csvExportBtn')}</span>
-              </button>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setToolsMenuOpen((o) => !o)}
+                  className="inline-flex items-center gap-1.5 h-9 px-3 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] whitespace-nowrap shrink-0"
+                >
+                  <MoreHorizontal className="h-4 w-4" />
+                  <span className="hidden xl:inline">
+                    {locale === 'fa' ? 'ابزارها' : 'Tools'}
+                  </span>
+                </button>
+                {toolsMenuOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-20"
+                      onClick={() => setToolsMenuOpen(false)}
+                    />
+                    <div className="absolute end-0 mt-1.5 z-30 w-52 bg-white border border-[#d2d2d7] rounded-[14px] shadow-[0_12px_32px_rgba(0,0,0,0.12)] py-1.5 text-[12.5px]">
+                      <button
+                        type="button"
+                        disabled={exportingCsv}
+                        onClick={() => {
+                          setToolsMenuOpen(false);
+                          void handleExportPartiesCsv();
+                        }}
+                        className="w-full px-3.5 py-2 flex items-center gap-2 text-start text-[#1d1d1f] hover:bg-[#f5f5f7] disabled:opacity-50"
+                      >
+                        <Download className="h-3.5 w-3.5 text-[#6e6e73]" />
+                        <span>{t(locale, 'csvExportBtn')}</span>
+                      </button>
+                      {canWriteCrm && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setToolsMenuOpen(false);
+                              setCsvResult(null);
+                              setCsvModalOpen(true);
+                            }}
+                            className="w-full px-3.5 py-2 flex items-center gap-2 text-start text-[#1d1d1f] hover:bg-[#f5f5f7]"
+                          >
+                            <Upload className="h-3.5 w-3.5 text-[#6e6e73]" />
+                            <span>{t(locale, 'csvImportBtn')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setToolsMenuOpen(false);
+                              void openDuplicatesModal();
+                            }}
+                            className="w-full px-3.5 py-2 flex items-center gap-2 text-start text-[#1d1d1f] hover:bg-[#f5f5f7]"
+                          >
+                            <GitMerge className="h-3.5 w-3.5 text-[#6e6e73]" />
+                            <span>{t(locale, 'crmFindDuplicatesBtn')}</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
 
-              {canWriteCrm && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCsvResult(null);
-                      setCsvModalOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] whitespace-nowrap shrink-0"
-                  >
-                    <Upload className="h-3.5 w-3.5" />
-                    <span>{t(locale, 'csvImportBtn')}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => void openDuplicatesModal()}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] whitespace-nowrap shrink-0"
-                  >
-                    <GitMerge className="h-3.5 w-3.5" />
-                    <span>{t(locale, 'crmFindDuplicatesBtn')}</span>
-                  </button>
-
-                  {onOpenNewPartyModal && (
-                    <button
-                      type="button"
-                      onClick={onOpenNewPartyModal}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] whitespace-nowrap shrink-0"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      <span>{t(locale, 'newParty')}</span>
-                    </button>
-                  )}
-                </>
+              {canWriteCrm && onOpenNewPartyModal && (
+                <button
+                  type="button"
+                  onClick={onOpenNewPartyModal}
+                  className="inline-flex items-center gap-1.5 h-9 px-4 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] whitespace-nowrap shrink-0"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>{t(locale, 'newParty')}</span>
+                </button>
               )}
             </>
           )}
         </div>
       </div>
+
+      {/* Clear Deal Conversion Success Banner with One-Click Navigation */}
+      {viewMode === 'pipeline' && conversionFeedback && (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-emerald-50 border border-emerald-200 rounded-[14px] text-[13px] text-emerald-900">
+          <div className="flex items-center gap-2 min-w-0">
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+            <span className="font-medium truncate">
+              {locale === 'fa'
+                ? conversionFeedback.kind === 'quote'
+                  ? `پیش‌فاکتور برای فرصت «${conversionFeedback.dealTitle}» در بخش مالی ثبت شد.`
+                  : conversionFeedback.kind === 'order'
+                    ? `سفارش فروش برای فرصت «${conversionFeedback.dealTitle}» در بخش فروش ثبت شد.`
+                    : conversionFeedback.kind === 'project'
+                      ? `پروژه اجرایی برای فرصت «${conversionFeedback.dealTitle}» ساخته شد.`
+                      : `قرارداد برای فرصت «${conversionFeedback.dealTitle}» ثبت شد.`
+                : conversionFeedback.kind === 'quote'
+                  ? `Quote created in Finance for "${conversionFeedback.dealTitle}".`
+                  : conversionFeedback.kind === 'order'
+                    ? `Sales order created in Sales for "${conversionFeedback.dealTitle}".`
+                    : conversionFeedback.kind === 'project'
+                      ? `Delivery project created for "${conversionFeedback.dealTitle}".`
+                      : `Contract created for "${conversionFeedback.dealTitle}".`}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => openLinkedTarget(conversionFeedback.kind)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-full transition-colors"
+            >
+              <span>
+                {locale === 'fa'
+                  ? conversionFeedback.kind === 'quote'
+                    ? 'مشاهده در پیش‌فاکتورها'
+                    : conversionFeedback.kind === 'order'
+                      ? 'مشاهده در فروش'
+                      : conversionFeedback.kind === 'project'
+                        ? 'مشاهده در پروژه‌ها'
+                        : 'مشاهده در قراردادها'
+                  : conversionFeedback.kind === 'quote'
+                    ? 'Open Quotes'
+                    : conversionFeedback.kind === 'order'
+                      ? 'Open Sales'
+                      : conversionFeedback.kind === 'project'
+                        ? 'Open Projects'
+                        : 'Open Contracts'}
+              </span>
+              <ExternalLink className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setConversionFeedback(null)}
+              aria-label={t(locale, 'close')}
+              className="p-1 text-emerald-700 hover:text-emerald-900 rounded-full"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* VIEW 1: SALES PIPELINE KANBAN */}
       {viewMode === 'pipeline' && (
@@ -871,31 +1060,59 @@ export function CrmView({
                               deal.linkedProjectId ||
                               deal.linkedQuoteId ||
                               deal.linkedContractId) && (
-                              <div className="text-[11px] font-mono text-emerald-700 pt-1 border-t border-[#f5f5f7] flex flex-wrap gap-x-2 gap-y-0.5">
+                              <div className="text-[11px] font-mono pt-1 border-t border-[#f5f5f7] flex flex-wrap gap-1.5">
                                 {linkedOrder && (
-                                  <span className="whitespace-nowrap">
-                                    {t(locale, 'linkedOrderPrefix')} {linkedOrder.number}
-                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => openLinkedTarget('order')}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 whitespace-nowrap transition-colors"
+                                  >
+                                    <span>
+                                      {t(locale, 'linkedOrderPrefix')} {linkedOrder.number}
+                                    </span>
+                                    <ExternalLink className="h-2.5 w-2.5" />
+                                  </button>
                                 )}
                                 {deal.linkedProjectId && (
-                                  <span className="whitespace-nowrap">
-                                    {t(locale, 'linkedProjectPrefix')}{' '}
-                                    {projectById.get(deal.linkedProjectId)?.code ??
-                                      deal.linkedProjectId.slice(0, 8)}
-                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => openLinkedTarget('project')}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 whitespace-nowrap transition-colors"
+                                  >
+                                    <span>
+                                      {t(locale, 'linkedProjectPrefix')}{' '}
+                                      {projectById.get(deal.linkedProjectId)?.code ??
+                                        deal.linkedProjectId.slice(0, 8)}
+                                    </span>
+                                    <ExternalLink className="h-2.5 w-2.5" />
+                                  </button>
                                 )}
                                 {deal.linkedQuoteId && (
-                                  <span className="whitespace-nowrap">
-                                    {t(locale, 'linkedQuotePrefix')}{' '}
-                                    {quoteById.get(deal.linkedQuoteId)?.number ??
-                                      deal.linkedQuoteId.slice(0, 8)}
-                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => openLinkedTarget('quote')}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 whitespace-nowrap transition-colors"
+                                  >
+                                    <span>
+                                      {t(locale, 'linkedQuotePrefix')}{' '}
+                                      {quoteById.get(deal.linkedQuoteId)?.number ??
+                                        deal.linkedQuoteId.slice(0, 8)}
+                                    </span>
+                                    <ExternalLink className="h-2.5 w-2.5" />
+                                  </button>
                                 )}
                                 {deal.linkedContractId && (
-                                  <span className="whitespace-nowrap">
-                                    {t(locale, 'linkedContractPrefix')}{' '}
-                                    {deal.linkedContractId.slice(0, 10)}
-                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => openLinkedTarget('contract')}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 whitespace-nowrap transition-colors"
+                                  >
+                                    <span>
+                                      {t(locale, 'linkedContractPrefix')}{' '}
+                                      {deal.linkedContractId.slice(0, 10)}
+                                    </span>
+                                    <ExternalLink className="h-2.5 w-2.5" />
+                                  </button>
                                 )}
                               </div>
                             )}
@@ -921,41 +1138,73 @@ export function CrmView({
                                     ))}
                                   </select>
 
-                                  {hasConvertibleActions && (
-                                    <button
-                                      type="button"
-                                      title={t(locale, 'dealNextActionsBtn')}
-                                      onClick={() =>
-                                        setExpandedDealActionsId((prev) =>
-                                          prev === deal.id ? null : deal.id,
-                                        )
-                                      }
-                                      className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-full border transition-colors whitespace-nowrap shrink-0 ${
-                                        isActionsOpen
-                                          ? 'bg-[#0071e3] text-white border-[#0071e3]'
-                                          : 'bg-[#0071e3]/10 text-[#0066cc] border-[#0071e3]/25 hover:bg-[#0071e3]/15'
-                                      }`}
-                                    >
-                                      <span>{t(locale, 'actions')}</span>
-                                      <ChevronDown
-                                        className={`h-3 w-3 transition-transform ${
-                                          isActionsOpen ? 'rotate-180' : ''
+                                    {hasConvertibleActions && (
+                                      <button
+                                        type="button"
+                                        title={t(locale, 'dealNextActionsBtn')}
+                                        onClick={() =>
+                                          setExpandedDealActionsId((prev) =>
+                                            prev === deal.id ? null : deal.id,
+                                          )
+                                        }
+                                        className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-full border transition-colors whitespace-nowrap shrink-0 ${
+                                          isActionsOpen
+                                            ? 'bg-[#0071e3] text-white border-[#0071e3]'
+                                            : 'bg-[#0071e3]/10 text-[#0066cc] border-[#0071e3]/25 hover:bg-[#0071e3]/15'
                                         }`}
-                                      />
-                                    </button>
-                                  )}
-                                </div>
+                                      >
+                                        <span>{t(locale, 'actions')}</span>
+                                        <ChevronDown
+                                          className={`h-3 w-3 transition-transform ${
+                                            isActionsOpen ? 'rotate-180' : ''
+                                          }`}
+                                        />
+                                      </button>
+                                    )}
+                                  </div>
+
+                                  {canManageOwners ? (
+                                    <select
+                                      aria-label={
+                                        locale === 'fa' ? 'مسئول فرصت' : 'Deal owner'
+                                      }
+                                      value={deal.ownerUserId ?? ''}
+                                      onChange={(e) =>
+                                        updateDeal(deal.id, {
+                                          ownerUserId: e.target.value || null,
+                                        })
+                                      }
+                                      className="w-full px-2.5 py-1 text-[11px] bg-[#f5f5f7]/70 border border-[#d2d2d7]/60 rounded-full text-[#424245] focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors"
+                                    >
+                                      <option value="">
+                                        {locale === 'fa' ? 'بدون مسئول' : 'Unassigned'}
+                                      </option>
+                                      {teamOwners.map((owner) => (
+                                        <option key={owner.userId} value={owner.userId}>
+                                          {owner.fullName}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  ) : deal.ownerDisplayName ? (
+                                    <div className="text-[11px] text-[#6e6e73] truncate px-1">
+                                      {deal.ownerDisplayName}
+                                    </div>
+                                  ) : null}
 
                                 {hasConvertibleActions && isActionsOpen && (
                                   <div className="flex flex-col gap-1 pt-0.5">
                                     {canConvertProject && !deal.linkedProjectId && (
                                       <button
                                         type="button"
-                                        onClick={() => {
-                                          setExpandedDealActionsId(null);
-                                          void convertDealToProject(deal.id);
-                                        }}
-                                        className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium text-[#0066cc] bg-[#0071e3]/8 rounded-full hover:bg-[#0071e3]/15 transition-colors whitespace-nowrap"
+                                        disabled={convertingDealId === deal.id}
+                                        onClick={() =>
+                                          void handleDealConversion(
+                                            deal.id,
+                                            pickText(deal.title, locale),
+                                            'project',
+                                          )
+                                        }
+                                        className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium text-[#0066cc] bg-[#0071e3]/8 rounded-full hover:bg-[#0071e3]/15 disabled:opacity-50 transition-colors whitespace-nowrap"
                                       >
                                         <FolderKanban className="h-3 w-3 shrink-0" />
                                         <span className="truncate">
@@ -966,11 +1215,15 @@ export function CrmView({
                                     {canConvertContract && !deal.linkedContractId && (
                                       <button
                                         type="button"
-                                        onClick={() => {
-                                          setExpandedDealActionsId(null);
-                                          void convertDealToContract(deal.id);
-                                        }}
-                                        className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] rounded-full hover:bg-[#e8e8ed] transition-colors whitespace-nowrap"
+                                        disabled={convertingDealId === deal.id}
+                                        onClick={() =>
+                                          void handleDealConversion(
+                                            deal.id,
+                                            pickText(deal.title, locale),
+                                            'contract',
+                                          )
+                                        }
+                                        className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] rounded-full hover:bg-[#e8e8ed] disabled:opacity-50 transition-colors whitespace-nowrap"
                                       >
                                         <FileSignature className="h-3 w-3 shrink-0" />
                                         <span className="truncate">
@@ -981,11 +1234,15 @@ export function CrmView({
                                     {canConvertQuote && !deal.linkedQuoteId && (
                                       <button
                                         type="button"
-                                        onClick={() => {
-                                          setExpandedDealActionsId(null);
-                                          void convertDealToQuote(deal.id);
-                                        }}
-                                        className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] rounded-full hover:bg-[#e8e8ed] transition-colors whitespace-nowrap"
+                                        disabled={convertingDealId === deal.id}
+                                        onClick={() =>
+                                          void handleDealConversion(
+                                            deal.id,
+                                            pickText(deal.title, locale),
+                                            'quote',
+                                          )
+                                        }
+                                        className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] rounded-full hover:bg-[#e8e8ed] disabled:opacity-50 transition-colors whitespace-nowrap"
                                       >
                                         <Receipt className="h-3 w-3 shrink-0" />
                                         <span className="truncate">
@@ -996,11 +1253,15 @@ export function CrmView({
                                     {canConvertOrder && !deal.linkedOrderId && (
                                       <button
                                         type="button"
-                                        onClick={() => {
-                                          setExpandedDealActionsId(null);
-                                          convertDealToOrder(deal.id);
-                                        }}
-                                        className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium text-[#0066cc] bg-[#0071e3]/8 rounded-full hover:bg-[#0071e3]/15 transition-colors whitespace-nowrap"
+                                        disabled={convertingDealId === deal.id}
+                                        onClick={() =>
+                                          void handleDealConversion(
+                                            deal.id,
+                                            pickText(deal.title, locale),
+                                            'order',
+                                          )
+                                        }
+                                        className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium text-[#0066cc] bg-[#0071e3]/8 rounded-full hover:bg-[#0071e3]/15 disabled:opacity-50 transition-colors whitespace-nowrap"
                                       >
                                         <ArrowRightLeft className="h-3 w-3 shrink-0" />
                                         <span className="truncate">
@@ -1086,6 +1347,7 @@ export function CrmView({
                         <div className="text-[11.5px] text-[#6e6e73] truncate">
                           {party.roles.map(roleLabel).join(' · ')} ·{' '}
                           {tPartySource(locale, party.source)}
+                          {party.ownerDisplayName ? ` · ${party.ownerDisplayName}` : ''}
                         </div>
                       </div>
                     </div>
@@ -1201,6 +1463,12 @@ export function CrmView({
                             <div className="text-[12px] text-[#6e6e73] font-mono mt-0.5">
                               {party.code}
                               {party.email && party.email !== '—' ? ` · ${party.email}` : ''}
+                              {party.ownerDisplayName ? (
+                                <span className="font-sans">
+                                  {' · '}
+                                  {party.ownerDisplayName}
+                                </span>
+                              ) : null}
                             </div>
                           )}
                         </td>
@@ -1553,6 +1821,30 @@ export function CrmView({
                 </div>
               </div>
 
+              {canManageOwners && (
+                <div>
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1">
+                    {locale === 'fa' ? 'کاربر مسئول' : 'Record Owner'}
+                  </label>
+                  <select
+                    value={dealOwnerUserId}
+                    onChange={(e) => setDealOwnerUserId(e.target.value)}
+                    className="w-full px-3.5 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  >
+                    <option value="">
+                      {locale === 'fa'
+                        ? 'خودکار (مسئول مشتری / شما)'
+                        : 'Auto (Customer owner / You)'}
+                    </option>
+                    {teamOwners.map((owner) => (
+                      <option key={owner.userId} value={owner.userId}>
+                        {owner.fullName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div>
                 <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1">
                   {t(locale, 'notesLabel')}
@@ -1777,6 +2069,28 @@ export function CrmView({
                   </select>
                 </div>
               </div>
+
+              {canManageOwners && (
+                <div>
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                    {locale === 'fa' ? 'کاربر مسئول' : 'Record Owner'}
+                  </label>
+                  <select
+                    value={partyOwnerUserId}
+                    onChange={(e) => setPartyOwnerUserId(e.target.value)}
+                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  >
+                    <option value="">
+                      {locale === 'fa' ? 'خودکار (شما)' : 'Auto (You)'}
+                    </option>
+                    {teamOwners.map((owner) => (
+                      <option key={owner.userId} value={owner.userId}>
+                        {owner.fullName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {/* Optional: Also open a Sales Opportunity in Pipeline */}
               <div className="pt-1 border-t border-[#e8e8ed]">

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray, or } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   activities,
@@ -22,6 +22,7 @@ import {
 import { getCountryProfile } from '../lib/countries.ts';
 import type { CsvImportResult } from '../types/os.ts';
 import { hashPassword, hashToken, type AuthContext } from './auth.ts';
+import { getOwnedPartyIds } from './dataScope.ts';
 import { sendPasswordResetEmail } from './emailService.ts';
 import { recordAuditLog } from './platformService.ts';
 import { hasEffectivePermission } from './rbac.ts';
@@ -375,7 +376,11 @@ export async function exportWorkspaceCsv(
     const rows = await db
       .select()
       .from(parties)
-      .where(eq(parties.workspaceId, wsId))
+      .where(
+        auth.dataScope === 'own'
+          ? and(eq(parties.workspaceId, wsId), eq(parties.ownerUserId, auth.userId))
+          : eq(parties.workspaceId, wsId),
+      )
       .orderBy(desc(parties.createdAt));
     return {
       filename: `parties-${dateStamp}.csv`,
@@ -432,8 +437,22 @@ export async function exportWorkspaceCsv(
     if (!hasEffectivePermission(auth, 'sales:read')) {
       throw new Error('Insufficient permissions: requires sales:read.');
     }
+    const ownedPartyIds =
+      auth.dataScope === 'own' ? await getOwnedPartyIds(wsId, auth.userId) : [];
+    const orderWhere =
+      auth.dataScope === 'own'
+        ? and(
+            eq(salesOrders.workspaceId, wsId),
+            ownedPartyIds.length > 0
+              ? or(
+                  eq(salesOrders.ownerUserId, auth.userId),
+                  inArray(salesOrders.partyId, ownedPartyIds),
+                )
+              : eq(salesOrders.ownerUserId, auth.userId),
+          )
+        : eq(salesOrders.workspaceId, wsId);
     const [orderRows, partyRows] = await Promise.all([
-      db.select().from(salesOrders).where(eq(salesOrders.workspaceId, wsId)).orderBy(desc(salesOrders.createdAt)),
+      db.select().from(salesOrders).where(orderWhere).orderBy(desc(salesOrders.createdAt)),
       db.select({ id: parties.id, nameEn: parties.nameEn }).from(parties).where(eq(parties.workspaceId, wsId)),
     ]);
     const partyMap = new Map(partyRows.map((p) => [p.id, p.nameEn]));
@@ -459,8 +478,22 @@ export async function exportWorkspaceCsv(
     if (!hasEffectivePermission(auth, 'finance:read')) {
       throw new Error('Insufficient permissions: requires finance:read.');
     }
+    const ownedPartyIds =
+      auth.dataScope === 'own' ? await getOwnedPartyIds(wsId, auth.userId) : [];
+    const invWhere =
+      auth.dataScope === 'own'
+        ? and(
+            eq(invoices.workspaceId, wsId),
+            ownedPartyIds.length > 0
+              ? or(
+                  eq(invoices.ownerUserId, auth.userId),
+                  inArray(invoices.partyId, ownedPartyIds),
+                )
+              : eq(invoices.ownerUserId, auth.userId),
+          )
+        : eq(invoices.workspaceId, wsId);
     const [invRows, partyRows] = await Promise.all([
-      db.select().from(invoices).where(eq(invoices.workspaceId, wsId)).orderBy(desc(invoices.issuedAt)),
+      db.select().from(invoices).where(invWhere).orderBy(desc(invoices.issuedAt)),
       db.select({ id: parties.id, nameEn: parties.nameEn }).from(parties).where(eq(parties.workspaceId, wsId)),
     ]);
     const partyMap = new Map(partyRows.map((p) => [p.id, p.nameEn]));
@@ -706,6 +739,7 @@ export async function importWorkspaceCsv(
         source: 'inbound',
         leadScore: 50,
         lifetimeValueCents: 0,
+        ownerUserId: auth.userId,
       });
       importedCount++;
     }

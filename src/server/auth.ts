@@ -21,6 +21,7 @@ import {
 } from './rbac.ts';
 import { getSessionSecret } from './sessionSecret.ts';
 import { isDesktopEdition } from './edition.ts';
+import type { DataVisibilityScope } from '../types/os.ts';
 
 const SESSION_TTL_DAYS = 30;
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * SESSION_TTL_DAYS; // 30 days sliding window
@@ -189,6 +190,56 @@ export async function resolveEffectiveWorkspacePermissions(
   return getPermissionsForRole(role);
 }
 
+export async function resolveEffectiveWorkspaceDataScope(
+  workspaceId: string,
+  userEmail: string,
+  role: WorkspaceRole,
+  membershipDataScope?: string | null,
+): Promise<DataVisibilityScope> {
+  // Owners and admins always retain full workspace visibility
+  if (role === 'owner' || role === 'admin') {
+    return 'all';
+  }
+  if (membershipDataScope === 'own') {
+    return 'own';
+  }
+  try {
+    const normalizedEmail = userEmail.trim().toLowerCase();
+    const [emp] = await db
+      .select({
+        customRoleId: employees.customRoleId,
+      })
+      .from(employees)
+      .where(
+        and(
+          eq(employees.workspaceId, workspaceId),
+          sql`lower(trim(${employees.email})) = ${normalizedEmail}`,
+        ),
+      )
+      .orderBy(desc(employees.joinedAt))
+      .limit(1);
+
+    if (emp?.customRoleId) {
+      const [customRole] = await db
+        .select({ dataScope: hrCustomRoles.dataScope })
+        .from(hrCustomRoles)
+        .where(
+          and(
+            eq(hrCustomRoles.workspaceId, workspaceId),
+            eq(hrCustomRoles.id, emp.customRoleId),
+          ),
+        )
+        .limit(1);
+      if (customRole?.dataScope === 'own') {
+        return 'own';
+      }
+    }
+  } catch {
+    // Fallback to 'all' if table/column not yet migrated
+  }
+  return 'all';
+}
+
 function getSigningKey(): string {
   return getSessionSecret();
 }
@@ -334,6 +385,7 @@ export interface AuthContext {
   workspaceId: string;
   role: WorkspaceRole;
   permissions: PermissionKey[];
+  dataScope: DataVisibilityScope;
   rawToken: string;
   deviceId: string | null;
 }
@@ -426,6 +478,7 @@ export async function requireAuth(
       .select({
         workspaceId: memberships.workspaceId,
         role: memberships.role,
+        dataScope: memberships.dataScope,
         organizationId: workspaces.organizationId,
         workspaceStatus: workspaces.status,
       })
@@ -472,11 +525,19 @@ export async function requireAuth(
     }
 
     const role = activeMembership.role as WorkspaceRole;
-    const permissions = await resolveEffectiveWorkspacePermissions(
-      activeMembership.workspaceId,
-      sess.email,
-      role,
-    );
+    const [permissions, dataScope] = await Promise.all([
+      resolveEffectiveWorkspacePermissions(
+        activeMembership.workspaceId,
+        sess.email,
+        role,
+      ),
+      resolveEffectiveWorkspaceDataScope(
+        activeMembership.workspaceId,
+        sess.email,
+        role,
+        activeMembership.dataScope,
+      ),
+    ]);
 
     req.auth = {
       sessionId: sess.sessionId,
@@ -488,6 +549,7 @@ export async function requireAuth(
       workspaceId: activeMembership.workspaceId,
       role,
       permissions,
+      dataScope,
       rawToken,
       deviceId: sess.deviceId ?? null,
     };
@@ -508,9 +570,12 @@ export async function requireAuth(
           !isWorkspaceStateRedacted(candidate)
         ) {
           const activePerms = req.auth?.permissions ?? permissions;
+          const activeScope = req.auth
+            ? { userId: req.auth.userId, dataScope: req.auth.dataScope }
+            : { userId: sess.userId, dataScope };
           return originalJson({
             ...(body as Record<string, unknown>),
-            state: redactWorkspaceStateForAuth(candidate, activePerms),
+            state: redactWorkspaceStateForAuth(candidate, activePerms, activeScope),
           });
         }
       }

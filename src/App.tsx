@@ -1078,6 +1078,10 @@ function BrandyarShell() {
               <CrmView
                 activeTab={subTabs.crm}
                 onTabChange={(next) => setSubTab('crm', next)}
+                onNavigate={(next) => handleNavigate(next)}
+                onNavigateSubTab={(section, subTab) =>
+                  handleSelectSubTab(section, subTab)
+                }
                 selectedPartyId={selectedPartyId}
                 onSelectParty={setSelectedPartyId}
                 newPartyModalOpen={newPartyModalOpen}
@@ -1091,6 +1095,7 @@ function BrandyarShell() {
               canAccessNavSection('sales', hasPermission, isModuleEnabled, user?.isPlatformAdmin) && (
               <SalesView
                 newOrderModalOpen={newOrderModalOpen}
+                onOpenNewOrderModal={() => setNewOrderModalOpen(true)}
                 onCloseNewOrderModal={() => setNewOrderModalOpen(false)}
               />
             )}

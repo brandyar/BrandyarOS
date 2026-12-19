@@ -21,6 +21,12 @@ import {
   workspaces,
 } from '../db/schema.ts';
 import type { AuthContext } from './auth.ts';
+import {
+  assertDealAccess,
+  assertPartyAccess,
+  canManageRecordOwners,
+  resolveAssignedOwner,
+} from './dataScope.ts';
 import { recordAuditLog } from './platformService.ts';
 import { getWorkspaceState } from './workspaceService.ts';
 import type { WorkspaceState } from '../data/seed.ts';
@@ -92,9 +98,19 @@ export async function createDealRecord(
     expectedCloseAt?: string;
     source?: PartySource;
     notes?: string;
+    ownerUserId?: string | null;
   },
   ipAddress?: string | null,
 ): Promise<{ state: WorkspaceState; cascade: CascadeNotice | null }> {
+  if (input.partyId && input.partyId.trim()) {
+    await assertPartyAccess(auth.workspaceId, auth, input.partyId.trim());
+  }
+  const assignedOwner = await resolveAssignedOwner(
+    auth.workspaceId,
+    auth,
+    input.ownerUserId,
+  );
+
   let cascade: CascadeNotice | null = null;
   let createdDealId = '';
   let createdDealCode = '';
@@ -176,6 +192,7 @@ export async function createDealRecord(
           source: partySource,
           leadScore: input.stage === 'won' ? 85 : 60,
           lifetimeValueCents: 0,
+          ownerUserId: assignedOwner.ownerUserId,
         })
         .returning();
 
@@ -226,8 +243,9 @@ export async function createDealRecord(
       expectedCloseAt: Number.isNaN(expectedClose.getTime())
         ? new Date(Date.now() + 14 * 86400000)
         : expectedClose,
-      ownerNameFa: auth.fullName,
-      ownerNameEn: auth.fullName,
+      ownerNameFa: assignedOwner.ownerName,
+      ownerNameEn: assignedOwner.ownerName,
+      ownerUserId: assignedOwner.ownerUserId,
       source: input.source ?? (party.source as PartySource) ?? 'direct',
       notes: input.notes?.trim() || null,
       createdAt: now,
@@ -321,9 +339,16 @@ export async function updateDealRecord(
     notes?: string;
     titleFa?: string;
     titleEn?: string;
+    ownerUserId?: string | null;
   },
   ipAddress?: string | null,
 ): Promise<{ state: WorkspaceState; cascade: CascadeNotice | null }> {
+  await assertDealAccess(auth.workspaceId, auth, dealId);
+  const reassignedOwner =
+    patch.ownerUserId !== undefined && canManageRecordOwners(auth)
+      ? await resolveAssignedOwner(auth.workspaceId, auth, patch.ownerUserId)
+      : null;
+
   let cascade: CascadeNotice | null = null;
   let stageAudit: {
     action: string;
@@ -368,6 +393,13 @@ export async function updateDealRecord(
     if (patch.expectedCloseAt !== undefined) {
       const dt = new Date(patch.expectedCloseAt);
       if (!Number.isNaN(dt.getTime())) updates.expectedCloseAt = dt;
+    }
+    if (reassignedOwner) {
+      updates.ownerUserId = reassignedOwner.ownerUserId;
+      if (reassignedOwner.ownerUserId) {
+        updates.ownerNameFa = reassignedOwner.ownerName;
+        updates.ownerNameEn = reassignedOwner.ownerName;
+      }
     }
 
     await tx
@@ -481,6 +513,7 @@ export async function deleteDealRecord(
   dealId: string,
   ipAddress?: string | null,
 ): Promise<WorkspaceState> {
+  await assertDealAccess(auth.workspaceId, auth, dealId);
   let deletedCode = '';
 
   await db.transaction(async (tx) => {
@@ -546,6 +579,7 @@ export async function convertDealToProject(
   ipAddress: string,
 ): Promise<{ state: WorkspaceState; cascade: CascadeNotice }> {
   const workspaceId = auth.workspaceId;
+  await assertDealAccess(workspaceId, auth, dealId);
   await assertWorkspaceModuleEnabled(workspaceId, 'projects');
 
   let cascade: CascadeNotice | null = null;
@@ -660,6 +694,7 @@ export async function convertDealToQuote(
   ipAddress: string,
 ): Promise<{ state: WorkspaceState; cascade: CascadeNotice }> {
   const workspaceId = auth.workspaceId;
+  await assertDealAccess(workspaceId, auth, dealId);
   await assertWorkspaceModuleEnabled(workspaceId, 'finance');
 
   let cascade: CascadeNotice | null = null;
@@ -720,6 +755,7 @@ export async function convertDealToQuote(
       totalCents,
       validUntil,
       notes: deal.notes ?? null,
+      ownerUserId: deal.ownerUserId ?? auth.userId,
     });
 
     await tx
@@ -781,6 +817,7 @@ export async function convertDealToContract(
   ipAddress: string,
 ): Promise<{ state: WorkspaceState; cascade: CascadeNotice }> {
   const workspaceId = auth.workspaceId;
+  await assertDealAccess(workspaceId, auth, dealId);
 
   let cascade: CascadeNotice | null = null;
   let contractId = '';
@@ -912,6 +949,7 @@ export async function convertDealToDraftOrder(
   dealId: string,
   ipAddress?: string | null,
 ): Promise<{ state: WorkspaceState; cascade: CascadeNotice | null }> {
+  await assertDealAccess(auth.workspaceId, auth, dealId);
   let cascade: CascadeNotice | null = null;
   let convertedOrderId = '';
   let convertedOrderNumber = '';
@@ -953,18 +991,7 @@ export async function convertDealToDraftOrder(
       throw new Error('Deal party not found.');
     }
 
-    const catRows = await tx
-      .select()
-      .from(catalogItems)
-      .where(eq(catalogItems.workspaceId, auth.workspaceId));
-
-    const firstCat = catRows[0];
-    if (!firstCat) {
-      throw new Error('No catalog items available to attach to the draft order.');
-    }
-
-    const subtotalCents =
-      deal.valueCents > 0 ? deal.valueCents : firstCat.unitPriceCents;
+    const subtotalCents = Math.max(0, deal.valueCents);
     const taxRateBps =
       typeof ws.defaultTaxRateBps === 'number' &&
       ws.defaultTaxRateBps >= 0 &&
@@ -991,7 +1018,7 @@ export async function convertDealToDraftOrder(
       status: 'draft',
       lines: [
         {
-          itemId: firstCat.id,
+          description: deal.titleFa || deal.titleEn,
           quantity: 1,
           unitPriceCents: subtotalCents,
         },
@@ -1000,6 +1027,7 @@ export async function convertDealToDraftOrder(
       taxRateBps,
       taxCents,
       totalCents,
+      ownerUserId: deal.ownerUserId ?? party.ownerUserId ?? auth.userId,
     });
 
     await tx
@@ -1095,6 +1123,7 @@ export async function createPartyNoteRecord(
     followUpAt?: string;
   },
 ): Promise<WorkspaceState> {
+  await assertPartyAccess(auth.workspaceId, auth, partyId);
   await db.transaction(async (tx) => {
     const [party] = await tx
       .select()
@@ -1198,8 +1227,12 @@ export async function updatePartyProfileRecord(
     taxId?: string | null;
     taxCountryCode?: string | null;
     taxExemptReason?: string | null;
+    ownerUserId?: string | null;
+    manualLifetimeValueUsd?: number;
   },
 ): Promise<WorkspaceState> {
+  await assertPartyAccess(auth.workspaceId, auth, partyId);
+
   const [party] = await db
     .select()
     .from(parties)
@@ -1258,6 +1291,23 @@ export async function updatePartyProfileRecord(
   } else if (patch.taxExemptReason !== undefined) {
     updates.taxExemptReason = patch.taxExemptReason;
   }
+  if (patch.ownerUserId !== undefined && canManageRecordOwners(auth)) {
+    const reassigned = await resolveAssignedOwner(
+      auth.workspaceId,
+      auth,
+      patch.ownerUserId,
+    );
+    updates.ownerUserId = reassigned.ownerUserId;
+  }
+  if (
+    typeof patch.manualLifetimeValueUsd === 'number' &&
+    Number.isFinite(patch.manualLifetimeValueUsd)
+  ) {
+    updates.manualLifetimeValueCents = Math.max(
+      0,
+      Math.round(patch.manualLifetimeValueUsd * 100),
+    );
+  }
 
   if (Object.keys(updates).length > 0) {
     await db
@@ -1273,11 +1323,19 @@ export async function updatePartyProfileRecord(
 
 export async function findDuplicateParties(
   workspaceId: string,
+  auth?: Pick<AuthContext, 'userId' | 'dataScope'>,
 ): Promise<DuplicatePartyGroup[]> {
   const rows = await db
     .select()
     .from(parties)
-    .where(eq(parties.workspaceId, workspaceId));
+    .where(
+      auth?.dataScope === 'own'
+        ? and(
+            eq(parties.workspaceId, workspaceId),
+            eq(parties.ownerUserId, auth.userId),
+          )
+        : eq(parties.workspaceId, workspaceId),
+    );
 
   const mapRow = (p: typeof rows[number]): Party => ({
     id: p.id,
@@ -1359,6 +1417,8 @@ export async function mergeDuplicateParties(
   if (primaryPartyId === duplicatePartyId) {
     throw new Error('Cannot merge a party into itself.');
   }
+  await assertPartyAccess(auth.workspaceId, auth, primaryPartyId);
+  await assertPartyAccess(auth.workspaceId, auth, duplicatePartyId);
 
   await db.transaction(async (tx) => {
     const [primary] = await tx
@@ -1408,6 +1468,9 @@ export async function mergeDuplicateParties(
         roles: mergedRoles,
         leadScore: Math.max(primary.leadScore, duplicate.leadScore),
         lifetimeValueCents: primary.lifetimeValueCents + duplicate.lifetimeValueCents,
+        manualLifetimeValueCents:
+          (primary.manualLifetimeValueCents ?? 0) +
+          (duplicate.manualLifetimeValueCents ?? 0),
         phone: primary.phone === '—' && duplicate.phone !== '—' ? duplicate.phone : primary.phone,
         phones: combinedPhones,
         email:

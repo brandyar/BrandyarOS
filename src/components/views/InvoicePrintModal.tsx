@@ -100,6 +100,14 @@ export function InvoicePrintModal({
       }));
     }
     if (invoice) {
+      if (invoice.lines && invoice.lines.length > 0) {
+        return invoice.lines.map((l) => ({
+          description: l.description,
+          quantity: l.quantity,
+          unitPriceUsd: l.unitPriceUsd,
+          totalUsd: Number((l.quantity * l.unitPriceUsd).toFixed(2)),
+        }));
+      }
       if (invoice.quoteId) {
         const srcQuote = state.quotes.find((q) => q.id === invoice.quoteId);
         if (srcQuote) {
@@ -115,9 +123,13 @@ export function InvoicePrintModal({
         const srcOrder = state.orders.find((o) => o.id === invoice.orderId);
         if (srcOrder) {
           return srcOrder.lines.map((l) => {
-            const cat = state.catalog.find((c) => c.id === l.itemId);
+            const cat = l.itemId
+              ? state.catalog.find((c) => c.id === l.itemId)
+              : undefined;
             return {
-              description: cat ? pickText(cat.name, locale) : l.itemId,
+              description:
+                l.description ||
+                (cat ? pickText(cat.name, locale) : l.itemId || (isFa ? 'ردیف فروش' : 'Sales Item')),
               quantity: l.quantity,
               unitPriceUsd: l.unitPriceUsd,
               totalUsd: Number((l.quantity * l.unitPriceUsd).toFixed(2)),

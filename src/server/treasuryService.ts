@@ -1437,10 +1437,18 @@ export async function prepareInvoiceESubmission(
   const bodyItems =
     lines.length > 0
       ? lines.map((line, idx) => {
-          const itemNames = catalogNameMap.get(line.itemId);
+          const itemNames = line.itemId
+            ? catalogNameMap.get(line.itemId)
+            : undefined;
           const itemLabel = isIran
-            ? itemNames?.fa || itemNames?.en || `کالا ${idx + 1}`
-            : itemNames?.en || itemNames?.fa || `Item ${idx + 1}`;
+            ? itemNames?.fa ||
+              itemNames?.en ||
+              line.description ||
+              `کالا ${idx + 1}`
+            : itemNames?.en ||
+              itemNames?.fa ||
+              line.description ||
+              `Item ${idx + 1}`;
           const unitUsd = fromCents(line.unitPriceCents);
           const preDis = Math.round(unitUsd * line.quantity * rialMultiplier);
           const taxAmt = Math.round((preDis * inv.taxRateBps) / 10000);

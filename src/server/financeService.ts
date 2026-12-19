@@ -30,6 +30,12 @@ import type {
   RecurringScheduleStatus,
 } from '../types/os.ts';
 import type { AuthContext } from './auth.ts';
+import {
+  assertInvoiceAccess,
+  assertPartyAccess,
+  assertQuoteAccess,
+  resolveAssignedOwner,
+} from './dataScope.ts';
 import { sendQuoteSentEmail } from './emailService.ts';
 import { recordAuditLog } from './platformService.ts';
 import { hasEffectivePermission } from './rbac.ts';
@@ -128,6 +134,7 @@ export async function createQuoteRecord(
   auth: AuthContext,
   input: {
     partyId: string;
+    ownerUserId?: string | null;
     lines: Array<{
       description: string;
       quantity: number;
@@ -140,6 +147,7 @@ export async function createQuoteRecord(
   ipAddress: string | null,
 ): Promise<WorkspaceState> {
   const workspaceId = auth.workspaceId;
+  await assertPartyAccess(workspaceId, auth, input.partyId);
 
   const [ws] = await db
     .select()
@@ -156,6 +164,16 @@ export async function createQuoteRecord(
     )
     .limit(1);
   if (!party) throw new Error('Party not found.');
+
+  const explicitOwner =
+    input.ownerUserId !== undefined
+      ? await resolveAssignedOwner(workspaceId, auth, input.ownerUserId)
+      : null;
+  const resolvedOwnerUserId = explicitOwner
+    ? explicitOwner.ownerUserId
+    : auth.dataScope === 'own'
+      ? auth.userId
+      : (party.ownerUserId ?? auth.userId);
 
   const storedLines = input.lines.map((l) => ({
     description: l.description.trim(),
@@ -212,6 +230,7 @@ export async function createQuoteRecord(
       taxExemptNote: taxResolution.legalNoteEn,
       customerTaxId: party.taxId ?? null,
       customerCountryCode: party.taxCountryCode ?? null,
+      ownerUserId: resolvedOwnerUserId,
       validUntil: Number.isNaN(validUntilDate.getTime())
         ? new Date(Date.now() + 14 * 86400_000)
         : validUntilDate,
@@ -255,6 +274,7 @@ export async function updateQuoteStatusRecord(
   ipAddress: string | null,
 ): Promise<WorkspaceState> {
   const workspaceId = auth.workspaceId;
+  await assertQuoteAccess(workspaceId, auth, quoteId);
   const [quote] = await db
     .select()
     .from(financeQuotes)
@@ -362,6 +382,7 @@ export async function convertQuoteToInvoiceTransactional(
   ipAddress: string | null,
 ): Promise<{ state: WorkspaceState; cascade: CascadeNotice }> {
   const workspaceId = auth.workspaceId;
+  await assertQuoteAccess(workspaceId, auth, quoteId);
   let cascade: CascadeNotice | null = null;
   let createdInvoiceId = '';
   let createdInvoiceNumber = '';
@@ -425,6 +446,7 @@ export async function convertQuoteToInvoiceTransactional(
         taxId: parties.taxId,
         taxCountryCode: parties.taxCountryCode,
         taxExemptReason: parties.taxExemptReason,
+        ownerUserId: parties.ownerUserId,
       })
       .from(parties)
       .where(
@@ -469,6 +491,7 @@ export async function convertQuoteToInvoiceTransactional(
       customerTaxId: quote.customerTaxId ?? quoteParty?.taxId ?? null,
       customerCountryCode:
         quote.customerCountryCode ?? quoteParty?.taxCountryCode ?? null,
+      ownerUserId: quote.ownerUserId ?? quoteParty?.ownerUserId ?? auth.userId,
       issuedAt: now,
       dueDate,
       paidAt: null,
@@ -580,6 +603,294 @@ export async function convertQuoteToInvoiceTransactional(
   return { state: await getWorkspaceState(workspaceId), cascade: cascade! };
 }
 
+export async function createManualInvoiceTransactional(
+  auth: AuthContext,
+  input: {
+    partyId: string;
+    ownerUserId?: string | null;
+    lines: Array<{
+      description: string;
+      quantity: number;
+      unitPriceUsd: number;
+      itemId?: string;
+    }>;
+    dueDate?: string;
+    notes?: string;
+    markPaidImmediately?: boolean;
+  },
+  ipAddress: string | null,
+): Promise<{ state: WorkspaceState; cascade: CascadeNotice }> {
+  const workspaceId = auth.workspaceId;
+  await assertPartyAccess(workspaceId, auth, input.partyId);
+
+  let cascade: CascadeNotice | null = null;
+  let createdInvoiceId = '';
+  let createdInvoiceNumber = '';
+
+  await db.transaction(async (tx) => {
+    const [ws] = await tx
+      .select()
+      .from(workspaces)
+      .where(eq(workspaces.id, workspaceId))
+      .limit(1);
+    if (!ws) throw new Error('Workspace not found.');
+
+    const [party] = await tx
+      .select()
+      .from(parties)
+      .where(
+        and(eq(parties.workspaceId, workspaceId), eq(parties.id, input.partyId)),
+      )
+      .limit(1);
+    if (!party) throw new Error('Party not found.');
+
+    const explicitOwner =
+      input.ownerUserId !== undefined
+        ? await resolveAssignedOwner(workspaceId, auth, input.ownerUserId)
+        : null;
+    const resolvedOwnerUserId = explicitOwner
+      ? explicitOwner.ownerUserId
+      : auth.dataScope === 'own'
+        ? auth.userId
+        : (party.ownerUserId ?? auth.userId);
+
+    const storedLines = input.lines.map((l) => ({
+      description: l.description.trim(),
+      quantity: Math.max(1, Math.round(l.quantity)),
+      unitPriceCents: toCents(l.unitPriceUsd),
+      itemId: l.itemId?.trim() || undefined,
+    }));
+
+    const subtotalCents = storedLines.reduce(
+      (sum, l) => sum + l.quantity * l.unitPriceCents,
+      0,
+    );
+    if (subtotalCents <= 0) {
+      throw new Error('Invoice total must be greater than zero.');
+    }
+
+    const taxResolution = resolveInternationalTax({
+      workspaceCountryCode: ws.countryCode,
+      workspaceDefaultTaxRateBps: resolveTaxRateBps(ws),
+      partyTaxId: party.taxId,
+      partyCountryCode: party.taxCountryCode,
+      partyTaxExemptReason: party.taxExemptReason,
+    });
+    const taxRateBps = taxResolution.effectiveTaxRateBps;
+    const taxCents = Math.round((subtotalCents * taxRateBps) / 10000);
+    const totalCents = subtotalCents + taxCents;
+
+    const existingInvoices = await tx
+      .select({ id: invoices.id })
+      .from(invoices)
+      .where(eq(invoices.workspaceId, workspaceId));
+    const seq = String(101 + existingInvoices.length).padStart(4, '0');
+    const year = new Date().getFullYear();
+    const invPrefix = ws.invoicePrefix?.trim() || 'INV';
+    const invoiceNumber = `${invPrefix}-${year}-${seq}`;
+    const invoiceId = uid('inv');
+    const now = new Date();
+    const paymentTermsDays =
+      typeof ws.defaultPaymentTermsDays === 'number' &&
+      ws.defaultPaymentTermsDays >= 0
+        ? ws.defaultPaymentTermsDays
+        : 15;
+    const parsedDue = input.dueDate ? new Date(input.dueDate) : null;
+    const dueDate =
+      parsedDue && !Number.isNaN(parsedDue.getTime())
+        ? parsedDue
+        : new Date(now.getTime() + paymentTermsDays * 86400_000);
+
+    const fxSnap = await getWorkspaceFxRates(workspaceId, tx);
+    const invCurrency = isSupportedCurrency(party.preferredCurrency)
+      ? party.preferredCurrency
+      : isSupportedCurrency(ws.currency)
+        ? ws.currency
+        : 'USD';
+
+    const markPaid = Boolean(input.markPaidImmediately);
+
+    await tx.insert(invoices).values({
+      id: invoiceId,
+      workspaceId,
+      number: invoiceNumber,
+      partyId: party.id,
+      orderId: null,
+      projectId: null,
+      quoteId: null,
+      status: markPaid ? 'paid' : 'unpaid',
+      subtotalCents,
+      taxRateBps,
+      taxCents,
+      totalCents,
+      paidCents: markPaid ? totalCents : 0,
+      countryPack: ws.countryPack,
+      currencyCode: invCurrency,
+      fxRateMicros: rateToMicros(fxSnap.rates[invCurrency] ?? 1),
+      fxGainLossCents: 0,
+      taxTreatment: taxResolution.treatment,
+      taxExemptNote: taxResolution.legalNoteEn,
+      customerTaxId: party.taxId ?? null,
+      customerCountryCode: party.taxCountryCode ?? null,
+      lines: storedLines,
+      notes: input.notes?.trim() || null,
+      ownerUserId: resolvedOwnerUserId,
+      issuedAt: now,
+      dueDate,
+      paidAt: markPaid ? now : null,
+    });
+
+    // Balanced Double-Entry Journal: Dr 1100 AR / Cr 4000 Revenue [+ Cr 2150 Tax]
+    const entryId = uid('jrn');
+    await tx.insert(journalEntries).values({
+      id: entryId,
+      workspaceId,
+      reference: invoiceNumber,
+      descriptionFa: `صدور فاکتور مستقیم ${invoiceNumber} برای «${party.nameFa}»`,
+      descriptionEn: `Standalone invoice ${invoiceNumber} issued for ${party.nameEn}`,
+    });
+
+    const linesToInsert: Array<typeof journalLines.$inferInsert> = [
+      {
+        id: uid('jln'),
+        workspaceId,
+        entryId,
+        accountCode: '1100',
+        accountNameFa: 'حساب‌های دریافتنی تجاری',
+        accountNameEn: 'Accounts Receivable',
+        debitCents: totalCents,
+        creditCents: 0,
+      },
+      {
+        id: uid('jln'),
+        workspaceId,
+        entryId,
+        accountCode: '4000',
+        accountNameFa: 'درآمد فروش کالا و خدمات',
+        accountNameEn: 'Sales & Service Revenue',
+        debitCents: 0,
+        creditCents: subtotalCents,
+      },
+    ];
+    if (taxCents > 0) {
+      linesToInsert.push({
+        id: uid('jln'),
+        workspaceId,
+        entryId,
+        accountCode: '2150',
+        accountNameFa: 'مالیات بر ارزش افزوده پرداختنی',
+        accountNameEn: 'VAT / Tax Payable',
+        debitCents: 0,
+        creditCents: taxCents,
+      });
+    }
+    await tx.insert(journalLines).values(linesToInsert);
+
+    if (markPaid) {
+      await tx.insert(invoicePayments).values({
+        id: uid('pay'),
+        workspaceId,
+        invoiceId,
+        amountCents: totalCents,
+        method: 'bank_transfer',
+        reference: `PAY-${invoiceNumber}`,
+        note: 'Paid on invoice issuance',
+        paidAt: now,
+      });
+
+      const payEntryId = uid('jrn');
+      await tx.insert(journalEntries).values({
+        id: payEntryId,
+        workspaceId,
+        reference: `PAY-${invoiceNumber}`,
+        descriptionFa: `تسویه فوری فاکتور ${invoiceNumber}`,
+        descriptionEn: `Immediate settlement for invoice ${invoiceNumber}`,
+      });
+      await tx.insert(journalLines).values([
+        {
+          id: uid('jln'),
+          workspaceId,
+          entryId: payEntryId,
+          accountCode: '1010',
+          accountNameFa: 'موجودی نقد و بانک',
+          accountNameEn: 'Cash & Bank',
+          debitCents: totalCents,
+          creditCents: 0,
+        },
+        {
+          id: uid('jln'),
+          workspaceId,
+          entryId: payEntryId,
+          accountCode: '1100',
+          accountNameFa: 'حساب‌های دریافتنی تجاری',
+          accountNameEn: 'Accounts Receivable',
+          debitCents: 0,
+          creditCents: totalCents,
+        },
+      ]);
+
+      await tx
+        .update(parties)
+        .set({ lifetimeValueCents: party.lifetimeValueCents + totalCents })
+        .where(
+          and(eq(parties.workspaceId, workspaceId), eq(parties.id, party.id)),
+        );
+    }
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'invoice',
+      entityId: invoiceId,
+      actorType: 'USER',
+      actorNameFa: auth.fullName,
+      actorNameEn: auth.fullName,
+      eventName: 'finance.invoice.created_manual',
+      summaryFa: `فاکتور مستقیم ${invoiceNumber} برای «${party.nameFa}» صادر و سند دوبل ثبت شد.`,
+      summaryEn: `Standalone invoice ${invoiceNumber} issued for ${party.nameEn} with balanced journal.`,
+    });
+
+    createdInvoiceId = invoiceId;
+    createdInvoiceNumber = invoiceNumber;
+    cascade = {
+      id: uid('csc'),
+      title: {
+        fa: `فاکتور ${invoiceNumber} با موفقیت صادر شد`,
+        en: `Invoice ${invoiceNumber} issued successfully`,
+      },
+      reactions: [
+        {
+          fa: `فاکتور مستقیم ${invoiceNumber} با ${storedLines.length} ردیف ثبت شد.`,
+          en: `Standalone invoice ${invoiceNumber} created with ${storedLines.length} line item(s).`,
+        },
+        {
+          fa: markPaid
+            ? 'سند فروش و تسویه در دفتر کل ثبت و ارزش کل مشتری به‌روزرسانی شد.'
+            : 'سند حسابداری دوبل (دریافتنی / درآمد) در دفتر کل ثبت شد.',
+          en: markPaid
+            ? 'Double-entry revenue & settlement posted; customer LTV updated.'
+            : 'Balanced double-entry journal (AR / Revenue) posted to General Ledger.',
+        },
+      ],
+    };
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'finance.invoice.manual_created',
+    entityType: 'invoice',
+    entityId: createdInvoiceId,
+    afterJson: { invoiceNumber: createdInvoiceNumber },
+    ipAddress,
+  });
+
+  return { state: await getWorkspaceState(workspaceId), cascade: cascade! };
+}
+
 export async function recordPartialInvoicePaymentTransactional(
   auth: AuthContext,
   invoiceId: string,
@@ -592,6 +903,7 @@ export async function recordPartialInvoicePaymentTransactional(
   ipAddress: string | null,
 ): Promise<{ state: WorkspaceState; cascade: CascadeNotice }> {
   const workspaceId = auth.workspaceId;
+  await assertInvoiceAccess(workspaceId, auth, invoiceId);
   const amountCents = toCents(input.amountUsd);
   if (amountCents <= 0) {
     throw new Error('Payment amount must be greater than zero.');
@@ -1181,6 +1493,7 @@ export async function issueCreditNoteTransactional(
   ipAddress: string | null,
 ): Promise<{ state: WorkspaceState; cascade: CascadeNotice }> {
   const workspaceId = auth.workspaceId;
+  await assertInvoiceAccess(workspaceId, auth, invoiceId);
   const reason = input.reason.trim();
   if (!reason) {
     throw new Error('A credit note reason is required.');

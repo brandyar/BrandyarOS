@@ -239,6 +239,7 @@ export function isWorkspaceStateRedacted(state: WorkspaceState): boolean {
 export function redactWorkspaceStateForAuth(
   state: WorkspaceState,
   permissions: PermissionKey[],
+  scope?: { userId?: string; dataScope?: 'all' | 'own' },
 ): WorkspaceState {
   const permSet = new Set<PermissionKey>(permissions);
   const hasAny = (...keys: PermissionKey[]) =>
@@ -280,11 +281,97 @@ export function redactWorkspaceStateForAuth(
     'settings:manage',
   );
 
+  const ownOnly = scope?.dataScope === 'own' && Boolean(scope.userId);
+  const ownerUid = scope?.userId ?? '';
+
+  const visibleParties = !canReadParties
+    ? []
+    : ownOnly
+      ? state.parties.filter((p) => p.ownerUserId === ownerUid)
+      : state.parties;
+  const visiblePartyIds = new Set(visibleParties.map((p) => p.id));
+
+  const visibleDeals = !canReadCrm
+    ? []
+    : ownOnly
+      ? state.deals.filter(
+          (d) => d.ownerUserId === ownerUid || visiblePartyIds.has(d.partyId),
+        )
+      : state.deals;
+  const visibleDealIds = new Set(visibleDeals.map((d) => d.id));
+
+  const visiblePartyNotes = !canReadCrm
+    ? []
+    : ownOnly
+      ? state.partyNotes.filter((n) => visiblePartyIds.has(n.partyId))
+      : state.partyNotes;
+
+  const visibleOrders = !canReadSales
+    ? []
+    : ownOnly
+      ? state.orders.filter(
+          (o) => o.ownerUserId === ownerUid || visiblePartyIds.has(o.partyId),
+        )
+      : state.orders;
+  const visibleOrderIds = new Set(visibleOrders.map((o) => o.id));
+
+  const visibleQuotes = !canReadFinance
+    ? []
+    : ownOnly
+      ? state.quotes.filter(
+          (q) => q.ownerUserId === ownerUid || visiblePartyIds.has(q.partyId),
+        )
+      : state.quotes;
+  const visibleQuoteIds = new Set(visibleQuotes.map((q) => q.id));
+
+  const visibleInvoices = !canReadFinance
+    ? []
+    : ownOnly
+      ? state.invoices.filter(
+          (inv) => inv.ownerUserId === ownerUid || visiblePartyIds.has(inv.partyId),
+        )
+      : state.invoices;
+  const visibleInvoiceIds = new Set(visibleInvoices.map((inv) => inv.id));
+
+  const visibleCreditNotes = !canReadFinance
+    ? []
+    : ownOnly
+      ? state.creditNotes.filter((cn) => visiblePartyIds.has(cn.partyId))
+      : state.creditNotes;
+
+  const visibleRecurringInvoices = !canReadFinance
+    ? []
+    : ownOnly
+      ? state.recurringInvoices.filter((r) => visiblePartyIds.has(r.partyId))
+      : state.recurringInvoices;
+
+  const visibleProjects = !canReadProjects
+    ? []
+    : ownOnly
+      ? state.projects.filter((pr) => visiblePartyIds.has(pr.partyId))
+      : state.projects;
+  const visibleProjectIds = new Set(visibleProjects.map((pr) => pr.id));
+
   const filteredActivities = (state.activities ?? []).filter((act) => {
-    if (act.entityType === 'party') return canReadCrm;
-    if (act.entityType === 'order') return canReadSales;
-    if (act.entityType === 'project') return canReadProjects;
-    if (act.entityType === 'invoice' || act.entityType === 'expense') {
+    if (act.entityType === 'party') {
+      return canReadCrm && (!ownOnly || visiblePartyIds.has(act.entityId));
+    }
+    if (act.entityType === 'deal') {
+      return canReadCrm && (!ownOnly || visibleDealIds.has(act.entityId));
+    }
+    if (act.entityType === 'order') {
+      return canReadSales && (!ownOnly || visibleOrderIds.has(act.entityId));
+    }
+    if (act.entityType === 'project') {
+      return canReadProjects && (!ownOnly || visibleProjectIds.has(act.entityId));
+    }
+    if (act.entityType === 'quote') {
+      return canReadFinance && (!ownOnly || visibleQuoteIds.has(act.entityId));
+    }
+    if (act.entityType === 'invoice') {
+      return canReadFinance && (!ownOnly || visibleInvoiceIds.has(act.entityId));
+    }
+    if (act.entityType === 'expense') {
       return canReadFinance;
     }
     return true;
@@ -292,12 +379,12 @@ export function redactWorkspaceStateForAuth(
 
   const redacted: WorkspaceState = {
     ...state,
-    parties: canReadParties ? state.parties : [],
-    deals: canReadCrm ? state.deals : [],
-    partyNotes: canReadCrm ? state.partyNotes : [],
+    parties: visibleParties,
+    deals: visibleDeals,
+    partyNotes: visiblePartyNotes,
     campaigns: canReadCrm ? state.campaigns : [],
     marketingLeadForms: canReadCrm ? state.marketingLeadForms : [],
-    orders: canReadSales ? state.orders : [],
+    orders: visibleOrders,
     categories: canReadInventory ? state.categories : [],
     warehouses: canReadCatalog ? state.warehouses : [],
     warehouseStocks: canReadInventory ? state.warehouseStocks : [],
@@ -317,13 +404,17 @@ export function redactWorkspaceStateForAuth(
           lowStockCount: 0,
           warehouses: [],
         },
-    projects: canReadProjects ? state.projects : [],
-    timeEntries: canReadProjects ? state.timeEntries : [],
+    projects: visibleProjects,
+    timeEntries: canReadProjects
+      ? ownOnly
+        ? state.timeEntries.filter((te) => visibleProjectIds.has(te.projectId))
+        : state.timeEntries
+      : [],
     accounts: canReadFinance ? state.accounts : [],
-    quotes: canReadFinance ? state.quotes : [],
-    invoices: canReadFinance ? state.invoices : [],
-    creditNotes: canReadFinance ? state.creditNotes : [],
-    recurringInvoices: canReadFinance ? state.recurringInvoices : [],
+    quotes: visibleQuotes,
+    invoices: visibleInvoices,
+    creditNotes: visibleCreditNotes,
+    recurringInvoices: visibleRecurringInvoices,
     expenses: canReadFinance ? state.expenses : [],
     ledger: canReadFinance ? state.ledger : [],
     vendorBills: canReadFinance ? state.vendorBills : [],

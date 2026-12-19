@@ -207,13 +207,25 @@ export async function loadInvoiceForEInvoice(
         .where(eq(catalogItems.workspaceId, workspaceId));
       const catalogMap = new Map(catalogRows.map((c) => [c.id, c]));
       for (const line of ord.lines) {
-        const cat = catalogMap.get(line.itemId);
+        const cat = line.itemId ? catalogMap.get(line.itemId) : undefined;
         rawLines.push({
-          description: cat?.nameEn || cat?.nameFa || `Item ${line.itemId}`,
+          description:
+            cat?.nameEn ||
+            cat?.nameFa ||
+            line.description ||
+            (line.itemId ? `Item ${line.itemId}` : 'Custom item'),
           quantity: Math.max(1, line.quantity),
           unitCents: line.unitPriceCents,
         });
       }
+    }
+  } else if (Array.isArray(inv.lines) && inv.lines.length > 0) {
+    for (const line of inv.lines) {
+      rawLines.push({
+        description: line.description || 'Custom item',
+        quantity: Math.max(1, line.quantity),
+        unitCents: line.unitPriceCents,
+      });
     }
   }
 

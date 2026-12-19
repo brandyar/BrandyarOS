@@ -18,6 +18,7 @@ import {
   getOrCreateDeviceId,
   hashPassword,
   requireAuth,
+  resolveEffectiveWorkspaceDataScope,
   resolveEffectiveWorkspacePermissions,
   revokeSession,
   setSessionCookies,
@@ -470,6 +471,7 @@ export function registerAuthRoutes(app: express.Express): void {
           email: normalizedEmail,
           fullName,
           role: 'owner' as WorkspaceRole,
+          dataScope: 'all' as const,
           permissions: ownerPermissions,
           isPlatformAdmin: grantPlatformAdmin,
           subscription,
@@ -478,6 +480,7 @@ export function registerAuthRoutes(app: express.Express): void {
         state: redactWorkspaceStateForAuth(
           rawState,
           subscription.hasCloudPanelAccess ? ownerPermissions : [],
+          { userId, dataScope: 'all' },
         ),
       });
     } catch (err) {
@@ -619,13 +622,19 @@ export function registerAuthRoutes(app: express.Express): void {
         deviceId,
       });
       setSessionCookies(req, res, token, deviceId);
-      const [rawState, subscription, permissions] = await Promise.all([
+      const [rawState, subscription, permissions, dataScope] = await Promise.all([
         getWorkspaceState(initialWs.id),
         getUserEffectiveSubscription(user.id, initialWs.organizationId),
         resolveEffectiveWorkspacePermissions(
           initialWs.id,
           user.email,
           initialWs.role as WorkspaceRole,
+        ),
+        resolveEffectiveWorkspaceDataScope(
+          initialWs.id,
+          user.email,
+          initialWs.role as WorkspaceRole,
+          initialWs.dataScope,
         ),
       ]);
 
@@ -648,6 +657,7 @@ export function registerAuthRoutes(app: express.Express): void {
           email: user.email,
           fullName: user.fullName,
           role: initialWs.role,
+          dataScope,
           permissions,
           isPlatformAdmin: isDesktopEdition() ? false : user.isPlatformAdmin,
           subscription,
@@ -656,6 +666,7 @@ export function registerAuthRoutes(app: express.Express): void {
         state: redactWorkspaceStateForAuth(
           rawState,
           subscription.hasCloudPanelAccess ? permissions : [],
+          { userId: user.id, dataScope },
         ),
       });
     } catch (err) {
@@ -768,6 +779,7 @@ export function registerAuthRoutes(app: express.Express): void {
           email: auth.email,
           fullName: auth.fullName,
           role: auth.role,
+          dataScope: auth.dataScope,
           permissions: auth.permissions,
           isPlatformAdmin: isDesktopEdition() ? false : auth.isPlatformAdmin,
           subscription,
@@ -776,6 +788,7 @@ export function registerAuthRoutes(app: express.Express): void {
         state: redactWorkspaceStateForAuth(
           rawState,
           subscription.hasCloudPanelAccess ? auth.permissions : [],
+          { userId: auth.userId, dataScope: auth.dataScope },
         ),
       });
     } catch (err) {

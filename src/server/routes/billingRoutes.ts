@@ -307,6 +307,53 @@ export function registerBillingRoutes(app: express.Express): void {
     },
   );
 
+  // --- Public Active Subscription Plans Catalog (for brandyar.com live pricing sync) ---
+  app.get('/api/public/billing/plans', async (_req, res) => {
+    try {
+      const plans = await listSubscriptionPlans({ activeOnly: true });
+      const publicPlans = plans.map((p) => ({
+        id: p.id,
+        code: p.code,
+        tier: p.tier,
+        nameFa: p.nameFa,
+        nameEn: p.nameEn,
+        descriptionFa: p.descriptionFa,
+        descriptionEn: p.descriptionEn,
+        badgeFa: p.badgeFa,
+        badgeEn: p.badgeEn,
+        priceMonthlyIrt: p.priceMonthlyIrt,
+        priceAnnualIrt: p.priceAnnualIrt,
+        priceMonthlyUsdCents: p.priceMonthlyUsdCents,
+        priceAnnualUsdCents: p.priceAnnualUsdCents,
+        priceMonthlyEurCents: p.priceMonthlyEurCents,
+        priceAnnualEurCents: p.priceAnnualEurCents,
+        includedSeats: p.includedSeats,
+        extraSeatMonthlyIrt: p.extraSeatMonthlyIrt,
+        extraSeatAnnualIrt: p.extraSeatAnnualIrt,
+        extraSeatMonthlyUsdCents: p.extraSeatMonthlyUsdCents,
+        extraSeatAnnualUsdCents: p.extraSeatAnnualUsdCents,
+        extraSeatMonthlyEurCents: p.extraSeatMonthlyEurCents,
+        extraSeatAnnualEurCents: p.extraSeatAnnualEurCents,
+        maxSeats: p.maxSeats,
+        allowsDesktopOnline: p.allowsDesktopOnline,
+        allowsCloudSync: p.allowsCloudSync,
+        allowsStorefront: p.allowsStorefront,
+        trialDays: p.trialDays,
+        featuresFa: p.featuresFa,
+        featuresEn: p.featuresEn,
+        isFeatured: p.isFeatured,
+        sortOrder: p.sortOrder,
+        updatedAt: p.updatedAt,
+      }));
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Cache-Control', 'public, max-age=120');
+      res.json({ plans: publicPlans });
+    } catch (err) {
+      console.error('Public billing plans load error:', err);
+      res.status(500).json({ error: 'Failed to load public subscription plans.' });
+    }
+  });
+
   // --- Public Gateway Return Callback (Zibal, Stripe, PayPal) ---
   app.get('/api/public/billing/callback/:provider', async (req, res) => {
     const providerRaw = String(req.params.provider || '').toLowerCase();

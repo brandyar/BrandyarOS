@@ -22,6 +22,7 @@ import type {
 } from '../types/os.ts';
 import type { WorkspaceState } from '../data/seed.ts';
 import type { AuthContext } from './auth.ts';
+import { assertDealAccess, assertPartyAccess } from './dataScope.ts';
 import { recordAuditLog } from './platformService.ts';
 import { getWorkspaceState } from './workspaceService.ts';
 
@@ -81,6 +82,8 @@ export async function createContractRecord(
 ): Promise<{ contractId: string; state: WorkspaceState }> {
   const workspaceId = auth.workspaceId;
 
+  await assertPartyAccess(workspaceId, auth, input.partyId);
+
   const [party] = await db
     .select()
     .from(parties)
@@ -114,6 +117,7 @@ export async function createContractRecord(
   }
 
   if (input.dealId) {
+    await assertDealAccess(workspaceId, auth, input.dealId);
     const [deal] = await db
       .select({ id: crmDeals.id })
       .from(crmDeals)
@@ -229,6 +233,7 @@ export async function updateContractRecord(
     .where(and(eq(contracts.workspaceId, workspaceId), eq(contracts.id, contractId)))
     .limit(1);
   if (!existing) throw new Error('Contract not found.');
+  await assertPartyAccess(workspaceId, auth, existing.partyId);
 
   if (patch.projectId) {
     const [proj] = await db
@@ -311,6 +316,7 @@ export async function deleteContractRecord(
     .where(and(eq(contracts.workspaceId, workspaceId), eq(contracts.id, contractId)))
     .limit(1);
   if (!existing) throw new Error('Contract not found.');
+  await assertPartyAccess(workspaceId, auth, existing.partyId);
 
   const msRows = await db
     .select()
@@ -365,6 +371,7 @@ export async function addContractMilestoneRecord(
     .where(and(eq(contracts.workspaceId, workspaceId), eq(contracts.id, contractId)))
     .limit(1);
   if (!existing) throw new Error('Contract not found.');
+  await assertPartyAccess(workspaceId, auth, existing.partyId);
 
   const milestoneId = uid('cml');
   const dueDate = new Date(input.dueDate);
@@ -434,6 +441,15 @@ export async function convertMilestoneToInvoiceTransactional(
       .where(and(eq(contracts.workspaceId, workspaceId), eq(contracts.id, contractId)))
       .limit(1);
     if (!contract) throw new Error('Contract not found.');
+    await assertPartyAccess(workspaceId, auth, contract.partyId);
+
+    const [partyRow] = await tx
+      .select({ ownerUserId: parties.ownerUserId })
+      .from(parties)
+      .where(
+        and(eq(parties.workspaceId, workspaceId), eq(parties.id, contract.partyId)),
+      )
+      .limit(1);
 
     const [milestone] = await tx
       .select()
@@ -482,6 +498,7 @@ export async function convertMilestoneToInvoiceTransactional(
       number: invNumber,
       partyId: contract.partyId,
       projectId: contract.projectId ?? null,
+      ownerUserId: partyRow?.ownerUserId ?? auth.userId,
       status: 'unpaid',
       subtotalCents,
       taxRateBps,

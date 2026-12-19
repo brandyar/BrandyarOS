@@ -116,11 +116,19 @@ import type {
   StockMovementType,
   TaskPriority,
   TaskStatus,
+  TeamOwnerSummary,
   VendorBillStatus,
   WorkspaceRole,
   WorkspaceUiConfig,
 } from '../types/os.ts';
 import type { AuthContext } from './auth.ts';
+import {
+  assertInvoiceAccess,
+  assertOrderAccess,
+  assertPartyAccess,
+  normalizeDataScope,
+  resolveAssignedOwner,
+} from './dataScope.ts';
 import { recordAuditLog } from './platformService.ts';
 
 function uid(prefix: string): string {
@@ -625,7 +633,8 @@ export async function seedWorkspaceData(
         partyId: partyIdMap.get(o.partyId)!,
         status: o.status,
         lines: o.lines.map((l) => ({
-          itemId: catalogIdMap.get(l.itemId)!,
+          itemId: l.itemId ? catalogIdMap.get(l.itemId) : undefined,
+          description: l.description,
           quantity: l.quantity,
           unitPriceCents: toCents(l.unitPriceUsd),
         })),
@@ -1435,8 +1444,11 @@ export async function getWorkspaceState(
     db
       .select({
         membershipId: memberships.id,
+        userId: users.id,
+        fullName: users.fullName,
         email: users.email,
         role: memberships.role,
+        dataScope: memberships.dataScope,
         status: memberships.status,
         userStatus: users.status,
       })
@@ -1721,6 +1733,24 @@ export async function getWorkspaceState(
     (ws.countryPack === 'pack-ir-essentials' ? 'IR' : 'US');
   const wsCountryProfile = getCountryProfile(resolvedWsCountryCode);
 
+  const userNameById = new Map<string, string>();
+  const teamOwners: TeamOwnerSummary[] = [];
+  for (const m of wsMemberAccessRows) {
+    userNameById.set(m.userId, m.fullName);
+    if (m.status === 'active' && m.userStatus === 'active') {
+      teamOwners.push({
+        userId: m.userId,
+        fullName: m.fullName,
+        email: m.email,
+        role: m.role as WorkspaceRole,
+        dataScope:
+          m.role === 'owner' || m.role === 'admin'
+            ? 'all'
+            : normalizeDataScope(m.dataScope),
+      });
+    }
+  }
+
   return {
     config: {
       id: ws.id,
@@ -1789,7 +1819,12 @@ export async function getWorkspaceState(
         taxExemptReason: isTaxExemptReason(p.taxExemptReason)
           ? p.taxExemptReason
           : undefined,
-        lifetimeValueUsd: fromCents(p.lifetimeValueCents),
+        lifetimeValueUsd: fromCents(
+          (p.lifetimeValueCents ?? 0) + (p.manualLifetimeValueCents ?? 0),
+        ),
+        manualLifetimeValueUsd: fromCents(p.manualLifetimeValueCents ?? 0),
+        ownerUserId: p.ownerUserId ?? undefined,
+        ownerDisplayName: p.ownerUserId ? userNameById.get(p.ownerUserId) : undefined,
         createdAt: p.createdAt.toISOString(),
       };
     }),
@@ -1803,6 +1838,10 @@ export async function getWorkspaceState(
       probability: d.probability,
       expectedCloseAt: d.expectedCloseAt.toISOString(),
       ownerName: { fa: d.ownerNameFa, en: d.ownerNameEn },
+      ownerUserId: d.ownerUserId ?? undefined,
+      ownerDisplayName: d.ownerUserId
+        ? userNameById.get(d.ownerUserId) ?? d.ownerNameFa
+        : d.ownerNameFa,
       source: (d.source || 'direct') as PartySource,
       linkedOrderId: d.linkedOrderId ?? undefined,
       linkedProjectId: d.linkedProjectId ?? undefined,
@@ -2015,6 +2054,7 @@ export async function getWorkspaceState(
       status: o.status as OrderStatus,
       lines: o.lines.map((l) => ({
         itemId: l.itemId,
+        description: l.description,
         quantity: l.quantity,
         unitPriceUsd: fromCents(l.unitPriceCents),
       })),
@@ -2026,6 +2066,8 @@ export async function getWorkspaceState(
       confirmedAt: o.confirmedAt ? o.confirmedAt.toISOString() : undefined,
       linkedInvoiceId: o.linkedInvoiceId ?? undefined,
       linkedProjectId: o.linkedProjectId ?? undefined,
+      ownerUserId: o.ownerUserId ?? undefined,
+      ownerDisplayName: o.ownerUserId ? userNameById.get(o.ownerUserId) : undefined,
     })),
     projects: projectRows.map((p) => ({
       id: p.id,
@@ -2116,6 +2158,8 @@ export async function getWorkspaceState(
       validUntil: qt.validUntil.toISOString(),
       notes: qt.notes ?? undefined,
       linkedInvoiceId: qt.linkedInvoiceId ?? undefined,
+      ownerUserId: qt.ownerUserId ?? undefined,
+      ownerDisplayName: qt.ownerUserId ? userNameById.get(qt.ownerUserId) : undefined,
       createdAt: qt.createdAt.toISOString(),
     })),
     invoices: invoiceRows.map((inv) => {
@@ -2158,6 +2202,17 @@ export async function getWorkspaceState(
         issuedAt: inv.issuedAt.toISOString(),
         dueDate: inv.dueDate ? inv.dueDate.toISOString() : undefined,
         paidAt: inv.paidAt ? inv.paidAt.toISOString() : undefined,
+        lines: Array.isArray(inv.lines)
+          ? inv.lines.map((l) => ({
+              description: l.description,
+              quantity: l.quantity,
+              unitPriceUsd: fromCents(l.unitPriceCents),
+              itemId: l.itemId,
+            }))
+          : undefined,
+        notes: inv.notes ?? undefined,
+        ownerUserId: inv.ownerUserId ?? undefined,
+        ownerDisplayName: inv.ownerUserId ? userNameById.get(inv.ownerUserId) : undefined,
         payments: paymentRows
           .filter((pay) => pay.invoiceId === inv.id)
           .map((pay) => ({
@@ -2366,6 +2421,7 @@ export async function getWorkspaceState(
       permissions: Array.isArray(cr.permissions)
         ? (cr.permissions as PermissionKey[])
         : [],
+      dataScope: normalizeDataScope(cr.dataScope),
       createdAt: cr.createdAt.toISOString(),
     })),
     hrCompensationPlans: compPlanRows.map((cp) => ({
@@ -2449,6 +2505,7 @@ export async function getWorkspaceState(
       submissionsCount: lf.submissionsCount,
       createdAt: lf.createdAt.toISOString(),
     })),
+    teamOwners,
   };
 }
 
@@ -2815,6 +2872,7 @@ export async function createPartyRecord(
     roles: PartyRole[];
     source?: PartySource;
     leadScore?: number;
+    ownerUserId?: string | null;
     initialDeal?: {
       titleFa: string;
       titleEn: string;
@@ -2825,7 +2883,12 @@ export async function createPartyRecord(
       notes?: string;
     };
   },
+  auth?: AuthContext,
 ): Promise<WorkspaceState> {
+  const assignedOwner = auth
+    ? await resolveAssignedOwner(workspaceId, auth, input.ownerUserId)
+    : { ownerUserId: null as string | null, ownerName: actorName };
+
   await db.transaction(async (tx) => {
     const existing = await tx
       .select({ id: parties.id })
@@ -2884,6 +2947,7 @@ export async function createPartyRecord(
       source: input.source ?? 'direct',
       leadScore: typeof input.leadScore === 'number' ? input.leadScore : 50,
       lifetimeValueCents: 0,
+      ownerUserId: assignedOwner.ownerUserId,
     });
 
     await tx.insert(activities).values({
@@ -2944,8 +3008,9 @@ export async function createPartyRecord(
         expectedCloseAt: Number.isNaN(expectedClose.getTime())
           ? new Date(Date.now() + 14 * 86400000)
           : expectedClose,
-        ownerNameFa: actorName,
-        ownerNameEn: actorName,
+        ownerNameFa: assignedOwner.ownerName,
+        ownerNameEn: assignedOwner.ownerName,
+        ownerUserId: assignedOwner.ownerUserId,
         source: input.source ?? 'inbound',
         notes: input.initialDeal.notes?.trim() || null,
         createdAt: now,
@@ -2974,7 +3039,11 @@ export async function convertLeadRecord(
   workspaceId: string,
   partyId: string,
   actorName: string,
+  auth?: AuthContext,
 ): Promise<WorkspaceState> {
+  if (auth) {
+    await assertPartyAccess(workspaceId, auth, partyId);
+  }
   await db.transaction(async (tx) => {
     const rows = await tx
       .select()
@@ -3012,7 +3081,11 @@ export async function convertLeadRecord(
 export async function confirmOrderTransactional(
   workspaceId: string,
   orderId: string,
+  auth?: AuthContext,
 ): Promise<{ state: WorkspaceState; cascade: CascadeNotice | null }> {
+  if (auth) {
+    await assertOrderAccess(workspaceId, auth, orderId);
+  }
   let cascade: CascadeNotice | null = null;
 
   await db.transaction(async (tx) => {
@@ -3121,6 +3194,7 @@ export async function confirmOrderTransactional(
 
     // 1. Inventory reservation + warehouse stock + movement log (Optional Coupling)
     const physicalLines = order.lines.filter((line) => {
+      if (!line.itemId) return false;
       const item = catRows.find((c) => c.id === line.itemId);
       return item?.itemType === 'PHYSICAL_PRODUCT';
     });
@@ -3255,6 +3329,7 @@ export async function confirmOrderTransactional(
     // 2. Projects & delivery tasks scaffolding (Optional Coupling)
     let linkedProjectId: string | null = null;
     const serviceLines = order.lines.filter((line) => {
+      if (!line.itemId) return false;
       const item = catRows.find((c) => c.id === line.itemId);
       return item?.itemType === 'SERVICE';
     });
@@ -3361,6 +3436,7 @@ export async function confirmOrderTransactional(
         taxExemptNote: taxResolution.legalNoteEn,
         customerTaxId: orderParty?.taxId ?? null,
         customerCountryCode: orderParty?.taxCountryCode ?? null,
+        ownerUserId: order.ownerUserId ?? party?.ownerUserId ?? null,
         issuedAt: nowInv,
         dueDate,
       });
@@ -3475,10 +3551,25 @@ export async function createOrderRecord(
   input: {
     partyId: string;
     warehouseId?: string;
-    lines: Array<{ itemId: string; quantity: number }>;
+    ownerUserId?: string | null;
+    lines: Array<{
+      itemId?: string;
+      description?: string;
+      quantity: number;
+      unitPriceUsd?: number;
+    }>;
     confirmImmediately: boolean;
   },
+  auth?: AuthContext,
 ): Promise<{ state: WorkspaceState; cascade: CascadeNotice | null }> {
+  if (auth) {
+    await assertPartyAccess(workspaceId, auth, input.partyId);
+  }
+  const explicitOwner =
+    auth && input.ownerUserId !== undefined
+      ? await resolveAssignedOwner(workspaceId, auth, input.ownerUserId)
+      : null;
+
   let createdOrderId = '';
 
   await db.transaction(async (tx) => {
@@ -3499,6 +3590,12 @@ export async function createOrderRecord(
       .limit(1);
     if (!ws || !party) throw new Error('Invalid workspace or party.');
 
+    const resolvedOwnerUserId = explicitOwner
+      ? explicitOwner.ownerUserId
+      : auth?.dataScope === 'own'
+        ? auth.userId
+        : (party.ownerUserId ?? auth?.userId ?? null);
+
     let resolvedWarehouseId: string | null = null;
     const whRows = await tx
       .select()
@@ -3518,12 +3615,30 @@ export async function createOrderRecord(
       .where(eq(catalogItems.workspaceId, workspaceId));
 
     const resolvedLines = input.lines.map((l) => {
-      const cat = catRows.find((c) => c.id === l.itemId);
-      if (!cat) throw new Error('Catalog item not found in workspace.');
+      const qty = Math.max(1, Math.round(l.quantity));
+      if (l.itemId && l.itemId.trim().length > 0) {
+        const cat = catRows.find((c) => c.id === l.itemId);
+        if (!cat) throw new Error('Catalog item not found in workspace.');
+        const unitPriceCents =
+          typeof l.unitPriceUsd === 'number' && Number.isFinite(l.unitPriceUsd) && l.unitPriceUsd >= 0
+            ? toCents(l.unitPriceUsd)
+            : cat.unitPriceCents;
+        return {
+          itemId: cat.id,
+          description: l.description?.trim() || cat.nameFa || cat.nameEn,
+          quantity: qty,
+          unitPriceCents,
+        };
+      }
+      const desc = l.description?.trim() ?? '';
+      if (!desc) {
+        throw new Error('Each custom order line requires a description.');
+      }
+      const unitPriceCents = toCents(l.unitPriceUsd ?? 0);
       return {
-        itemId: cat.id,
-        quantity: l.quantity,
-        unitPriceCents: cat.unitPriceCents,
+        description: desc,
+        quantity: qty,
+        unitPriceCents,
       };
     });
 
@@ -3554,6 +3669,7 @@ export async function createOrderRecord(
       taxRateBps,
       taxCents,
       totalCents,
+      ownerUserId: resolvedOwnerUserId,
     });
 
     await tx.insert(activities).values({
@@ -3571,7 +3687,7 @@ export async function createOrderRecord(
   });
 
   if (input.confirmImmediately && createdOrderId) {
-    return confirmOrderTransactional(workspaceId, createdOrderId);
+    return confirmOrderTransactional(workspaceId, createdOrderId, auth);
   }
 
   return { state: await getWorkspaceState(workspaceId), cascade: null };
@@ -3583,6 +3699,7 @@ export async function cancelOrderTransactional(
   ipAddress: string | null,
 ): Promise<{ state: WorkspaceState; cascade: CascadeNotice | null }> {
   const workspaceId = auth.workspaceId;
+  await assertOrderAccess(workspaceId, auth, orderId);
   let cascade: CascadeNotice | null = null;
 
   await db.transaction(async (tx) => {
@@ -3809,6 +3926,7 @@ export async function returnOrderTransactional(
   ipAddress: string | null,
 ): Promise<{ state: WorkspaceState; cascade: CascadeNotice | null }> {
   const workspaceId = auth.workspaceId;
+  await assertOrderAccess(workspaceId, auth, orderId);
   let cascade: CascadeNotice | null = null;
 
   await db.transaction(async (tx) => {
@@ -4267,7 +4385,11 @@ export async function completeProjectRecord(
 export async function recordInvoicePaymentTransactional(
   workspaceId: string,
   invoiceId: string,
+  auth?: AuthContext,
 ): Promise<{ state: WorkspaceState; cascade: CascadeNotice | null }> {
+  if (auth) {
+    await assertInvoiceAccess(workspaceId, auth, invoiceId);
+  }
   let cascade: CascadeNotice | null = null;
 
   await db.transaction(async (tx) => {

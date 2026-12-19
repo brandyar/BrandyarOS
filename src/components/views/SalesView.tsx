@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Download, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { Download, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { usePaginatedQuery } from '../../hooks/usePaginatedQuery';
 import { usePersistedViewMode } from '../../hooks/usePersistedViewMode';
 import {
+  currencyInputToUsd,
   formatDate,
   formatMoney,
   getTaxRateForPack,
   pickText,
+  usdToCurrencyInput,
 } from '../../lib/format';
 import { t } from '../../lib/i18n';
 import { useWorkspace } from '../../store/useWorkspaceStore';
@@ -23,15 +25,23 @@ import { ViewModeSwitcher } from '../ui/ViewModeSwitcher';
 
 interface SalesViewProps {
   newOrderModalOpen: boolean;
+  onOpenNewOrderModal?: () => void;
   onCloseNewOrderModal: () => void;
+}
+
+interface DraftOrderLine extends OrderLine {
+  mode: 'catalog' | 'custom';
+  priceInput: string;
 }
 
 export function SalesView({
   newOrderModalOpen,
+  onOpenNewOrderModal,
   onCloseNewOrderModal,
 }: SalesViewProps) {
   const {
     state,
+    user,
     hasPermission,
     createOrder,
     confirmOrder,
@@ -42,7 +52,16 @@ export function SalesView({
   const { locale, calendar, currency, countryPack } = state.config;
   const canWriteSales = hasPermission('sales:write');
   const canConfirm = hasPermission('sales:confirm');
+  const teamOwners = state.teamOwners ?? [];
+  const canManageOwners =
+    user?.dataScope !== 'own' &&
+    (user?.role === 'owner' ||
+      user?.role === 'admin' ||
+      user?.role === 'manager' ||
+      hasPermission('members:manage')) &&
+    teamOwners.length > 0;
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
+  const [ownerFilter, setOwnerFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -61,25 +80,57 @@ export function SalesView({
     page,
     pageSize,
     q: searchQuery,
-    filters: { status: statusFilter },
+    filters: { status: statusFilter, ownerUserId: ownerFilter },
     initialItems: state.orders,
   });
 
   const [partyId, setPartyId] = useState(state.parties[0]?.id ?? '');
+  const [orderOwnerUserId, setOrderOwnerUserId] = useState('');
   const [warehouseId, setWarehouseId] = useState(
     () =>
       state.warehouses.find((w) => w.isDefault)?.id ??
       state.warehouses[0]?.id ??
       '',
   );
-  const [lines, setLines] = useState<OrderLine[]>(() => {
+  const [lines, setLines] = useState<DraftOrderLine[]>(() => {
     const physical = state.catalog.find((c) => c.itemType === 'PHYSICAL_PRODUCT');
     const service = state.catalog.find((c) => c.itemType === 'SERVICE');
-    const initial: OrderLine[] = [];
-    if (physical) initial.push({ itemId: physical.id, quantity: 2, unitPriceUsd: physical.unitPriceUsd });
-    if (service) initial.push({ itemId: service.id, quantity: 1, unitPriceUsd: service.unitPriceUsd });
-    if (initial.length === 0 && state.catalog[0]) {
-      initial.push({ itemId: state.catalog[0].id, quantity: 1, unitPriceUsd: state.catalog[0].unitPriceUsd });
+    const initial: DraftOrderLine[] = [];
+    if (physical) {
+      initial.push({
+        mode: 'catalog',
+        itemId: physical.id,
+        description: pickText(physical.name, locale),
+        quantity: 1,
+        unitPriceUsd: physical.unitPriceUsd,
+        priceInput: String(usdToCurrencyInput(physical.unitPriceUsd, currency)),
+      });
+    } else if (service) {
+      initial.push({
+        mode: 'catalog',
+        itemId: service.id,
+        description: pickText(service.name, locale),
+        quantity: 1,
+        unitPriceUsd: service.unitPriceUsd,
+        priceInput: String(usdToCurrencyInput(service.unitPriceUsd, currency)),
+      });
+    } else if (state.catalog[0]) {
+      initial.push({
+        mode: 'catalog',
+        itemId: state.catalog[0].id,
+        description: pickText(state.catalog[0].name, locale),
+        quantity: 1,
+        unitPriceUsd: state.catalog[0].unitPriceUsd,
+        priceInput: String(usdToCurrencyInput(state.catalog[0].unitPriceUsd, currency)),
+      });
+    } else {
+      initial.push({
+        mode: 'custom',
+        description: '',
+        quantity: 1,
+        unitPriceUsd: 0,
+        priceInput: '',
+      });
     }
     return initial;
   });
@@ -93,21 +144,32 @@ export function SalesView({
       const def = state.warehouses.find((w) => w.isDefault) ?? state.warehouses[0];
       setWarehouseId(def.id);
     }
-    const validLines = lines.filter((l) =>
-      state.catalog.some((c) => c.id === l.itemId),
-    );
-    if (validLines.length === 0 && state.catalog.length > 0) {
-      const physical = state.catalog.find((c) => c.itemType === 'PHYSICAL_PRODUCT');
-      const service = state.catalog.find((c) => c.itemType === 'SERVICE');
-      const next: OrderLine[] = [];
-      if (physical) next.push({ itemId: physical.id, quantity: 2, unitPriceUsd: physical.unitPriceUsd });
-      if (service) next.push({ itemId: service.id, quantity: 1, unitPriceUsd: service.unitPriceUsd });
-      if (next.length === 0) {
-        next.push({ itemId: state.catalog[0].id, quantity: 1, unitPriceUsd: state.catalog[0].unitPriceUsd });
+    if (lines.length === 0) {
+      if (state.catalog[0]) {
+        const first = state.catalog[0];
+        setLines([
+          {
+            mode: 'catalog',
+            itemId: first.id,
+            description: pickText(first.name, locale),
+            quantity: 1,
+            unitPriceUsd: first.unitPriceUsd,
+            priceInput: String(usdToCurrencyInput(first.unitPriceUsd, currency)),
+          },
+        ]);
+      } else {
+        setLines([
+          {
+            mode: 'custom',
+            description: '',
+            quantity: 1,
+            unitPriceUsd: 0,
+            priceInput: '',
+          },
+        ]);
       }
-      setLines(next);
     }
-  }, [newOrderModalOpen, state.parties, state.catalog, state.warehouses, warehouseId]);
+  }, [newOrderModalOpen, state.parties, state.catalog, state.warehouses, warehouseId, currency, locale]);
 
   const taxRate = getTaxRateForPack(countryPack);
   const draftSubtotal = lines.reduce(
@@ -128,9 +190,60 @@ export function SalesView({
     setLines((prev) =>
       prev.map((l, idx) =>
         idx === index
-          ? { ...l, itemId: item.id, unitPriceUsd: item.unitPriceUsd }
+          ? {
+              ...l,
+              mode: 'catalog',
+              itemId: item.id,
+              description: pickText(item.name, locale),
+              unitPriceUsd: item.unitPriceUsd,
+              priceInput: String(usdToCurrencyInput(item.unitPriceUsd, currency)),
+            }
           : l,
       ),
+    );
+  };
+
+  const handleCustomDescChange = (index: number, description: string) => {
+    setLines((prev) =>
+      prev.map((l, idx) => (idx === index ? { ...l, description } : l)),
+    );
+  };
+
+  const handleCustomPriceChange = (index: number, raw: string) => {
+    const numeric = Number(raw);
+    const usd =
+      raw.trim() !== '' && Number.isFinite(numeric) && numeric >= 0
+        ? currencyInputToUsd(numeric, currency)
+        : 0;
+    setLines((prev) =>
+      prev.map((l, idx) =>
+        idx === index ? { ...l, priceInput: raw, unitPriceUsd: usd } : l,
+      ),
+    );
+  };
+
+  const handleLineModeToggle = (index: number, mode: 'catalog' | 'custom') => {
+    setLines((prev) =>
+      prev.map((l, idx) => {
+        if (idx !== index) return l;
+        if (mode === 'catalog' && state.catalog[0]) {
+          const cat = state.catalog.find((c) => c.id === l.itemId) ?? state.catalog[0];
+          return {
+            ...l,
+            mode: 'catalog',
+            itemId: cat.id,
+            description: pickText(cat.name, locale),
+            unitPriceUsd: cat.unitPriceUsd,
+            priceInput: String(usdToCurrencyInput(cat.unitPriceUsd, currency)),
+          };
+        }
+        return {
+          ...l,
+          mode: 'custom',
+          itemId: undefined,
+          description: l.mode === 'catalog' ? '' : l.description ?? '',
+        };
+      }),
     );
   };
 
@@ -141,12 +254,31 @@ export function SalesView({
     );
   };
 
-  const handleAddLine = () => {
-    const fallback = state.catalog[0];
-    if (!fallback) return;
+  const handleAddLine = (mode: 'catalog' | 'custom' = state.catalog.length > 0 ? 'catalog' : 'custom') => {
+    if (mode === 'catalog' && state.catalog[0]) {
+      const fallback = state.catalog[0];
+      setLines((prev) => [
+        ...prev,
+        {
+          mode: 'catalog',
+          itemId: fallback.id,
+          description: pickText(fallback.name, locale),
+          quantity: 1,
+          unitPriceUsd: fallback.unitPriceUsd,
+          priceInput: String(usdToCurrencyInput(fallback.unitPriceUsd, currency)),
+        },
+      ]);
+      return;
+    }
     setLines((prev) => [
       ...prev,
-      { itemId: fallback.id, quantity: 1, unitPriceUsd: fallback.unitPriceUsd },
+      {
+        mode: 'custom',
+        description: '',
+        quantity: 1,
+        unitPriceUsd: 0,
+        priceInput: '',
+      },
     ]);
   };
 
@@ -155,15 +287,47 @@ export function SalesView({
     setLines((prev) => prev.filter((_, idx) => idx !== index));
   };
 
-  const handleSubmitOrder = (confirmImmediately: boolean) => {
-    if (!partyId || lines.length === 0) return;
-    createOrder({
-      partyId,
-      warehouseId: warehouseId || undefined,
-      lines,
-      confirmImmediately,
-    });
-    onCloseNewOrderModal();
+  const hasValidLines =
+    lines.length > 0 &&
+    lines.every((l) =>
+      l.mode === 'catalog'
+        ? Boolean(l.itemId)
+        : Boolean(l.description && l.description.trim().length > 0),
+    );
+
+  const [submittingOrder, setSubmittingOrder] = useState(false);
+
+  const handleSubmitOrder = async (confirmImmediately: boolean) => {
+    if (!partyId || !hasValidLines || submittingOrder) return;
+    setSubmittingOrder(true);
+    try {
+      const ok = await createOrder({
+        partyId,
+        warehouseId: warehouseId || undefined,
+        ownerUserId: orderOwnerUserId || undefined,
+        lines: lines.map((l) =>
+          l.mode === 'catalog' && l.itemId
+            ? {
+                itemId: l.itemId,
+                description: l.description,
+                quantity: l.quantity,
+                unitPriceUsd: l.unitPriceUsd,
+              }
+            : {
+                description: (l.description ?? '').trim(),
+                quantity: l.quantity,
+                unitPriceUsd: l.unitPriceUsd,
+              },
+        ),
+        confirmImmediately,
+      });
+      if (ok) {
+        setOrderOwnerUserId('');
+        onCloseNewOrderModal();
+      }
+    } finally {
+      setSubmittingOrder(false);
+    }
   };
 
   const handleExportCsv = async () => {
@@ -243,6 +407,32 @@ export function SalesView({
             />
           </div>
 
+          {canManageOwners && (
+            <select
+              aria-label={
+                locale === 'fa' ? 'فیلتر بر اساس کارشناس مسئول' : 'Filter by owner'
+              }
+              value={ownerFilter}
+              onChange={(e) => {
+                setOwnerFilter(e.target.value);
+                setPage(1);
+              }}
+              className="h-9 rounded-full bg-white border border-[#d2d2d7] px-3.5 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+            >
+              <option value="all">
+                {locale === 'fa' ? 'همه کارشناسان' : 'All owners'}
+              </option>
+              {teamOwners.map((owner) => (
+                <option key={owner.userId} value={owner.userId}>
+                  {owner.fullName}
+                </option>
+              ))}
+              <option value="unassigned">
+                {locale === 'fa' ? 'بدون مسئول' : 'Unassigned'}
+              </option>
+            </select>
+          )}
+
           <ViewModeSwitcher
             value={displayMode}
             onChange={setDisplayMode}
@@ -258,6 +448,17 @@ export function SalesView({
             <Download className="w-3.5 h-3.5" />
             <span>{t(locale, 'csvExportBtn')}</span>
           </button>
+
+          {canWriteSales && onOpenNewOrderModal && (
+            <button
+              type="button"
+              onClick={onOpenNewOrderModal}
+              className="inline-flex items-center gap-1.5 h-9 px-4 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{t(locale, 'newOrder')}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -303,19 +504,32 @@ export function SalesView({
                         </span>
                       </div>
 
-                      <div className="text-[13.5px] font-medium text-[#1d1d1f] truncate pt-1 border-t border-[#f5f5f7]">
-                        {party ? pickText(party.name, locale) : '—'}
+                      <div className="pt-1 border-t border-[#f5f5f7]">
+                        <div className="text-[13.5px] font-medium text-[#1d1d1f] truncate">
+                          {party ? pickText(party.name, locale) : '—'}
+                        </div>
+                        {order.ownerDisplayName && (
+                          <div className="text-[11.5px] text-[#6e6e73] mt-0.5 truncate">
+                            {locale === 'fa' ? 'مسئول: ' : 'Owner: '}
+                            {order.ownerDisplayName}
+                          </div>
+                        )}
                       </div>
 
                       <div className="space-y-1 text-[12.5px] text-[#424245]">
                         {order.lines.slice(0, 3).map((line, i) => {
-                          const cat = state.catalog.find((c) => c.id === line.itemId);
+                          const cat = line.itemId
+                            ? state.catalog.find((c) => c.id === line.itemId)
+                            : undefined;
+                          const label =
+                            line.description ||
+                            (cat ? pickText(cat.name, locale) : line.itemId || (locale === 'fa' ? 'ردیف فروش' : 'Custom Item'));
                           return (
                             <div key={i} className="truncate">
                               <span className="font-semibold tabular-nums">
                                 {line.quantity}×
                               </span>{' '}
-                              {cat ? pickText(cat.name, locale) : line.itemId}
+                              {label}
                             </div>
                           );
                         })}
@@ -467,32 +681,43 @@ export function SalesView({
                       </div>
                     </td>
                     <td className={`${isCompact ? 'px-3 py-2' : 'px-4 py-4'} align-top text-[#1d1d1f] font-medium`}>
-                      {party ? pickText(party.name, locale) : '—'}
+                      <div>{party ? pickText(party.name, locale) : '—'}</div>
+                      {order.ownerDisplayName && (
+                        <div className="text-[11.5px] text-[#6e6e73] font-normal mt-0.5">
+                          {order.ownerDisplayName}
+                        </div>
+                      )}
                     </td>
                     <td className={`${isCompact ? 'px-3 py-2' : 'px-4 py-4'} align-top`}>
                       {isCompact ? (
                         <div className="text-[12px] text-[#424245] truncate max-w-[220px]">
                           {order.lines
                             .map((line) => {
-                              const cat = state.catalog.find(
-                                (c) => c.id === line.itemId,
-                              );
-                              return `${line.quantity}× ${cat ? pickText(cat.name, locale) : line.itemId}`;
+                              const cat = line.itemId
+                                ? state.catalog.find((c) => c.id === line.itemId)
+                                : undefined;
+                              const label =
+                                line.description ||
+                                (cat ? pickText(cat.name, locale) : line.itemId || (locale === 'fa' ? 'ردیف فروش' : 'Custom Item'));
+                              return `${line.quantity}× ${label}`;
                             })
                             .join(' · ')}
                         </div>
                       ) : (
                         <div className="space-y-1">
                           {order.lines.map((line, i) => {
-                            const cat = state.catalog.find(
-                              (c) => c.id === line.itemId,
-                            );
+                            const cat = line.itemId
+                              ? state.catalog.find((c) => c.id === line.itemId)
+                              : undefined;
+                            const label =
+                              line.description ||
+                              (cat ? pickText(cat.name, locale) : line.itemId || (locale === 'fa' ? 'ردیف فروش' : 'Custom Item'));
                             return (
                               <div key={i} className="text-[13px] text-[#1d1d1f]">
                                 <span className="font-semibold tabular-nums">
                                   {line.quantity}×
                                 </span>{' '}
-                                {cat ? pickText(cat.name, locale) : line.itemId}
+                                {label}
                               </div>
                             );
                           })}
@@ -610,9 +835,11 @@ export function SalesView({
               </button>
             </div>
 
-            {(state.parties.length === 0 || state.catalog.length === 0) && (
+            {state.parties.length === 0 && (
               <div className="p-3.5 text-[13px] text-amber-800 bg-amber-50 border border-amber-200 rounded-[12px]">
-                {t(locale, 'salesNeedPartyAndCatalogNotice')}
+                {locale === 'fa'
+                  ? 'برای ثبت فروش، ابتدا حداقل یک مشتری در بخش طرف‌های حساب ثبت کنید.'
+                  : 'Create at least one customer in CRM Parties before recording a sale.'}
               </div>
             )}
 
@@ -638,7 +865,7 @@ export function SalesView({
               />
             </div>
 
-            {state.warehouses.length > 0 && (
+            {state.warehouses.length > 0 && state.catalog.length > 0 && (
               <div>
                 <label className="block text-[13px] font-medium text-[#1d1d1f] mb-2">
                   {t(locale, 'salesDispatchWarehouseLabel')}
@@ -657,88 +884,198 @@ export function SalesView({
               </div>
             )}
 
+            {canManageOwners && (
+              <div>
+                <label className="block text-[13px] font-medium text-[#1d1d1f] mb-2">
+                  {locale === 'fa' ? 'کاربر مسئول' : 'Record Owner'}
+                </label>
+                <select
+                  value={orderOwnerUserId}
+                  onChange={(e) => setOrderOwnerUserId(e.target.value)}
+                  className="w-full px-4 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                >
+                  <option value="">
+                    {locale === 'fa'
+                      ? 'خودکار (مسئول مشتری / شما)'
+                      : 'Auto (Customer owner / You)'}
+                  </option>
+                  {teamOwners.map((owner) => (
+                    <option key={owner.userId} value={owner.userId}>
+                      {owner.fullName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[13px] font-medium text-[#1d1d1f]">
                   {t(locale, 'itemsSummary')}
                 </span>
-                <button
-                  type="button"
-                  onClick={handleAddLine}
-                  className="text-[13px] font-medium text-[#0066cc] hover:underline"
-                >
-                  + {t(locale, 'addLine')}
-                </button>
+                <div className="flex items-center gap-3">
+                  {state.catalog.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleAddLine('catalog')}
+                      className="text-[12.5px] font-medium text-[#0066cc] hover:underline"
+                    >
+                      + {locale === 'fa' ? 'از کاتالوگ' : 'From Catalog'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleAddLine('custom')}
+                    className="text-[12.5px] font-medium text-[#1d1d1f] hover:text-[#0066cc] hover:underline"
+                  >
+                    + {locale === 'fa' ? 'ردیف دستی (بدون محصول)' : 'Custom Line'}
+                  </button>
+                </div>
               </div>
 
               {lines.map((line, index) => {
-                const selectedItem = state.catalog.find(
-                  (c) => c.id === line.itemId,
-                );
+                const selectedItem =
+                  line.mode === 'catalog' && line.itemId
+                    ? state.catalog.find((c) => c.id === line.itemId)
+                    : undefined;
                 return (
                   <div
                     key={index}
-                    className="grid grid-cols-12 gap-2.5 items-center py-2.5 border-b border-[#f5f5f7]"
+                    className="space-y-2 py-2.5 border-b border-[#f5f5f7]"
                   >
-                    <div className="col-span-7">
-                      <SearchableSelect<CatalogItem>
-                        resource="catalog"
-                        size="sm"
-                        value={line.itemId}
-                        selectedLabel={
-                          selectedItem
-                            ? pickText(selectedItem.name, locale)
-                            : undefined
-                        }
-                        selectedSublabel={selectedItem?.sku}
-                        placeholder={t(locale, 'itemsSummary')}
-                        getOptionId={(cat) => cat.id}
-                        getOptionLabel={(cat) => pickText(cat.name, locale)}
-                        getOptionSublabel={(cat) =>
-                          `${
-                            cat.itemType === 'PHYSICAL_PRODUCT'
-                              ? t(locale, 'physicalProduct')
-                              : t(locale, 'serviceItem')
-                          } · ${cat.sku} · ${formatMoney(cat.unitPriceUsd, currency, locale)}`
-                        }
-                        onChange={(id, cat) => handleItemChange(index, id, cat)}
-                      />
-                      {selectedItem && (
-                        <div className="text-[11.5px] text-[#6e6e73] mt-1 font-mono px-2">
-                          {selectedItem.sku} ·{' '}
-                          {formatMoney(selectedItem.unitPriceUsd, currency, locale)}
+                    {state.catalog.length > 0 && (
+                      <div className="flex items-center gap-1.5 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => handleLineModeToggle(index, 'catalog')}
+                          className={`px-2.5 py-0.5 rounded-full font-medium transition-colors ${
+                            line.mode === 'catalog'
+                              ? 'bg-[#1d1d1f] text-white'
+                              : 'bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f]'
+                          }`}
+                        >
+                          {locale === 'fa' ? 'کاتالوگ انبار' : 'Catalog'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleLineModeToggle(index, 'custom')}
+                          className={`px-2.5 py-0.5 rounded-full font-medium transition-colors ${
+                            line.mode === 'custom'
+                              ? 'bg-[#1d1d1f] text-white'
+                              : 'bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f]'
+                          }`}
+                        >
+                          {locale === 'fa' ? 'ردیف دستی' : 'Custom'}
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-12 gap-2 items-center">
+                      <div className={line.mode === 'custom' ? 'col-span-5' : 'col-span-7'}>
+                        {line.mode === 'catalog' ? (
+                          <>
+                            <SearchableSelect<CatalogItem>
+                              resource="catalog"
+                              size="sm"
+                              value={line.itemId ?? ''}
+                              selectedLabel={
+                                selectedItem
+                                  ? pickText(selectedItem.name, locale)
+                                  : undefined
+                              }
+                              selectedSublabel={selectedItem?.sku}
+                              placeholder={t(locale, 'itemsSummary')}
+                              getOptionId={(cat) => cat.id}
+                              getOptionLabel={(cat) => pickText(cat.name, locale)}
+                              getOptionSublabel={(cat) =>
+                                `${
+                                  cat.itemType === 'PHYSICAL_PRODUCT'
+                                    ? t(locale, 'physicalProduct')
+                                    : t(locale, 'serviceItem')
+                                } · ${cat.sku} · ${formatMoney(cat.unitPriceUsd, currency, locale)}`
+                              }
+                              onChange={(id, cat) => handleItemChange(index, id, cat)}
+                            />
+                            {selectedItem && (
+                              <div className="text-[11.5px] text-[#6e6e73] mt-1 font-mono px-2">
+                                {selectedItem.sku} ·{' '}
+                                {formatMoney(selectedItem.unitPriceUsd, currency, locale)}
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <input
+                            type="text"
+                            value={line.description ?? ''}
+                            onChange={(e) =>
+                              handleCustomDescChange(index, e.target.value)
+                            }
+                            placeholder={
+                              locale === 'fa'
+                                ? 'شرح کالا یا خدمت (مثلاً طراحی سایت یا مشاوره)'
+                                : 'Item or service description'
+                            }
+                            className="w-full px-3.5 py-2 text-[13px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                          />
+                        )}
+                      </div>
+
+                      {line.mode === 'custom' && (
+                        <div className="col-span-3">
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={line.priceInput}
+                            onChange={(e) =>
+                              handleCustomPriceChange(index, e.target.value)
+                            }
+                            placeholder={
+                              locale === 'fa'
+                                ? `قیمت (${currency})`
+                                : `Price (${currency})`
+                            }
+                            className="w-full px-3 py-2 text-[13px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full tabular-nums focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                          />
                         </div>
                       )}
-                    </div>
-                    <div className="col-span-2">
-                      <input
-                        type="number"
-                        min={1}
-                        value={line.quantity}
-                        onChange={(e) =>
-                          handleQtyChange(index, Number(e.target.value))
-                        }
-                        aria-label={t(locale, 'quantity')}
-                        className="w-full px-3.5 py-2 text-[13px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full tabular-nums focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
-                      />
-                    </div>
-                    <div className="col-span-2 text-end text-[13px] font-semibold text-[#1d1d1f] tabular-nums">
-                      {formatMoney(
-                        line.quantity * line.unitPriceUsd,
-                        currency,
-                        locale,
-                      )}
-                    </div>
-                    <div className="col-span-1 text-end">
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveLine(index)}
-                        disabled={lines.length <= 1}
-                        aria-label={t(locale, 'remove')}
-                        className="h-8 w-8 inline-flex items-center justify-center rounded-full text-[#6e6e73] hover:bg-[#f5f5f7] hover:text-rose-600 disabled:opacity-30"
+
+                      <div className="col-span-2">
+                        <input
+                          type="number"
+                          min={1}
+                          value={line.quantity}
+                          onChange={(e) =>
+                            handleQtyChange(index, Number(e.target.value))
+                          }
+                          aria-label={t(locale, 'quantity')}
+                          className="w-full px-3 py-2 text-[13px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full tabular-nums focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                        />
+                      </div>
+
+                      <div
+                        className={`${
+                          line.mode === 'custom' ? 'col-span-1' : 'col-span-2'
+                        } text-end text-[12.5px] font-semibold text-[#1d1d1f] tabular-nums truncate`}
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                        {formatMoney(
+                          line.quantity * line.unitPriceUsd,
+                          currency,
+                          locale,
+                        )}
+                      </div>
+
+                      <div className="col-span-1 text-end">
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveLine(index)}
+                          disabled={lines.length <= 1}
+                          aria-label={t(locale, 'remove')}
+                          className="h-8 w-8 inline-flex items-center justify-center rounded-full text-[#6e6e73] hover:bg-[#f5f5f7] hover:text-rose-600 disabled:opacity-30"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -778,8 +1115,8 @@ export function SalesView({
               </button>
               <button
                 type="button"
-                disabled={!canWriteSales || !partyId || lines.length === 0}
-                onClick={() => handleSubmitOrder(false)}
+                disabled={!canWriteSales || !partyId || !hasValidLines || submittingOrder}
+                onClick={() => void handleSubmitOrder(false)}
                 className="px-5 py-2 text-[13px] font-medium text-white bg-[#1d1d1f] rounded-full hover:bg-[#424245] active:scale-[0.98] disabled:opacity-45 transition-all"
               >
                 {t(locale, 'createHybridOrder')}
@@ -787,8 +1124,8 @@ export function SalesView({
               {canConfirm && (
                 <button
                   type="button"
-                  disabled={!canWriteSales || !partyId || lines.length === 0}
-                  onClick={() => handleSubmitOrder(true)}
+                  disabled={!canWriteSales || !partyId || !hasValidLines || submittingOrder}
+                  onClick={() => void handleSubmitOrder(true)}
                   className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] disabled:opacity-45 transition-all"
                 >
                   {t(locale, 'createAndConfirm')}

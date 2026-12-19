@@ -31,6 +31,7 @@ import type {
   CommissionTier,
   CommissionTierMode,
   CompensationModelType,
+  DataVisibilityScope,
   LeaveDurationUnit,
   LeaveStatus,
   LeaveType,
@@ -40,6 +41,7 @@ import type {
   WorkspaceRole,
 } from '../types/os.ts';
 import type { AuthContext } from './auth.ts';
+import { normalizeDataScope } from './dataScope.ts';
 import { notifyWorkspaceMembers } from './notificationsService.ts';
 import {
   assertInvitationSeatEligibility,
@@ -796,12 +798,14 @@ export async function createCustomRoleRecord(
     nameEn: string;
     description?: string;
     permissions: string[];
+    dataScope?: DataVisibilityScope;
   },
   ipAddress: string | null,
 ): Promise<WorkspaceState> {
   await assertModuleActive(auth.workspaceId, 'hr');
   const roleId = uid('crole');
   const perms = sanitizePermissionList(input.permissions);
+  const scope = normalizeDataScope(input.dataScope);
 
   await db.insert(hrCustomRoles).values({
     id: roleId,
@@ -810,6 +814,7 @@ export async function createCustomRoleRecord(
     nameEn: input.nameEn.trim(),
     description: input.description?.trim() || null,
     permissions: perms,
+    dataScope: scope,
   });
 
   await recordAuditLog({
@@ -821,7 +826,7 @@ export async function createCustomRoleRecord(
     action: 'hr.custom_role.created',
     entityType: 'hr_custom_role',
     entityId: roleId,
-    afterJson: { nameEn: input.nameEn.trim(), permissions: perms },
+    afterJson: { nameEn: input.nameEn.trim(), permissions: perms, dataScope: scope },
     ipAddress,
   });
 
@@ -836,6 +841,7 @@ export async function updateCustomRoleRecord(
     nameEn?: string;
     description?: string | null;
     permissions?: string[];
+    dataScope?: DataVisibilityScope;
   },
   ipAddress: string | null,
 ): Promise<WorkspaceState> {
@@ -852,6 +858,11 @@ export async function updateCustomRoleRecord(
     .limit(1);
   if (!existing) throw new Error('Custom role not found.');
 
+  const nextScope =
+    patch.dataScope !== undefined
+      ? normalizeDataScope(patch.dataScope)
+      : normalizeDataScope(existing.dataScope);
+
   await db
     .update(hrCustomRoles)
     .set({
@@ -865,6 +876,7 @@ export async function updateCustomRoleRecord(
         patch.permissions !== undefined
           ? sanitizePermissionList(patch.permissions)
           : existing.permissions,
+      dataScope: nextScope,
     })
     .where(
       and(
@@ -882,7 +894,7 @@ export async function updateCustomRoleRecord(
     action: 'hr.custom_role.updated',
     entityType: 'hr_custom_role',
     entityId: roleId,
-    afterJson: patch as Record<string, unknown>,
+    afterJson: { ...(patch as Record<string, unknown>), dataScope: nextScope },
     ipAddress,
   });
 

@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from 'react';
 import { createInitialWorkspaceState, type WorkspaceState } from '../data/seed';
@@ -51,6 +52,7 @@ export interface RecordQueryParams {
   folderId?: string;
   linkedEntityType?: string;
   linkedEntityId?: string;
+  ownerUserId?: string;
 }
 import {
   DEFAULT_PLATFORM_LANGUAGES,
@@ -80,6 +82,7 @@ import type {
   CreateApiKeyResult,
   CsvImportResult,
   CurrencyCode,
+  DataVisibilityScope,
   DealStage,
   DuplicatePartyGroup,
   ExpenseStatus,
@@ -115,6 +118,7 @@ import type {
 interface CreateOrderInput {
   partyId: string;
   warehouseId?: string;
+  ownerUserId?: string | null;
   lines: OrderLine[];
   confirmImmediately: boolean;
 }
@@ -132,6 +136,7 @@ interface CreatePartyInput {
   roles: PartyRole[];
   source?: PartySource;
   leadScore?: number;
+  ownerUserId?: string | null;
   initialDeal?: {
     titleFa: string;
     titleEn: string;
@@ -165,6 +170,7 @@ interface CreateDealInput {
   expectedCloseAt?: string;
   source?: PartySource;
   notes?: string;
+  ownerUserId?: string | null;
 }
 
 interface UpdateDealPatch {
@@ -175,6 +181,7 @@ interface UpdateDealPatch {
   notes?: string;
   titleFa?: string;
   titleEn?: string;
+  ownerUserId?: string | null;
 }
 
 interface AddPartyNoteInput {
@@ -190,6 +197,7 @@ interface UpdatePartyPatch {
   source?: PartySource;
   leadScore?: number;
   nextFollowUpAt?: string | null;
+  ownerUserId?: string | null;
   roles?: PartyRole[];
   phone?: string;
   phones?: Array<Omit<PartyPhoneContact, 'id'> & { id?: string }>;
@@ -203,6 +211,7 @@ interface UpdatePartyPatch {
     | 'export_zero_rated'
     | 'tax_exempt_org'
     | null;
+  manualLifetimeValueUsd?: number;
 }
 
 interface RegisterInput {
@@ -393,6 +402,7 @@ interface CreateLedgerAccountInput {
 
 interface CreateQuoteInput {
   partyId: string;
+  ownerUserId?: string | null;
   lines: Array<{
     description: string;
     quantity: number;
@@ -468,6 +478,7 @@ interface WorkspaceContextValue {
   createInvitation: (input: {
     email: string;
     role: WorkspaceRole;
+    dataScope?: DataVisibilityScope;
     createEmployee?: boolean;
     employeeName?: string;
     employeeRoleTitle?: string;
@@ -485,6 +496,7 @@ interface WorkspaceContextValue {
     email: string;
     password: string;
     role: WorkspaceRole;
+    dataScope?: DataVisibilityScope;
     createEmployee?: boolean;
     employeeRoleTitle?: string;
     departmentId?: string | null;
@@ -501,7 +513,11 @@ interface WorkspaceContextValue {
   revokeInvitation: (invitationId: string) => Promise<WorkspaceGovernance>;
   updateMember: (
     membershipId: string,
-    patch: { role?: WorkspaceRole; status?: 'active' | 'suspended' },
+    patch: {
+      role?: WorkspaceRole;
+      status?: 'active' | 'suspended';
+      dataScope?: DataVisibilityScope;
+    },
   ) => Promise<WorkspaceGovernance>;
   removeMember: (membershipId: string) => Promise<WorkspaceGovernance>;
   syncMemberToHr: (
@@ -650,7 +666,7 @@ interface WorkspaceContextValue {
   createDeal: (input: CreateDealInput) => Promise<boolean>;
   updateDeal: (dealId: string, patch: UpdateDealPatch) => void;
   deleteDeal: (dealId: string) => void;
-  convertDealToOrder: (dealId: string) => void;
+  convertDealToOrder: (dealId: string) => Promise<boolean>;
   convertDealToProject: (dealId: string) => Promise<boolean>;
   convertDealToQuote: (dealId: string) => Promise<boolean>;
   convertDealToContract: (dealId: string) => Promise<boolean>;
@@ -691,7 +707,7 @@ interface WorkspaceContextValue {
   ) => Promise<boolean>;
   updateWorkspaceUiConfig: (patch: Partial<WorkspaceUiConfig>) => Promise<boolean>;
   applyBusinessMode: (mode: BusinessMode) => Promise<boolean>;
-  createOrder: (input: CreateOrderInput) => void;
+  createOrder: (input: CreateOrderInput) => Promise<boolean>;
   confirmOrder: (orderId: string) => void;
   createCatalogItem: (input: CreateCatalogItemInput) => Promise<boolean>;
   updateCatalogItem: (itemId: string, patch: UpdateCatalogItemInput) => Promise<boolean>;
@@ -758,6 +774,19 @@ interface WorkspaceContextValue {
   ) => Promise<boolean>;
   createLedgerAccount: (input: CreateLedgerAccountInput) => Promise<boolean>;
   createQuote: (input: CreateQuoteInput) => Promise<boolean>;
+  createManualInvoice: (input: {
+    partyId: string;
+    ownerUserId?: string | null;
+    lines: Array<{
+      description: string;
+      quantity: number;
+      unitPriceUsd: number;
+      itemId?: string;
+    }>;
+    dueDate?: string;
+    notes?: string;
+    markPaidImmediately?: boolean;
+  }) => Promise<boolean>;
   updateQuoteStatus: (
     quoteId: string,
     status: Exclude<QuoteStatus, 'converted'>,
@@ -976,6 +1005,7 @@ interface WorkspaceContextValue {
     descriptionFa?: string;
     descriptionEn?: string;
     permissions: PermissionKey[];
+    dataScope?: DataVisibilityScope;
   }) => Promise<boolean>;
   updateCustomRole: (
     roleId: string,
@@ -985,6 +1015,7 @@ interface WorkspaceContextValue {
       descriptionFa?: string;
       descriptionEn?: string;
       permissions?: PermissionKey[];
+      dataScope?: DataVisibilityScope;
     },
   ) => Promise<boolean>;
   deleteCustomRole: (roleId: string) => Promise<boolean>;
@@ -1306,6 +1337,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }
   }, [token, applyValidState]);
 
+  const lastLocalMutationAtRef = useRef<number>(0);
+
   const runMutation = async (
     path: string,
     method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
@@ -1313,12 +1346,14 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   ): Promise<boolean> => {
     if (!token) return false;
     setActionError(null);
+    lastLocalMutationAtRef.current = Date.now();
     try {
       const res = await apiRequest<MutationResponse>(path, {
         method,
         token,
         body,
       });
+      lastLocalMutationAtRef.current = Date.now();
       applyValidState(res?.state);
       if (res?.cascade) {
         setLastCascade(res.cascade);
@@ -1331,6 +1366,143 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       return false;
     }
   };
+
+  // Real-time multi-user sync via authenticated SSE (/api/workspace/events).
+  // Works seamlessly in Cloud, Desktop Offline, and Desktop Office LAN without manual page refresh.
+  useEffect(() => {
+    if (!token || isCloudPanelLocked) return;
+
+    let disposed = false;
+    let activeController: AbortController | null = null;
+    let reconnectTimer: number | null = null;
+    let debounceTimer: number | null = null;
+    let retryDelayMs = 2000;
+    let hasConnectedOnce = false;
+    const currentUserId = user?.id ?? null;
+
+    const scheduleRefresh = () => {
+      if (disposed) return;
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
+      }
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null;
+        if (!disposed) {
+          void refreshWorkspaceSession();
+          void refreshUnreadCount();
+        }
+      }, 250);
+    };
+
+    const connectStream = async () => {
+      if (disposed) return;
+      activeController?.abort();
+      const controller = new AbortController();
+      activeController = controller;
+
+      try {
+        const res = await fetch('/api/workspace/events', {
+          method: 'GET',
+          headers: {
+            Accept: 'text/event-stream',
+            Authorization: `Bearer ${token}`,
+            'X-Requested-With': 'BrandYar-OS',
+          },
+          credentials: 'include',
+          signal: controller.signal,
+        });
+
+        if (!res.ok || !res.body) {
+          throw new Error(`SSE status ${res.status}`);
+        }
+
+        const isReconnect = hasConnectedOnce;
+        hasConnectedOnce = true;
+        retryDelayMs = 2000;
+        if (isReconnect) {
+          scheduleRefresh();
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (!disposed) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+
+          const frames = buffer.split('\n\n');
+          buffer = frames.pop() ?? '';
+
+          for (const frame of frames) {
+            if (!frame.trim() || frame.startsWith(':')) continue;
+            let eventName = 'message';
+            let dataRaw = '';
+            for (const line of frame.split('\n')) {
+              if (line.startsWith('event:')) {
+                eventName = line.slice(6).trim();
+              } else if (line.startsWith('data:')) {
+                dataRaw += line.slice(5).trim();
+              }
+            }
+            if (eventName === 'workspace.updated' && dataRaw) {
+              try {
+                const payload = JSON.parse(dataRaw) as {
+                  actorUserId?: string | null;
+                };
+                const justMutatedLocally =
+                  payload.actorUserId &&
+                  currentUserId &&
+                  payload.actorUserId === currentUserId &&
+                  Date.now() - lastLocalMutationAtRef.current < 1200;
+                if (!justMutatedLocally) {
+                  scheduleRefresh();
+                }
+              } catch {
+                scheduleRefresh();
+              }
+            }
+          }
+        }
+      } catch {
+        // Network drop or server restart — reconnect with backoff below
+      }
+
+      if (!disposed) {
+        reconnectTimer = window.setTimeout(() => {
+          retryDelayMs = Math.min(15_000, Math.round(retryDelayMs * 1.7));
+          void connectStream();
+        }, retryDelayMs);
+      }
+    };
+
+    const handleVisibilityOrOnline = () => {
+      if (document.visibilityState === 'visible') {
+        scheduleRefresh();
+      }
+    };
+
+    window.addEventListener('online', handleVisibilityOrOnline);
+    document.addEventListener('visibilitychange', handleVisibilityOrOnline);
+    void connectStream();
+
+    return () => {
+      disposed = true;
+      activeController?.abort();
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      window.removeEventListener('online', handleVisibilityOrOnline);
+      document.removeEventListener('visibilitychange', handleVisibilityOrOnline);
+    };
+  }, [
+    token,
+    user?.id,
+    state.config.id,
+    isCloudPanelLocked,
+    refreshWorkspaceSession,
+    refreshUnreadCount,
+  ]);
 
   const register = async (input: RegisterInput) => {
     setAuthBusy(true);
@@ -1480,6 +1652,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const createInvitation = async (input: {
     email: string;
     role: WorkspaceRole;
+    dataScope?: DataVisibilityScope;
     createEmployee?: boolean;
     employeeName?: string;
     employeeRoleTitle?: string;
@@ -1508,6 +1681,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     email: string;
     password: string;
     role: WorkspaceRole;
+    dataScope?: DataVisibilityScope;
     createEmployee?: boolean;
     employeeRoleTitle?: string;
     departmentId?: string | null;
@@ -1544,7 +1718,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const updateMember = async (
     membershipId: string,
-    patch: { role?: WorkspaceRole; status?: 'active' | 'suspended' },
+    patch: {
+      role?: WorkspaceRole;
+      status?: 'active' | 'suspended';
+      dataScope?: DataVisibilityScope;
+    },
   ) => {
     if (!token) throw new Error('Not authenticated.');
     const res = await apiRequest<{
@@ -1959,6 +2137,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         qs.set('linkedEntityType', params.linkedEntityType);
       }
       if (params.linkedEntityId) qs.set('linkedEntityId', params.linkedEntityId);
+      if (params.ownerUserId && params.ownerUserId !== 'all') {
+        qs.set('ownerUserId', params.ownerUserId);
+      }
       const suffix = qs.toString() ? `?${qs.toString()}` : '';
       return apiRequest<PaginatedResponse<T>>(
         `/api/workspace/records/${resource}${suffix}`,
@@ -2052,7 +2233,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   };
 
   const convertDealToOrder = (dealId: string) => {
-    void runMutation(`/api/workspace/deals/${dealId}/convert-order`, 'POST');
+    return runMutation(`/api/workspace/deals/${dealId}/convert-order`, 'POST');
   };
 
   const convertDealToProject = (dealId: string) => {
@@ -2142,10 +2323,16 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   }, [token, state.config.fxRates]);
 
   const createOrder = (input: CreateOrderInput) => {
-    void runMutation('/api/workspace/orders', 'POST', {
+    return runMutation('/api/workspace/orders', 'POST', {
       partyId: input.partyId,
       warehouseId: input.warehouseId,
-      lines: input.lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity })),
+      ownerUserId: input.ownerUserId,
+      lines: input.lines.map((l) => ({
+        itemId: l.itemId || undefined,
+        description: l.description || undefined,
+        quantity: l.quantity,
+        unitPriceUsd: l.unitPriceUsd,
+      })),
       confirmImmediately: input.confirmImmediately,
     });
   };
@@ -2372,6 +2559,22 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const createQuote = (input: CreateQuoteInput) => {
     return runMutation('/api/workspace/finance/quotes', 'POST', input);
+  };
+
+  const createManualInvoice = (input: {
+    partyId: string;
+    ownerUserId?: string | null;
+    lines: Array<{
+      description: string;
+      quantity: number;
+      unitPriceUsd: number;
+      itemId?: string;
+    }>;
+    dueDate?: string;
+    notes?: string;
+    markPaidImmediately?: boolean;
+  }) => {
+    return runMutation('/api/workspace/finance/invoices', 'POST', input);
   };
 
   const updateQuoteStatus = (
@@ -2909,6 +3112,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     descriptionFa?: string;
     descriptionEn?: string;
     permissions: PermissionKey[];
+    dataScope?: DataVisibilityScope;
   }) => {
     return runMutation('/api/workspace/hr/custom-roles', 'POST', input);
   };
@@ -2921,6 +3125,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       descriptionFa?: string;
       descriptionEn?: string;
       permissions?: PermissionKey[];
+      dataScope?: DataVisibilityScope;
     },
   ) => {
     const ok = await runMutation(
@@ -3460,6 +3665,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         submitPublicLeadForm,
         exportCsvResource,
         importCsvResource,
+        createManualInvoice,
       }}
     >
       {children}

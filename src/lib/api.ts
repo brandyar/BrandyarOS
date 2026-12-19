@@ -3,6 +3,7 @@ import type {
   BilingualText,
   CascadeNotice,
   CurrencyCode,
+  DataVisibilityScope,
   PermissionKey,
   WorkspaceRole,
 } from '../types/os';
@@ -37,6 +38,7 @@ export interface AuthUser {
   email: string;
   fullName: string;
   role: WorkspaceRole;
+  dataScope?: DataVisibilityScope;
   permissions: PermissionKey[];
   isPlatformAdmin: boolean;
   subscription?: UserSubscriptionSummary;
@@ -119,6 +121,7 @@ export interface WorkspaceMemberHrSummary {
   status: 'active' | 'on_leave' | 'inactive';
   customRoleId?: string;
   customRoleName?: BilingualText;
+  customRoleDataScope?: DataVisibilityScope;
   customPermissionsCount: number;
 }
 
@@ -128,6 +131,8 @@ export interface WorkspaceMemberRecord {
   fullName: string;
   email: string;
   role: WorkspaceRole;
+  dataScope?: DataVisibilityScope;
+  effectiveDataScope?: DataVisibilityScope;
   status: 'active' | 'suspended';
   isPlatformAdmin: boolean;
   joinedAt: string;
@@ -138,6 +143,7 @@ export interface WorkspaceInvitationRecord {
   id: string;
   email: string;
   role: WorkspaceRole;
+  dataScope?: DataVisibilityScope;
   tokenHint: string;
   status: 'pending' | 'accepted' | 'revoked';
   expiresAt: string;
