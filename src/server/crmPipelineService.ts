@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   activities,
@@ -26,6 +26,7 @@ import {
   assertDealAccess,
   assertPartyAccess,
   canManageRecordOwners,
+  getAllowedOwnerUserIds,
   resolveAssignedOwner,
 } from './dataScope.ts';
 import { recordAuditLog } from './platformService.ts';
@@ -1324,16 +1325,19 @@ export async function updatePartyProfileRecord(
 
 export async function findDuplicateParties(
   workspaceId: string,
-  auth?: Pick<AuthContext, 'userId' | 'dataScope'>,
+  auth?: Pick<AuthContext, 'userId' | 'dataScope'> & {
+    departmentUserIds?: string[];
+  },
 ): Promise<DuplicatePartyGroup[]> {
+  const allowedOwnerIds = getAllowedOwnerUserIds(auth);
   const rows = await db
     .select()
     .from(parties)
     .where(
-      auth?.dataScope === 'own'
+      allowedOwnerIds !== null
         ? and(
             eq(parties.workspaceId, workspaceId),
-            eq(parties.ownerUserId, auth.userId),
+            inArray(parties.ownerUserId, allowedOwnerIds),
           )
         : eq(parties.workspaceId, workspaceId),
     );

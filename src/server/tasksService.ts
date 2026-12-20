@@ -169,11 +169,17 @@ async function validateLinkedEntity(
     }
     case 'project': {
       const [row] = await db
-        .select({ id: projects.id, titleFa: projects.titleFa, titleEn: projects.titleEn })
+        .select({
+          id: projects.id,
+          partyId: projects.partyId,
+          titleFa: projects.titleFa,
+          titleEn: projects.titleEn,
+        })
         .from(projects)
         .where(and(eq(projects.workspaceId, workspaceId), eq(projects.id, cleanId)))
         .limit(1);
       if (!row) throw new Error('Linked project not found.');
+      if (row.partyId) await assertPartyAccess(workspaceId, auth, row.partyId);
       return { entityType: 'project', entityId: row.id, labelFa: row.titleFa, labelEn: row.titleEn };
     }
     case 'invoice': {

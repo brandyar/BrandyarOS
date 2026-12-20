@@ -19,6 +19,12 @@ import type {
   WorkspaceFile,
 } from '../types/os.ts';
 import type { AuthContext } from './auth.ts';
+import {
+  assertInvoiceAccess,
+  assertOrderAccess,
+  assertPartyAccess,
+  isUserIdInScope,
+} from './dataScope.ts';
 import { notifyWorkspaceMembers } from './notificationsService.ts';
 import { recordAuditLog } from './platformService.ts';
 import { getStorageDriver } from './storageDriver.ts';
@@ -119,6 +125,7 @@ function validateFilePayload(
 
 async function verifyLinkedEntity(
   workspaceId: string,
+  auth: AuthContext,
   entityType?: LinkedEntityType | null,
   entityId?: string | null,
 ): Promise<{
@@ -132,6 +139,7 @@ async function verifyLinkedEntity(
 
   switch (entityType) {
     case 'party': {
+      await assertPartyAccess(workspaceId, auth, entityId);
       const [row] = await db
         .select({ id: parties.id, nameFa: parties.nameFa, nameEn: parties.nameEn })
         .from(parties)
@@ -148,6 +156,7 @@ async function verifyLinkedEntity(
       const [row] = await db
         .select({
           id: projects.id,
+          partyId: projects.partyId,
           code: projects.code,
           titleFa: projects.titleFa,
           titleEn: projects.titleEn,
@@ -156,6 +165,7 @@ async function verifyLinkedEntity(
         .where(and(eq(projects.id, entityId), eq(projects.workspaceId, workspaceId)))
         .limit(1);
       if (!row) throw new Error('Linked project was not found.');
+      if (row.partyId) await assertPartyAccess(workspaceId, auth, row.partyId);
       return {
         linkedEntityType: 'project',
         linkedEntityId: row.id,
@@ -163,6 +173,7 @@ async function verifyLinkedEntity(
       };
     }
     case 'order': {
+      await assertOrderAccess(workspaceId, auth, entityId);
       const [row] = await db
         .select({ id: salesOrders.id, number: salesOrders.number })
         .from(salesOrders)
@@ -178,6 +189,7 @@ async function verifyLinkedEntity(
       };
     }
     case 'invoice': {
+      await assertInvoiceAccess(workspaceId, auth, entityId);
       const [row] = await db
         .select({ id: invoices.id, number: invoices.number })
         .from(invoices)
@@ -189,6 +201,40 @@ async function verifyLinkedEntity(
         linkedEntityId: row.id,
         label: { fa: row.number, en: row.number },
       };
+    }
+  }
+}
+
+async function assertFileAccess(
+  auth: AuthContext,
+  file: {
+    linkedEntityType: string | null;
+    linkedEntityId: string | null;
+    uploadedByUserId: string | null;
+  },
+  mode: 'read' | 'write',
+): Promise<void> {
+  if (auth.dataScope === 'all') return;
+
+  if (file.linkedEntityType && file.linkedEntityId) {
+    await verifyLinkedEntity(
+      auth.workspaceId,
+      auth,
+      file.linkedEntityType as LinkedEntityType,
+      file.linkedEntityId,
+    );
+    return;
+  }
+
+  if (mode === 'write') {
+    const canManageUnlinked =
+      auth.role === 'owner' ||
+      auth.role === 'admin' ||
+      auth.role === 'manager' ||
+      Boolean(auth.isDepartmentManager) ||
+      isUserIdInScope(auth, file.uploadedByUserId);
+    if (!canManageUnlinked) {
+      throw new Error('Access denied: you do not have permission to modify this file.');
     }
   }
 }
@@ -411,6 +457,7 @@ export async function uploadWorkspaceFile(
 
   const linked = await verifyLinkedEntity(
     auth.workspaceId,
+    auth,
     input.linkedEntityType,
     input.linkedEntityId,
   );
@@ -558,6 +605,7 @@ export async function uploadFileNewVersion(
     )
     .limit(1);
   if (!existing) throw new Error('File not found.');
+  await assertFileAccess(auth, existing, 'write');
 
   const { safeName, safeMime, buffer } = validateFilePayload(
     input.name?.trim() || existing.name,
@@ -691,6 +739,7 @@ export async function updateFileMetadata(
     )
     .limit(1);
   if (!existing) throw new Error('File not found.');
+  await assertFileAccess(auth, existing, 'write');
 
   const nextName =
     patch.name !== undefined
@@ -723,6 +772,7 @@ export async function updateFileMetadata(
   if (patch.linkedEntityType !== undefined || patch.linkedEntityId !== undefined) {
     const verified = await verifyLinkedEntity(
       auth.workspaceId,
+      auth,
       patch.linkedEntityType ?? null,
       patch.linkedEntityId ?? null,
     );
@@ -815,6 +865,7 @@ export async function deleteWorkspaceFile(
     )
     .limit(1);
   if (!existing) throw new Error('File not found.');
+  await assertFileAccess(auth, existing, 'write');
 
   const versions = await db
     .select({ storageKey: fileVersions.storageKey })
@@ -879,6 +930,7 @@ export async function readFileForDownload(
     )
     .limit(1);
   if (!file) throw new Error('File not found.');
+  await assertFileAccess(auth, file, 'read');
 
   let storageKey = file.storageKey;
   let mimeType = file.mimeType;

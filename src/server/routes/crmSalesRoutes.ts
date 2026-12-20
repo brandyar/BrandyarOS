@@ -65,7 +65,7 @@ import type {
   PartySource,
 } from '../../types/os.ts';
 import { getClientIp, getOriginUrl } from './shared.ts';
-import { isModuleAllowedInEdition } from '../edition.ts';
+import { CLOUD_ONLY_MODULES, isModuleAllowedInEdition } from '../edition.ts';
 
 const createInviteSchema = z.object({
   email: z.string().trim().email().max(180),
@@ -1192,10 +1192,14 @@ export function registerCrmSalesRoutes(app: express.Express) {
         res.status(400).json({ error: 'Invalid module identifier.' });
         return;
       }
-      if (!isModuleAllowedInEdition(parsed.data.moduleId as ModuleId)) {
+      const targetModuleId = parsed.data.moduleId as ModuleId;
+      if (!isModuleAllowedInEdition(targetModuleId)) {
+        const isCloudOnly = CLOUD_ONLY_MODULES.includes(targetModuleId);
         res.status(403).json({
-          error:
-            'This module requires Brandyar Cloud / Pro edition and is unavailable in Desktop offline mode.',
+          code: isCloudOnly ? 'CLOUD_ONLY_MODULE' : 'PRO_LAN_LICENSE_REQUIRED',
+          error: isCloudOnly
+            ? 'This module requires Brandyar Pro Cloud or Enterprise edition and is unavailable in Desktop offline mode.'
+            : 'This module requires an active Pro (Offline) license (base 10 seats, up to 25) or Cloud. Free Solo includes CRM, Sales, Inventory, and Finance.',
         });
         return;
       }

@@ -3,6 +3,7 @@ import {
   AlertCircle,
   Check,
   CheckCircle2,
+  ChevronDown,
   Cloud,
   CreditCard,
   Crown,
@@ -19,10 +20,12 @@ import {
 import {
   apiCreateBillingPortalSession,
   apiGetBillingCatalog,
+  apiGetUserDesktopLicenses,
   apiInitiateSubscriptionCheckout,
   type BillingCurrency,
   type BillingCycle,
   type CheckoutMode,
+  type IssuedDesktopLicenseItem,
   type PlatformPaymentProvider,
   type SubscriptionPlanItem,
   type UserBillingCatalog,
@@ -150,7 +153,8 @@ interface BillingPlansPanelProps {
   onChooseDesktopFree?: () => void;
 }
 
-const TEAM_PRESETS = [3, 5, 10, 20, 50] as const;
+const PRO_ENTERPRISE_PRESETS = [10, 15, 20, 25] as const;
+const CLOUD_ENTERPRISE_PRESETS = [10, 20, 35, 50, 100] as const;
 
 export function BillingPlansPanel({
   hideSummaryBanner = false,
@@ -175,11 +179,14 @@ export function BillingPlansPanel({
   const [notice, setNotice] = useState<string | null>(null);
 
   const [cycle, setCycle] = useState<BillingCycle>('monthly');
+  const [enterpriseMode, setEnterpriseMode] = useState<'pro_lan' | 'cloud'>('cloud');
   const [currency, setCurrency] = useState<BillingCurrency>(defaultCurrency);
-  const [selectedSeats, setSelectedSeats] = useState<number>(3);
+  const [selectedSeats, setSelectedSeats] = useState<number>(10);
   const [seatsInitialized, setSeatsInitialized] = useState(false);
   const [checkoutKey, setCheckoutKey] = useState<string | null>(null);
   const [portalBusy, setPortalBusy] = useState(false);
+  const [desktopLicenses, setDesktopLicenses] = useState<IssuedDesktopLicenseItem[]>([]);
+  const [copiedLicenseId, setCopiedLicenseId] = useState<string | null>(null);
 
   useEffect(() => {
     if (isFa) {
@@ -200,13 +207,16 @@ export function BillingPlansPanel({
     setLoading(true);
     setError(null);
     try {
-      const data = await apiGetBillingCatalog(authToken);
+      const [data, licRes] = await Promise.all([
+        apiGetBillingCatalog(authToken),
+        apiGetUserDesktopLicenses(authToken).catch(() => ({ licenses: [] as IssuedDesktopLicenseItem[] })),
+      ]);
       setCatalog(data);
+      setDesktopLicenses(licRes.licenses ?? []);
       if (!seatsInitialized) {
-        const activeCount = Math.max(1, data.seatUsage?.activeMembers ?? 1);
-        const purchased = Math.max(activeCount, data.seatUsage?.purchasedSeats ?? 3);
-        // Default selector to current purchased seats (or at least 3)
-        setSelectedSeats(Math.max(3, purchased));
+        const activeCount = Math.max(10, data.seatUsage?.activeMembers ?? 1);
+        const purchased = Math.max(activeCount, data.seatUsage?.purchasedSeats ?? 10);
+        setSelectedSeats(Math.max(10, purchased));
         setSeatsInitialized(true);
       }
       if (data.subscription) {
@@ -249,20 +259,54 @@ export function BillingPlansPanel({
     seatUsage?.purchasedSeats ?? catalog?.subscription?.maxSeats ?? user?.subscription?.maxSeats ?? 3,
   );
 
-  const highestPlanSeats = useMemo(() => {
-    const maxFound = (catalog?.plans ?? []).reduce(
-      (acc, p) => Math.max(acc, p.maxSeats || 0),
-      50,
-    );
-    return Math.min(500, Math.max(50, maxFound));
-  }, [catalog?.plans]);
+  const freePlan = useMemo(
+    () => (catalog?.plans ?? []).find((p) => p.code === 'free' || p.tier === 'free') ?? null,
+    [catalog?.plans],
+  );
+  const proOfflinePlan = useMemo(
+    () => (catalog?.plans ?? []).find((p) => p.code === 'pro_lan') ?? null,
+    [catalog?.plans],
+  );
+  const cloudPlan = useMemo(
+    () =>
+      (catalog?.plans ?? []).find(
+        (p) => p.code === 'pro' || (p.tier === 'pro' && p.allowsDesktopOnline),
+      ) ?? null,
+    [catalog?.plans],
+  );
 
-  const sliderMax = Math.min(100, highestPlanSeats);
-  const minSelectableSeats = Math.max(1, activeMembers);
+  // Strictly 3 side-by-side cards: Start, Pro (LAN), Cloud
+  const coreThreePlans = useMemo(
+    () => [freePlan, proOfflinePlan, cloudPlan].filter((p): p is SubscriptionPlanItem => Boolean(p)),
+    [freePlan, proOfflinePlan, cloudPlan],
+  );
+
+  const enterpriseTargetPlan =
+    enterpriseMode === 'pro_lan' ? proOfflinePlan ?? cloudPlan : cloudPlan ?? proOfflinePlan;
+
+  const enterpriseMinSeats = useMemo(() => {
+    const base = Math.max(10, enterpriseTargetPlan?.includedSeats ?? 10);
+    return Math.max(base, activeMembers);
+  }, [activeMembers, enterpriseTargetPlan?.includedSeats]);
+
+  const enterpriseMaxSeats = useMemo(() => {
+    if (enterpriseMode === 'pro_lan') {
+      return Math.min(25, Math.max(10, enterpriseTargetPlan?.maxSeats ?? 25));
+    }
+    return Math.min(500, Math.max(50, enterpriseTargetPlan?.maxSeats ?? 500));
+  }, [enterpriseMode, enterpriseTargetPlan?.maxSeats]);
+
+  const effectiveEnterpriseMin = Math.min(enterpriseMinSeats, enterpriseMaxSeats);
+  const enterpriseSliderMax = enterpriseMode === 'pro_lan' ? enterpriseMaxSeats : Math.min(100, enterpriseMaxSeats);
+
+  const effectiveSelectedSeats = Math.max(
+    effectiveEnterpriseMin,
+    Math.min(enterpriseMaxSeats, selectedSeats),
+  );
 
   const clampSeatInput = (val: number) => {
-    if (!Number.isFinite(val)) return minSelectableSeats;
-    return Math.max(minSelectableSeats, Math.min(highestPlanSeats, Math.floor(val)));
+    if (!Number.isFinite(val)) return effectiveEnterpriseMin;
+    return Math.max(effectiveEnterpriseMin, Math.min(enterpriseMaxSeats, Math.floor(val)));
   };
 
   const handleCheckout = async (
@@ -277,10 +321,18 @@ export function BillingPlansPanel({
     setCheckoutKey(key);
     setError(null);
     setNotice(null);
+    const effectivePlanCycle: BillingCycle =
+      plan.tier !== 'free' &&
+      plan.priceMonthlyIrt === 0 &&
+      plan.priceAnnualIrt > 0 &&
+      plan.priceMonthlyUsdCents === 0 &&
+      plan.priceAnnualUsdCents > 0
+        ? 'annual'
+        : cycle;
     try {
       const res = await apiInitiateSubscriptionCheckout(authToken, {
         planId: plan.id,
-        billingCycle: cycle,
+        billingCycle: effectivePlanCycle,
         provider,
         currency: effectiveCurrency,
         seatCount: targetSeats,
@@ -364,7 +416,7 @@ export function BillingPlansPanel({
   const planTierLabel = (tier?: string) => {
     if (tier === 'enterprise') return isFa ? 'سازمانی (Enterprise)' : 'Enterprise';
     if (tier === 'pro') return isFa ? 'پرو (Pro)' : 'Pro';
-    return isFa ? 'رایگان (Free)' : 'Free';
+    return isFa ? 'شروع (Start)' : 'Start';
   };
 
   const statusText = (status?: string) => {
@@ -460,8 +512,8 @@ export function BillingPlansPanel({
                       ? 'تمامی ماژول‌های ابری، فروشگاه آنلاین و دسترسی دسکتاپ/وب فعال هستند. با تغییر تعداد صندلی‌ها، ظرفیت تیم شما بلافاصله به‌روزرسانی می‌شود.'
                       : 'Cloud modules, online storefront, and Desktop/Web access are active. Adjust seat capacity anytime as your team grows.'
                     : isFa
-                      ? 'نسخه رایگان دسکتاپ تا ۳ کاربر آفلاین/شبکه داخلی رایگان است. برای دسترسی ابری، وب‌سایت و تیم‌های بزرگ‌تر، تعداد نفرات تیم را پایین انتخاب کنید.'
-                      : 'Offline Desktop is free for up to 3 local LAN users. Choose your team size below to unlock Cloud access, Storefront, and scalable seats.'}
+                      ? 'نسخه شروع رایگان است. برای کار تیمی روی شبکه داخلی دفتر (پرو) یا دسترسی ابری و فروشگاه اینترنتی (کلود)، پلن مناسب را انتخاب کنید.'
+                      : 'Start is free forever on one computer. Choose Pro (LAN) or Cloud below, or scale above 10 seats in the Enterprise calculator.'}
                 </p>
                 {currentSub?.expiresAt && (
                   <div className="text-[12px] text-[#424245] mt-1.5 tabular-nums">
@@ -558,179 +610,68 @@ export function BillingPlansPanel({
         </div>
       )}
 
-      {/* Interactive Team-Size Calculator & Billing Cycle Controls */}
-      <div className="bg-white border border-[#d2d2d7]/70 rounded-[20px] p-5 sm:p-6 space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          {/* Team Size Counter */}
-          <div className="space-y-1">
-            <div className="text-[14px] font-semibold text-[#1d1d1f]">
-              {isFa ? 'تعداد اعضای تیم شما چقدر است؟' : 'How many active team members?'}
-            </div>
-            <p className="text-[12px] text-[#6e6e73]">
-              {isFa
-                ? 'قیمت هر پلن به‌صورت زنده و شفاف بر اساس تعداد کاربران فعال محاسبه می‌شود.'
-                : 'Plan totals update live and transparently based on your active team size.'}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Stepper + Numeric Input */}
-            <div className="inline-flex items-center bg-[#f5f5f7] border border-[#d2d2d7] rounded-full p-1">
-              <button
-                type="button"
-                aria-label={isFa ? 'کاهش تعداد کاربر' : 'Decrease seats'}
-                disabled={selectedSeats <= minSelectableSeats}
-                onClick={() => setSelectedSeats((s) => clampSeatInput(s - 1))}
-                className="w-8 h-8 rounded-full flex items-center justify-center text-[#1d1d1f] hover:bg-white disabled:opacity-35 transition-colors"
-              >
-                <Minus className="w-3.5 h-3.5" />
-              </button>
-              <div className="flex items-center gap-1 px-2">
-                <input
-                  type="number"
-                  min={minSelectableSeats}
-                  max={highestPlanSeats}
-                  dir="ltr"
-                  value={selectedSeats}
-                  onChange={(e) => {
-                    const n = Number.parseInt(e.target.value, 10);
-                    if (Number.isFinite(n)) setSelectedSeats(clampSeatInput(n));
-                  }}
-                  className="w-12 text-center text-[15px] font-bold text-[#1d1d1f] bg-transparent focus:outline-none tabular-nums"
-                />
-                <span className="text-[12px] text-[#6e6e73] whitespace-nowrap">
-                  {isFa ? 'کاربر' : 'seats'}
-                </span>
-              </div>
-              <button
-                type="button"
-                aria-label={isFa ? 'افزایش تعداد کاربر' : 'Increase seats'}
-                disabled={selectedSeats >= highestPlanSeats}
-                onClick={() => setSelectedSeats((s) => clampSeatInput(s + 1))}
-                className="w-8 h-8 rounded-full flex items-center justify-center text-[#1d1d1f] hover:bg-white disabled:opacity-35 transition-colors"
-              >
-                <Plus className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            {/* Quick Presets */}
-            <div className="inline-flex items-center gap-1 p-1 bg-[#f5f5f7] rounded-full">
-              {TEAM_PRESETS.filter((n) => n >= minSelectableSeats && n <= highestPlanSeats).map(
-                (preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setSelectedSeats(preset)}
-                    className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-colors tabular-nums whitespace-nowrap ${
-                      selectedSeats === preset
-                        ? 'bg-white text-[#1d1d1f] shadow-sm'
-                        : 'text-[#6e6e73] hover:text-[#1d1d1f]'
-                    }`}
-                  >
-                    {isFa ? `${preset.toLocaleString('fa-IR')} نفر` : `${preset}`}
-                  </button>
-                ),
-              )}
-            </div>
-          </div>
+      {/* Large Centered Monthly / Annual Billing Toggle + Subtle Currency Bar */}
+      <div className="flex flex-col items-center gap-3.5 pt-2 pb-1">
+        <div
+          role="tablist"
+          aria-label={isFa ? 'انتخاب دوره پرداخت' : 'Select billing cycle'}
+          className="inline-flex items-center p-1.5 bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full shadow-xs"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={cycle === 'monthly'}
+            onClick={() => setCycle('monthly')}
+            className={`px-8 sm:px-10 py-3 sm:py-3.5 text-[15px] sm:text-[16px] font-semibold rounded-full transition-all whitespace-nowrap ${
+              cycle === 'monthly'
+                ? 'bg-white text-[#1d1d1f] shadow-sm'
+                : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+            }`}
+          >
+            {isFa ? 'ماهانه' : 'Monthly'}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={cycle === 'annual'}
+            onClick={() => setCycle('annual')}
+            className={`px-8 sm:px-10 py-3 sm:py-3.5 text-[15px] sm:text-[16px] font-semibold rounded-full transition-all whitespace-nowrap ${
+              cycle === 'annual'
+                ? 'bg-[#1d1d1f] text-white shadow-sm'
+                : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+            }`}
+          >
+            {isFa ? 'سالانه' : 'Annual'}
+          </button>
         </div>
 
-        {/* Smooth Range Slider */}
-        <div className="space-y-1.5">
-          <input
-            type="range"
-            min={minSelectableSeats}
-            max={sliderMax}
-            value={Math.min(sliderMax, selectedSeats)}
-            onChange={(e) => setSelectedSeats(clampSeatInput(Number(e.target.value)))}
-            aria-label={isFa ? 'انتخاب تعداد کاربران' : 'Select team seat count'}
-            className="w-full h-1.5 bg-[#e5e5ea] rounded-full appearance-none cursor-pointer accent-[#0071e3]"
-          />
-          <div className="flex items-center justify-between text-[11px] text-[#86868b] tabular-nums">
-            <span>
-              {isFa
-                ? `حداقل ${minSelectableSeats} کاربر (اعضای فعال فعلی)`
-                : `Min ${minSelectableSeats} (current active members)`}
-            </span>
-            <span>
-              {isFa
-                ? `برای تیم‌های بالای ${sliderMax} نفر عدد را مستقیماً وارد کنید`
-                : `Type directly for teams above ${sliderMax} seats`}
+        {isFa ? (
+          <div className="flex items-center gap-1.5 text-[12px] text-[#6e6e73]">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#0071e3] shrink-0" />
+            <span>پرداخت ریالی با کارت‌های شتاب از طریق درگاه زیبال (تومان)</span>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-center gap-3 text-[12px] text-[#6e6e73]">
+            <div className="relative inline-flex items-center">
+              <select
+                aria-label="Select currency"
+                value={effectiveCurrency}
+                onChange={(e) => setCurrency(e.target.value as BillingCurrency)}
+                className="appearance-none bg-[#f5f5f7] border border-[#d2d2d7]/80 hover:border-[#86868b] rounded-full ps-3.5 pe-8 py-1.5 text-[12px] font-medium text-[#1d1d1f] focus:outline-none focus:ring-2 focus:ring-[#0071e3]/25 cursor-pointer transition-colors"
+              >
+                <option value="USD">USD ($)</option>
+                <option value="EUR">EUR (€)</option>
+                <option value="GBP">GBP (£)</option>
+                <option value="AED">AED</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-[#6e6e73] pointer-events-none absolute end-2.5" />
+            </div>
+            <span className="inline-flex items-center gap-1.5 text-[11.5px]">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#0071e3] shrink-0" />
+              Stripe Tax VAT/GST &amp; PDF invoices
             </span>
           </div>
-        </div>
-
-        {/* Market / Currency & Cycle Row */}
-        <div className="pt-4 border-t border-[#f5f5f7] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            {isFa ? (
-              <div className="flex items-center gap-2 text-[12.5px] text-[#424245]">
-                <ShieldCheck className="w-4 h-4 text-[#0071e3] shrink-0" />
-                <span>پرداخت ریالی با کارت‌های شتاب از طریق درگاه زیبال (تومان)</span>
-              </div>
-            ) : (
-              <div className="space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[12px] font-medium text-[#6e6e73]">Currency:</span>
-                  <div className="inline-flex flex-wrap p-1 bg-[#f5f5f7] rounded-full">
-                    {(
-                      [
-                        ['USD', 'USD'],
-                        ['EUR', 'EUR'],
-                        ['GBP', 'GBP'],
-                        ['AED', 'AED'],
-                      ] as const
-                    ).map(([cur, label]) => (
-                      <button
-                        key={cur}
-                        type="button"
-                        onClick={() => setCurrency(cur)}
-                        className={`px-3.5 py-1.5 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
-                          effectiveCurrency === cur
-                            ? 'bg-white text-[#1d1d1f] shadow-sm'
-                            : 'text-[#6e6e73] hover:text-[#1d1d1f]'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 text-[11.5px] text-[#6e6e73]">
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#0071e3] shrink-0" />
-                  <span>
-                    Stripe Checkout supports automatic VAT/GST calculation (Stripe Tax), Tax ID collection, and downloadable PDF invoices.
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="inline-flex p-1 bg-[#f5f5f7] rounded-full self-start">
-            <button
-              type="button"
-              onClick={() => setCycle('monthly')}
-              className={`px-4 py-1.5 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
-                cycle === 'monthly'
-                  ? 'bg-white text-[#1d1d1f] shadow-sm'
-                  : 'text-[#6e6e73] hover:text-[#1d1d1f]'
-              }`}
-            >
-              {isFa ? 'ماهانه' : 'Monthly'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setCycle('annual')}
-              className={`px-4 py-1.5 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
-                cycle === 'annual'
-                  ? 'bg-[#1d1d1f] text-white shadow-sm'
-                  : 'text-[#6e6e73] hover:text-[#1d1d1f]'
-              }`}
-            >
-              {isFa ? 'سالانه · ۲۰٪ تخفیف' : 'Annual · Save 20%'}
-            </button>
-          </div>
-        </div>
+        )}
       </div>
 
       {error && (
@@ -747,81 +688,400 @@ export function BillingPlansPanel({
         </div>
       )}
 
-      {/* Plans Grid */}
+      {/* 3 Core Plans Side-by-Side: Free · Pro (Offline, 10 seats) · Cloud (10 seats) */}
       {loading && !catalog ? (
         <div className="py-16 flex items-center justify-center text-[#6e6e73]">
           <Loader2 className="w-6 h-6 animate-spin text-[#0071e3]" />
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {(catalog?.plans ?? []).map((plan) => {
-            const calc = computeClientSeatPricing(
-              plan,
-              selectedSeats,
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
+            {coreThreePlans.map((plan) => {
+              const isProOffline = plan.code === 'pro_lan';
+              const isFree = plan.tier === 'free' || plan.code === 'free';
+              const baseSeats = isFree ? 1 : Math.max(10, plan.includedSeats || 10);
+              const calc = computeClientSeatPricing(
+                plan,
+                baseSeats,
+                effectiveCurrency,
+                cycle,
+                catalog?.billingFxRates,
+              );
+              const monthlyEquivCalc = computeClientSeatPricing(
+                plan,
+                baseSeats,
+                effectiveCurrency,
+                'monthly',
+                catalog?.billingFxRates,
+              );
+              const isCurrentTier =
+                !isProOffline && currentSub?.plan === plan.tier;
+              const features = isFa ? plan.featuresFa : plan.featuresEn;
+              const kicker = isFa ? plan.badgeFa : plan.badgeEn;
+
+              const monthlyEquivalentTotal =
+                cycle === 'annual' ? Math.round(calc.totalMinor / 12) : calc.totalMinor;
+              const perSeatMonthly =
+                calc.effectiveSeats > 0
+                  ? Math.round(monthlyEquivalentTotal / calc.effectiveSeats)
+                  : 0;
+              const annualSavingsPct =
+                !isFree &&
+                cycle === 'annual' &&
+                monthlyEquivCalc.totalMinor > 0 &&
+                calc.totalMinor < monthlyEquivCalc.totalMinor * 12
+                  ? Math.round(
+                      ((monthlyEquivCalc.totalMinor * 12 - calc.totalMinor) /
+                        (monthlyEquivCalc.totalMinor * 12)) *
+                        100,
+                    )
+                  : 0;
+
+              return (
+                <div
+                  key={plan.id}
+                  className={`rounded-[22px] p-6 flex flex-col justify-between transition-colors ${
+                    plan.isFeatured
+                      ? 'bg-[#1d1d1f] text-white border border-[#1d1d1f]'
+                      : 'bg-white text-[#1d1d1f] border border-[#d2d2d7]/70'
+                  }`}
+                >
+                  <div className="space-y-4">
+                    <div>
+                      {kicker && (
+                        <div
+                          className={`text-[11.5px] font-medium mb-1 ${
+                            plan.isFeatured ? 'text-[#2997ff]' : 'text-[#0071e3]'
+                          }`}
+                        >
+                          {kicker}
+                        </div>
+                      )}
+                      <h4 className="font-display text-[20px] font-semibold tracking-tight">
+                        {isFa ? plan.nameFa : plan.nameEn}
+                      </h4>
+                      <p
+                        className={`text-[12.5px] mt-1 leading-relaxed ${
+                          plan.isFeatured ? 'text-[#a1a1a6]' : 'text-[#6e6e73]'
+                        }`}
+                      >
+                        {isFa ? plan.descriptionFa : plan.descriptionEn}
+                      </p>
+                    </div>
+
+                    {/* Base Price Block */}
+                    <div className="pt-3 pb-4 border-y border-current/10 space-y-1.5">
+                      <div className="flex items-baseline gap-1.5 flex-wrap">
+                        <span className="font-display text-[32px] font-bold tracking-tight tabular-nums">
+                          {formatPlanPrice(calc.totalMinor, effectiveCurrency, isFa)}
+                        </span>
+                        {!isFree && (
+                          <span
+                            className={`text-[13px] ${
+                              plan.isFeatured ? 'text-[#a1a1a6]' : 'text-[#6e6e73]'
+                            }`}
+                          >
+                            {cycle === 'annual'
+                              ? isFa
+                                ? '/ سال'
+                                : '/ year'
+                              : isFa
+                                ? '/ ماه'
+                                : '/ mo'}
+                          </span>
+                        )}
+                      </div>
+
+                      {isFree ? (
+                        <div
+                          className={`text-[12px] ${
+                            plan.isFeatured ? 'text-[#a1a1a6]' : 'text-[#6e6e73]'
+                          }`}
+                        >
+                          {isFa
+                            ? 'رایگان همیشگی · بدون نیاز به کارت بانکی'
+                            : 'Free forever · No credit card required'}
+                        </div>
+                      ) : (
+                        <div className="space-y-1">
+                          <div
+                            className={`text-[12px] leading-snug tabular-nums ${
+                              plan.isFeatured ? 'text-[#d2d2d7]' : 'text-[#424245]'
+                            }`}
+                          >
+                            {isFa
+                              ? `شامل ${calc.includedSeats} کاربر پایه · هر کاربر اضافه ${formatPlanPrice(calc.extraSeatUnitMinor, effectiveCurrency, true)}`
+                              : `Includes ${calc.includedSeats} seats · +${formatPlanPrice(calc.extraSeatUnitMinor, effectiveCurrency, false)} per extra seat`}
+                          </div>
+                          <div
+                            className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] tabular-nums ${
+                              plan.isFeatured ? 'text-[#a1a1a6]' : 'text-[#6e6e73]'
+                            }`}
+                          >
+                            <span>
+                              {isFa
+                                ? `معادل ${formatPlanPrice(perSeatMonthly, effectiveCurrency, true)} / کاربر / ماه`
+                                : `≈ ${formatPlanPrice(perSeatMonthly, effectiveCurrency, false)} / seat / mo`}
+                            </span>
+                            {annualSavingsPct > 0 && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span
+                                  className={
+                                    plan.isFeatured
+                                      ? 'text-emerald-400 font-medium'
+                                      : 'text-emerald-700 font-medium'
+                                  }
+                                >
+                                  {isFa ? '۲ ماه رایگان' : '2 months free'}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Key Specs */}
+                    <div
+                      className={`space-y-2 text-[12px] ${
+                        plan.isFeatured ? 'text-[#d2d2d7]' : 'text-[#424245]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <Users className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                        <span>
+                          {isFree
+                            ? isFa
+                              ? '۱ کاربر فعال (بدون اشتراک شبکه داخلی)'
+                              : '1 active user (no LAN sharing)'
+                            : isProOffline
+                              ? isFa
+                                ? `۱۰ کاربر پایه · قابل افزایش تا ${plan.maxSeats} کاربر`
+                                : `10 seats included · up to ${plan.maxSeats} seats`
+                              : isFa
+                                ? '۱۰ کاربر پایه · قابل افزایش تا ۵۰۰ کاربر'
+                                : '10 seats included · scales up to 500 seats'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {plan.allowsDesktopOnline ? (
+                          <Cloud className="w-3.5 h-3.5 shrink-0 text-[#2997ff]" />
+                        ) : (
+                          <HardDrive className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                        )}
+                        <span>
+                          {plan.allowsDesktopOnline
+                            ? isFa
+                              ? 'ذخیره‌سازی آنلاین کلود + دسکتاپ محلی اختیاری'
+                              : 'Cloud Online + optional local Desktop'
+                            : isProOffline
+                              ? isFa
+                                ? 'شبکه داخلی دفتر (Local LAN) · لایسنس امضاشده'
+                                : 'Local Office LAN · signed license key'
+                              : isFa
+                                ? 'ذخیره‌سازی محلی روی کامپیوتر شما'
+                                : 'Local storage on your computer'}
+                        </span>
+                      </div>
+                      {plan.allowsStorefront && (
+                        <div className="flex items-center gap-2">
+                          <Globe className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                          <span>
+                            {isFa
+                              ? 'وب‌سایت، فروشگاه اینترنتی و پورتال مشتری'
+                              : 'Website, Storefront & Customer Portal'}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Feature Bullets */}
+                    {features.length > 0 && (
+                      <ul className="space-y-2 pt-1">
+                        {features.map((feat, idx) => (
+                          <li
+                            key={idx}
+                            className="flex items-start gap-2 text-[12.5px] leading-snug"
+                          >
+                            <Check
+                              className={`w-4 h-4 shrink-0 mt-0.5 ${
+                                plan.isFeatured ? 'text-emerald-400' : 'text-emerald-600'
+                              }`}
+                            />
+                            <span>{feat}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  {/* Card CTA */}
+                  <div className="pt-6 space-y-2">
+                    {isFree ? (
+                      onChooseDesktopFree ? (
+                        <button
+                          type="button"
+                          onClick={onChooseDesktopFree}
+                          className="w-full py-2.5 px-4 rounded-full text-[13px] font-medium transition-colors bg-[#f5f5f7] text-[#1d1d1f] border border-[#d2d2d7] hover:border-[#86868b]"
+                        >
+                          {isFa
+                            ? 'دریافت نسخه رایگان دسکتاپ'
+                            : 'Get Free Desktop Edition'}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isCurrentTier || checkoutKey !== null}
+                          onClick={() =>
+                            void handleCheckout(
+                              plan,
+                              isFa ? 'zibal' : 'stripe',
+                              'plan',
+                              1,
+                            )
+                          }
+                          className="w-full py-2.5 px-4 rounded-full text-[13px] font-medium transition-colors disabled:opacity-50 bg-[#f5f5f7] text-[#1d1d1f] border border-[#d2d2d7] hover:border-[#86868b]"
+                        >
+                          {isCurrentTier
+                            ? isFa
+                              ? 'طرح فعلی (شروع)'
+                              : 'Current Plan (Start)'
+                            : isFa
+                              ? 'انتخاب طرح شروع'
+                              : 'Switch to Start'}
+                        </button>
+                      )
+                    ) : activeGatewaysForCurrency.length === 0 ? (
+                      <div
+                        className={`p-3 rounded-[12px] text-[12px] text-center ${
+                          plan.isFeatured
+                            ? 'bg-white/10 text-[#d2d2d7]'
+                            : 'bg-[#f5f5f7] text-[#6e6e73]'
+                        }`}
+                      >
+                        {isFa
+                          ? 'درگاه پرداختی برای این ارز در پنل پلتفرم فعال نشده است.'
+                          : 'No payment gateway is enabled for this currency yet.'}
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {activeGatewaysForCurrency.map((gw) => {
+                          const busy = checkoutKey === `${plan.id}:${gw.provider}:plan`;
+                          const isActivePaidCurrent =
+                            isCurrentTier &&
+                            currentSub?.status === 'active' &&
+                            !currentSub?.isExpired;
+                          return (
+                            <button
+                              key={gw.provider}
+                              type="button"
+                              disabled={checkoutKey !== null}
+                              onClick={() =>
+                                void handleCheckout(
+                                  plan,
+                                  gw.provider,
+                                  'plan',
+                                  calc.effectiveSeats,
+                                )
+                              }
+                              className={`w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-full text-[12.5px] font-medium transition-colors disabled:opacity-60 tabular-nums ${
+                                plan.isFeatured
+                                  ? 'bg-[#0071e3] text-white hover:bg-[#0077ed]'
+                                  : 'bg-[#1d1d1f] text-white hover:bg-[#333336]'
+                              }`}
+                            >
+                              {busy ? (
+                                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                              ) : (
+                                <ShieldCheck className="w-4 h-4 shrink-0" />
+                              )}
+                              <span className="truncate">
+                                {isActivePaidCurrent
+                                  ? isFa
+                                    ? `تمدید ${calc.effectiveSeats} کاربر · ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, true)}`
+                                    : `Renew (${calc.effectiveSeats} seats) · ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, false)}`
+                                  : isFa
+                                    ? `شروع با ${calc.effectiveSeats} کاربر · ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, true)}`
+                                    : `Start (${calc.effectiveSeats} seats) · ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, false)}`}
+                              </span>
+                              {gw.sandbox && (
+                                <span className="text-[10px] opacity-80 shrink-0">
+                                  ({isFa ? 'تست' : 'Test'})
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Combined Horizontal Enterprise Card: 10+ Seat Live Calculator + Custom Self-Hosted */}
+          {enterpriseTargetPlan && (() => {
+            const entCalc = computeClientSeatPricing(
+              enterpriseTargetPlan,
+              effectiveSelectedSeats,
               effectiveCurrency,
               cycle,
               catalog?.billingFxRates,
             );
-            const monthlyEquivCalc = computeClientSeatPricing(
-              plan,
-              selectedSeats,
+            const entMonthlyEquiv = computeClientSeatPricing(
+              enterpriseTargetPlan,
+              effectiveSelectedSeats,
               effectiveCurrency,
               'monthly',
               catalog?.billingFxRates,
             );
-            const isFree = calc.totalMinor <= 0 && plan.tier === 'free';
-            const exceedsPlanCap = selectedSeats > plan.maxSeats;
-            const isCurrentTier = currentSub?.plan === plan.tier;
-            const features = isFa ? plan.featuresFa : plan.featuresEn;
-            const kicker = isFa ? plan.badgeFa : plan.badgeEn;
-
-            // Effective monthly price per user for easy comparison
-            const monthlyEquivalentTotal =
-              cycle === 'annual' ? Math.round(calc.totalMinor / 12) : calc.totalMinor;
-            const perSeatMonthly =
-              calc.effectiveSeats > 0
-                ? Math.round(monthlyEquivalentTotal / calc.effectiveSeats)
-                : 0;
-
-            const annualSavingsPct =
-              cycle === 'annual' &&
-              monthlyEquivCalc.totalMinor > 0 &&
-              calc.totalMinor < monthlyEquivCalc.totalMinor * 12
+            const entPerSeatMonthly =
+              entCalc.effectiveSeats > 0
                 ? Math.round(
-                    ((monthlyEquivCalc.totalMinor * 12 - calc.totalMinor) /
-                      (monthlyEquivCalc.totalMinor * 12)) *
+                    (cycle === 'annual' ? entCalc.totalMinor / 12 : entCalc.totalMinor) /
+                      entCalc.effectiveSeats,
+                  )
+                : 0;
+            const entAnnualSavingsPct =
+              cycle === 'annual' &&
+              entMonthlyEquiv.totalMinor > 0 &&
+              entCalc.totalMinor < entMonthlyEquiv.totalMinor * 12
+                ? Math.round(
+                    ((entMonthlyEquiv.totalMinor * 12 - entCalc.totalMinor) /
+                      (entMonthlyEquiv.totalMinor * 12)) *
                       100,
                   )
                 : 0;
 
-            // Check if mid-cycle prorated seat top-up applies to this plan
-            const canProrateSeats =
-              !isFree &&
-              isCurrentTier &&
+            const isEntCurrentTier =
+              enterpriseMode === 'cloud' && currentSub?.plan === enterpriseTargetPlan.tier;
+            const canEntProrate =
+              isEntCurrentTier &&
               isActivePaidSub &&
-              !exceedsPlanCap &&
-              calc.effectiveSeats > purchasedSeats &&
+              entCalc.effectiveSeats > purchasedSeats &&
               Boolean(seatUsage?.remainingDays);
 
-            let proratedMinor = 0;
-            let proratedDays = 0;
-            let addedSeatDelta = 0;
-            if (canProrateSeats && seatUsage?.remainingDays) {
+            let entProratedMinor = 0;
+            let entProratedDays = 0;
+            let entAddedSeats = 0;
+            if (canEntProrate && seatUsage?.remainingDays) {
               const basisCycle: BillingCycle =
                 seatUsage.currentBillingCycle ??
                 (seatUsage.remainingDays > 35 ? 'annual' : 'monthly');
               const totalCycleDays = basisCycle === 'annual' ? 365 : 30;
-              proratedDays = Math.min(totalCycleDays, seatUsage.remainingDays);
-              addedSeatDelta = calc.effectiveSeats - purchasedSeats;
+              entProratedDays = Math.min(totalCycleDays, seatUsage.remainingDays);
+              entAddedSeats = entCalc.effectiveSeats - purchasedSeats;
               const targetBasis = computeClientSeatPricing(
-                plan,
-                calc.effectiveSeats,
+                enterpriseTargetPlan,
+                entCalc.effectiveSeats,
                 effectiveCurrency,
                 basisCycle,
                 catalog?.billingFxRates,
               );
               const currentBasis = computeClientSeatPricing(
-                plan,
+                enterpriseTargetPlan,
                 purchasedSeats,
                 effectiveCurrency,
                 basisCycle,
@@ -830,58 +1090,187 @@ export function BillingPlansPanel({
               const deltaFull = Math.max(0, targetBasis.totalMinor - currentBasis.totalMinor);
               if (deltaFull > 0) {
                 const minCharge = effectiveCurrency === 'IRT' ? 1_000 : 100;
-                proratedMinor = Math.max(
+                entProratedMinor = Math.max(
                   minCharge,
-                  Math.round((deltaFull * proratedDays) / totalCycleDays),
+                  Math.round((deltaFull * entProratedDays) / totalCycleDays),
                 );
               }
             }
 
-            return (
-              <div
-                key={plan.id}
-                className={`rounded-[22px] p-6 flex flex-col justify-between transition-colors ${
-                  plan.isFeatured
-                    ? 'bg-[#1d1d1f] text-white border border-[#1d1d1f]'
-                    : 'bg-white text-[#1d1d1f] border border-[#d2d2d7]/70'
-                }`}
-              >
-                <div className="space-y-4">
-                  {/* Title & Quiet Kicker */}
-                  <div>
-                    {kicker && (
-                      <div
-                        className={`text-[11.5px] font-medium mb-1 ${
-                          plan.isFeatured ? 'text-[#2997ff]' : 'text-[#0071e3]'
-                        }`}
-                      >
-                        {kicker}
-                      </div>
-                    )}
-                    <h4 className="font-display text-[19px] font-semibold tracking-tight">
-                      {isFa ? plan.nameFa : plan.nameEn}
-                    </h4>
-                    <p
-                      className={`text-[12.5px] mt-1 leading-relaxed ${
-                        plan.isFeatured ? 'text-[#a1a1a6]' : 'text-[#6e6e73]'
-                      }`}
-                    >
-                      {isFa ? plan.descriptionFa : plan.descriptionEn}
-                    </p>
-                  </div>
+            const presets =
+              enterpriseMode === 'pro_lan'
+                ? PRO_ENTERPRISE_PRESETS
+                : CLOUD_ENTERPRISE_PRESETS;
 
-                  {/* Dynamic Price Block */}
-                  <div className="pt-3 pb-4 border-y border-current/10 space-y-1.5">
-                    <div className="flex items-baseline gap-1.5 flex-wrap">
-                      <span className="font-display text-[28px] font-bold tracking-tight tabular-nums">
-                        {formatPlanPrice(calc.totalMinor, effectiveCurrency, isFa)}
-                      </span>
-                      {!isFree && (
-                        <span
-                          className={`text-[12.5px] ${
-                            plan.isFeatured ? 'text-[#a1a1a6]' : 'text-[#6e6e73]'
+            return (
+              <div className="bg-white border border-[#d2d2d7]/70 rounded-[22px] p-6 sm:p-7 space-y-6">
+                {/* Horizontal Enterprise Pricing Row */}
+                <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_1fr] gap-6 items-start">
+                  {/* Left: Calculator Controls */}
+                  <div className="space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <div className="text-[11.5px] font-medium text-[#0071e3] mb-1">
+                          {isFa
+                            ? 'سازمانی (Enterprise · ۱۰ کاربر به بالا)'
+                            : 'Enterprise (10+ Active Seats)'}
+                        </div>
+                        <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f] tracking-tight">
+                          {isFa
+                            ? 'تعداد اعضای فعال تیم شما چقدر است؟'
+                            : 'How many active team members?'}
+                        </h3>
+                      </div>
+
+                      {/* Mini Edition Selector (Pro LAN vs Cloud) */}
+                      <div className="inline-flex p-1 bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full self-start shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEnterpriseMode('pro_lan');
+                            setSelectedSeats((s) => Math.max(10, Math.min(25, s)));
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
+                            enterpriseMode === 'pro_lan'
+                              ? 'bg-[#1d1d1f] text-white shadow-xs'
+                              : 'text-[#6e6e73] hover:text-[#1d1d1f]'
                           }`}
                         >
+                          <HardDrive className="w-3.5 h-3.5" />
+                          <span>{isFa ? 'پرو (LAN)' : 'Pro (LAN)'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEnterpriseMode('cloud');
+                            setSelectedSeats((s) => Math.max(10, s));
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
+                            enterpriseMode === 'cloud'
+                              ? 'bg-[#1d1d1f] text-white shadow-xs'
+                              : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                          }`}
+                        >
+                          <Cloud className="w-3.5 h-3.5" />
+                          <span>{isFa ? 'کلود' : 'Cloud'}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Stepper + Quick Presets */}
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="inline-flex items-center bg-[#f5f5f7] border border-[#d2d2d7] rounded-full p-1">
+                        <button
+                          type="button"
+                          aria-label={isFa ? 'کاهش تعداد کاربر' : 'Decrease seats'}
+                          disabled={effectiveSelectedSeats <= effectiveEnterpriseMin}
+                          onClick={() => setSelectedSeats((s) => clampSeatInput(s - 1))}
+                          className="w-8 h-8 rounded-full flex items-center justify-center text-[#1d1d1f] hover:bg-white disabled:opacity-35 transition-colors"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <div className="flex items-center gap-1 px-2">
+                          <input
+                            type="number"
+                            min={effectiveEnterpriseMin}
+                            max={enterpriseMaxSeats}
+                            dir="ltr"
+                            value={effectiveSelectedSeats}
+                            onChange={(e) => {
+                              const n = Number.parseInt(e.target.value, 10);
+                              if (Number.isFinite(n)) setSelectedSeats(clampSeatInput(n));
+                            }}
+                            className="w-12 text-center text-[15px] font-bold text-[#1d1d1f] bg-transparent focus:outline-none tabular-nums"
+                          />
+                          <span className="text-[12px] text-[#6e6e73] whitespace-nowrap">
+                            {isFa ? 'کاربر' : 'seats'}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={isFa ? 'افزایش تعداد کاربر' : 'Increase seats'}
+                          disabled={effectiveSelectedSeats >= enterpriseMaxSeats}
+                          onClick={() => setSelectedSeats((s) => clampSeatInput(s + 1))}
+                          className="w-8 h-8 rounded-full flex items-center justify-center text-[#1d1d1f] hover:bg-white disabled:opacity-35 transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#f5f5f7] rounded-full">
+                        {presets
+                          .filter((n) => n >= effectiveEnterpriseMin && n <= enterpriseMaxSeats)
+                          .map((preset) => (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() => setSelectedSeats(preset)}
+                              className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-colors tabular-nums whitespace-nowrap ${
+                                effectiveSelectedSeats === preset
+                                  ? 'bg-white text-[#1d1d1f] shadow-xs'
+                                  : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                              }`}
+                            >
+                              {isFa ? `${preset.toLocaleString('fa-IR')} نفر` : `${preset}`}
+                            </button>
+                          ))}
+                      </div>
+                    </div>
+
+                    {/* Smooth Range Slider */}
+                    <div className="space-y-1.5">
+                      <input
+                        type="range"
+                        min={effectiveEnterpriseMin}
+                        max={enterpriseSliderMax}
+                        value={Math.min(enterpriseSliderMax, effectiveSelectedSeats)}
+                        onChange={(e) => setSelectedSeats(clampSeatInput(Number(e.target.value)))}
+                        aria-label={isFa ? 'انتخاب تعداد کاربران سازمانی' : 'Select enterprise seat count'}
+                        className="w-full h-1.5 bg-[#e5e5ea] rounded-full appearance-none cursor-pointer accent-[#0071e3]"
+                      />
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#6e6e73] tabular-nums">
+                        <span>
+                          {enterpriseMode === 'pro_lan'
+                            ? isFa
+                              ? 'محدوده بهینه شبکه داخلی دفتر: ۱۰ تا ۲۵ کاربر همزمان'
+                              : 'Recommended local LAN range: 10–25 concurrent seats'
+                            : isFa
+                              ? `حداقل ${effectiveEnterpriseMin} کاربر · برای بالای ${enterpriseSliderMax} نفر عدد را تایپ کنید`
+                              : `Min ${effectiveEnterpriseMin} seats · type directly up to ${enterpriseMaxSeats}`}
+                        </span>
+                        {enterpriseMode === 'pro_lan' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEnterpriseMode('cloud');
+                              setSelectedSeats((s) => Math.max(26, s));
+                            }}
+                            className="text-[#0071e3] font-medium hover:underline"
+                          >
+                            {isFa ? 'بیش از ۲۵ کاربر؟ کلود را ببینید' : 'Need >25 seats? Switch to Cloud'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Right: Live Price Summary + Direct Action */}
+                  <div className="bg-[#f5f5f7] rounded-[18px] p-5 flex flex-col justify-between gap-4 h-full">
+                    <div className="space-y-1.5">
+                      <div className="text-[12px] font-medium text-[#6e6e73]">
+                        {enterpriseMode === 'pro_lan'
+                          ? isFa
+                            ? `جمع برآورد پرو (LAN) · ${entCalc.effectiveSeats} کاربر`
+                            : `Pro (LAN) total · ${entCalc.effectiveSeats} seats`
+                          : isFa
+                            ? `جمع برآورد کلود · ${entCalc.effectiveSeats} کاربر`
+                            : `Cloud total · ${entCalc.effectiveSeats} seats`}
+                      </div>
+                      <div className="flex items-baseline gap-1.5 flex-wrap">
+                        <span className="font-display text-[30px] font-bold tracking-tight text-[#1d1d1f] tabular-nums">
+                          {formatPlanPrice(entCalc.totalMinor, effectiveCurrency, isFa)}
+                        </span>
+                        <span className="text-[13px] text-[#6e6e73]">
                           {cycle === 'annual'
                             ? isFa
                               ? '/ سال'
@@ -890,338 +1279,212 @@ export function BillingPlansPanel({
                               ? '/ ماه'
                               : '/ mo'}
                         </span>
-                      )}
-                    </div>
-
-                    {/* Transparent Formula Breakdown */}
-                    {isFree ? (
-                      <div
-                        className={`text-[12px] tabular-nums ${
-                          plan.isFeatured ? 'text-[#a1a1a6]' : 'text-[#6e6e73]'
-                        }`}
-                      >
-                        {isFa
-                          ? `رایگان برای همیشه · تا ${plan.maxSeats} کاربر آفلاین و شبکه داخلی`
-                          : `Free forever · up to ${plan.maxSeats} offline / LAN seats`}
                       </div>
-                    ) : (
-                      <div className="space-y-1">
-                        <div
-                          className={`text-[12px] leading-snug tabular-nums ${
-                            plan.isFeatured ? 'text-[#d2d2d7]' : 'text-[#424245]'
-                          }`}
-                        >
-                          {calc.isPurePerUser ? (
-                            isFa ? (
-                              `${calc.effectiveSeats} کاربر × ${formatPlanPrice(calc.baseMinor, effectiveCurrency, true)}`
-                            ) : (
-                              `${calc.effectiveSeats} seats × ${formatPlanPrice(calc.baseMinor, effectiveCurrency, false)}`
-                            )
-                          ) : calc.extraSeats > 0 ? (
-                            isFa ? (
-                              `پایه ${calc.includedSeats} کاربر (${formatPlanPrice(calc.baseMinor, effectiveCurrency, true)}) + ${calc.extraSeats} کاربر اضافه × ${formatPlanPrice(calc.extraSeatUnitMinor, effectiveCurrency, true)}`
-                            ) : (
-                              `Base ${calc.includedSeats} seats (${formatPlanPrice(calc.baseMinor, effectiveCurrency, false)}) + ${calc.extraSeats} extra × ${formatPlanPrice(calc.extraSeatUnitMinor, effectiveCurrency, false)}`
-                            )
-                          ) : isFa ? (
-                            `شامل ${calc.includedSeats} کاربر پایه${
-                              calc.extraSeatUnitMinor > 0
-                                ? ` · هر کاربر اضافه ${formatPlanPrice(calc.extraSeatUnitMinor, effectiveCurrency, true)}`
-                                : ''
-                            }`
-                          ) : (
-                            `Includes ${calc.includedSeats} seats${
-                              calc.extraSeatUnitMinor > 0
-                                ? ` · +${formatPlanPrice(calc.extraSeatUnitMinor, effectiveCurrency, false)} per extra seat`
-                                : ''
-                            }`
-                          )}
-                        </div>
-
-                        <div
-                          className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] tabular-nums ${
-                            plan.isFeatured ? 'text-[#a1a1a6]' : 'text-[#6e6e73]'
-                          }`}
-                        >
-                          <span>
-                            {isFa
-                              ? `معادل ${formatPlanPrice(perSeatMonthly, effectiveCurrency, true)} به ازای هر کاربر / ماه`
-                              : `≈ ${formatPlanPrice(perSeatMonthly, effectiveCurrency, false)} / user / mo`}
+                      <div className="text-[12px] text-[#424245] tabular-nums">
+                        {entCalc.extraSeats > 0
+                          ? isFa
+                            ? `پایه ${entCalc.includedSeats} کاربر (${formatPlanPrice(entCalc.baseMinor, effectiveCurrency, true)}) + ${entCalc.extraSeats} کاربر اضافه × ${formatPlanPrice(entCalc.extraSeatUnitMinor, effectiveCurrency, true)}`
+                            : `Base ${entCalc.includedSeats} (${formatPlanPrice(entCalc.baseMinor, effectiveCurrency, false)}) + ${entCalc.extraSeats} extra × ${formatPlanPrice(entCalc.extraSeatUnitMinor, effectiveCurrency, false)}`
+                          : isFa
+                            ? `شامل ${entCalc.includedSeats} کاربر پایه · هر کاربر اضافه ${formatPlanPrice(entCalc.extraSeatUnitMinor, effectiveCurrency, true)}`
+                            : `Includes ${entCalc.includedSeats} base seats · +${formatPlanPrice(entCalc.extraSeatUnitMinor, effectiveCurrency, false)} per extra seat`}
+                      </div>
+                      <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
+                        {isFa
+                          ? `معادل ${formatPlanPrice(entPerSeatMonthly, effectiveCurrency, true)} / کاربر / ماه`
+                          : `≈ ${formatPlanPrice(entPerSeatMonthly, effectiveCurrency, false)} / seat / mo`}
+                        {entAnnualSavingsPct > 0 && (
+                          <span className="text-emerald-700 font-medium">
+                            {' '}
+                            · {isFa ? '۲ ماه رایگان' : '2 months free'}
                           </span>
-                          {annualSavingsPct > 0 && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span
-                                className={
-                                  plan.isFeatured
-                                    ? 'text-emerald-400 font-medium'
-                                    : 'text-emerald-700 font-medium'
-                                }
-                              >
-                                {isFa
-                                  ? `${annualSavingsPct}٪ صرفه‌جویی سالانه`
-                                  : `Save ${annualSavingsPct}% annually`}
-                              </span>
-                            </>
-                          )}
-                        </div>
+                        )}
                       </div>
-                    )}
-                  </div>
-
-                  {/* Capacity Notice if selectedSeats exceeds plan maxSeats */}
-                  {exceedsPlanCap && (
-                    <div
-                      className={`text-[12px] leading-relaxed p-3 rounded-[12px] ${
-                        plan.isFeatured
-                          ? 'bg-white/10 text-amber-300'
-                          : 'bg-amber-50 text-amber-800 border border-amber-200/70'
-                      }`}
-                    >
-                      {isFree
-                        ? isFa
-                          ? `نسخه رایگان دسکتاپ تا ${plan.maxSeats} کاربر پشتیبانی می‌کند. برای تیم ${selectedSeats} نفره پلن ابری مناسب‌تر است.`
-                          : `Free Desktop supports up to ${plan.maxSeats} users. Choose a Cloud plan for ${selectedSeats} seats.`
-                        : isFa
-                          ? `حداکثر ظرفیت این پلن ${plan.maxSeats} کاربر است. برای ${selectedSeats} کاربر پلن سازمانی را انتخاب کنید.`
-                          : `This tier supports up to ${plan.maxSeats} seats. Select Enterprise for ${selectedSeats} seats.`}
                     </div>
-                  )}
 
-                  {/* Key Technical Entitlements */}
-                  <div
-                    className={`space-y-2 text-[12px] ${
-                      plan.isFeatured ? 'text-[#e5e5ea]' : 'text-[#424245]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 tabular-nums">
-                      <Users className="w-3.5 h-3.5 shrink-0 opacity-75" />
-                      <span>
-                        {isFree
-                          ? isFa
-                            ? `حداکثر ${plan.maxSeats} کاربر همزمان`
-                            : `Up to ${plan.maxSeats} seats`
-                          : isFa
-                            ? `مقیاس‌پذیر از ${calc.includedSeats} تا ${plan.maxSeats} کاربر فعال`
-                            : `Scales from ${calc.includedSeats} to ${plan.maxSeats} active seats`}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {plan.allowsDesktopOnline ? (
-                        <Cloud className="w-3.5 h-3.5 shrink-0 text-[#2997ff]" />
-                      ) : (
-                        <HardDrive className="w-3.5 h-3.5 shrink-0 opacity-75" />
-                      )}
-                      <span>
-                        {plan.allowsDesktopOnline
-                          ? isFa
-                            ? 'ذخیره‌سازی آنلاین کلود + حالت آفلاین اختیاری'
-                            : 'Cloud Online default + optional Offline Desktop'
-                          : isFa
-                            ? 'دسکتاپ آفلاین و شبکه داخلی دفتر'
-                            : 'Offline Desktop & local office LAN'}
-                      </span>
-                    </div>
-                    {plan.allowsStorefront && (
-                      <div className="flex items-center gap-2">
-                        <Globe className="w-3.5 h-3.5 shrink-0 opacity-75" />
-                        <span>
-                          {isFa
-                            ? 'وب‌سایت، فروشگاه اینترنتی و پورتال مشتری'
-                            : 'Website, Storefront & Customer Portal'}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Feature Bullets */}
-                  {features.length > 0 && (
-                    <ul className="space-y-2 pt-1">
-                      {features.map((feat, idx) => (
-                        <li
-                          key={idx}
-                          className="flex items-start gap-2 text-[12.5px] leading-snug"
-                        >
-                          <Check
-                            className={`w-4 h-4 shrink-0 mt-0.5 ${
-                              plan.isFeatured ? 'text-emerald-400' : 'text-emerald-600'
-                            }`}
-                          />
-                          <span>{feat}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-
-                {/* Checkout / Action Buttons */}
-                <div className="pt-6 space-y-2">
-                  {isFree ? (
-                    onChooseDesktopFree ? (
-                      <button
-                        type="button"
-                        onClick={onChooseDesktopFree}
-                        className={`w-full py-2.5 px-4 rounded-full text-[13px] font-medium transition-colors ${
-                          plan.isFeatured
-                            ? 'bg-white text-[#1d1d1f] hover:bg-[#f5f5f7]'
-                            : 'bg-[#f5f5f7] text-[#1d1d1f] border border-[#d2d2d7] hover:border-[#86868b]'
-                        }`}
-                      >
-                        {isFa
-                          ? 'دریافت نسخه رایگان دسکتاپ'
-                          : 'Get Free Desktop Edition'}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={isCurrentTier || checkoutKey !== null}
-                        onClick={() =>
-                          void handleCheckout(
-                            plan,
-                            isFa ? 'zibal' : 'stripe',
-                            'plan',
-                            plan.maxSeats,
-                          )
-                        }
-                        className={`w-full py-2.5 px-4 rounded-full text-[13px] font-medium transition-colors disabled:opacity-50 ${
-                          plan.isFeatured
-                            ? 'bg-white text-[#1d1d1f] hover:bg-[#f5f5f7]'
-                            : 'bg-[#f5f5f7] text-[#1d1d1f] border border-[#d2d2d7] hover:border-[#86868b]'
-                        }`}
-                      >
-                        {isCurrentTier
-                          ? isFa
-                            ? 'طرح فعلی (دسکتاپ رایگان)'
-                            : 'Current Plan (Free Desktop)'
-                          : isFa
-                            ? 'انتخاب طرح رایگان'
-                            : 'Switch to Free'}
-                      </button>
-                    )
-                  ) : exceedsPlanCap ? (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedSeats(plan.maxSeats)}
-                      className={`w-full py-2.5 px-4 rounded-full text-[12.5px] font-medium transition-colors ${
-                        plan.isFeatured
-                          ? 'bg-white/15 text-white hover:bg-white/25'
-                          : 'bg-[#f5f5f7] text-[#1d1d1f] border border-[#d2d2d7] hover:border-[#86868b]'
-                      }`}
-                    >
-                      {isFa
-                        ? `تنظیم روی سقف ${plan.maxSeats} کاربر`
-                        : `Adjust to ${plan.maxSeats} seats`}
-                    </button>
-                  ) : activeGatewaysForCurrency.length === 0 ? (
-                    <div
-                      className={`p-3 rounded-[12px] text-[12px] text-center ${
-                        plan.isFeatured
-                          ? 'bg-white/10 text-[#d2d2d7]'
-                          : 'bg-[#f5f5f7] text-[#6e6e73]'
-                      }`}
-                    >
-                      {isFa
-                        ? 'درگاه پرداختی برای این ارز در پنل پلتفرم فعال نشده است.'
-                        : 'No payment gateway is enabled for this currency yet.'}
-                    </div>
-                  ) : (
                     <div className="space-y-2">
-                      {/* Mid-Cycle Prorated Seat Top-Up Option */}
-                      {canProrateSeats && proratedMinor > 0 && (
-                        <div className="space-y-1.5">
+                      {activeGatewaysForCurrency.length === 0 ? (
+                        <div className="p-2.5 rounded-[12px] bg-white text-[12px] text-[#6e6e73] text-center">
+                          {isFa
+                            ? 'درگاه پرداختی برای این ارز فعال نشده است.'
+                            : 'No payment gateway enabled for this currency.'}
+                        </div>
+                      ) : (
+                        <>
+                          {canEntProrate &&
+                            entProratedMinor > 0 &&
+                            activeGatewaysForCurrency.map((gw) => {
+                              const busy =
+                                checkoutKey ===
+                                `${enterpriseTargetPlan.id}:${gw.provider}:add_seats`;
+                              return (
+                                <button
+                                  key={`ent-topup-${gw.provider}`}
+                                  type="button"
+                                  disabled={checkoutKey !== null}
+                                  onClick={() =>
+                                    void handleCheckout(
+                                      enterpriseTargetPlan,
+                                      gw.provider,
+                                      'add_seats',
+                                      entCalc.effectiveSeats,
+                                    )
+                                  }
+                                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-full text-[12.5px] font-medium bg-[#0071e3] text-white hover:bg-[#0077ed] transition-colors disabled:opacity-60 tabular-nums"
+                                >
+                                  {busy ? (
+                                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                                  ) : (
+                                    <Plus className="w-4 h-4 shrink-0" />
+                                  )}
+                                  <span className="truncate">
+                                    {isFa
+                                      ? `افزودن +${entAddedSeats} کاربر (${entProratedDays} روز · ${formatPlanPrice(entProratedMinor, effectiveCurrency, true)})`
+                                      : `Add +${entAddedSeats} seats (${entProratedDays}d · ${formatPlanPrice(entProratedMinor, effectiveCurrency, false)})`}
+                                  </span>
+                                </button>
+                              );
+                            })}
                           {activeGatewaysForCurrency.map((gw) => {
                             const busy =
-                              checkoutKey === `${plan.id}:${gw.provider}:add_seats`;
+                              checkoutKey ===
+                              `${enterpriseTargetPlan.id}:${gw.provider}:plan`;
+                            const isSecondary = canEntProrate && entProratedMinor > 0;
                             return (
                               <button
-                                key={`topup-${gw.provider}`}
+                                key={`ent-${gw.provider}`}
                                 type="button"
                                 disabled={checkoutKey !== null}
                                 onClick={() =>
                                   void handleCheckout(
-                                    plan,
+                                    enterpriseTargetPlan,
                                     gw.provider,
-                                    'add_seats',
-                                    calc.effectiveSeats,
+                                    'plan',
+                                    entCalc.effectiveSeats,
                                   )
                                 }
-                                className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-full text-[12.5px] font-medium bg-[#0071e3] text-white hover:bg-[#0077ed] transition-colors disabled:opacity-60 tabular-nums"
+                                className={`w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-full text-[12.5px] font-medium transition-colors disabled:opacity-60 tabular-nums ${
+                                  isSecondary
+                                    ? 'bg-white text-[#1d1d1f] border border-[#d2d2d7] hover:border-[#86868b]'
+                                    : 'bg-[#1d1d1f] text-white hover:bg-[#333336]'
+                                }`}
                               >
                                 {busy ? (
                                   <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                                 ) : (
-                                  <Plus className="w-4 h-4 shrink-0" />
+                                  <ShieldCheck className="w-4 h-4 shrink-0" />
                                 )}
                                 <span className="truncate">
                                   {isFa
-                                    ? `افزودن +${addedSeatDelta} کاربر (${proratedDays} روز · ${formatPlanPrice(proratedMinor, effectiveCurrency, true)})`
-                                    : `Add +${addedSeatDelta} seats (${proratedDays}d · ${formatPlanPrice(proratedMinor, effectiveCurrency, false)})`}
+                                    ? `خرید ${entCalc.effectiveSeats} کاربر · ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, true)}`
+                                    : `Buy ${entCalc.effectiveSeats} seats · ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, false)}`}
                                 </span>
+                                {gw.sandbox && (
+                                  <span className="text-[10px] opacity-80 shrink-0">
+                                    ({isFa ? 'تست' : 'Test'})
+                                  </span>
+                                )}
                               </button>
                             );
                           })}
-                        </div>
+                        </>
                       )}
-
-                      {/* Standard Full-Cycle Upgrade / Renew Buttons */}
-                      {activeGatewaysForCurrency.map((gw) => {
-                        const busy = checkoutKey === `${plan.id}:${gw.provider}:plan`;
-                        const isActivePaidCurrent =
-                          isCurrentTier &&
-                          currentSub?.status === 'active' &&
-                          !currentSub?.isExpired;
-                        const isSecondaryBecauseTopUp = canProrateSeats && proratedMinor > 0;
-                        return (
-                          <button
-                            key={gw.provider}
-                            type="button"
-                            disabled={checkoutKey !== null}
-                            onClick={() =>
-                              void handleCheckout(
-                                plan,
-                                gw.provider,
-                                'plan',
-                                calc.effectiveSeats,
-                              )
-                            }
-                            className={`w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-full text-[12.5px] font-medium transition-colors disabled:opacity-60 tabular-nums ${
-                              isSecondaryBecauseTopUp
-                                ? plan.isFeatured
-                                  ? 'bg-white/10 text-white hover:bg-white/20'
-                                  : 'bg-[#f5f5f7] text-[#1d1d1f] border border-[#d2d2d7] hover:border-[#86868b]'
-                                : plan.isFeatured
-                                  ? 'bg-[#0071e3] text-white hover:bg-[#0077ed]'
-                                  : 'bg-[#1d1d1f] text-white hover:bg-[#333336]'
-                            }`}
-                          >
-                            {busy ? (
-                              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                            ) : (
-                              <ShieldCheck className="w-4 h-4 shrink-0" />
-                            )}
-                            <span className="truncate">
-                              {isActivePaidCurrent
-                                ? isFa
-                                  ? `تمدید ${calc.effectiveSeats} کاربر با ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, true)}`
-                                  : `Renew ${calc.effectiveSeats} seats · ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, false)}`
-                                : isFa
-                                  ? `خرید برای ${calc.effectiveSeats} کاربر · ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, true)}`
-                                  : `Subscribe (${calc.effectiveSeats} seats) · ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, false)}`}
-                            </span>
-                            {gw.sandbox && (
-                              <span className="text-[10px] opacity-80 shrink-0">
-                                ({isFa ? 'تست' : 'Test'})
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
                     </div>
-                  )}
+                  </div>
+                </div>
+
+                {/* Unpriced Self-Hosted / Dedicated Deployment Strip */}
+                <div className="pt-5 border-t border-[#f5f5f7] flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="text-[14px] font-semibold text-[#1d1d1f]">
+                      {isFa
+                        ? 'نیاز به استقرار اختصاصی (Self-Hosted) دارید؟'
+                        : 'Need dedicated Self-Hosted deployment?'}
+                    </div>
+                    <p className="text-[12.5px] text-[#6e6e73] max-w-2xl leading-relaxed">
+                      {isFa
+                        ? 'برای سازمان‌های بزرگ، استقرار اختصاصی روی زیرساخت خودتان یا هر مدل متناسب با نیاز سازمان، با قرارداد و پشتیبانی ویژه ارائه می‌شود.'
+                        : 'For larger organizations, dedicated self-hosted deployment on your own infrastructure or any model suited to your needs is available with tailored support.'}
+                    </p>
+                  </div>
+                  <a
+                    href="/contact"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      try {
+                        window.history.pushState({}, '', '/contact');
+                        window.dispatchEvent(new PopStateEvent('popstate'));
+                      } catch {
+                        window.location.href = '/contact';
+                      }
+                    }}
+                    className="inline-flex items-center justify-center gap-2 py-2.5 px-6 rounded-full text-[13px] font-medium bg-[#f5f5f7] text-[#1d1d1f] border border-[#d2d2d7] hover:bg-[#1d1d1f] hover:text-white hover:border-[#1d1d1f] transition-colors whitespace-nowrap shrink-0 self-start md:self-center"
+                  >
+                    <span>{isFa ? 'تماس با ما' : 'Contact Us'}</span>
+                    <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+                  </a>
                 </div>
               </div>
             );
-          })}
+          })()}
+        </div>
+      )}
+
+      {/* Issued Offline Desktop License Keys (Pro LAN) */}
+      {desktopLicenses.length > 0 && (
+        <div className="bg-white border border-[#d2d2d7]/70 rounded-[18px] overflow-hidden">
+          <div className="px-6 py-4 border-b border-[#f5f5f7]">
+            <h3 className="font-display text-[15px] font-semibold text-[#1d1d1f]">
+              {isFa
+                ? 'کلیدهای لایسنس آفلاین (Pro LAN)'
+                : 'Issued Offline Desktop License Keys (Pro LAN)'}
+            </h3>
+            <p className="text-[12px] text-[#6e6e73] mt-0.5">
+              {isFa
+                ? 'کلید را کپی کنید و در تنظیمات دسکتاپ ← بخش لایسنس آفلاین وارد نمایید.'
+                : 'Copy your key and paste it into Desktop Settings → Offline License to unlock Office LAN.'}
+            </p>
+          </div>
+          <div className="divide-y divide-[#f5f5f7]">
+            {desktopLicenses.map((lic) => (
+              <div
+                key={lic.licId}
+                className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="text-[13px] font-semibold text-[#1d1d1f]">
+                    {lic.orgName} · {lic.maxSeats}{' '}
+                    {isFa ? 'کاربر' : 'seats'}
+                  </div>
+                  <div className="text-[12px] text-[#6e6e73] tabular-nums">
+                    {isFa ? 'انقضا:' : 'Expires:'}{' '}
+                    {formatDate(lic.expiresAt, calendar, locale)}
+                    {lic.machineId ? ` · ${lic.machineId}` : ''}
+                  </div>
+                  <code className="block text-[11px] font-mono text-[#6e6e73] bg-[#f5f5f7] px-3 py-1.5 rounded-[8px] truncate max-w-xl dir-ltr">
+                    {lic.licenseKey}
+                  </code>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(lic.licenseKey);
+                    setCopiedLicenseId(lic.licId);
+                    setTimeout(() => setCopiedLicenseId(null), 2000);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-[12px] font-medium rounded-full bg-[#1d1d1f] text-white hover:bg-[#333336] shrink-0 self-start sm:self-center"
+                >
+                  {copiedLicenseId === lic.licId
+                    ? isFa
+                      ? 'کپی شد'
+                      : 'Copied'
+                    : isFa
+                      ? 'کپی کلید لایسنس'
+                      : 'Copy License Key'}
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

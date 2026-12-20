@@ -1,12 +1,27 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { ModuleId } from '../types/os.ts';
+import {
+  FREE_SOLO_SEATS,
+  GRANDFATHERED_MAX_SEATS,
+  generateMachineId,
+  resolveDesktopEntitlementFromConfig,
+  verifySignedDesktopLicense,
+  type DesktopEntitlement,
+} from './desktopLicenseService.ts';
 
 export type RuntimeEdition = 'cloud' | 'self_hosted' | 'desktop';
 export type DatabaseDriver = 'postgres' | 'pglite';
 
 export const CLOUD_ONLY_MODULES: readonly ModuleId[] = ['website'] as const;
+export const PRO_LAN_GATED_MODULES: readonly ModuleId[] = [
+  'projects',
+  'hr',
+  'automation',
+  'marketing',
+] as const;
 
 let cachedPackageVersion: string | null = null;
 
@@ -20,9 +35,9 @@ export function getAppVersion(): string {
       version?: string;
     };
     const raw = parsed.version?.trim();
-    cachedPackageVersion = raw && raw !== '0.0.0' ? raw : '1.0.9';
+    cachedPackageVersion = raw && raw !== '0.0.0' ? raw : '1.0.10';
   } catch {
-    cachedPackageVersion = '1.0.9';
+    cachedPackageVersion = '1.0.10';
   }
   return cachedPackageVersion;
 }
@@ -59,6 +74,9 @@ export interface DesktopConfigFile {
   cloudServerUrl?: string;
   lanHostUrl?: string;
   offlineOptIn?: boolean;
+  installationId?: string;
+  licenseKey?: string | null;
+  grandfatheredSeats?: number | null;
 }
 
 const DEFAULT_CLOUD_SERVER_URL = 'https://my.brandyar.com';
@@ -97,11 +115,16 @@ export function writeDesktopConfigFile(
   const next: DesktopConfigFile = {
     port: current.port ?? Number(process.env.PORT || 38420),
     lanEnabled: current.lanEnabled ?? false,
-    maxSeats: current.maxSeats ?? Number(process.env.BRANDYAR_MAX_SEATS || 3),
+    ...(current.maxSeats !== undefined ? { maxSeats: current.maxSeats } : {}),
     autoCheckUpdates: current.autoCheckUpdates ?? true,
     connectionMode: current.connectionMode ?? 'offline',
     cloudServerUrl: current.cloudServerUrl ?? getDefaultCloudServerUrl(),
     ...(current.lanHostUrl !== undefined ? { lanHostUrl: current.lanHostUrl } : {}),
+    ...(current.installationId !== undefined ? { installationId: current.installationId } : {}),
+    ...(current.licenseKey !== undefined ? { licenseKey: current.licenseKey } : {}),
+    ...(current.grandfatheredSeats !== undefined
+      ? { grandfatheredSeats: current.grandfatheredSeats }
+      : {}),
     offlineOptIn: current.offlineOptIn ?? true,
     ...patch,
   };
@@ -192,24 +215,138 @@ export function getPgliteDataDir(): string {
   return path.join(getDesktopDataDir(), 'pgdata');
 }
 
+export function isModuleAllowedForDesktopTier(
+  moduleId: ModuleId,
+  entitlement: DesktopEntitlement,
+): boolean {
+  if (CLOUD_ONLY_MODULES.includes(moduleId)) return false;
+  if (PRO_LAN_GATED_MODULES.includes(moduleId)) {
+    return entitlement.lanAllowed;
+  }
+  return true;
+}
+
+export function getProLanLockedModules(
+  entitlement?: DesktopEntitlement,
+): ModuleId[] {
+  if (!isDesktopEdition()) return [];
+  const effective = entitlement ?? getDesktopEntitlement();
+  return effective.lanAllowed ? [] : [...PRO_LAN_GATED_MODULES];
+}
+
 export function isModuleAllowedInEdition(
   moduleId: ModuleId,
   edition: RuntimeEdition = getRuntimeEdition(),
+  entitlement?: DesktopEntitlement,
 ): boolean {
   if (edition !== 'desktop') return true;
-  return !CLOUD_ONLY_MODULES.includes(moduleId);
+  const effective = entitlement ?? getDesktopEntitlement();
+  return isModuleAllowedForDesktopTier(moduleId, effective);
 }
 
-export function getDesktopMaxSeats(): number | null {
+export function getDesktopMachineId(): string {
+  const cfg = readDesktopConfigFile();
+  if (cfg.installationId && /^BYM-[A-Z0-9]{4}(?:-[A-Z0-9]{4}){2}$/.test(cfg.installationId)) {
+    return cfg.installationId;
+  }
+  const generated = generateMachineId();
+  try {
+    writeDesktopConfigFile({ installationId: generated });
+  } catch {
+    // Non-fatal in read-only test contexts
+  }
+  return generated;
+}
+
+/**
+ * Automatically grandfathers pre-existing desktop installs that already have
+ * 2 or 3 active users (e.g. upgraded from v1.0.9) so existing offices never lose access.
+ */
+export function ensureDesktopGrandfathering(existingActiveUserCount: number): number | null {
   if (!isDesktopEdition()) return null;
-  const fromCfg = readDesktopConfigFile().maxSeats;
-  const raw = Number(fromCfg ?? process.env.BRANDYAR_MAX_SEATS ?? 3);
-  if (!Number.isFinite(raw) || raw < 1) return 3;
-  return Math.min(25, Math.floor(raw));
+  const cfg = readDesktopConfigFile();
+  if (typeof cfg.grandfatheredSeats === 'number' && cfg.grandfatheredSeats >= 2) {
+    return Math.min(GRANDFATHERED_MAX_SEATS, Math.floor(cfg.grandfatheredSeats));
+  }
+  if (!cfg.licenseKey && existingActiveUserCount >= 2) {
+    const seats = Math.min(GRANDFATHERED_MAX_SEATS, Math.floor(existingActiveUserCount));
+    try {
+      writeDesktopConfigFile({ grandfatheredSeats: seats });
+    } catch {
+      // ignore write error
+    }
+    return seats;
+  }
+  return null;
+}
+
+export function getDesktopEntitlement(activeUserCount?: number): DesktopEntitlement {
+  if (typeof activeUserCount === 'number' && activeUserCount >= 2) {
+    ensureDesktopGrandfathering(activeUserCount);
+  }
+  const cfg = readDesktopConfigFile();
+  const machineId =
+    cfg.installationId && /^BYM-[A-Z0-9]{4}(?:-[A-Z0-9]{4}){2}$/.test(cfg.installationId)
+      ? cfg.installationId
+      : isDesktopEdition()
+        ? getDesktopMachineId()
+        : `BYM-${crypto.createHash('sha256').update(getDesktopDataDir()).digest('hex').slice(0, 12).toUpperCase().replace(/(.{4})(.{4})(.{4})/, '$1-$2-$3')}`;
+  const envSeatsRaw = process.env.BRANDYAR_MAX_SEATS?.trim();
+  const envSeats = envSeatsRaw ? Number(envSeatsRaw) : null;
+  return resolveDesktopEntitlementFromConfig(cfg, machineId, {
+    envMaxSeatsOverride: envSeats !== null && Number.isFinite(envSeats) ? envSeats : null,
+  });
+}
+
+export function applyDesktopLicenseKey(rawKey: string): DesktopEntitlement {
+  if (!isDesktopEdition()) {
+    throw new Error('Offline license keys are only used in Brandyar Desktop edition.');
+  }
+  const trimmed = rawKey.trim().replace(/\s+/g, '');
+  if (!trimmed) {
+    throw new Error('License key is required.');
+  }
+  const machineId = getDesktopMachineId();
+  const check = verifySignedDesktopLicense(trimmed, {
+    expectedMachineId: machineId,
+  });
+  if (!check.valid || !check.payload) {
+    throw new Error(check.reason || 'Invalid or expired offline license key.');
+  }
+  writeDesktopConfigFile({
+    licenseKey: trimmed,
+    maxSeats: check.payload.maxSeats,
+  });
+  return getDesktopEntitlement();
+}
+
+export function removeDesktopLicenseKey(): DesktopEntitlement {
+  if (!isDesktopEdition()) {
+    throw new Error('Offline license keys are only used in Brandyar Desktop edition.');
+  }
+  runtimeLanOverride = null;
+  const cfg = readDesktopConfigFile();
+  const stillGrandfathered =
+    typeof cfg.grandfatheredSeats === 'number' && cfg.grandfatheredSeats >= 2;
+  writeDesktopConfigFile({
+    licenseKey: null,
+    maxSeats: stillGrandfathered
+      ? Math.min(GRANDFATHERED_MAX_SEATS, cfg.grandfatheredSeats!)
+      : FREE_SOLO_SEATS,
+    ...(stillGrandfathered ? {} : { lanEnabled: false }),
+  });
+  return getDesktopEntitlement();
+}
+
+export function getDesktopMaxSeats(activeUserCount?: number): number | null {
+  if (!isDesktopEdition()) return null;
+  return getDesktopEntitlement(activeUserCount).maxSeats;
 }
 
 export function isLanSharingEnabled(): boolean {
   if (!isDesktopEdition()) return true;
+  const entitlement = getDesktopEntitlement();
+  if (!entitlement.lanAllowed) return false;
   if (runtimeLanOverride !== null) return runtimeLanOverride;
   const cfg = readDesktopConfigFile();
   if (typeof cfg.lanEnabled === 'boolean') return cfg.lanEnabled;
@@ -226,6 +363,14 @@ export async function toggleDesktopLanSharing(
   enabled: boolean,
   port: number,
 ): Promise<LanToggleResult> {
+  if (enabled && isDesktopEdition()) {
+    const entitlement = getDesktopEntitlement();
+    if (!entitlement.lanAllowed) {
+      throw new Error(
+        'Office LAN sharing requires an active Pro (Offline) license (base 10 seats, up to 25) or Cloud. Free Solo is limited to 1 local user.',
+      );
+    }
+  }
   runtimeLanOverride = enabled;
   try {
     writeDesktopConfigFile({ lanEnabled: enabled });

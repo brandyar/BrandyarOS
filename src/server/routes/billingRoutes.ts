@@ -17,6 +17,9 @@ import {
   handleStripeSubscriptionWebhook,
   initiateSubscriptionCheckout,
   inspectSandboxSubscriptionPayment,
+  issueAdminDesktopLicense,
+  listAllDesktopLicensesForAdmin,
+  listDesktopLicensesForUser,
   listPlatformBillingPayments,
   listPlatformPaymentGateways,
   listSubscriptionPlans,
@@ -25,6 +28,7 @@ import {
   verifySubscriptionGatewayCallback,
   type PlatformPaymentProvider,
 } from '../platformBillingService.ts';
+import { isPersistentLicenseSigningConfigured } from '../desktopLicenseService.ts';
 import { getClientIp, getOriginUrl } from './shared.ts';
 
 const planBodySchema = z.object({
@@ -222,6 +226,67 @@ export function registerBillingRoutes(app: express.Express): void {
     },
   );
 
+  // --- Platform Super Admin: Offline Pro LAN License Issuing ---
+  app.get(
+    '/api/platform/desktop-licenses',
+    requireAuth,
+    requirePlatformAdmin,
+    async (_req, res) => {
+      try {
+        const licenses = await listAllDesktopLicensesForAdmin(100);
+        res.json({
+          licenses,
+          persistentSigningConfigured: isPersistentLicenseSigningConfigured(),
+        });
+      } catch (err) {
+        console.error('List desktop licenses error:', err);
+        res.status(500).json({ error: 'Failed to load issued desktop licenses.' });
+      }
+    },
+  );
+
+  app.post(
+    '/api/platform/desktop-licenses/issue',
+    requireAuth,
+    requirePlatformAdmin,
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = z
+        .object({
+          plan: z.enum(['pro_lan', 'enterprise_lan']).default('pro_lan'),
+          maxSeats: z.number().int().min(5).max(500),
+          durationDays: z.number().int().min(1).max(3650).default(365),
+          graceDays: z.number().int().min(0).max(60).default(14),
+          licenseeEmail: z.string().trim().email(),
+          orgName: z.string().trim().min(2).max(120),
+          machineId: z.string().trim().max(40).nullable().optional(),
+          organizationId: z.string().trim().max(80).nullable().optional(),
+        })
+        .safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid offline license parameters.' });
+        return;
+      }
+      try {
+        const issued = await issueAdminDesktopLicense(
+          req.auth!,
+          parsed.data,
+          getClientIp(req),
+        );
+        res.status(201).json({
+          license: issued,
+          persistentSigningConfigured: isPersistentLicenseSigningConfigured(),
+        });
+      } catch (err) {
+        res.status(400).json({
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Failed to issue offline desktop license.',
+        });
+      }
+    },
+  );
+
   // --- Authenticated Subscriber Billing Catalog & Checkout ---
   app.get('/api/billing/plans', requireAuth, async (req: AuthenticatedRequest, res) => {
     try {
@@ -232,6 +297,20 @@ export function registerBillingRoutes(app: express.Express): void {
       res.status(500).json({ error: 'Unable to load subscription plans.' });
     }
   });
+
+  app.get(
+    '/api/billing/desktop-licenses',
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const licenses = await listDesktopLicensesForUser(req.auth!);
+        res.json({ licenses });
+      } catch (err) {
+        console.error('User desktop licenses error:', err);
+        res.status(500).json({ error: 'Unable to load offline desktop license keys.' });
+      }
+    },
+  );
 
   app.post(
     '/api/billing/activate-trial',
@@ -342,6 +421,8 @@ export function registerBillingRoutes(app: express.Express): void {
         featuresFa: p.featuresFa,
         featuresEn: p.featuresEn,
         isFeatured: p.isFeatured,
+        isCustomPricing: p.tier === 'enterprise' || p.code === 'enterprise',
+        contactRequired: p.tier === 'enterprise' || p.code === 'enterprise',
         sortOrder: p.sortOrder,
         updatedAt: p.updatedAt,
       }));

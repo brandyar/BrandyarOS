@@ -1450,6 +1450,89 @@ export async function queryPaginatedRecords(
     case 'files': {
       assertAnyPermission(auth, ['files:read']);
       const filters: SQL[] = [eq(workspaceFiles.workspaceId, workspaceId)];
+      if (allowedOwnerIds !== null) {
+        const ownedPartyIds = await getOwnedPartyIds(workspaceId, allowedOwnerIds);
+        const [scopedProjects, scopedOrders, scopedInvoices] = await Promise.all([
+          ownedPartyIds.length > 0
+            ? db
+                .select({ id: projects.id })
+                .from(projects)
+                .where(
+                  and(
+                    eq(projects.workspaceId, workspaceId),
+                    inArray(projects.partyId, ownedPartyIds),
+                  ),
+                )
+            : Promise.resolve([]),
+          db
+            .select({ id: salesOrders.id })
+            .from(salesOrders)
+            .where(
+              and(
+                eq(salesOrders.workspaceId, workspaceId),
+                buildOwnerOrPartyScope(
+                  salesOrders.ownerUserId,
+                  salesOrders.partyId,
+                  allowedOwnerIds,
+                  ownedPartyIds,
+                ),
+              ),
+            ),
+          db
+            .select({ id: invoices.id })
+            .from(invoices)
+            .where(
+              and(
+                eq(invoices.workspaceId, workspaceId),
+                buildOwnerOrPartyScope(
+                  invoices.ownerUserId,
+                  invoices.partyId,
+                  allowedOwnerIds,
+                  ownedPartyIds,
+                ),
+              ),
+            ),
+        ]);
+        const visibleProjectIds = scopedProjects.map((p) => p.id);
+        const visibleOrderIds = scopedOrders.map((o) => o.id);
+        const visibleInvoiceIds = scopedInvoices.map((i) => i.id);
+
+        const scopeClauses: SQL[] = [sql`${workspaceFiles.linkedEntityType} IS NULL`];
+        if (ownedPartyIds.length > 0) {
+          scopeClauses.push(
+            and(
+              eq(workspaceFiles.linkedEntityType, 'party'),
+              inArray(workspaceFiles.linkedEntityId, ownedPartyIds),
+            )!,
+          );
+        }
+        if (visibleProjectIds.length > 0) {
+          scopeClauses.push(
+            and(
+              eq(workspaceFiles.linkedEntityType, 'project'),
+              inArray(workspaceFiles.linkedEntityId, visibleProjectIds),
+            )!,
+          );
+        }
+        if (visibleOrderIds.length > 0) {
+          scopeClauses.push(
+            and(
+              eq(workspaceFiles.linkedEntityType, 'order'),
+              inArray(workspaceFiles.linkedEntityId, visibleOrderIds),
+            )!,
+          );
+        }
+        if (visibleInvoiceIds.length > 0) {
+          scopeClauses.push(
+            and(
+              eq(workspaceFiles.linkedEntityType, 'invoice'),
+              inArray(workspaceFiles.linkedEntityId, visibleInvoiceIds),
+            )!,
+          );
+        }
+        const combined = or(...scopeClauses);
+        if (combined) filters.push(combined);
+      }
       if (params.folderId && params.folderId !== 'all') {
         if (params.folderId === 'root') {
           filters.push(sql`${workspaceFiles.folderId} IS NULL`);

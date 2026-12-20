@@ -26,6 +26,7 @@ import {
   hashToken,
   resolveEffectiveWorkspaceDataScope,
   resolveEffectiveWorkspacePermissions,
+  resolveWorkspaceDepartmentContext,
   setSessionActiveWorkspace,
   verifyPassword,
   type AuthContext,
@@ -52,6 +53,7 @@ import {
   getDesktopCloudServerUrl,
   getDesktopConnectionMode,
   getDesktopMaxSeats,
+  getProLanLockedModules,
   getRuntimeEdition,
   isDesktopEdition,
 } from './edition.ts';
@@ -371,6 +373,7 @@ export async function getPublicPlatformConfig() {
     appVersion: getAppVersion(),
     maxSeats: getDesktopMaxSeats(),
     cloudOnlyModules: isDesktopEdition() ? [...CLOUD_ONLY_MODULES] : [],
+    proLanLockedModules: isDesktopEdition() ? getProLanLockedModules() : [],
     cloudServerUrl: getDesktopCloudServerUrl(),
     connectionMode: getDesktopConnectionMode(),
   };
@@ -651,7 +654,7 @@ export async function switchUserActiveWorkspace(
   });
 
   const role = mem.role as WorkspaceRole;
-  const [rawState, availableWorkspaces, permissions, dataScope, subscription] =
+  const [rawState, availableWorkspaces, permissions, dataScope, deptCtx, subscription] =
     await Promise.all([
       getWorkspaceState(targetWorkspaceId),
       getUserWorkspaces(auth.userId),
@@ -662,6 +665,7 @@ export async function switchUserActiveWorkspace(
         role,
         mem.dataScope,
       ),
+      resolveWorkspaceDepartmentContext(targetWorkspaceId, auth.userId, auth.email),
       getUserEffectiveSubscription(auth.userId, mem.organizationId),
     ]);
 
@@ -672,6 +676,10 @@ export async function switchUserActiveWorkspace(
       fullName: auth.fullName,
       role,
       dataScope,
+      departmentId: deptCtx.departmentId,
+      departmentName: deptCtx.departmentName,
+      departmentUserIds: deptCtx.departmentUserIds,
+      isDepartmentManager: deptCtx.isDepartmentManager,
       permissions,
       isPlatformAdmin: isDesktopEdition() ? false : auth.isPlatformAdmin,
       subscription,
@@ -680,7 +688,11 @@ export async function switchUserActiveWorkspace(
     state: redactWorkspaceStateForAuth(
       rawState,
       subscription.hasCloudPanelAccess ? permissions : [],
-      { userId: auth.userId, dataScope },
+      {
+        userId: auth.userId,
+        dataScope,
+        departmentUserIds: deptCtx.departmentUserIds,
+      },
     ),
   };
 }
@@ -788,12 +800,17 @@ export async function getWorkspaceGovernance(workspaceId: string) {
         m.role === 'owner' || m.role === 'admin'
           ? ('all' as DataVisibilityScope)
           : normalizeDataScope(m.dataScope);
+      const customRoleScope: DataVisibilityScope = customRole
+        ? normalizeDataScope(customRole.dataScope)
+        : 'all';
       const effectiveDataScope: DataVisibilityScope =
         m.role === 'owner' || m.role === 'admin'
           ? 'all'
-          : memberScope === 'own' || customRole?.dataScope === 'own'
+          : memberScope === 'own'
             ? 'own'
-            : 'all';
+            : memberScope === 'department'
+              ? 'department'
+              : customRoleScope;
       return {
         membershipId: m.membershipId,
         userId: m.userId,
@@ -1328,12 +1345,13 @@ export async function assertInvitationSeatEligibility(
     return { alreadyMember: true, normalizedEmail };
   }
 
-  const maxSeats = getDesktopMaxSeats();
-  if (maxSeats !== null) {
+  const initialDesktopCap = getDesktopMaxSeats();
+  if (initialDesktopCap !== null) {
     const activeUsers = await db
       .select({ id: users.id })
       .from(users)
       .where(eq(users.status, 'active'));
+    const maxSeats = getDesktopMaxSeats(activeUsers.length) ?? initialDesktopCap;
     const existingAccount = await db
       .select({ id: users.id })
       .from(users)
@@ -1341,7 +1359,7 @@ export async function assertInvitationSeatEligibility(
       .limit(1);
     if (existingAccount.length === 0 && activeUsers.length >= maxSeats) {
       throw new Error(
-        `Desktop edition seat limit reached (${maxSeats} active users). Upgrade to Cloud / Server edition for unlimited seats.`,
+        `Desktop seat limit reached (${maxSeats} active user${maxSeats > 1 ? 's' : ''}). Activate a Pro (Offline) license (base 10 seats, up to 25) or upgrade to Cloud.`,
       );
     }
   } else if (auth.organizationId) {
@@ -2002,15 +2020,16 @@ export async function acceptInviteToken(input: {
     if (input.password.length < 8) {
       throw new Error('Password must be at least 8 characters.');
     }
-    const maxSeats = getDesktopMaxSeats();
-    if (maxSeats !== null) {
+    const initialDesktopCap = getDesktopMaxSeats();
+    if (initialDesktopCap !== null) {
       const activeUsers = await db
         .select({ id: users.id })
         .from(users)
         .where(eq(users.status, 'active'));
+      const maxSeats = getDesktopMaxSeats(activeUsers.length) ?? initialDesktopCap;
       if (activeUsers.length >= maxSeats) {
         throw new Error(
-          `Desktop edition seat limit reached (${maxSeats} active users). Upgrade to Cloud / Server edition for unlimited seats.`,
+          `Desktop seat limit reached (${maxSeats} active user${maxSeats > 1 ? 's' : ''}). Activate a Pro (Offline) license (base 10 seats, up to 25) or upgrade to Cloud.`,
         );
       }
     } else if (inv.organizationId) {
@@ -2141,7 +2160,7 @@ export async function acceptInviteToken(input: {
     .from(workspaces)
     .where(eq(workspaces.id, inv.workspaceId))
     .limit(1);
-  const [rawState, availableWorkspaces, permissions, dataScope, subscription] =
+  const [rawState, availableWorkspaces, permissions, dataScope, deptCtx, subscription] =
     await Promise.all([
       getWorkspaceState(inv.workspaceId),
       getUserWorkspaces(userId),
@@ -2152,6 +2171,7 @@ export async function acceptInviteToken(input: {
         role,
         resolvedAcceptedScope,
       ),
+      resolveWorkspaceDepartmentContext(inv.workspaceId, userId, inv.email),
       getUserEffectiveSubscription(userId, wsRow?.organizationId ?? null),
     ]);
 
@@ -2163,6 +2183,10 @@ export async function acceptInviteToken(input: {
       fullName,
       role,
       dataScope,
+      departmentId: deptCtx.departmentId,
+      departmentName: deptCtx.departmentName,
+      departmentUserIds: deptCtx.departmentUserIds,
+      isDepartmentManager: deptCtx.isDepartmentManager,
       permissions,
       isPlatformAdmin,
       subscription,
@@ -2171,7 +2195,11 @@ export async function acceptInviteToken(input: {
     state: redactWorkspaceStateForAuth(
       rawState,
       subscription.hasCloudPanelAccess ? permissions : [],
-      { userId, dataScope },
+      {
+        userId,
+        dataScope,
+        departmentUserIds: deptCtx.departmentUserIds,
+      },
     ),
   };
 }

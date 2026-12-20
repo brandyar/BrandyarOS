@@ -14,12 +14,14 @@ import {
   Download,
   ExternalLink,
   HardDrive,
+  KeyRound,
   Laptop,
   Loader2,
   Lock,
   RefreshCw,
   RotateCcw,
   Save,
+  ShieldCheck,
   Trash2,
   Upload,
   Users,
@@ -27,6 +29,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  apiActivateDesktopLicense,
   apiApplyPendingCloudMigration,
   apiCheckDesktopUpdate,
   apiDiscardPendingCloudMigration,
@@ -36,6 +39,7 @@ import {
   apiGetPublicDesktopDownloads,
   apiGetSystemRuntime,
   apiPullCloudDataToLocal,
+  apiRemoveDesktopLicense,
   apiRestoreDesktopBackup,
   apiSetDesktopLan,
   apiSyncDesktopEntitlement,
@@ -111,6 +115,14 @@ export function DesktopEditionPanel() {
   const [lanError, setLanError] = useState<string | null>(null);
   const [lanSuccess, setLanSuccess] = useState<string | null>(null);
   const [restartNeeded, setRestartNeeded] = useState(false);
+
+  // Offline license (Pro LAN) state
+  const [licenseInput, setLicenseInput] = useState('');
+  const [activatingLicense, setActivatingLicense] = useState(false);
+  const [removingLicense, setRemovingLicense] = useState(false);
+  const [licenseError, setLicenseError] = useState<string | null>(null);
+  const [licenseSuccess, setLicenseSuccess] = useState<string | null>(null);
+  const [copiedMachineId, setCopiedMachineId] = useState(false);
 
   // Auto-update check state
   const [savingAutoCheck, setSavingAutoCheck] = useState(false);
@@ -394,9 +406,14 @@ export function DesktopEditionPanel() {
             : 'Local network sharing disabled. Access is now restricted to this device only.',
       );
     } catch (err) {
-      if (insideTauri) {
+      const errMsg = err instanceof Error ? err.message : '';
+      const isLicenseBlock =
+        nextEnabled &&
+        /LAN_LICENSE_REQUIRED|license|لایسنس|Pro LAN|pro_lan|403/i.test(errMsg);
+      if (insideTauri && !isLicenseBlock && !nextEnabled) {
+        // Only fall back to direct Tauri toggle when safely disabling LAN
         try {
-          const cfg = await setLanSharing(nextEnabled);
+          const cfg = await setLanSharing(false);
           setDesktopInfo((prev) =>
             prev ? { ...prev, lanEnabled: cfg.lanEnabled } : prev,
           );
@@ -406,7 +423,7 @@ export function DesktopEditionPanel() {
           setRestartNeeded(true);
           setLanSuccess(
             isFa
-              ? 'تنظیم شبکه داخلی ذخیره شد. لطفاً برای اعمال، دکمه راه‌اندازی مجدد را بزنید.'
+              ? 'حالت شبکه داخلی غیرفعال شد. لطفاً برای اعمال کامل، برنامه را یک‌بار مجدد راه‌اندازی کنید.'
               : 'LAN setting saved. Please restart to apply.',
           );
           return;
@@ -423,6 +440,98 @@ export function DesktopEditionPanel() {
       );
     } finally {
       setSavingLan(false);
+    }
+  };
+
+  const refreshRuntime = useCallback(async () => {
+    try {
+      const res = await apiGetSystemRuntime();
+      setRuntime(res);
+    } catch {
+      // ignore transient error
+    }
+  }, []);
+
+  const handleActivateLicense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken || !licenseInput.trim()) return;
+    setActivatingLicense(true);
+    setLicenseError(null);
+    setLicenseSuccess(null);
+    setLanError(null);
+    try {
+      const res = await apiActivateDesktopLicense(authToken, licenseInput.trim());
+      setRuntime((prev) =>
+        prev
+          ? {
+              ...prev,
+              maxSeats: res.entitlement.maxSeats,
+              desktopEntitlement: res.entitlement,
+            }
+          : prev,
+      );
+      setLicenseInput('');
+      setLicenseSuccess(
+        isFa
+          ? `لایسنس آفلاین با موفقیت فعال شد (${res.entitlement.maxSeats.toLocaleString('fa-IR')} کاربر · اشتراک شبکه داخلی آزاد است).`
+          : `Offline license activated (${res.entitlement.maxSeats} seats · Office LAN sharing unlocked).`,
+      );
+      await refreshRuntime();
+    } catch (err) {
+      setLicenseError(
+        err instanceof Error
+          ? translateError(locale, err.message)
+          : isFa
+            ? 'کلید لایسنس نامعتبر است.'
+            : 'Invalid offline license key.',
+      );
+    } finally {
+      setActivatingLicense(false);
+    }
+  };
+
+  const handleRemoveLicense = async () => {
+    if (!authToken) return;
+    setRemovingLicense(true);
+    setLicenseError(null);
+    setLicenseSuccess(null);
+    try {
+      const res = await apiRemoveDesktopLicense(authToken);
+      setRuntime((prev) =>
+        prev
+          ? {
+              ...prev,
+              maxSeats: res.entitlement.maxSeats,
+              desktopEntitlement: res.entitlement,
+            }
+          : prev,
+      );
+      setLicenseSuccess(
+        isFa
+          ? 'کلید لایسنس حذف شد. اطلاعات شما محفوظ است و ظرفیت به حالت قبلی بازگشت.'
+          : 'License key removed. Your data remains safe and seat limits reverted.',
+      );
+      await refreshRuntime();
+    } catch (err) {
+      setLicenseError(
+        err instanceof Error
+          ? translateError(locale, err.message)
+          : isFa
+            ? 'حذف کلید لایسنس با خطا مواجه شد.'
+            : 'Failed to remove license key.',
+      );
+    } finally {
+      setRemovingLicense(false);
+    }
+  };
+
+  const handleCopyMachineId = async (machineId: string) => {
+    try {
+      await navigator.clipboard.writeText(machineId);
+      setCopiedMachineId(true);
+      window.setTimeout(() => setCopiedMachineId(false), 2000);
+    } catch {
+      // ignore clipboard errors
     }
   };
 
@@ -1012,7 +1121,7 @@ export function DesktopEditionPanel() {
   };
 
   const showDesktopControls = Boolean(isLocalDesktopSidecar || insideTauri);
-  const currentVersion = desktopInfo?.version || runtime?.appVersion || '1.0.9';
+  const currentVersion = desktopInfo?.version || runtime?.appVersion || '1.0.10';
 
   const subscription = user?.subscription;
   const plan = subscription?.plan ?? 'free';
@@ -1059,8 +1168,17 @@ export function DesktopEditionPanel() {
             ? 'نسخه سرور اختصاصی (Self-Hosted)'
             : 'Self-Hosted Server';
 
+  const desktopEntitlement = runtime?.desktopEntitlement ?? null;
   const lanEnabled = runtime?.lanEnabled ?? desktopInfo?.lanEnabled ?? false;
-  const maxSeats = desktopInfo?.maxSeats ?? runtime?.maxSeats ?? 3;
+  const maxSeats =
+    desktopEntitlement?.maxSeats ??
+    runtime?.maxSeats ??
+    desktopInfo?.maxSeats ??
+    1;
+  const lanAllowed = desktopEntitlement
+    ? desktopEntitlement.lanAllowed
+    : maxSeats > 1;
+  const lanToggleLocked = !lanAllowed && !lanEnabled;
 
   return (
     <>
@@ -1784,7 +1902,209 @@ export function DesktopEditionPanel() {
           </div>
         )}
 
-        {/* 3-User LAN Office Sharing (Desktop Offline Mode - Host only) */}
+        {/* Offline Desktop License & Machine ID (Pro LAN) */}
+        {isLocalDesktopSidecar && isLoopbackOrigin && desktopEntitlement && (
+          <div className="p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-[#f5f5f7] flex items-center justify-center shrink-0">
+                  <KeyRound className="w-5 h-5 text-[#1d1d1f]" />
+                </div>
+                <div>
+                  <div className="text-[15px] font-semibold text-[#1d1d1f] flex flex-wrap items-center gap-2">
+                    <span>
+                      {isFa
+                        ? 'لایسنس آفلاین و اشتراک شبکه داخلی (Pro LAN)'
+                        : 'Offline License & Office LAN (Pro LAN)'}
+                    </span>
+                    <span
+                      className={`px-2.5 py-0.5 text-[11px] font-semibold rounded-full ${
+                        desktopEntitlement.licenseStatus === 'active'
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : desktopEntitlement.licenseStatus === 'grace'
+                            ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                            : desktopEntitlement.isGrandfathered
+                              ? 'bg-[#0071e3]/10 text-[#0071e3] border border-[#0071e3]/20'
+                              : desktopEntitlement.licenseStatus === 'expired' ||
+                                  desktopEntitlement.licenseStatus === 'invalid'
+                                ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                : 'bg-[#f5f5f7] text-[#6e6e73] border border-[#d2d2d7]'
+                      }`}
+                    >
+                      {desktopEntitlement.licenseStatus === 'active'
+                        ? isFa
+                          ? `لایسنس فعال (${desktopEntitlement.maxSeats} کاربر)`
+                          : `Active (${desktopEntitlement.maxSeats} seats)`
+                        : desktopEntitlement.licenseStatus === 'grace'
+                          ? isFa
+                            ? `دوره تنفس (${desktopEntitlement.graceDaysRemaining ?? 0} روز باقی‌مانده)`
+                            : `Grace Period (${desktopEntitlement.graceDaysRemaining ?? 0}d left)`
+                          : desktopEntitlement.isGrandfathered
+                            ? isFa
+                              ? `حفظ‌شده برای نصب قبلی (${desktopEntitlement.maxSeats} کاربر)`
+                              : `Grandfathered (${desktopEntitlement.maxSeats} seats)`
+                            : desktopEntitlement.licenseStatus === 'expired'
+                              ? isFa
+                                ? 'منقضی شده (اطلاعات محفوظ)'
+                                : 'Expired (Data Safe)'
+                              : desktopEntitlement.licenseStatus === 'invalid'
+                                ? isFa
+                                  ? 'کلید نامعتبر'
+                                  : 'Invalid Key'
+                                : isFa
+                                  ? 'تک‌کاربره رایگان (Free Solo)'
+                                  : 'Free Solo (1 seat)'}
+                    </span>
+                  </div>
+                  <div className="text-[12.5px] text-[#6e6e73] mt-0.5 leading-relaxed">
+                    {desktopEntitlement.licenseStatus === 'active' &&
+                    desktopEntitlement.expiresAt
+                      ? isFa
+                        ? `اعتبار لایسنس تا ${formatDate(desktopEntitlement.expiresAt, calendar, locale)} · حداکثر ${desktopEntitlement.maxSeats} کاربر همزمان روی شبکه داخلی دفتر.`
+                        : `Valid until ${formatDate(desktopEntitlement.expiresAt, calendar, locale)} · Up to ${desktopEntitlement.maxSeats} concurrent Office LAN seats.`
+                      : desktopEntitlement.licenseStatus === 'grace'
+                        ? isFa
+                          ? 'مدت لایسنس به پایان رسیده اما تا ۱۴ روز آینده (دوره تنفس) همه قابلیت‌ها بدون وقفه فعال هستند. لطفاً برای تمدید اقدام کنید.'
+                          : 'Your license expired and is in the 14-day grace period. Renew to avoid disabling LAN sharing.'
+                        : desktopEntitlement.isGrandfathered
+                          ? isFa
+                            ? `این نصب پیش از تغییر پلن‌ها دارای ${desktopEntitlement.grandfatheredSeats ?? desktopEntitlement.maxSeats} کاربر فعال بوده و دسترسی شبکه داخلی آن حفظ شده است.`
+                            : `Existing install preserved with ${desktopEntitlement.grandfatheredSeats ?? desktopEntitlement.maxSeats} grandfathered LAN seats.`
+                          : isFa
+                            ? 'نسخه رایگان تک‌کاربره آفلاین روی همین سیستم است. برای اتصال تیمی روی شبکه داخلی (۵ تا ۲۵ کاربر) کلید لایسنس سالانه Pro LAN را وارد کنید.'
+                            : 'Free Solo covers 1 offline user on this PC. Enter an annual Pro LAN license key to unlock 5–25 Office LAN seats.'}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Machine ID box */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-[12px] bg-[#f5f5f7] border border-[#d2d2d7]/70">
+              <div className="flex items-center gap-2 min-w-0 text-[12px]">
+                <ShieldCheck className="w-4 h-4 text-[#6e6e73] shrink-0" />
+                <span className="text-[#6e6e73] shrink-0">
+                  {isFa ? 'شناسه دستگاه (Machine ID):' : 'Machine ID:'}
+                </span>
+                <code className="font-mono font-semibold text-[#1d1d1f] dir-ltr truncate select-all">
+                  {desktopEntitlement.machineId}
+                </code>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  void handleCopyMachineId(desktopEntitlement.machineId)
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] shrink-0 self-start sm:self-center"
+              >
+                {copiedMachineId ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>{isFa ? 'کپی شد' : 'Copied'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>{isFa ? 'کپی شناسه' : 'Copy ID'}</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Active license details */}
+            {desktopEntitlement.license && (
+              <div className="p-3.5 rounded-[12px] bg-[#f5f5f7]/60 border border-[#e5e5ea] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[12px]">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="font-semibold text-[#1d1d1f] truncate">
+                    {desktopEntitlement.license.orgName} ·{' '}
+                    {desktopEntitlement.license.licenseeEmail}
+                  </div>
+                  <div className="text-[#6e6e73] tabular-nums">
+                    {isFa ? 'طرح:' : 'Plan:'}{' '}
+                    <span className="uppercase font-mono">
+                      {desktopEntitlement.license.plan}
+                    </span>{' '}
+                    · {desktopEntitlement.license.maxSeats}{' '}
+                    {isFa ? 'کاربر' : 'seats'} ·{' '}
+                    {isFa ? 'انقضا:' : 'Expires:'}{' '}
+                    {formatDate(
+                      desktopEntitlement.license.expiresAt,
+                      calendar,
+                      locale,
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={removingLicense}
+                  onClick={() => void handleRemoveLicense()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full hover:bg-rose-100 disabled:opacity-60 shrink-0 self-start sm:self-center"
+                >
+                  {removingLicense ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-3 h-3" />
+                  )}
+                  <span>{isFa ? 'حذف کلید' : 'Remove Key'}</span>
+                </button>
+              </div>
+            )}
+
+            {/* Activate / Replace License Form */}
+            <form
+              onSubmit={(e) => void handleActivateLicense(e)}
+              className="flex flex-col sm:flex-row gap-2"
+            >
+              <input
+                type="text"
+                dir="ltr"
+                value={licenseInput}
+                onChange={(e) => {
+                  setLicenseInput(e.target.value);
+                  setLicenseError(null);
+                }}
+                placeholder="BYL1.xxxxxxxx..."
+                className="flex-1 px-3.5 py-2 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+              />
+              <button
+                type="submit"
+                disabled={activatingLicense || !licenseInput.trim()}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium bg-[#1d1d1f] text-white rounded-full hover:bg-[#333336] disabled:opacity-50 shrink-0"
+              >
+                {activatingLicense ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <KeyRound className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {isFa ? 'فعال‌سازی کلید لایسنس' : 'Activate License'}
+                </span>
+              </button>
+            </form>
+
+            {desktopEntitlement.licenseError && !licenseError && (
+              <div className="p-3 rounded-[12px] bg-amber-50 border border-amber-200 text-amber-900 text-[12px] flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{desktopEntitlement.licenseError}</span>
+              </div>
+            )}
+
+            {licenseError && (
+              <div className="p-3 rounded-[12px] bg-rose-50 border border-rose-200 text-rose-800 text-[12px] flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{licenseError}</span>
+              </div>
+            )}
+
+            {licenseSuccess && (
+              <div className="p-3 rounded-[12px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-[12px] flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{licenseSuccess}</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* LAN Office Sharing (Desktop Offline Mode - Host only) */}
         {isLocalDesktopSidecar && isLoopbackOrigin && (
           <div className="p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1794,37 +2114,55 @@ export function DesktopEditionPanel() {
                 </div>
                 <div>
                   <div className="text-[15px] font-semibold text-[#1d1d1f]">
-                    {isFa
-                      ? `حالت تحت شبکه داخلی (تا ${maxSeats} کاربر)`
-                      : `Local Office Network Mode (Up to ${maxSeats} Users)`}
+                    {lanAllowed
+                      ? isFa
+                        ? `حالت تحت شبکه داخلی (تا ${maxSeats} کاربر)`
+                        : `Local Office Network Mode (Up to ${maxSeats} Users)`
+                      : isFa
+                        ? 'حالت تحت شبکه داخلی (نیازمند لایسنس Pro LAN)'
+                        : 'Local Office Network Mode (Requires Pro LAN License)'}
                   </div>
                   <div className="text-[12.5px] text-[#6e6e73] mt-0.5 leading-relaxed">
-                    {isFa
-                      ? 'با فعال‌سازی این گزینه، همکاران شما روی همان مودم یا شبکه شرکت می‌توانند بدون اینترنت از مرورگر متصل شوند.'
-                      : 'Allow teammates on the same office Wi-Fi/LAN to connect via browser without internet.'}
+                    {lanAllowed
+                      ? isFa
+                        ? 'با فعال‌سازی این گزینه، همکاران شما روی همان مودم یا شبکه شرکت می‌توانند بدون اینترنت از مرورگر یا کلاینت دسکتاپ متصل شوند.'
+                        : 'Allow teammates on the same office Wi-Fi/LAN to connect via browser or Desktop client without internet.'
+                      : isFa
+                        ? 'نسخه رایگان تک‌کاربره است. برای اشتراک‌گذاری روی شبکه دفتر (۵ تا ۲۵ کاربر همزمان) کلید لایسنس Pro LAN را در بخش بالا وارد کنید یا به پلن Pro Cloud ارتقا دهید.'
+                        : 'Free Solo is limited to 1 local user. Activate a Pro LAN license key above (5–25 seats) or upgrade to Pro Cloud to enable multi-user sharing.'}
                   </div>
                 </div>
               </div>
 
               <button
                 type="button"
-                disabled={savingLan}
+                disabled={savingLan || lanToggleLocked}
                 onClick={() => void handleToggleLan()}
-                className={`inline-flex items-center gap-2 px-4 py-2 text-[12.5px] font-medium rounded-full transition-colors shrink-0 self-start disabled:opacity-60 ${
+                className={`inline-flex items-center gap-2 px-4 py-2 text-[12.5px] font-medium rounded-full transition-colors shrink-0 self-start disabled:opacity-50 ${
                   lanEnabled
                     ? 'bg-[#1d1d1f] text-white hover:bg-[#333336]'
-                    : 'bg-[#0071e3] text-white hover:bg-[#0077ed]'
+                    : lanToggleLocked
+                      ? 'bg-[#f5f5f7] text-[#6e6e73] border border-[#d2d2d7] cursor-not-allowed'
+                      : 'bg-[#0071e3] text-white hover:bg-[#0077ed]'
                 }`}
               >
-                {savingLan && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {savingLan ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : lanToggleLocked ? (
+                  <Lock className="w-3.5 h-3.5" />
+                ) : null}
                 <span>
                   {lanEnabled
                     ? isFa
                       ? 'فعال روی شبکه (غیرفعال‌سازی)'
                       : 'LAN Active (Disable)'
-                    : isFa
-                      ? 'فعال‌سازی شبکه داخلی'
-                      : 'Enable LAN'}
+                    : lanToggleLocked
+                      ? isFa
+                        ? 'قفل (نیازمند Pro LAN)'
+                        : 'Locked (Pro LAN)'
+                      : isFa
+                        ? 'فعال‌سازی شبکه داخلی'
+                        : 'Enable LAN'}
                 </span>
               </button>
             </div>

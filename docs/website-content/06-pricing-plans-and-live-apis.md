@@ -10,35 +10,55 @@ Brandyar uses transparent **Base Plan + Flexible Extra Seats** pricing across **
 
 ### Default Shipped Plans (Fallback Snapshot if Live API is Unreachable)
 
-| Attribute | Free Offline Desktop (`plan_free`) | Pro Cloud (`plan_pro`) | Enterprise (`plan_enterprise`) |
-| :--- | :--- | :--- | :--- |
-| **Persian Name** | دسکتاپ آفلاین رایگان | ابر حرفه‌ای (Pro) | سازمانی (Enterprise) |
-| **English Name** | Free Offline Desktop | Pro Cloud | Enterprise |
-| **Deployment** | Desktop Offline + Office LAN | Managed Cloud (`my.brandyar.com`) + Desktop | Managed Dedicated or Self-Hosted |
-| **Included Seats** | **3 seats** | **3 seats** | **10 seats** |
-| **Max Seats Cap** | **3 seats** | **50 seats** | **500 seats** |
-| **Base Monthly — IRT** | `0` تومان (رایگان همیشگی) | `1,490,000` تومان / ماه | `5,900,000` تومان / ماه |
-| **Base Annual — IRT** | `0` تومان | `14,900,000` تومان / سال (۲ ماه رایگان) | `59,000,000` تومان / سال (۲ ماه رایگان) |
-| **Extra Seat / Month — IRT** | — | `250,000` تومان / کاربر | `200,000` تومان / کاربر |
-| **Extra Seat / Year — IRT** | — | `2,500,000` تومان / کاربر | `2,000,000` تومان / کاربر |
-| **Base Monthly — USD** | `$0` | `$29` / mo | `$119` / mo |
-| **Base Annual — USD** | `$0` | `$290` / yr (2 months free) | `$1,190` / yr (2 months free) |
-| **Extra Seat / Month — USD** | — | `$5` / seat | `$4` / seat |
-| **Extra Seat / Year — USD** | — | `$50` / seat | `$40` / seat |
-| **Base Monthly — EUR** | `€0` | `€27` / mo | `€109` / mo |
-| **Base Annual — EUR** | `€0` | `€270` / yr (2 months free) | `€1,090` / yr (2 months free) |
-| **Extra Seat / Month — EUR** | — | `€4.5` / seat | `€3.5` / seat |
-| **Extra Seat / Year — EUR** | — | `€45` / seat | `€35` / seat |
-| **Payment Gateways** | No card required | **Zibal** (Shetab/IRT) · **Stripe** & **PayPal** (USD/EUR) | Invoice / Wire / Zibal / Stripe / PayPal |
+| Attribute | Start (`plan_free`) | Pro (LAN) (`plan_pro_lan`) | Cloud (`plan_pro`) | Self-Hosted / Enterprise (`plan_enterprise`) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Persian Name** | شروع | پرو (LAN) | کلود (Cloud) | استقرار اختصاصی (Self-Hosted) |
+| **English Name** | Start | Pro (LAN) | Cloud | Self-Hosted & Enterprise |
+| **Deployment** | Local storage on one computer | Local Office LAN (Ed25519 key) | Managed Cloud (`my.brandyar.com`) + Desktop | Dedicated self-hosted deployment or any model tailored to your organization |
+| **Billing Cycle** | Free Forever | **Monthly / Annual** (2 months free, 14-day grace) | **Monthly / Annual** (2 months free) | Custom Agreement (Contact Us) |
+| **Included Seats** | **1 seat** | **10 seats** | **10 seats** | **Custom** |
+| **Max Seats Cap** | **1 seat** | **25 seats** (safe PGlite LAN ceiling) | **500 seats** (scales via Enterprise calculator) | **Custom** |
+| **Base Monthly — IRT** | `0` تومان (رایگان همیشگی) | `1,490,000` تومان / ماه | `2,490,000` تومان / ماه | توافقی (تماس با ما) |
+| **Base Annual — IRT** | `0` تومان | `14,900,000` تومان / سال | `24,900,000` تومان / سال | توافقی (تماس با ما) |
+| **Extra Seat / Month — IRT** | — | `150,000` تومان / کاربر | `250,000` تومان / کاربر | توافقی |
+| **Extra Seat / Year — IRT** | — | `1,500,000` تومان / کاربر | `2,500,000` تومان / کاربر | توافقی |
+| **Base Monthly — USD** | `$0` | `$29` / mo | `$49` / mo | Custom (Contact Us) |
+| **Base Annual — USD** | `$0` | `$290` / yr | `$490` / yr | Custom (Contact Us) |
+| **Extra Seat / Month — USD** | — | `$3` / seat | `$5` / seat | Custom |
+| **Extra Seat / Year — USD** | — | `$30` / seat | `$50` / seat | Custom |
+| **Base Monthly — EUR** | `€0` | `€27` / mo | `€45` / mo | Custom (Contact Us) |
+| **Base Annual — EUR** | `€0` | `€270` / yr | `€450` / yr | Custom (Contact Us) |
+| **Extra Seat / Month — EUR** | — | `€2.8` / seat | `€4.5` / seat | Custom |
+| **Extra Seat / Year — EUR** | — | `€28` / seat | `€45` / seat | Custom |
+| **Max Concurrent Sessions / User** | `1` device | `1` device | `2` devices | Custom (`2` default) |
+| **Payment Gateways** | No card required | **Zibal** (IRT) · **Stripe** & **PayPal** (USD/EUR) · Wire/Invoice | **Zibal** (IRT) · **Stripe** & **PayPal** (USD/EUR) | Custom Agreement / Invoice / Contact Us |
+
+> **Grandfathering Guarantee:** Existing Desktop installations (v1.0.9 and earlier) with 2 or 3 active team members automatically retain their existing seats and Office LAN access when upgrading.
 
 ### Exact Interactive Seat Calculator Formula
-Implement this exact deterministic formula on the Pricing page:
+Implement this exact deterministic formula inside the horizontal Enterprise calculator below the 3 pricing cards:
 
 ```ts
 const extraSeats = Math.max(0, requestedSeats - plan.includedSeats);
 const totalPrice = basePrice + extraSeats * extraSeatPrice;
-// Annual billing automatically gives ~16.7% savings (10x monthly price = 2 months free).
+// Both Pro (Offline, 10–25 seats) and Cloud (10–500 seats) support monthly & annual billing.
+// Annual billing gives ~16.7% savings (10x monthly price = 2 months free).
+// Pro (Offline) issues a signed BYL1... Ed25519 offline license key valid for ~30 days (monthly) or ~365 days (annual).
+// Self-Hosted (`plan_enterprise`) is always unpriced ("Custom / توافقی") with a Contact Us CTA.
 ```
+
+### Pricing Page UI & UX Contract (Synced with Brandyar App)
+1. **No Cloud / Offline Mode Tabs:** Display all 3 core plans **side-by-side** in a 3-column grid (`grid-cols-1 lg:grid-cols-3`): **Start**, **Pro (LAN)**, and **Cloud**.
+2. **Large Centered Billing Toggle:** Place the **Monthly / Annual** segmented switcher prominently at the **top center** above the cards. Label the tabs strictly **`ماهانه` / `سالانه`** (FA) and **`Monthly` / `Annual`** (EN) — **do NOT put `2 mo free` / `۲ ماه رایگان` inside the tab button label** (keep the 2-months-free annual discount active in pricing math and show it subtly inside each card's price breakdown!).
+3. **Currency Selector Dropdown:** Use a clean **dropdown (`<select>`)** for currency selection (`USD ($)`, `EUR (€)`, `GBP (£)`, `AED` in English; `تومان / IRT` via Zibal in Persian) — **not** horizontal currency tab pills.
+4. **3 Clean Base Cards (No Duplicate Copy):**
+   - **Start (`شروع`):** Free forever · 1 local user (mention `1 active user (no LAN sharing)` only once in the spec row, keep the header description focused on solo ease of use: *"Everything you need to run your business solo on one computer."*).
+   - **Pro (LAN):** Base **10 seats**, **`$29 / mo`** (`1,490,000 IRT / mo`, `€27 / mo`) or **`$290 / yr`** (`14,900,000 IRT / yr`, `€270 / yr`). Max 25 seats on your local office network (**do not label Pro as "Offline"** — frame it as **Local / LAN**).
+   - **Cloud** (featured dark card): Base **10 seats**, **`$49 / mo`** (`2,490,000 IRT / mo`, `€45 / mo`) or **`$490 / yr`** (`24,900,000 IRT / yr`, `€450 / yr`). Scales up to 500 seats.
+5. **Combined Horizontal Enterprise Card (Below the 3 Cards):**
+   - Full-width horizontal bar integrating the **"How many active team members?"** calculator for **10+ seats**.
+   - Mini toggle inside the card to switch between **Pro (LAN, 10–25 seats)** and **Cloud (10–500 seats)** with stepper, numeric input, quick presets, range slider, live total price, and direct checkout CTA.
+   - Bottom strip inside the same card for **Self-Hosted** deployment with **NO price shown** and a **«تماس با ما» / `Contact Us`** CTA (`/contact`), with zero mention of internal infrastructure tools (no Docker/PostgreSQL jargon).
 
 > **Important:** Always fetch live pricing from `GET https://my.brandyar.com/api/public/billing/plans` on page load (or ISR/SSG revalidation) so any price adjustments made inside Brandyar Platform Admin automatically reflect on `brandyar.com` without redeploying the website! Use the table above only as a safe initial/fallback dataset.
 
@@ -106,8 +126,8 @@ Let `v = manifest.version`:
       "code": "free",
       "name": { "en": "Free Offline Desktop", "fa": "دسکتاپ آفلاین رایگان" },
       "description": { "en": "...", "fa": "..." },
-      "includedSeats": 3,
-      "maxSeats": 3,
+      "includedSeats": 1,
+      "maxSeats": 1,
       "monthlyPriceIrt": 0,
       "annualPriceIrt": 0,
       "extraSeatMonthlyIrt": 0,

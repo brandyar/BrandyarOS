@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
+  auditLogs,
   organizations,
   platformPaymentGateways,
   subscriptionPayments,
@@ -9,6 +10,11 @@ import {
   users,
 } from '../db/schema.ts';
 import type { AuthContext } from './auth.ts';
+import {
+  DEFAULT_LICENSE_GRACE_DAYS,
+  issueSignedDesktopLicense,
+  type DesktopLicensePlan,
+} from './desktopLicenseService.ts';
 import { getAppVersion } from './edition.ts';
 import { getWorkspaceFxRates } from './fxService.ts';
 import { reconcileStripeInvoiceWebhookSession } from './invoicePaymentLinkService.ts';
@@ -294,52 +300,63 @@ function serializeGateway(
 }
 
 export async function ensureDefaultSubscriptionPlans(): Promise<void> {
-  const existing = await db
-    .select({ id: subscriptionPlans.id })
-    .from(subscriptionPlans)
-    .limit(1);
-  if (existing.length > 0) return;
+  const existingRows = await db
+    .select({
+      id: subscriptionPlans.id,
+      nameFa: subscriptionPlans.nameFa,
+      nameEn: subscriptionPlans.nameEn,
+      priceMonthlyIrt: subscriptionPlans.priceMonthlyIrt,
+      priceAnnualIrt: subscriptionPlans.priceAnnualIrt,
+      priceMonthlyUsdCents: subscriptionPlans.priceMonthlyUsdCents,
+      includedSeats: subscriptionPlans.includedSeats,
+      maxSeats: subscriptionPlans.maxSeats,
+      isSystem: subscriptionPlans.isSystem,
+      descriptionFa: subscriptionPlans.descriptionFa,
+      descriptionEn: subscriptionPlans.descriptionEn,
+      featuresFa: subscriptionPlans.featuresFa,
+      featuresEn: subscriptionPlans.featuresEn,
+    })
+    .from(subscriptionPlans);
+  const existingById = new Map(existingRows.map((r) => [r.id, r]));
 
   const defaults: Array<typeof subscriptionPlans.$inferInsert> = [
     {
       id: 'plan_free',
       code: 'free',
       tier: 'free',
-      nameFa: 'رایگان (دسکتاپ آفلاین)',
-      nameEn: 'Free (Offline Desktop)',
-      descriptionFa: 'مناسب کسب‌وکارهای کوچک با دیتابیس محلی و شبکه داخلی تا ۳ کاربر.',
-      descriptionEn: 'Ideal for small offices using local PGlite storage and 3-user LAN.',
-      badgeFa: 'شروع رایگان',
-      badgeEn: 'Starter',
+      nameFa: 'شروع',
+      nameEn: 'Start',
+      descriptionFa: 'همه امکانات ضروری برای مدیریت مستقل کسب‌وکار روی یک کامپیوتر.',
+      descriptionEn: 'Everything you need to run your business solo on one computer.',
+      badgeFa: 'رایگان همیشگی',
+      badgeEn: 'Free Forever',
       priceMonthlyIrt: 0,
       priceAnnualIrt: 0,
       priceMonthlyUsdCents: 0,
       priceAnnualUsdCents: 0,
       priceMonthlyEurCents: 0,
       priceAnnualEurCents: 0,
-      includedSeats: 3,
+      includedSeats: 1,
       extraSeatMonthlyIrt: 0,
       extraSeatAnnualIrt: 0,
       extraSeatMonthlyUsdCents: 0,
       extraSeatAnnualUsdCents: 0,
       extraSeatMonthlyEurCents: 0,
       extraSeatAnnualEurCents: 0,
-      maxSeats: 3,
+      maxSeats: 1,
       allowsDesktopOnline: false,
       allowsCloudSync: false,
       allowsStorefront: false,
       trialDays: 0,
       featuresFa: [
-        'نسخه دسکتاپ آفلاین با دیتابیس داخلی امن',
-        'حالت تحت شبکه داخلی شرکت تا ۳ کاربر',
-        'ماژول‌های کامل CRM، فروش، انبار، مالی و پروژه',
-        'پشتیبان‌گیری دستی از اطلاعات فضای کاری',
+        'دیتابیس محلی امن و کارکرد مستقل بدون نیاز به اینترنت',
+        'هسته ضروری: CRM، فروش و فاکتور، انبار، مالی و تقویم/پیگیری‌ها',
+        'پشتیبان‌گیری دستی JSON و ارتقای آسان به پرو یا کلود',
       ],
       featuresEn: [
-        'Offline desktop app with embedded PostgreSQL',
-        'Local office LAN mode for up to 3 seats',
-        'Full CRM, Sales, Inventory, Finance & Projects',
-        'Manual JSON workspace backup export',
+        'Embedded local database with zero internet dependency',
+        'Core essentials: CRM, Sales & Invoicing, Inventory, Finance & Tasks',
+        'Manual JSON backup export & easy upgrade to Pro or Cloud',
       ],
       isActive: true,
       isFeatured: false,
@@ -347,46 +364,91 @@ export async function ensureDefaultSubscriptionPlans(): Promise<void> {
       sortOrder: 10,
     },
     {
+      id: 'plan_pro_lan',
+      code: 'pro_lan',
+      tier: 'pro',
+      nameFa: 'پرو (LAN)',
+      nameEn: 'Pro (LAN)',
+      descriptionFa: 'پایه ۱۰ کاربر روی شبکه داخلی دفتر (تا ۲۵ کاربر محلی) با لایسنس امضاشده.',
+      descriptionEn: '10 seats included on your local office network (LAN), up to 25 seats with a signed license key.',
+      badgeFa: 'تیمی محلی',
+      badgeEn: 'Local LAN',
+      priceMonthlyIrt: 1_490_000,
+      priceAnnualIrt: 14_900_000,
+      priceMonthlyUsdCents: 2900,
+      priceAnnualUsdCents: 29000,
+      priceMonthlyEurCents: 2700,
+      priceAnnualEurCents: 27000,
+      includedSeats: 10,
+      extraSeatMonthlyIrt: 150_000,
+      extraSeatAnnualIrt: 1_500_000,
+      extraSeatMonthlyUsdCents: 300,
+      extraSeatAnnualUsdCents: 3000,
+      extraSeatMonthlyEurCents: 280,
+      extraSeatAnnualEurCents: 2800,
+      maxSeats: 25,
+      allowsDesktopOnline: false,
+      allowsCloudSync: false,
+      allowsStorefront: false,
+      trialDays: 0,
+      featuresFa: [
+        '۱۰ کاربر پایه روی شبکه داخلی دفتر (LAN) با سینک زنده، قابل افزایش تا ۲۵ کاربر',
+        'باز کردن ماژول‌های تیمی و ERP: پروژه‌ها، منابع انسانی (HR)، اتوماسیون و بازاریابی',
+        'فعالسازی با کلید لایسنس محلی امضاشده (ماهانه یا سالانه با ۱۴ روز مهلت تمدید)',
+        'سطح دسترسی ۳سطحی (شخصی / دپارتمان / کل سازمان) روی شبکه محلی دفتر',
+      ],
+      featuresEn: [
+        '10 seats included over Office LAN with live sync (scalable up to 25 seats)',
+        'Unlocks team ERP modules: Projects, HR, Automation & Marketing',
+        'Signed local license key (monthly or annual billing with 14-day grace)',
+        '3-level row-level access control on your local office network',
+      ],
+      isActive: true,
+      isFeatured: false,
+      isSystem: true,
+      sortOrder: 15,
+    },
+    {
       id: 'plan_pro',
       code: 'pro',
       tier: 'pro',
-      nameFa: 'حرفه‌ای (Pro ابری)',
-      nameEn: 'Pro Cloud',
-      descriptionFa: 'پایه شامل ۳ کاربر + قیمت شفاف برای هر عضو اضافه، با دسترسی ابری و فروشگاه آنلاین.',
-      descriptionEn: 'Base includes 3 active users + transparent per-seat pricing, cloud sync & storefront.',
+      nameFa: 'کلود (Cloud)',
+      nameEn: 'Cloud',
+      descriptionFa: 'پایه ۱۰ کاربر + دسترسی از هر جا، فروشگاه اینترنتی، پورتال مشتریان و دستیار هوش مصنوعی.',
+      descriptionEn: '10 seats included with anywhere access, online storefront, customer portal & AI Copilot.',
       badgeFa: 'محبوب‌ترین',
       badgeEn: 'Most Popular',
-      priceMonthlyIrt: 750_000,
-      priceAnnualIrt: 7_200_000,
-      priceMonthlyUsdCents: 1900,
-      priceAnnualUsdCents: 18000,
-      priceMonthlyEurCents: 1800,
-      priceAnnualEurCents: 17000,
-      includedSeats: 3,
-      extraSeatMonthlyIrt: 200_000,
-      extraSeatAnnualIrt: 1_920_000,
-      extraSeatMonthlyUsdCents: 600,
-      extraSeatAnnualUsdCents: 5800,
-      extraSeatMonthlyEurCents: 550,
-      extraSeatAnnualEurCents: 5300,
-      maxSeats: 50,
+      priceMonthlyIrt: 2_490_000,
+      priceAnnualIrt: 24_900_000,
+      priceMonthlyUsdCents: 4900,
+      priceAnnualUsdCents: 49000,
+      priceMonthlyEurCents: 4500,
+      priceAnnualEurCents: 45000,
+      includedSeats: 10,
+      extraSeatMonthlyIrt: 250_000,
+      extraSeatAnnualIrt: 2_500_000,
+      extraSeatMonthlyUsdCents: 500,
+      extraSeatAnnualUsdCents: 5000,
+      extraSeatMonthlyEurCents: 450,
+      extraSeatAnnualEurCents: 4500,
+      maxSeats: 500,
       allowsDesktopOnline: true,
       allowsCloudSync: true,
       allowsStorefront: true,
       trialDays: 30,
       featuresFa: [
-        'ذخیره‌سازی آنلاین روی سرور ابری به‌صورت پیش‌فرض',
-        'امکان جابه‌جایی به حالت آفلاین با انتقال کامل دیتا به دیتابیس محلی',
-        'فروشگاه اینترنتی، سایت‌ساز و پورتال مشتریان',
-        'مقیاس‌پذیر از ۳ تا ۵۰ کاربر فعال (صندلی آزادشونده)',
-        'پشتیبانی اولویت‌دار و بروزرسانی خودکار',
+        'تمامی امکانات پرو + ۱۰ کاربر پایه (مقیاس‌پذیر برای تیم‌های بزرگ‌تر در بخش سازمانی)',
+        'فروشگاه اینترنتی، سایت‌ساز، پورتال مشتریان و لینک پرداخت آنلاین',
+        'دستیار هوش مصنوعی (AI Copilot)، کلید API و سرور MCP',
+        'بکاپ خودکار ابری، ۲ نشست همزمان/کاربر و جابه‌جایی بین کلود و دسکتاپ',
+        'صرفه‌جویی ۲ ماه رایگان در پرداخت سالانه',
       ],
       featuresEn: [
-        'Cloud-first online storage enabled by default',
-        'Confirmed switch to Offline mode with Cloud-to-Local data transfer',
-        'Online storefront, website builder & customer portal',
-        'Scales flexibly from 3 to 50 active seats (reassignable)',
-        'Priority support & automatic signed updates',
+        'Everything in Pro + 10 seats included (scalable for larger teams below)',
+        'Online storefront, website builder, customer portal & payment links',
+        'AI Copilot (18 tools), Scoped API Keys & MCP Server',
+        'Automatic cloud backups, 2 concurrent devices/user & Cloud ↔ Desktop migration',
+        'Save 2 months free with annual billing',
       ],
       isActive: true,
       isFeatured: true,
@@ -397,41 +459,41 @@ export async function ensureDefaultSubscriptionPlans(): Promise<void> {
       id: 'plan_enterprise',
       code: 'enterprise',
       tier: 'enterprise',
-      nameFa: 'سازمانی (Enterprise)',
-      nameEn: 'Enterprise',
-      descriptionFa: 'پایه شامل ۱۰ کاربر با نرخ هر کاربر اضافه کمتر، API اختصاصی و سقف کاربر بالا.',
-      descriptionEn: 'Includes 10 active users with lower per-seat rate, API/MCP & high seat capacity.',
-      badgeFa: 'سازمانی',
-      badgeEn: 'Scale',
-      priceMonthlyIrt: 2_400_000,
-      priceAnnualIrt: 23_000_000,
-      priceMonthlyUsdCents: 5900,
-      priceAnnualUsdCents: 56000,
-      priceMonthlyEurCents: 5500,
-      priceAnnualEurCents: 52000,
+      nameFa: 'استقرار اختصاصی (Self-Hosted)',
+      nameEn: 'Self-Hosted & Enterprise',
+      descriptionFa: 'ویژه سازمان‌های بزرگ و چندشعبه‌ای با استقرار اختصاصی (Self-Hosted) یا هر مدل متناسب با نیاز سازمان.',
+      descriptionEn: 'Tailored for large and multi-branch organizations with dedicated self-hosted deployment or any model suited to your needs.',
+      badgeFa: 'توافقی',
+      badgeEn: 'Custom',
+      priceMonthlyIrt: 5_900_000,
+      priceAnnualIrt: 59_000_000,
+      priceMonthlyUsdCents: 11900,
+      priceAnnualUsdCents: 119000,
+      priceMonthlyEurCents: 10900,
+      priceAnnualEurCents: 109000,
       includedSeats: 10,
-      extraSeatMonthlyIrt: 180_000,
-      extraSeatAnnualIrt: 1_720_000,
-      extraSeatMonthlyUsdCents: 500,
-      extraSeatAnnualUsdCents: 4800,
-      extraSeatMonthlyEurCents: 450,
-      extraSeatAnnualEurCents: 4300,
+      extraSeatMonthlyIrt: 200_000,
+      extraSeatAnnualIrt: 2_000_000,
+      extraSeatMonthlyUsdCents: 400,
+      extraSeatAnnualUsdCents: 4000,
+      extraSeatMonthlyEurCents: 350,
+      extraSeatAnnualEurCents: 3500,
       maxSeats: 500,
       allowsDesktopOnline: true,
       allowsCloudSync: true,
       allowsStorefront: true,
       trialDays: 30,
       featuresFa: [
-        'تمامی امکانات طرح حرفه‌ای (Pro) به‌صورت کامل',
-        'مقیاس‌پذیر از ۱۰ تا ۵۰۰ کاربر فعال در فضاهای کاری متعدد',
-        'دسترسی کامل API و سرور MCP برای اتوماسیون هوشمند',
-        'گزارش‌های ممیزی کامل و استقرار اختصاصی',
+        'تمامی امکانات کلود برای سازمان‌های بزرگ و چندشعبه‌ای',
+        'قیمت‌گذاری توافقی متناسب با نیاز و مدل استقرار سازمان',
+        'استقرار اختصاصی (Self-Hosted) یا هر مدل متناسب با نیاز سازمان',
+        'گزارش‌های ممیزی کامل، یکپارچه‌سازی اختصاصی و پشتیبانی ویژه SLA',
       ],
       featuresEn: [
-        'Everything in Pro Cloud with expanded quotas',
-        'Scales from 10 to 500 active seats across workspaces',
-        'Full Scoped API keys & MCP automation server',
-        'Dedicated onboarding & extended audit trail',
+        'Everything in Cloud tailored for multi-branch organizations',
+        'Custom pricing aligned with your organization requirements',
+        'Dedicated self-hosted deployment or any model suited to your organization',
+        'Full audit trail, custom integrations & priority SLA support',
       ],
       isActive: true,
       isFeatured: false,
@@ -441,10 +503,105 @@ export async function ensureDefaultSubscriptionPlans(): Promise<void> {
   ];
 
   for (const plan of defaults) {
-    await db
-      .insert(subscriptionPlans)
-      .values(plan)
-      .onConflictDoNothing({ target: subscriptionPlans.id });
+    const existing = existingById.get(plan.id!);
+    if (!existing) {
+      await db
+        .insert(subscriptionPlans)
+        .values(plan)
+        .onConflictDoNothing({ target: subscriptionPlans.id });
+      continue;
+    }
+    // Safe non-destructive upgrade for untouched legacy v1.0.x / v1.1.x system plans
+    if (!existing.isSystem) continue;
+    const isLegacyFree = plan.id === 'plan_free' && Number(existing.maxSeats) === 3;
+    const isLegacyProLan =
+      plan.id === 'plan_pro_lan' &&
+      Number(existing.priceMonthlyIrt) === 0 &&
+      Number(existing.priceAnnualIrt) === 9_900_000 &&
+      Number(existing.includedSeats) === 5;
+    const isLegacyPro =
+      plan.id === 'plan_pro' &&
+      (Number(existing.priceMonthlyIrt) === 750_000 ||
+        (Number(existing.priceMonthlyIrt) === 890_000 &&
+          Number(existing.priceAnnualIrt) === 8_900_000 &&
+          Number(existing.priceMonthlyUsdCents) === 1900 &&
+          Number(existing.includedSeats) === 3) ||
+        (Number(existing.priceMonthlyIrt) === 1_490_000 &&
+          Number(existing.priceAnnualIrt) === 14_900_000 &&
+          Number(existing.includedSeats) === 5));
+    const isLegacyEnt =
+      plan.id === 'plan_enterprise' &&
+      (Number(existing.priceMonthlyIrt) === 2_400_000 ||
+        (Number(existing.priceMonthlyIrt) === 2_900_000 &&
+          Number(existing.priceAnnualIrt) === 29_000_000 &&
+          Number(existing.includedSeats) === 10));
+    const isLegacyFreeCopy =
+      plan.id === 'plan_free' &&
+      (/Free Solo/i.test(existing.nameEn || '') ||
+        /no LAN sharing/i.test(existing.descriptionEn || '') ||
+        (Array.isArray(existing.featuresFa) &&
+          existing.featuresFa.some((f) => /و پروژه|Full CRM.*Projects/i.test(String(f)))));
+    const isLegacyProLanCopy =
+      plan.id === 'plan_pro_lan' &&
+      (/Offline/i.test(existing.nameEn || '') ||
+        /آفلاین/.test(existing.nameFa || '') ||
+        (Array.isArray(existing.featuresFa) &&
+          existing.featuresFa.some((f) => /تمام ماژول‌های اصلی ERP|Full core ERP modules/i.test(String(f)))));
+    const isLegacyEntCopy =
+      plan.id === 'plan_enterprise' &&
+      (/Docker|PostgreSQL/i.test(existing.descriptionFa || '') ||
+        /Docker|PostgreSQL/i.test(existing.descriptionEn || '') ||
+        (Array.isArray(existing.featuresFa) &&
+          existing.featuresFa.some((f) => /Docker|PostgreSQL/i.test(String(f)))) ||
+        (Array.isArray(existing.featuresEn) &&
+          existing.featuresEn.some((f) => /Docker|PostgreSQL/i.test(String(f)))));
+    if (isLegacyFree || isLegacyProLan || isLegacyPro || isLegacyEnt) {
+      await db
+        .update(subscriptionPlans)
+        .set({
+          nameFa: plan.nameFa,
+          nameEn: plan.nameEn,
+          descriptionFa: plan.descriptionFa,
+          descriptionEn: plan.descriptionEn,
+          badgeFa: plan.badgeFa,
+          badgeEn: plan.badgeEn,
+          priceMonthlyIrt: plan.priceMonthlyIrt,
+          priceAnnualIrt: plan.priceAnnualIrt,
+          priceMonthlyUsdCents: plan.priceMonthlyUsdCents,
+          priceAnnualUsdCents: plan.priceAnnualUsdCents,
+          priceMonthlyEurCents: plan.priceMonthlyEurCents,
+          priceAnnualEurCents: plan.priceAnnualEurCents,
+          includedSeats: plan.includedSeats,
+          extraSeatMonthlyIrt: plan.extraSeatMonthlyIrt,
+          extraSeatAnnualIrt: plan.extraSeatAnnualIrt,
+          extraSeatMonthlyUsdCents: plan.extraSeatMonthlyUsdCents,
+          extraSeatAnnualUsdCents: plan.extraSeatAnnualUsdCents,
+          extraSeatMonthlyEurCents: plan.extraSeatMonthlyEurCents,
+          extraSeatAnnualEurCents: plan.extraSeatAnnualEurCents,
+          maxSeats: plan.maxSeats,
+          featuresFa: plan.featuresFa,
+          featuresEn: plan.featuresEn,
+          sortOrder: plan.sortOrder,
+          updatedAt: new Date(),
+        })
+        .where(eq(subscriptionPlans.id, plan.id!));
+    } else if (isLegacyEntCopy || isLegacyFreeCopy || isLegacyProLanCopy) {
+      // Refresh only descriptive copy without overwriting admin-customized pricing
+      await db
+        .update(subscriptionPlans)
+        .set({
+          nameFa: plan.nameFa,
+          nameEn: plan.nameEn,
+          descriptionFa: plan.descriptionFa,
+          descriptionEn: plan.descriptionEn,
+          badgeFa: plan.badgeFa,
+          badgeEn: plan.badgeEn,
+          featuresFa: plan.featuresFa,
+          featuresEn: plan.featuresEn,
+          updatedAt: new Date(),
+        })
+        .where(eq(subscriptionPlans.id, plan.id!));
+    }
   }
 }
 
@@ -1410,9 +1567,12 @@ async function activatePaidSubscription(
     Math.min(maxAllowed, Number(payment.seatCount || includedSeats)),
   );
 
+  const isProLanPlan = plan.code === 'pro_lan';
   const tier: SubscriptionPlan =
     plan.tier === 'enterprise' || plan.tier === 'pro' ? plan.tier : 'free';
-  const allowsOnline = Boolean(plan.allowsDesktopOnline || tier !== 'free');
+  const allowsOnline = isProLanPlan
+    ? false
+    : Boolean(plan.allowsDesktopOnline || tier !== 'free');
 
   await db
     .update(subscriptionPayments)
@@ -1501,6 +1661,44 @@ async function activatePaidSubscription(
     .where(eq(users.id, payment.userId))
     .limit(1);
 
+  let issuedLicenseKey: string | null = null;
+  if (isProLanPlan) {
+    const orgRow = payment.organizationId
+      ? await db
+          .select({ nameEn: organizations.nameEn, nameFa: organizations.nameFa })
+          .from(organizations)
+          .where(eq(organizations.id, payment.organizationId))
+          .limit(1)
+          .then((r) => r[0] ?? null)
+      : null;
+    const issued = issueSignedDesktopLicense({
+      plan: 'pro_lan',
+      maxSeats: purchasedSeats,
+      expiresAt: resolvedExpiresAt,
+      graceDays: DEFAULT_LICENSE_GRACE_DAYS,
+      licenseeEmail: userRow?.email ?? 'subscriber@brandyar.local',
+      orgName: orgRow?.nameEn || orgRow?.nameFa || userRow?.fullName || 'Brandyar Office',
+      paymentId: payment.id,
+    });
+    issuedLicenseKey = issued.licenseKey;
+    await recordAuditLog({
+      organizationId: payment.organizationId,
+      workspaceId: payment.workspaceId,
+      actorUserId: payment.userId,
+      actorEmail: userRow?.email ?? 'subscriber@brandyar.local',
+      actorName: userRow?.fullName ?? 'Subscriber',
+      action: 'desktop.license.issued',
+      entityType: 'desktop_license',
+      entityId: issued.payload.licId,
+      afterJson: {
+        ...issued.payload,
+        licenseKey: issued.licenseKey,
+        issuedBy: 'billing_checkout',
+      },
+      ipAddress,
+    });
+  }
+
   await recordAuditLog({
     organizationId: payment.organizationId,
     workspaceId: payment.workspaceId,
@@ -1521,6 +1719,7 @@ async function activatePaidSubscription(
       amountMinor: payment.amountMinor,
       refId,
       expiresAt: resolvedExpiresAt.toISOString(),
+      ...(issuedLicenseKey ? { hasDesktopLicense: true } : {}),
     },
     ipAddress,
   });
@@ -1531,6 +1730,7 @@ async function activatePaidSubscription(
     seatCount: purchasedSeats,
     expiresAt: resolvedExpiresAt.toISOString(),
     refId,
+    ...(issuedLicenseKey ? { issuedLicenseKey } : {}),
   };
 }
 
@@ -1591,7 +1791,19 @@ export async function initiateSubscriptionCheckout(
     );
   }
 
-  let effectiveCycle: BillingCycle = input.billingCycle;
+  const isAnnualOnlyPlan =
+    plan.tier !== 'free' &&
+    Number(plan.priceMonthlyIrt || 0) === 0 &&
+    Number(plan.priceAnnualIrt || 0) > 0 &&
+    Number(plan.priceMonthlyUsdCents || 0) === 0 &&
+    Number(plan.priceAnnualUsdCents || 0) > 0;
+  if (isAnnualOnlyPlan && input.billingCycle !== 'annual') {
+    throw new Error(
+      'This plan is billed annually only.',
+    );
+  }
+
+  let effectiveCycle: BillingCycle = isAnnualOnlyPlan ? 'annual' : input.billingCycle;
   let amountMinor = 0;
   let effectiveSeats = Math.max(
     Math.max(1, Number(plan.includedSeats || 3)),
@@ -2737,4 +2949,137 @@ export async function handlePayPalSubscriptionWebhook(
   );
   return { received: true, activated: true };
 }
+
+export interface IssuedDesktopLicenseSummary {
+  licId: string;
+  plan: DesktopLicensePlan;
+  maxSeats: number;
+  issuedAt: string;
+  expiresAt: string;
+  graceDays: number;
+  licenseeEmail: string;
+  orgName: string;
+  machineId: string | null;
+  paymentId: string | null;
+  licenseKey: string;
+  issuedBy: string;
+}
+
+function serializeIssuedLicenseLog(
+  row: typeof auditLogs.$inferSelect,
+): IssuedDesktopLicenseSummary | null {
+  const data = row.afterJson as Record<string, unknown> | null;
+  if (!data || typeof data.licenseKey !== 'string' || typeof data.licId !== 'string') {
+    return null;
+  }
+  return {
+    licId: String(data.licId),
+    plan: data.plan === 'enterprise_lan' ? 'enterprise_lan' : 'pro_lan',
+    maxSeats: Math.max(1, Number(data.maxSeats || 5)),
+    issuedAt: String(data.issuedAt || row.createdAt.toISOString()),
+    expiresAt: String(data.expiresAt || ''),
+    graceDays: Number(data.graceDays ?? DEFAULT_LICENSE_GRACE_DAYS),
+    licenseeEmail: String(data.licenseeEmail || ''),
+    orgName: String(data.orgName || ''),
+    machineId: typeof data.machineId === 'string' && data.machineId ? data.machineId : null,
+    paymentId: typeof data.paymentId === 'string' && data.paymentId ? data.paymentId : null,
+    licenseKey: data.licenseKey,
+    issuedBy: String(data.issuedBy || 'admin'),
+  };
+}
+
+export async function issueAdminDesktopLicense(
+  auth: AuthContext,
+  input: {
+    plan?: DesktopLicensePlan;
+    maxSeats: number;
+    durationDays?: number;
+    graceDays?: number;
+    licenseeEmail: string;
+    orgName: string;
+    machineId?: string | null;
+    organizationId?: string | null;
+  },
+  ipAddress: string | null,
+): Promise<IssuedDesktopLicenseSummary> {
+  const issued = issueSignedDesktopLicense({
+    plan: input.plan === 'enterprise_lan' ? 'enterprise_lan' : 'pro_lan',
+    maxSeats: input.maxSeats,
+    durationDays: input.durationDays ?? 365,
+    graceDays: input.graceDays ?? DEFAULT_LICENSE_GRACE_DAYS,
+    licenseeEmail: input.licenseeEmail,
+    orgName: input.orgName,
+    machineId: input.machineId ?? null,
+  });
+
+  await recordAuditLog({
+    organizationId: input.organizationId ?? auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'desktop.license.issued',
+    entityType: 'desktop_license',
+    entityId: issued.payload.licId,
+    afterJson: {
+      ...issued.payload,
+      licenseKey: issued.licenseKey,
+      issuedBy: auth.email,
+    },
+    ipAddress,
+  });
+
+  return {
+    licId: issued.payload.licId,
+    plan: issued.payload.plan,
+    maxSeats: issued.payload.maxSeats,
+    issuedAt: issued.payload.issuedAt,
+    expiresAt: issued.payload.expiresAt,
+    graceDays: issued.payload.graceDays,
+    licenseeEmail: issued.payload.licenseeEmail,
+    orgName: issued.payload.orgName,
+    machineId: issued.payload.machineId ?? null,
+    paymentId: issued.payload.paymentId ?? null,
+    licenseKey: issued.licenseKey,
+    issuedBy: auth.email,
+  };
+}
+
+export async function listDesktopLicensesForUser(
+  auth: AuthContext,
+): Promise<IssuedDesktopLicenseSummary[]> {
+  const rows = await db
+    .select()
+    .from(auditLogs)
+    .where(
+      and(
+        eq(auditLogs.action, 'desktop.license.issued'),
+        auth.organizationId
+          ? eq(auditLogs.organizationId, auth.organizationId)
+          : eq(auditLogs.actorUserId, auth.userId),
+      ),
+    )
+    .orderBy(desc(auditLogs.createdAt))
+    .limit(25);
+
+  return rows
+    .map(serializeIssuedLicenseLog)
+    .filter((item): item is IssuedDesktopLicenseSummary => item !== null);
+}
+
+export async function listAllDesktopLicensesForAdmin(
+  limit = 50,
+): Promise<IssuedDesktopLicenseSummary[]> {
+  const rows = await db
+    .select()
+    .from(auditLogs)
+    .where(eq(auditLogs.action, 'desktop.license.issued'))
+    .orderBy(desc(auditLogs.createdAt))
+    .limit(Math.max(1, Math.min(200, limit)));
+
+  return rows
+    .map(serializeIssuedLicenseLog)
+    .filter((item): item is IssuedDesktopLicenseSummary => item !== null);
+}
+
 

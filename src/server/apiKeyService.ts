@@ -130,6 +130,12 @@ export async function createWorkspaceApiKey(
     throw new Error('Select at least one permission scope for this API key.');
   }
 
+  if (auth.dataScope !== 'all') {
+    throw new Error(
+      'Privilege escalation blocked: API keys require full workspace data visibility scope.',
+    );
+  }
+
   for (const scope of dedupedScopes) {
     if (!DELEGATABLE_SET.has(scope)) {
       throw new Error(`Scope "${scope}" cannot be delegated to an API key.`);

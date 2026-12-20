@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, eq, lte } from 'drizzle-orm';
+import { and, eq, inArray, lte } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   activities,
@@ -34,6 +34,8 @@ import {
   assertInvoiceAccess,
   assertPartyAccess,
   assertQuoteAccess,
+  getAllowedOwnerUserIds,
+  getOwnedPartyIds,
   resolveAssignedOwner,
 } from './dataScope.ts';
 import { sendQuoteSentEmail } from './emailService.ts';
@@ -1800,6 +1802,7 @@ export async function createRecurringInvoiceRecord(
   ipAddress: string | null,
 ): Promise<WorkspaceState> {
   const workspaceId = auth.workspaceId;
+  await assertPartyAccess(workspaceId, auth, input.partyId);
 
   const [finMod] = await db
     .select({ enabled: workspaceModules.enabled })
@@ -1943,6 +1946,7 @@ export async function updateRecurringInvoiceStatusRecord(
     )
     .limit(1);
   if (!rec) throw new Error('Recurring invoice schedule not found.');
+  await assertPartyAccess(workspaceId, auth, rec.partyId);
   if (rec.status === 'completed') {
     throw new Error('Completed recurring schedules cannot be resumed.');
   }
@@ -2004,6 +2008,7 @@ export async function deleteRecurringInvoiceRecord(
     )
     .limit(1);
   if (!rec) throw new Error('Recurring invoice schedule not found.');
+  await assertPartyAccess(workspaceId, auth, rec.partyId);
 
   await db
     .delete(recurringInvoices)
@@ -2047,6 +2052,7 @@ async function generateInvoiceFromRecurringTx(
   const [[recParty], [wsRow], fxSnap] = await Promise.all([
     tx
       .select({
+        ownerUserId: parties.ownerUserId,
         preferredCurrency: parties.preferredCurrency,
         taxId: parties.taxId,
         taxCountryCode: parties.taxCountryCode,
@@ -2099,6 +2105,7 @@ async function generateInvoiceFromRecurringTx(
     workspaceId,
     number: invoiceNumber,
     partyId: rec.partyId,
+    ownerUserId: recParty?.ownerUserId ?? null,
     orderId: null,
     projectId: null,
     quoteId: null,
@@ -2246,6 +2253,7 @@ export async function runRecurringInvoiceNowTransactional(
       )
       .limit(1);
     if (!rec) throw new Error('Recurring invoice schedule not found.');
+    await assertPartyAccess(workspaceId, auth, rec.partyId);
     if (rec.status === 'completed') {
       throw new Error('Recurring invoice schedule has already completed.');
     }
@@ -2322,6 +2330,14 @@ export async function runDueRecurringInvoicesTransactional(
     if (!ws) throw new Error('Workspace not found.');
 
     const now = new Date();
+    const allowedOwnerIds = getAllowedOwnerUserIds(auth);
+    const ownedPartyIds =
+      allowedOwnerIds !== null
+        ? await getOwnedPartyIds(workspaceId, allowedOwnerIds)
+        : null;
+    if (ownedPartyIds !== null && ownedPartyIds.length === 0) {
+      throw new Error('No recurring invoice schedules are currently due.');
+    }
     const dueRows = await tx
       .select()
       .from(recurringInvoices)
@@ -2330,6 +2346,9 @@ export async function runDueRecurringInvoicesTransactional(
           eq(recurringInvoices.workspaceId, workspaceId),
           eq(recurringInvoices.status, 'active'),
           lte(recurringInvoices.nextRunDate, now),
+          ...(ownedPartyIds !== null
+            ? [inArray(recurringInvoices.partyId, ownedPartyIds)]
+            : []),
         ),
       );
 

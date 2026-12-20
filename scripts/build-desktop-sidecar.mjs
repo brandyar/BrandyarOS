@@ -61,6 +61,18 @@ async function main() {
   fs.mkdirSync(outDir, { recursive: true });
   fs.mkdirSync(tauriBinDir, { recursive: true });
 
+  const bakedLicensePublicKey = (process.env.BRANDYAR_LICENSE_PUBLIC_KEY || '').trim();
+  if (bakedLicensePublicKey && /PRIVATE\s+KEY/i.test(bakedLicensePublicKey)) {
+    throw new Error(
+      '[desktop-build] SECURITY ABORT: BRANDYAR_LICENSE_PUBLIC_KEY must contain ONLY a public key, never a private key!',
+    );
+  }
+  if (bakedLicensePublicKey) {
+    console.log('[desktop-build] Embedding BRANDYAR_LICENSE_PUBLIC_KEY into desktop sidecar for offline license verification.');
+  } else {
+    console.warn('[desktop-build] WARNING: BRANDYAR_LICENSE_PUBLIC_KEY is not set; desktop build will not verify production BYL1 offline licenses unless provided at runtime.');
+  }
+
   console.log('[desktop-build] Bundling Brandyar server via esbuild...');
   const bundlePath = path.join(outDir, 'brandyar-server.mjs');
   await esbuild.build({
@@ -73,6 +85,7 @@ async function main() {
     sourcemap: false,
     define: {
       'process.env.NODE_ENV': '"production"',
+      'globalThis.__BRANDYAR_BAKED_LICENSE_PUBLIC_KEY__': JSON.stringify(bakedLicensePublicKey),
     },
     external: ['vite', '@electric-sql/pglite', 'pg-native'],
     banner: {

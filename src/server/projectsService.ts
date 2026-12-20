@@ -23,8 +23,26 @@ import type {
   TaskStatus,
 } from '../types/os.ts';
 import type { AuthContext } from './auth.ts';
+import { assertPartyAccess, isUserIdInScope } from './dataScope.ts';
 import { recordAuditLog } from './platformService.ts';
 import { getWorkspaceState } from './workspaceService.ts';
+
+async function assertProjectAccess(
+  workspaceId: string,
+  auth: AuthContext,
+  projectId: string,
+): Promise<{ id: string; partyId: string }> {
+  const [prj] = await db
+    .select({ id: projects.id, partyId: projects.partyId })
+    .from(projects)
+    .where(and(eq(projects.workspaceId, workspaceId), eq(projects.id, projectId)))
+    .limit(1);
+  if (!prj) throw new Error('Project not found.');
+  if (prj.partyId) {
+    await assertPartyAccess(workspaceId, auth, prj.partyId);
+  }
+  return prj;
+}
 
 function uid(prefix: string): string {
   return `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
@@ -60,6 +78,7 @@ export async function createProjectRecord(
   ipAddress: string | null,
 ): Promise<WorkspaceState> {
   const workspaceId = auth.workspaceId;
+  await assertPartyAccess(workspaceId, auth, input.partyId);
   let createdProjectId = '';
 
   await db.transaction(async (tx) => {
@@ -145,6 +164,7 @@ export async function createProjectTaskRecord(
     .where(and(eq(projects.workspaceId, workspaceId), eq(projects.id, projectId)))
     .limit(1);
   if (!prj) throw new Error('Project not found.');
+  if (prj.partyId) await assertPartyAccess(workspaceId, auth, prj.partyId);
 
   const taskId = uid('tsk');
   const due = input.dueDate
@@ -199,6 +219,7 @@ export async function updateProjectTaskRecord(
   },
 ): Promise<WorkspaceState> {
   const workspaceId = auth.workspaceId;
+  await assertProjectAccess(workspaceId, auth, projectId);
   const updateData: Partial<typeof projectTasks.$inferInsert> = {};
   if (patch.status) updateData.status = patch.status;
   if (patch.priority) updateData.priority = patch.priority;
@@ -233,6 +254,7 @@ export async function deleteProjectTaskRecord(
   projectId: string,
   taskId: string,
 ): Promise<WorkspaceState> {
+  await assertProjectAccess(auth.workspaceId, auth, projectId);
   await db
     .delete(projectTasks)
     .where(
@@ -251,6 +273,7 @@ export async function createSubtaskRecord(
   taskId: string,
   title: string,
 ): Promise<WorkspaceState> {
+  await assertProjectAccess(auth.workspaceId, auth, projectId);
   const [task] = await db
     .select({ id: projectTasks.id })
     .from(projectTasks)
@@ -281,6 +304,19 @@ export async function toggleSubtaskRecord(
   subtaskId: string,
   completed: boolean,
 ): Promise<WorkspaceState> {
+  const [sub] = await db
+    .select({ id: projectSubtasks.id, projectId: projectSubtasks.projectId })
+    .from(projectSubtasks)
+    .where(
+      and(
+        eq(projectSubtasks.workspaceId, auth.workspaceId),
+        eq(projectSubtasks.id, subtaskId),
+      ),
+    )
+    .limit(1);
+  if (!sub) throw new Error('Subtask not found.');
+  await assertProjectAccess(auth.workspaceId, auth, sub.projectId);
+
   await db
     .update(projectSubtasks)
     .set({ completed })
@@ -297,6 +333,19 @@ export async function deleteSubtaskRecord(
   auth: AuthContext,
   subtaskId: string,
 ): Promise<WorkspaceState> {
+  const [sub] = await db
+    .select({ id: projectSubtasks.id, projectId: projectSubtasks.projectId })
+    .from(projectSubtasks)
+    .where(
+      and(
+        eq(projectSubtasks.workspaceId, auth.workspaceId),
+        eq(projectSubtasks.id, subtaskId),
+      ),
+    )
+    .limit(1);
+  if (!sub) throw new Error('Subtask not found.');
+  await assertProjectAccess(auth.workspaceId, auth, sub.projectId);
+
   await db
     .delete(projectSubtasks)
     .where(
@@ -319,6 +368,7 @@ export async function startTimeEntryRecord(
   },
 ): Promise<WorkspaceState> {
   const workspaceId = auth.workspaceId;
+  await assertProjectAccess(workspaceId, auth, input.projectId);
   const now = new Date();
 
   await db.transaction(async (tx) => {
@@ -392,6 +442,10 @@ export async function stopTimeEntryRecord(
     .limit(1);
 
   if (!entry) throw new Error('Time entry not found.');
+  await assertProjectAccess(workspaceId, auth, entry.projectId);
+  if (auth.dataScope !== 'all' && !isUserIdInScope(auth, entry.userId)) {
+    throw new Error('Access denied: you cannot stop another team member\'s timer.');
+  }
   if (entry.endedAt) return getWorkspaceState(workspaceId);
 
   const now = new Date();
@@ -430,6 +484,7 @@ export async function createManualTimeEntryRecord(
     )
     .limit(1);
   if (!prj) throw new Error('Project not found.');
+  if (prj.partyId) await assertPartyAccess(workspaceId, auth, prj.partyId);
 
   const mins = Math.max(1, Math.min(14400, Math.round(input.durationMinutes)));
   const now = new Date();
@@ -471,6 +526,10 @@ export async function deleteTimeEntryRecord(
     .limit(1);
 
   if (!entry) throw new Error('Time entry not found.');
+  await assertProjectAccess(workspaceId, auth, entry.projectId);
+  if (auth.dataScope !== 'all' && !isUserIdInScope(auth, entry.userId)) {
+    throw new Error('Access denied: you cannot delete another team member\'s time entry.');
+  }
   if (entry.invoiceId) {
     throw new Error('Invoiced time entries cannot be deleted.');
   }
@@ -491,6 +550,7 @@ export async function generateInvoiceFromBillableTime(
   ipAddress: string | null,
 ): Promise<{ state: WorkspaceState; cascade: CascadeNotice }> {
   const workspaceId = auth.workspaceId;
+  await assertProjectAccess(workspaceId, auth, projectId);
   let createdInvoiceId = '';
   let createdInvoiceNumber = '';
   let cascade!: CascadeNotice;
@@ -581,6 +641,7 @@ export async function generateInvoiceFromBillableTime(
       workspaceId,
       number: createdInvoiceNumber,
       partyId: prj.partyId,
+      ownerUserId: party.ownerUserId ?? auth.userId,
       orderId: null,
       projectId: prj.id,
       status: 'unpaid',
@@ -705,6 +766,7 @@ export async function createTaskCommentRecord(
   content: string,
   ipAddress: string | null,
 ): Promise<WorkspaceState> {
+  await assertProjectAccess(auth.workspaceId, auth, projectId);
   const [task] = await db
     .select({ id: projectTasks.id })
     .from(projectTasks)
@@ -752,6 +814,31 @@ export async function deleteTaskCommentRecord(
   commentId: string,
   ipAddress: string | null,
 ): Promise<WorkspaceState> {
+  await assertProjectAccess(auth.workspaceId, auth, projectId);
+  const [comment] = await db
+    .select({ id: projectTaskComments.id, authorUserId: projectTaskComments.authorUserId })
+    .from(projectTaskComments)
+    .where(
+      and(
+        eq(projectTaskComments.workspaceId, auth.workspaceId),
+        eq(projectTaskComments.projectId, projectId),
+        eq(projectTaskComments.taskId, taskId),
+        eq(projectTaskComments.id, commentId),
+      ),
+    )
+    .limit(1);
+  if (!comment) throw new Error('Comment not found.');
+
+  const canDeleteOthers =
+    auth.role === 'owner' ||
+    auth.role === 'admin' ||
+    auth.role === 'manager' ||
+    Boolean(auth.isDepartmentManager) ||
+    auth.permissions.includes('members:manage');
+  if (!canDeleteOthers && comment.authorUserId !== auth.userId) {
+    throw new Error('Access denied: you can only delete your own comments.');
+  }
+
   await db
     .delete(projectTaskComments)
     .where(

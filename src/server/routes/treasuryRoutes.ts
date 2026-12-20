@@ -117,7 +117,7 @@ export function registerTreasuryRoutes(app: express.Express): void {
     requirePermission('finance:read'),
     async (req: AuthenticatedRequest, res) => {
       try {
-        const overview = await getTreasuryOverview(req.auth!.workspaceId);
+        const overview = await getTreasuryOverview(req.auth!.workspaceId, req.auth!);
         res.json(overview);
       } catch (err) {
         console.error('Treasury overview error:', err);
@@ -283,7 +283,7 @@ export function registerTreasuryRoutes(app: express.Express): void {
     requirePermission('finance:read'),
     async (req: AuthenticatedRequest, res) => {
       try {
-        const overview = await getTaxComplianceOverview(req.auth!.workspaceId);
+        const overview = await getTaxComplianceOverview(req.auth!.workspaceId, req.auth!);
         res.json(overview);
       } catch (err) {
         console.error('Tax compliance overview error:', err);

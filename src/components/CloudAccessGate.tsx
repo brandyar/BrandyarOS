@@ -30,12 +30,12 @@ import { BillingPlansPanel } from './BillingPlansPanel';
 type GateView = 'overview' | 'upgrade' | 'desktop';
 
 const FALLBACK_DOWNLOAD_LINKS: DesktopDownloadLinks = {
-  version: '1.0.9',
+  version: '1.0.10',
   releasesUrl: 'https://dl.brandyar.com',
-  windowsUrl: 'https://dl.brandyar.com/1.0.9/Brandyar_1.0.9_x64-setup.exe',
-  macArmUrl: 'https://dl.brandyar.com/1.0.9/Brandyar_1.0.9_aarch64.dmg',
-  macIntelUrl: 'https://dl.brandyar.com/1.0.9/Brandyar_1.0.9_x64.dmg',
-  linuxUrl: 'https://dl.brandyar.com/1.0.9/Brandyar_1.0.9_amd64.AppImage',
+  windowsUrl: 'https://dl.brandyar.com/1.0.10/Brandyar_1.0.10_x64-setup.exe',
+  macArmUrl: 'https://dl.brandyar.com/1.0.10/Brandyar_1.0.10_aarch64.dmg',
+  macIntelUrl: 'https://dl.brandyar.com/1.0.10/Brandyar_1.0.10_x64.dmg',
+  linuxUrl: 'https://dl.brandyar.com/1.0.10/Brandyar_1.0.10_amd64.AppImage',
 };
 
 interface CloudAccessGateProps {
@@ -527,13 +527,13 @@ export function CloudAccessGate({
                   </h2>
                   <p className="text-[13.5px] text-[#6e6e73] leading-relaxed">
                     {isFa
-                      ? 'اپلیکیشن بومی با دیتابیس امن روی سیستم خودتان، بدون محدودیت زمانی و با امکان کار تیمی روی شبکه داخلی دفتر.'
-                      : 'Native desktop application with a local database on your own machine, zero monthly fee, and office LAN networking.'}
+                      ? 'اپلیکیشن بومی با دیتابیس امن روی سیستم خودتان، رایگان برای ۱ کاربر فعال — و در صورت رشد تیم، قابل ارتقا به شبکه داخلی (۵ تا ۲۵ کاربر) یا کلود.'
+                      : 'Native desktop app with an embedded local database free forever for 1 user—scalable to Pro LAN (5–25 seats) or Pro Cloud anytime.'}
                   </p>
                   <div className="pt-2 border-t border-[#f5f5f7] text-[12px] text-[#6e6e73]">
                     {isFa
-                      ? 'ویندوز، مک و لینوکس · شبکه داخلی تا ۳ کاربر · بدون اشتراک'
-                      : 'Windows, macOS & Linux · Up to 3 LAN users · Free forever'}
+                      ? 'ویندوز، مک و لینوکس · تک‌کاربره رایگان · ارتقا به Pro LAN تا ۲۵ کاربر'
+                      : 'Windows, macOS & Linux · Free Solo (1 user) · Optional Pro LAN (5–25 seats)'}
                   </div>
                 </div>
                 <div>
@@ -695,8 +695,8 @@ export function CloudAccessGate({
                           </h2>
                           <p className="text-[13px] text-[#6e6e73] mt-1">
                             {isFa
-                              ? `نسخه ${downloadLinks.version} · رایگان همیشگی، دیتابیس محلی امن و شبکه داخلی تا ۳ کاربر`
-                              : `Version ${downloadLinks.version} · Free forever offline, embedded local database, up to 3 LAN users`}
+                              ? `نسخه ${downloadLinks.version} · رایگان همیشگی برای ۱ کاربر آفلاین، قابل ارتقا به Pro LAN (۵ تا ۲۵ کاربر)`
+                              : `Version ${downloadLinks.version} · Free forever offline for 1 user, upgradeable to Pro LAN (5–25 seats)`}
                           </p>
                         </div>
                         <a

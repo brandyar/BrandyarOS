@@ -39,12 +39,12 @@ These 6 pillars should anchor every major section of `brandyar.com`:
 
 1. **Truly Modular & Connected Transaction Cascade**
    One confirmed Sales Order automatically reserves/deducts multi-warehouse stock (for physical goods), spins up a Project & tasks (for services), issues a tax-compliant Invoice, and posts balanced Double-Entry Journal Entries (`Debit = Credit`) in the General Ledger—in a single atomic database transaction.
-2. **Triple Deployment Freedom (Zero Lock-In)**
-   Start **100% Free & Offline** on Windows, macOS, or Linux (embedded PostgreSQL via PGlite). Turn any office computer into a **Local LAN Host** so up to 3 teammates connect over office Wi-Fi with zero internet. Upgrade seamlessly to **Pro Cloud (`my.brandyar.com`)** or **Enterprise Self-Hosted**—and migrate full workspace snapshots back and forth between Cloud and Offline at any time.
+2. **Deployment Freedom (Zero Lock-In)**
+   Start **100% Free** with the **Start** local edition on Windows, macOS, or Linux (1 user on one computer). Upgrade to **Pro (LAN)** (base **10 seats**, up to **25 seats** over your local office network, monthly or annual signed license key), **Cloud (`my.brandyar.com`)** (base **10 seats**, scalable up to **500 seats**), or **Self-Hosted** (custom quote via Contact Us)—and migrate full workspace snapshots back and forth between Cloud and local Desktop at any time.
 3. **True Dual-Market Architecture (Iran + Global)**
    Native RTL Persian & LTR English, **Jalali & Gregorian** calendars, **14 preconfigured country profiles**, **9 currencies** with live FX rates & realized gain/loss accounting, **Iranian Treasury & Check Portfolio + Moadian 22-char Verhoeff TaxID**, AND international **EU VAT / Reverse Charge, PEPPOL BIS 3.0 UBL 2.1 XML, and Saudi ZATCA TLV QR**.
-4. **Built-In Sales Governance & Row-Level Data Isolation**
-   Not just module-level permissions—Brandyar enforces **server-side Record Ownership & Row-Level Data Visibility Scope (`all` vs `own`)**. Sales reps only see and search their own assigned customers, deals, quotes, and orders, while managers see the entire team and filter by rep.
+4. **Built-In Team & Sales Governance (3-Level Row-Level Data Scope)**
+   Not just module-level permissions—Brandyar enforces **server-side Record Ownership & 3-Level Data Visibility Scope (`all` / `department` / `own`)**. Individual reps see only their own records, department leads see and assign within their HR department, and executives see the entire organization—paired with a **Delegated Tasks** view so assigners always track work they handed off.
 5. **Native Storefront + Public Customer Portal**
    No external WooCommerce/Shopify sync plugins. Your online store (with 5 built-in Apple-inspired themes, modular page builder, SEO, blog, and reviews) reads live from your Inventory and writes orders straight into Sales & Accounting—while clients view quotes, orders, invoices, and projects in their own branded **Customer Portal**.
 6. **Practical AI Copilot & Open MCP Architecture**
@@ -56,7 +56,7 @@ These 6 pillars should anchor every major section of `brandyar.com`:
 
 | Segment | Primary Pain Points | Brandyar Value Proposition |
 | :--- | :--- | :--- |
-| **1. Multi-Rep Sales & Distribution Teams** | Reps seeing each other's leads, messy tiered commission spreadsheets, unpaid checks & receivables slipping through cracks. | Row-level data isolation (`own` scope), 360° Customer Drawer, tiered marginal/flat sales commission payroll, check & treasury tracking. |
+| **1. Multi-Rep Sales & Distribution Teams** | Reps seeing each other's leads, forgotten customer follow-ups, messy tiered commission spreadsheets, unpaid checks & receivables slipping through cracks. | 3-level data isolation (`own` / `department` / `all`), Central Follow-up Tasks & Calendar, 360° Customer Drawer, tiered marginal/flat sales commission payroll, check & treasury tracking. |
 | **2. Hybrid Commerce & Wholesale Businesses** | Inventory out of sync with website, multiple warehouses, purchase orders disconnected from vendor bills, offline store resilience. | Multi-warehouse stock + transfers, automatic storefront catalog sync, Purchase Orders → Vendor Bills, Desktop Offline + LAN reliability. |
 | **3. Service Agencies, Consultancies & Contractors** | Contracts, project hours, and milestone invoices scattered across 4 different tools; no visibility into project profitability. | Unified Contracts → Milestones → Invoices, Kanban/Timeline Projects + Timesheets, branded Customer Portal for approvals & invoice payments. |
 | **4. International & Cross-Border Companies (IR / UAE / TR / EU / US)** | Multi-currency invoicing, FX gain/loss headaches, regional tax compliance (Moadian, ZATCA, EU VAT/PEPPOL), bilingual teams. | 14 country profiles, 9 currencies, automated FX conversion & gain/loss, real UBL/ZATCA/Moadian compliance engines, instant FA/EN switching. |
@@ -87,4 +87,4 @@ To maintain 100% credibility with technical buyers and enterprise teams, `brandy
 | Third-Party App Marketplace / Plugin Store | Modular Built-in Workspace Apps (14 toggleable modules), **REST/Scoped API Keys**, **Webhooks**, and **JSON-RPC MCP Server** |
 | Direct Real-Time Live Bank API Open-Banking Sync | Full **Treasury Management** (Bank, Cash, POS, Petty Cash accounts, Inflows/Outflows/Transfers, Check Portfolio, CSV Import/Export) |
 | Official One-Click Auto-Filing to Government Tax Portals | **Tax Compliance Engine** with official **Iran Moadian 22-char Verhoeff TaxID & JSON/payload preparation**, **PEPPOL BIS 3.0 UBL 2.1 XML export**, and **Saudi ZATCA TLV QR & XML** |
-| Free Unlimited Cloud Hosting | **Free Forever Offline Desktop Edition** (up to 3 seats including Office LAN); Cloud & Enterprise plans available via transparent seat-based subscriptions |
+| Free Unlimited Cloud Hosting | **Start** (free forever, 1 local user); **Pro (LAN)** (base 10 seats, up to 25, monthly/annual), **Cloud** (base 10 seats, up to 500, monthly/annual), and unpriced **Self-Hosted** (Contact Us) |

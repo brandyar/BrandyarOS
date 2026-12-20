@@ -3,6 +3,7 @@ import {
   Check,
   CheckCircle2,
   Cloud,
+  Copy,
   CreditCard,
   Crown,
   Edit3,
@@ -21,9 +22,12 @@ import {
   apiCreatePlatformPlan,
   apiDeletePlatformPlan,
   apiGetPlatformBilling,
+  apiGetPlatformDesktopLicenses,
+  apiIssuePlatformDesktopLicense,
   apiUpdatePlatformGateway,
   apiUpdatePlatformPlan,
   type BillingCurrency,
+  type IssuedDesktopLicenseItem,
   type PlatformBillingOverview,
   type PlatformPaymentGatewayItem,
   type PlatformPaymentProvider,
@@ -156,6 +160,18 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
   });
   const [savingGw, setSavingGw] = useState<PlatformPaymentProvider | null>(null);
 
+  // Offline Desktop License (Pro LAN) Issuer State
+  const [issuedLicenses, setIssuedLicenses] = useState<IssuedDesktopLicenseItem[]>([]);
+  const [persistentSigning, setPersistentSigning] = useState(true);
+  const [licPlan, setLicPlan] = useState<'pro_lan' | 'enterprise_lan'>('pro_lan');
+  const [licSeats, setLicSeats] = useState('5');
+  const [licDays, setLicDays] = useState('365');
+  const [licEmail, setLicEmail] = useState('');
+  const [licOrg, setLicOrg] = useState('');
+  const [licMachineId, setLicMachineId] = useState('');
+  const [issuingLic, setIssuingLic] = useState(false);
+  const [copiedLicId, setCopiedLicId] = useState<string | null>(null);
+
   const hydrateGatewayDrafts = (gateways: PlatformPaymentGatewayItem[]) => {
     setGwDrafts((prev) => {
       const next = { ...prev };
@@ -179,9 +195,17 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
     setLoading(true);
     setError(null);
     try {
-      const data = await apiGetPlatformBilling(authToken);
+      const [data, licRes] = await Promise.all([
+        apiGetPlatformBilling(authToken),
+        apiGetPlatformDesktopLicenses(authToken).catch(() => ({
+          licenses: [] as IssuedDesktopLicenseItem[],
+          persistentSigningConfigured: false,
+        })),
+      ]);
       setBilling(data);
       hydrateGatewayDrafts(data.gateways);
+      setIssuedLicenses(licRes.licenses ?? []);
+      setPersistentSigning(Boolean(licRes.persistentSigningConfigured));
     } catch (err) {
       setError(
         err instanceof Error
@@ -192,6 +216,45 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
       setLoading(false);
     }
   }, [authToken]);
+
+  const handleIssueOfflineLicense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authToken || !licEmail.trim() || !licOrg.trim()) return;
+    setIssuingLic(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const maxCap = licPlan === 'enterprise_lan' ? 500 : 25;
+      const clampedSeats = Math.max(
+        licPlan === 'enterprise_lan' ? 10 : 5,
+        Math.min(maxCap, Math.round(Number(licSeats) || 5)),
+      );
+      const res = await apiIssuePlatformDesktopLicense(authToken, {
+        plan: licPlan,
+        maxSeats: clampedSeats,
+        durationDays: Math.max(1, Math.min(3650, Math.round(Number(licDays) || 365))),
+        licenseeEmail: licEmail.trim(),
+        orgName: licOrg.trim(),
+        machineId: licMachineId.trim() || null,
+      });
+      setIssuedLicenses((prev) => [res.license, ...prev]);
+      setPersistentSigning(Boolean(res.persistentSigningConfigured));
+      setLicEmail('');
+      setLicOrg('');
+      setLicMachineId('');
+      setSuccess(
+        isFa
+          ? `کلید لایسنس آفلاین برای «${res.license.orgName}» (${res.license.maxSeats} کاربر) صادر شد.`
+          : `Issued offline license for "${res.license.orgName}" (${res.license.maxSeats} seats).`,
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Failed to issue offline license.',
+      );
+    } finally {
+      setIssuingLic(false);
+    }
+  };
 
   useEffect(() => {
     void loadBilling();
@@ -483,7 +546,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
             {billing.plans.map((plan) => (
               <div
                 key={plan.id}
@@ -537,6 +600,14 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                   <p className="text-[12.5px] text-[#6e6e73] leading-relaxed">
                     {isFa ? plan.descriptionFa : plan.descriptionEn}
                   </p>
+
+                  {plan.tier === 'enterprise' && (
+                    <div className="px-3.5 py-2.5 rounded-[12px] bg-[#0071e3]/8 border border-[#0071e3]/20 text-[12px] text-[#0071e3] font-medium">
+                      {isFa
+                        ? 'نمایش در صفحه اشتراک کاربران: قیمت توافقی + دکمه «تماس با ما»'
+                        : 'Shown to customers as Custom pricing + “Contact Us” CTA'}
+                    </div>
+                  )}
 
                   {/* Dual-Market Price Summary */}
                   <div className="space-y-2.5">
@@ -659,6 +730,221 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                 </button>
               </div>
             ))}
+          </div>
+
+          {/* Offline Desktop License (Pro LAN) Issuer */}
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="font-display text-[15.5px] font-semibold text-[#1d1d1f] flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-[#0071e3]" />
+                  <span>
+                    {isFa
+                      ? 'صدور لایسنس آفلاین (Pro LAN / Enterprise LAN)'
+                      : 'Offline Desktop License Issuer (Pro LAN)'}
+                  </span>
+                </h3>
+                <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                  {isFa
+                    ? 'برای پرداخت‌های کارت‌به‌کارت، فاکتور رسمی یا پشتیبانی، کلید امضاشده Ed25519 صادر و تحویل مشتری دهید.'
+                    : 'Generate signed Ed25519 offline license keys (BYL1) for wire transfers, invoices, or support grants.'}
+                </p>
+              </div>
+              {!persistentSigning && (
+                <span className="px-3 py-1 text-[11px] font-medium rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                  {isFa
+                    ? 'کلید امضای موقت فعال است (BRANDYAR_LICENSE_PRIVATE_KEY تنظیم نشده)'
+                    : 'Ephemeral signing key (set BRANDYAR_LICENSE_PRIVATE_KEY in prod)'}
+                </span>
+              )}
+            </div>
+
+            <form
+              onSubmit={(e) => void handleIssueOfflineLicense(e)}
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end"
+            >
+              <div>
+                <label className="block text-[11.5px] font-medium text-[#424245] mb-1">
+                  {isFa ? 'نوع لایسنس' : 'License Tier'}
+                </label>
+                <select
+                  value={licPlan}
+                  onChange={(e) => {
+                    const next = e.target.value as 'pro_lan' | 'enterprise_lan';
+                    setLicPlan(next);
+                    if (next === 'enterprise_lan' && Number(licSeats) < 10) {
+                      setLicSeats('10');
+                    }
+                  }}
+                  className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                >
+                  <option value="pro_lan">Pro LAN (5–25)</option>
+                  <option value="enterprise_lan">Enterprise LAN (10–500)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11.5px] font-medium text-[#424245] mb-1">
+                  {isFa ? 'تعداد کاربر' : 'Max Seats'}
+                </label>
+                <input
+                  type="number"
+                  min={licPlan === 'enterprise_lan' ? 10 : 5}
+                  max={licPlan === 'enterprise_lan' ? 500 : 25}
+                  value={licSeats}
+                  onChange={(e) => setLicSeats(e.target.value)}
+                  className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11.5px] font-medium text-[#424245] mb-1">
+                  {isFa ? 'مدت (روز)' : 'Duration (days)'}
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={3650}
+                  value={licDays}
+                  onChange={(e) => setLicDays(e.target.value)}
+                  className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11.5px] font-medium text-[#424245] mb-1">
+                  {isFa ? 'ایمیل خریدار' : 'Licensee Email'}
+                </label>
+                <input
+                  type="email"
+                  required
+                  dir="ltr"
+                  value={licEmail}
+                  onChange={(e) => setLicEmail(e.target.value)}
+                  placeholder="buyer@company.com"
+                  className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11.5px] font-medium text-[#424245] mb-1">
+                  {isFa ? 'نام شرکت / سازمان' : 'Organization'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={licOrg}
+                  onChange={(e) => setLicOrg(e.target.value)}
+                  placeholder={isFa ? 'شرکت نمونه' : 'Acme Co.'}
+                  className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11.5px] font-medium text-[#424245] mb-1">
+                  {isFa ? 'شناسه دستگاه (اختیاری)' : 'Machine ID (opt.)'}
+                </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={licMachineId}
+                  onChange={(e) => setLicMachineId(e.target.value)}
+                  placeholder="BYM-XXXX-XXXX-XXXX"
+                  className="w-full px-3 py-2 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                />
+              </div>
+              <div className="sm:col-span-2 lg:col-span-6 flex justify-end">
+                <button
+                  type="submit"
+                  disabled={issuingLic}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] rounded-full hover:bg-[#333336] disabled:opacity-60"
+                >
+                  {issuingLic ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <KeyRound className="w-3.5 h-3.5" />
+                  )}
+                  <span>{isFa ? 'صدور کلید لایسنس' : 'Issue License Key'}</span>
+                </button>
+              </div>
+            </form>
+
+            {issuedLicenses.length > 0 && (
+              <div className="overflow-x-auto border-t border-[#f5f5f7] pt-4">
+                <table className="w-full text-[12.5px]">
+                  <thead>
+                    <tr className="border-b border-[#d2d2d7]/60 text-[11.5px] text-[#6e6e73]">
+                      <th className="text-start font-medium py-2 pe-3">
+                        {isFa ? 'سازمان / ایمیل' : 'Org / Email'}
+                      </th>
+                      <th className="text-start font-medium py-2 pe-3">
+                        {isFa ? 'طرح / ظرفیت' : 'Plan / Seats'}
+                      </th>
+                      <th className="text-start font-medium py-2 pe-3">
+                        {isFa ? 'انقضا' : 'Expires'}
+                      </th>
+                      <th className="text-start font-medium py-2 pe-3">
+                        {isFa ? 'کلید' : 'License Key'}
+                      </th>
+                      <th className="text-end font-medium py-2">
+                        {isFa ? 'کپی' : 'Copy'}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#f5f5f7]">
+                    {issuedLicenses.map((lic) => (
+                      <tr key={lic.licId}>
+                        <td className="py-2.5 pe-3">
+                          <div className="font-medium text-[#1d1d1f]">
+                            {lic.orgName}
+                          </div>
+                          <div className="text-[11px] font-mono text-[#6e6e73]">
+                            {lic.licenseeEmail}
+                          </div>
+                        </td>
+                        <td className="py-2.5 pe-3 tabular-nums">
+                          <span className="font-mono uppercase text-[11.5px]">
+                            {lic.plan}
+                          </span>{' '}
+                          · {lic.maxSeats} {isFa ? 'کاربر' : 'seats'}
+                          {lic.machineId && (
+                            <div className="text-[11px] font-mono text-[#6e6e73]">
+                              {lic.machineId}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-2.5 pe-3 tabular-nums text-[#6e6e73]">
+                          {formatDate(lic.expiresAt, calendar, locale)}
+                        </td>
+                        <td className="py-2.5 pe-3 max-w-[220px]">
+                          <code className="block truncate font-mono text-[11px] text-[#424245] bg-[#f5f5f7] px-2.5 py-1 rounded-[8px] dir-ltr">
+                            {lic.licenseKey}
+                          </code>
+                        </td>
+                        <td className="py-2.5 text-end">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void navigator.clipboard?.writeText(lic.licenseKey);
+                              setCopiedLicId(lic.licId);
+                              window.setTimeout(() => setCopiedLicId(null), 2000);
+                            }}
+                            className="inline-flex items-center gap-1 px-3 py-1 text-[11.5px] font-medium bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b]"
+                          >
+                            {copiedLicId === lic.licId ? (
+                              <>
+                                <Check className="w-3 h-3 text-emerald-600" />
+                                <span>{isFa ? 'کپی شد' : 'Copied'}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3 h-3" />
+                                <span>{isFa ? 'کپی' : 'Copy'}</span>
+                              </>
+                            )}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}

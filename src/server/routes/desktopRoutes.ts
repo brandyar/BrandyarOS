@@ -8,19 +8,23 @@ import { users } from '../../db/schema.ts';
 import { requireAuth, type AuthenticatedRequest } from '../auth.ts';
 import {
   CLOUD_ONLY_MODULES,
+  applyDesktopLicenseKey,
   compareSemver,
   getActiveDbDriver,
   getAppVersion,
   getDesktopCloudServerUrl,
   getDesktopConnectionMode,
   getDesktopDataDir,
+  getDesktopEntitlement,
   getDesktopMaxSeats,
   getLanUrls,
+  getProLanLockedModules,
   getRuntimeEdition,
   getUpdaterConfig,
   isDesktopEdition,
   isDesktopOfflineOptIn,
   isLanSharingEnabled,
+  removeDesktopLicenseKey,
   setDesktopCloudServerUrl,
   setDesktopConnectionMode,
   toggleDesktopLanSharing,
@@ -168,6 +172,7 @@ export function registerDesktopRoutes(app: express.Express): void {
         activeUsers = lastKnownActiveUsers;
       }
 
+      const desktopEntitlement = desktop ? getDesktopEntitlement(activeUsers) : null;
       const lanEnabled = isLanSharingEnabled();
       res.json({
         edition,
@@ -178,9 +183,11 @@ export function registerDesktopRoutes(app: express.Express): void {
         port: SERVER_PORT,
         lanEnabled,
         lanUrls: desktop && lanEnabled ? getLanUrls(SERVER_PORT) : [],
-        maxSeats,
+        maxSeats: desktopEntitlement ? desktopEntitlement.maxSeats : maxSeats,
         activeUsers,
+        desktopEntitlement,
         cloudOnlyModules: desktop ? [...CLOUD_ONLY_MODULES] : [],
+        proLanLockedModules: desktop && desktopEntitlement ? getProLanLockedModules(desktopEntitlement) : [],
         connectionMode: getDesktopConnectionMode(),
         cloudServerUrl: getDesktopCloudServerUrl(),
         offlineOptIn: isDesktopOfflineOptIn(),
@@ -195,7 +202,99 @@ export function registerDesktopRoutes(app: express.Express): void {
     }
   });
 
-  // --- Live 3-User Local Office LAN Sharing Toggle (Desktop Mode) ---
+  // --- Desktop Offline License Status & Activation ---
+  app.get(
+    '/api/workspace/desktop/license',
+    requireAuth,
+    async (_req: AuthenticatedRequest, res) => {
+      try {
+        const activeRows = await db
+          .select({ id: users.id })
+          .from(users)
+          .where(eq(users.status, 'active'));
+        const entitlement = getDesktopEntitlement(activeRows.length);
+        res.json({ entitlement });
+      } catch (err) {
+        console.error('Desktop license status error:', err);
+        res.status(500).json({ error: 'Failed to inspect desktop license status.' });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/desktop/license',
+    requireAuth,
+    requirePermission('settings:manage'),
+    async (req: AuthenticatedRequest, res) => {
+      if (!isDesktopEdition()) {
+        res.status(400).json({
+          error: 'Offline license keys are only available in Brandyar Desktop edition.',
+        });
+        return;
+      }
+      const parsed = z
+        .object({ licenseKey: z.string().trim().min(20).max(4000) })
+        .safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Please paste a valid offline license key.' });
+        return;
+      }
+      try {
+        const entitlement = applyDesktopLicenseKey(parsed.data.licenseKey);
+        await recordAuditLog({
+          organizationId: req.auth!.organizationId,
+          workspaceId: req.auth!.workspaceId,
+          actorUserId: req.auth!.userId,
+          actorEmail: req.auth!.email,
+          actorName: req.auth!.fullName,
+          action: 'desktop.license.activated',
+          entityType: 'desktop_license',
+          entityId: entitlement.license?.licId ?? entitlement.machineId,
+          afterJson: {
+            tier: entitlement.tier,
+            maxSeats: entitlement.maxSeats,
+            expiresAt: entitlement.expiresAt,
+          },
+          ipAddress: getClientIp(req),
+        });
+        res.json({ entitlement });
+      } catch (err) {
+        res.status(400).json({
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Failed to activate offline license key.',
+        });
+      }
+    },
+  );
+
+  app.delete(
+    '/api/workspace/desktop/license',
+    requireAuth,
+    requirePermission('settings:manage'),
+    async (_req: AuthenticatedRequest, res) => {
+      if (!isDesktopEdition()) {
+        res.status(400).json({
+          error: 'Offline license keys are only available in Brandyar Desktop edition.',
+        });
+        return;
+      }
+      try {
+        const entitlement = removeDesktopLicenseKey();
+        res.json({ entitlement });
+      } catch (err) {
+        res.status(400).json({
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Failed to remove offline license key.',
+        });
+      }
+    },
+  );
+
+  // --- Office LAN Sharing Toggle (Requires Pro LAN License or Grandfathered Install) ---
   app.post(
     '/api/workspace/desktop/lan',
     requireAuth,
@@ -211,6 +310,22 @@ export function registerDesktopRoutes(app: express.Express): void {
       if (!parsed.success) {
         res.status(400).json({ error: 'Invalid LAN toggle payload.' });
         return;
+      }
+      if (parsed.data.enabled) {
+        const activeRows = await db
+          .select({ id: users.id })
+          .from(users)
+          .where(eq(users.status, 'active'));
+        const entitlement = getDesktopEntitlement(activeRows.length);
+        if (!entitlement.lanAllowed) {
+          res.status(403).json({
+            error:
+              'Office LAN sharing requires an active Pro (Offline) license (base 10 seats, up to 25) or Cloud. Free Solo supports 1 local user.',
+            code: 'LAN_LICENSE_REQUIRED',
+            entitlement,
+          });
+          return;
+        }
       }
       try {
         const result = await toggleDesktopLanSharing(

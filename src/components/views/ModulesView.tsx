@@ -40,6 +40,11 @@ export function ModulesView() {
       ? (publicPlatformConfig.cloudOnlyModules ?? [])
       : [],
   );
+  const proLanLockedSet = new Set(
+    publicPlatformConfig?.isDesktop
+      ? (publicPlatformConfig.proLanLockedModules ?? [])
+      : [],
+  );
 
   return (
     <div className="space-y-12">
@@ -61,12 +66,14 @@ export function ModulesView() {
             );
             const lockedOn = mod.enabled && blockingDependents.length > 0;
             const lockedCloudOnly = cloudOnlySet.has(mod.id);
+            const lockedProLan = !lockedCloudOnly && proLanLockedSet.has(mod.id);
+            const lockedByTier = lockedCloudOnly || lockedProLan;
 
             return (
               <div
                 key={mod.id}
                 className={`bg-white border rounded-[20px] p-6 flex flex-col justify-between gap-5 ${
-                  lockedCloudOnly
+                  lockedByTier
                     ? 'border-[#d2d2d7]/50 opacity-85'
                     : 'border-[#d2d2d7]/60'
                 }`}
@@ -84,10 +91,10 @@ export function ModulesView() {
 
                     <button
                       type="button"
-                      disabled={lockedOn || lockedCloudOnly || !canManageModules}
+                      disabled={lockedOn || lockedByTier || !canManageModules}
                       onClick={() => canManageModules && toggleModule(mod.id)}
                       className={`px-4 py-1.5 text-[12.5px] font-medium rounded-full transition-all whitespace-nowrap shrink-0 active:scale-[0.98] ${
-                        lockedCloudOnly
+                        lockedByTier
                           ? 'bg-[#f5f5f7] text-[#6e6e73] border border-[#d2d2d7] cursor-not-allowed'
                           : lockedOn || !canManageModules
                             ? 'bg-[#f5f5f7] text-[#86868b] cursor-not-allowed'
@@ -98,11 +105,15 @@ export function ModulesView() {
                     >
                       {lockedCloudOnly
                         ? isFa
-                          ? 'ویژه کلود / پرو'
-                          : 'Cloud / Pro'
-                        : mod.enabled
-                          ? t(locale, 'enabled')
-                          : t(locale, 'disabled')}
+                          ? 'ویژه کلود'
+                          : 'Pro Cloud'
+                        : lockedProLan
+                          ? isFa
+                            ? 'پرو LAN / کلود'
+                            : 'Pro LAN / Cloud'
+                          : mod.enabled
+                            ? t(locale, 'enabled')
+                            : t(locale, 'disabled')}
                     </button>
                   </div>
 
@@ -115,8 +126,15 @@ export function ModulesView() {
                   {lockedCloudOnly && (
                     <div className="text-[#424245] font-medium">
                       {isFa
-                        ? 'این ماژول برای دامنه عمومی و فروشگاه اینترنتی نیاز به نسخه ابری (Cloud) دارد و در نسخه دسکتاپ آفلاین غیرفعال است.'
-                        : 'Requires Cloud / Server edition for public domain hosting and is disabled in Desktop offline mode.'}
+                        ? 'این ماژول برای دامنه عمومی و فروشگاه اینترنتی نیاز به نسخه ابری (Pro Cloud) یا سازمانی دارد.'
+                        : 'Requires Pro Cloud or Enterprise edition for public domain hosting and online storefront.'}
+                    </div>
+                  )}
+                  {lockedProLan && (
+                    <div className="text-[#424245] font-medium">
+                      {isFa
+                        ? 'این ماژول در نسخه تک‌کاربره رایگان قفل است. با فعال‌سازی لایسنس پرو شبکه داخلی (Pro LAN) یا نسخه ابری باز می‌شود.'
+                        : 'Locked in Free Solo. Activate an annual Pro LAN license or upgrade to Pro Cloud to unlock.'}
                     </div>
                   )}
                   {lockedOn && (

@@ -1,5 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/index.ts';
 import {
@@ -19,6 +19,11 @@ import {
 import type { ModuleId, NavSection, PermissionKey } from '../types/os.ts';
 import { searchWorkspaceGlobal } from './accountAndSearchService.ts';
 import type { AuthContext } from './auth.ts';
+import {
+  assertPartyAccess,
+  getAllowedOwnerUserIds,
+  getOwnedPartyIds,
+} from './dataScope.ts';
 import { createDealRecord, createPartyNoteRecord } from './crmPipelineService.ts';
 import { createExpenseRecord, createQuoteRecord } from './financeService.ts';
 import { recordAuditLog } from './platformService.ts';
@@ -760,6 +765,24 @@ async function executeAgentTool(
       ? (rawArgs as Record<string, unknown>)
       : {};
   const wsId = ctx.auth.workspaceId;
+  const allowedOwnerIds = getAllowedOwnerUserIds(ctx.auth);
+  const isScoped = allowedOwnerIds !== null;
+  let cachedVisiblePartyIds: string[] | null = null;
+  const getVisiblePartyIds = async (): Promise<string[]> => {
+    if (!isScoped) return [];
+    if (cachedVisiblePartyIds === null) {
+      cachedVisiblePartyIds = await getOwnedPartyIds(wsId, allowedOwnerIds);
+    }
+    return cachedVisiblePartyIds;
+  };
+  const ownerOrPartyCondition = (
+    ownerCol: typeof crmDeals.ownerUserId | typeof salesOrders.ownerUserId | typeof invoices.ownerUserId | typeof financeQuotes.ownerUserId,
+    partyCol: typeof crmDeals.partyId | typeof salesOrders.partyId | typeof invoices.partyId | typeof financeQuotes.partyId,
+    visiblePartyIds: string[],
+  ) =>
+    visiblePartyIds.length > 0
+      ? or(inArray(ownerCol, allowedOwnerIds!), inArray(partyCol, visiblePartyIds))
+      : inArray(ownerCol, allowedOwnerIds!);
 
   const logAudit = async (entityType: string, entityId: string, meta?: Record<string, unknown>) => {
     try {
@@ -802,10 +825,30 @@ async function executeAgentTool(
       enabledModules: Array.from(ctx.enabledModules),
     };
 
+    const visiblePartyIds = isScoped ? await getVisiblePartyIds() : [];
+
     if (ctx.enabledModules.has('crm') && hasEffectivePermission(ctx.auth, 'crm:read')) {
       const [partyRows, dealRows] = await Promise.all([
-        db.select({ id: parties.id, roles: parties.roles }).from(parties).where(eq(parties.workspaceId, wsId)),
-        db.select().from(crmDeals).where(eq(crmDeals.workspaceId, wsId)),
+        db
+          .select({ id: parties.id, roles: parties.roles })
+          .from(parties)
+          .where(
+            and(
+              eq(parties.workspaceId, wsId),
+              ...(isScoped ? [inArray(parties.ownerUserId, allowedOwnerIds)] : []),
+            ),
+          ),
+        db
+          .select()
+          .from(crmDeals)
+          .where(
+            and(
+              eq(crmDeals.workspaceId, wsId),
+              ...(isScoped
+                ? [ownerOrPartyCondition(crmDeals.ownerUserId, crmDeals.partyId, visiblePartyIds)]
+                : []),
+            ),
+          ),
       ]);
       const openDeals = dealRows.filter((d) => d.stage !== 'won' && d.stage !== 'lost');
       overview.crm = {
@@ -824,7 +867,14 @@ async function executeAgentTool(
       const invRows = await db
         .select()
         .from(invoices)
-        .where(eq(invoices.workspaceId, wsId));
+        .where(
+          and(
+            eq(invoices.workspaceId, wsId),
+            ...(isScoped
+              ? [ownerOrPartyCondition(invoices.ownerUserId, invoices.partyId, visiblePartyIds)]
+              : []),
+          ),
+        );
       const unpaid = invRows.filter((i) => i.status === 'unpaid' || i.status === 'partial');
       const totalUnpaidUsd = fromCents(
         unpaid.reduce((sum, i) => {
@@ -855,10 +905,31 @@ async function executeAgentTool(
     }
 
     if (ctx.enabledModules.has('projects') && hasEffectivePermission(ctx.auth, 'projects:read')) {
-      const [prjRows, tskRows] = await Promise.all([
-        db.select({ id: projects.id, status: projects.status }).from(projects).where(eq(projects.workspaceId, wsId)),
-        db.select({ id: projectTasks.id, status: projectTasks.status }).from(projectTasks).where(eq(projectTasks.workspaceId, wsId)),
-      ]);
+      const prjRows =
+        isScoped && visiblePartyIds.length === 0
+          ? []
+          : await db
+              .select({ id: projects.id, status: projects.status })
+              .from(projects)
+              .where(
+                and(
+                  eq(projects.workspaceId, wsId),
+                  ...(isScoped ? [inArray(projects.partyId, visiblePartyIds)] : []),
+                ),
+              );
+      const visibleProjectIds = prjRows.map((p) => p.id);
+      const tskRows =
+        isScoped && visibleProjectIds.length === 0
+          ? []
+          : await db
+              .select({ id: projectTasks.id, status: projectTasks.status })
+              .from(projectTasks)
+              .where(
+                and(
+                  eq(projectTasks.workspaceId, wsId),
+                  ...(isScoped ? [inArray(projectTasks.projectId, visibleProjectIds)] : []),
+                ),
+              );
       overview.projects = {
         activeProjects: prjRows.filter((p) => p.status === 'active').length,
         openTasks: tskRows.filter((t) => t.status !== 'done').length,
@@ -875,7 +946,7 @@ async function executeAgentTool(
       return { ok: false, payload: { error: 'query is required.' } };
     }
     const results = await searchWorkspaceGlobal(
-      { workspaceId: wsId, role: ctx.auth.role },
+      ctx.auth,
       query,
       ctx.auth.permissions,
     );
@@ -895,7 +966,12 @@ async function executeAgentTool(
     const rows = await db
       .select()
       .from(parties)
-      .where(eq(parties.workspaceId, wsId))
+      .where(
+        and(
+          eq(parties.workspaceId, wsId),
+          ...(isScoped ? [inArray(parties.ownerUserId, allowedOwnerIds)] : []),
+        ),
+      )
       .orderBy(desc(parties.createdAt));
 
     const filtered = rows
@@ -936,7 +1012,13 @@ async function executeAgentTool(
   if (toolName === 'list_deals') {
     const stage = typeof args.stage === 'string' ? args.stage.trim().toLowerCase() : '';
     const limit = Math.max(1, Math.min(30, Number(args.limit) || 15));
+    const visiblePartyIds = isScoped ? await getVisiblePartyIds() : [];
     const conditions = [eq(crmDeals.workspaceId, wsId)];
+    if (isScoped) {
+      conditions.push(
+        ownerOrPartyCondition(crmDeals.ownerUserId, crmDeals.partyId, visiblePartyIds)!,
+      );
+    }
     if (
       stage &&
       ['qualification', 'discovery', 'proposal', 'negotiation', 'won', 'lost'].includes(stage)
@@ -954,7 +1036,12 @@ async function executeAgentTool(
       db
         .select({ id: parties.id, nameFa: parties.nameFa, nameEn: parties.nameEn, code: parties.code })
         .from(parties)
-        .where(eq(parties.workspaceId, wsId)),
+        .where(
+          and(
+            eq(parties.workspaceId, wsId),
+            ...(isScoped ? [inArray(parties.ownerUserId, allowedOwnerIds)] : []),
+          ),
+        ),
     ]);
     const partyMap = new Map(partyRows.map((p) => [p.id, p]));
 
@@ -981,7 +1068,13 @@ async function executeAgentTool(
   if (toolName === 'list_sales_orders') {
     const status = typeof args.status === 'string' ? args.status.trim().toLowerCase() : '';
     const limit = Math.max(1, Math.min(30, Number(args.limit) || 15));
+    const visiblePartyIds = isScoped ? await getVisiblePartyIds() : [];
     const conditions = [eq(salesOrders.workspaceId, wsId)];
+    if (isScoped) {
+      conditions.push(
+        ownerOrPartyCondition(salesOrders.ownerUserId, salesOrders.partyId, visiblePartyIds)!,
+      );
+    }
     if (status && ['draft', 'confirmed', 'cancelled', 'returned'].includes(status)) {
       conditions.push(eq(salesOrders.status, status));
     }
@@ -996,7 +1089,12 @@ async function executeAgentTool(
       db
         .select({ id: parties.id, nameFa: parties.nameFa, nameEn: parties.nameEn })
         .from(parties)
-        .where(eq(parties.workspaceId, wsId)),
+        .where(
+          and(
+            eq(parties.workspaceId, wsId),
+            ...(isScoped ? [inArray(parties.ownerUserId, allowedOwnerIds)] : []),
+          ),
+        ),
     ]);
     const partyMap = new Map(partyRows.map((p) => [p.id, p]));
 
@@ -1070,17 +1168,39 @@ async function executeAgentTool(
     const projectId = typeof args.projectId === 'string' ? args.projectId.trim() : '';
     const taskStatus = typeof args.taskStatus === 'string' ? args.taskStatus.trim() : '';
     const limit = Math.max(1, Math.min(30, Number(args.limit) || 20));
+    const visiblePartyIds = isScoped ? await getVisiblePartyIds() : [];
+
+    const prjRows =
+      isScoped && visiblePartyIds.length === 0
+        ? []
+        : await db
+            .select()
+            .from(projects)
+            .where(
+              and(
+                eq(projects.workspaceId, wsId),
+                ...(isScoped ? [inArray(projects.partyId, visiblePartyIds)] : []),
+              ),
+            )
+            .orderBy(desc(projects.createdAt));
+
+    const visibleProjectIdSet = new Set(prjRows.map((p) => p.id));
+    const requestedOutOfScopeProject =
+      Boolean(projectId) && isScoped && !visibleProjectIdSet.has(projectId);
 
     const taskConditions = [eq(projectTasks.workspaceId, wsId)];
     if (projectId) taskConditions.push(eq(projectTasks.projectId, projectId));
+    if (isScoped && prjRows.length > 0) {
+      taskConditions.push(inArray(projectTasks.projectId, Array.from(visibleProjectIdSet)));
+    }
     if (taskStatus && ['todo', 'in_progress', 'done'].includes(taskStatus)) {
       taskConditions.push(eq(projectTasks.status, taskStatus));
     }
 
-    const [prjRows, taskRows] = await Promise.all([
-      db.select().from(projects).where(eq(projects.workspaceId, wsId)).orderBy(desc(projects.createdAt)),
-      db.select().from(projectTasks).where(and(...taskConditions)).limit(limit),
-    ]);
+    const taskRows =
+      requestedOutOfScopeProject || (isScoped && prjRows.length === 0)
+        ? []
+        : await db.select().from(projectTasks).where(and(...taskConditions)).limit(limit);
 
     const prjMap = new Map(prjRows.map((p) => [p.id, p]));
     await logAudit('project', wsId, { projects: prjRows.length, tasks: taskRows.length });
@@ -1115,11 +1235,41 @@ async function executeAgentTool(
   }
 
   if (toolName === 'get_finance_summary') {
+    const visiblePartyIds = isScoped ? await getVisiblePartyIds() : [];
     const [invRows, quoteRows, expRows, partyRows] = await Promise.all([
-      db.select().from(invoices).where(eq(invoices.workspaceId, wsId)).orderBy(desc(invoices.issuedAt)),
-      db.select().from(financeQuotes).where(eq(financeQuotes.workspaceId, wsId)),
+      db
+        .select()
+        .from(invoices)
+        .where(
+          and(
+            eq(invoices.workspaceId, wsId),
+            ...(isScoped
+              ? [ownerOrPartyCondition(invoices.ownerUserId, invoices.partyId, visiblePartyIds)]
+              : []),
+          ),
+        )
+        .orderBy(desc(invoices.issuedAt)),
+      db
+        .select()
+        .from(financeQuotes)
+        .where(
+          and(
+            eq(financeQuotes.workspaceId, wsId),
+            ...(isScoped
+              ? [ownerOrPartyCondition(financeQuotes.ownerUserId, financeQuotes.partyId, visiblePartyIds)]
+              : []),
+          ),
+        ),
       db.select().from(financeExpenses).where(eq(financeExpenses.workspaceId, wsId)),
-      db.select({ id: parties.id, nameFa: parties.nameFa, nameEn: parties.nameEn }).from(parties).where(eq(parties.workspaceId, wsId)),
+      db
+        .select({ id: parties.id, nameFa: parties.nameFa, nameEn: parties.nameEn })
+        .from(parties)
+        .where(
+          and(
+            eq(parties.workspaceId, wsId),
+            ...(isScoped ? [inArray(parties.ownerUserId, allowedOwnerIds)] : []),
+          ),
+        ),
     ]);
     const partyMap = new Map(partyRows.map((p) => [p.id, p]));
 
@@ -1173,7 +1323,11 @@ async function executeAgentTool(
   }
 
   if (toolName === 'get_treasury_overview') {
+    const visiblePartySet = isScoped ? new Set(await getVisiblePartyIds()) : null;
     const overview = await getTreasuryOverview(wsId);
+    const scopedChecks = visiblePartySet
+      ? overview.checks.filter((c) => !c.partyId || visiblePartySet.has(c.partyId))
+      : overview.checks;
     await logAudit('treasury', wsId);
     return {
       ok: true,
@@ -1186,7 +1340,7 @@ async function executeAgentTool(
           kind: a.kind,
           balance: convertUsdToDisplay(a.currentBalanceUsd, ctx.currency, ctx.fxRates),
         })),
-        checks: overview.checks.slice(0, 15).map((c) => ({
+        checks: scopedChecks.slice(0, 15).map((c) => ({
           id: c.id,
           checkNumber: c.checkNumber,
           direction: c.direction,
@@ -1202,23 +1356,35 @@ async function executeAgentTool(
   if (toolName === 'list_contracts') {
     const status = typeof args.status === 'string' ? args.status.trim().toLowerCase() : '';
     const limit = Math.max(1, Math.min(25, Number(args.limit) || 15));
+    const visiblePartyIds = isScoped ? await getVisiblePartyIds() : [];
     const conditions = [eq(contracts.workspaceId, wsId)];
+    if (isScoped && visiblePartyIds.length > 0) {
+      conditions.push(inArray(contracts.partyId, visiblePartyIds));
+    }
     if (status && ['draft', 'active', 'completed', 'terminated'].includes(status)) {
       conditions.push(eq(contracts.status, status));
     }
 
-    const [rows, partyRows] = await Promise.all([
-      db
-        .select()
-        .from(contracts)
-        .where(and(...conditions))
-        .orderBy(desc(contracts.updatedAt))
-        .limit(limit),
-      db
-        .select({ id: parties.id, nameFa: parties.nameFa, nameEn: parties.nameEn })
-        .from(parties)
-        .where(eq(parties.workspaceId, wsId)),
-    ]);
+    const [rows, partyRows] =
+      isScoped && visiblePartyIds.length === 0
+        ? [[], []]
+        : await Promise.all([
+            db
+              .select()
+              .from(contracts)
+              .where(and(...conditions))
+              .orderBy(desc(contracts.updatedAt))
+              .limit(limit),
+            db
+              .select({ id: parties.id, nameFa: parties.nameFa, nameEn: parties.nameEn })
+              .from(parties)
+              .where(
+                and(
+                  eq(parties.workspaceId, wsId),
+                  ...(isScoped ? [inArray(parties.ownerUserId, allowedOwnerIds)] : []),
+                ),
+              ),
+          ]);
     const partyMap = new Map(partyRows.map((p) => [p.id, p]));
 
     const items = rows.map((c) => {
@@ -1248,18 +1414,23 @@ async function executeAgentTool(
       return { ok: false, payload: { error: 'Invalid arguments for create_party.' } };
     }
     const d = parsed.data;
-    const state = await createPartyRecord(wsId, ctx.auth.fullName, {
-      nameFa: d.nameFa || d.nameEn,
-      nameEn: d.nameEn,
-      contactFa: d.contactName || '—',
-      contactEn: d.contactName || '—',
-      email: d.email || 'contact@company.com',
-      phone: d.phone || '—',
-      cityFa: d.city || '—',
-      cityEn: d.city || '—',
-      roles: d.roles ?? ['lead'],
-      source: d.source ?? 'direct',
-    });
+    const state = await createPartyRecord(
+      wsId,
+      ctx.auth.fullName,
+      {
+        nameFa: d.nameFa || d.nameEn,
+        nameEn: d.nameEn,
+        contactFa: d.contactName || '—',
+        contactEn: d.contactName || '—',
+        email: d.email || 'contact@company.com',
+        phone: d.phone || '—',
+        cityFa: d.city || '—',
+        cityEn: d.city || '—',
+        roles: d.roles ?? ['lead'],
+        source: d.source ?? 'direct',
+      },
+      ctx.auth,
+    );
     const created = state.parties[0];
     await logAudit('party', created?.id ?? wsId, { nameEn: d.nameEn, roles: d.roles ?? ['lead'] });
     return {
@@ -1333,6 +1504,17 @@ async function executeAgentTool(
       return { ok: false, payload: { error: 'Invalid arguments for create_project_task.' } };
     }
     const d = parsed.data;
+    if (isScoped) {
+      const [prj] = await db
+        .select({ id: projects.id, partyId: projects.partyId })
+        .from(projects)
+        .where(and(eq(projects.workspaceId, wsId), eq(projects.id, d.projectId)))
+        .limit(1);
+      if (!prj) {
+        return { ok: false, payload: { error: 'Project not found.' } };
+      }
+      await assertPartyAccess(wsId, ctx.auth, prj.partyId);
+    }
     await createProjectTaskRecord(
       ctx.auth,
       d.projectId,
@@ -1428,11 +1610,16 @@ async function executeAgentTool(
     const canConfirm =
       d.confirmImmediately && hasEffectivePermission(ctx.auth, 'sales:confirm');
 
-    const result = await createOrderRecord(wsId, ctx.auth.fullName, {
-      partyId: d.partyId,
-      lines: d.lines,
-      confirmImmediately: canConfirm,
-    });
+    const result = await createOrderRecord(
+      wsId,
+      ctx.auth.fullName,
+      {
+        partyId: d.partyId,
+        lines: d.lines,
+        confirmImmediately: canConfirm,
+      },
+      ctx.auth,
+    );
     const created = result.state.orders[0];
     await logAudit('sales_order', created?.id ?? wsId, {
       number: created?.number,
@@ -1479,6 +1666,47 @@ async function executeAgentTool(
   }
 
   return { ok: false, payload: { error: `Unhandled tool: ${toolName}` } };
+}
+
+export async function executeWorkspaceAgentTool(params: {
+  auth: AuthContext;
+  toolName: string;
+  args?: Record<string, unknown>;
+  ipAddress?: string | null;
+}): Promise<{
+  ok: boolean;
+  mutated?: boolean;
+  summary?: string;
+  payload: unknown;
+}> {
+  const [wsRows, enabledModules, fxSnapshot] = await Promise.all([
+    db
+      .select({ currency: workspaces.currency, locale: workspaces.locale })
+      .from(workspaces)
+      .where(eq(workspaces.id, params.auth.workspaceId))
+      .limit(1),
+    getEnabledModules(params.auth.workspaceId),
+    getWorkspaceFxRates(params.auth.workspaceId),
+  ]);
+  const ws = wsRows[0];
+  try {
+    return await executeAgentTool(params.toolName, params.args ?? {}, {
+      auth: params.auth,
+      enabledModules,
+      currency: ws?.currency ?? 'USD',
+      fxRates: fxSnapshot.rates,
+      locale: ws?.locale ?? 'en',
+      ipAddress: params.ipAddress ?? null,
+      onNavigate: () => {},
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      payload: {
+        error: err instanceof Error ? err.message : 'Tool execution failed.',
+      },
+    };
+  }
 }
 
 export async function runWorkspaceAgentChat(params: {

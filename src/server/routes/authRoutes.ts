@@ -294,15 +294,15 @@ export function registerAuthRoutes(app: express.Express): void {
       const existingAny = await db.select({ id: users.id }).from(users).limit(1);
       const isFirstUser = existingAny.length === 0;
 
-      const maxSeats = getDesktopMaxSeats();
-      if (maxSeats !== null) {
+      if (isDesktopEdition()) {
         const activeUsers = await db
           .select({ id: users.id })
           .from(users)
           .where(eq(users.status, 'active'));
-        if (activeUsers.length >= maxSeats) {
+        const maxSeats = getDesktopMaxSeats(activeUsers.length);
+        if (maxSeats !== null && activeUsers.length >= maxSeats) {
           res.status(403).json({
-            error: `Desktop edition seat limit reached (${maxSeats} active users). Upgrade to Brandyar Cloud for unlimited seats.`,
+            error: `Desktop seat limit reached (${maxSeats} active user${maxSeats > 1 ? 's' : ''}). Activate a Pro (Offline) license (base 10 seats, up to 25) or upgrade to Cloud.`,
           });
           return;
         }
@@ -518,15 +518,15 @@ export function registerAuthRoutes(app: express.Express): void {
           8000,
         );
         if (cloudCheck.ok) {
-          const maxSeats = getDesktopMaxSeats();
-          if (maxSeats !== null) {
+          if (isDesktopEdition()) {
             const activeUsers = await db
               .select({ id: users.id })
               .from(users)
               .where(eq(users.status, 'active'));
-            if (activeUsers.length >= maxSeats) {
+            const maxSeats = getDesktopMaxSeats(activeUsers.length);
+            if (maxSeats !== null && activeUsers.length >= maxSeats) {
               res.status(403).json({
-                error: `Desktop edition seat limit reached (${maxSeats} active users).`,
+                error: `Desktop seat limit reached (${maxSeats} active user${maxSeats > 1 ? 's' : ''}). Activate a Pro (Offline) license (base 10 seats, up to 25) or upgrade to Cloud.`,
               });
               return;
             }

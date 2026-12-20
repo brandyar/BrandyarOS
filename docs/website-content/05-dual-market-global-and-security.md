@@ -46,25 +46,28 @@ Brandyar includes dedicated server-side compliance generators (`eInvoiceService.
 
 Brandyar is engineered with server-authoritative security rather than UI-only hiding:
 
-### A. Row-Level Data Visibility Scope & Record Ownership (`data_scope`)
-One of the most requested real-world features for sales-driven organizations—implemented end-to-end across database, API, search, and AI Copilot:
-- **Automatic Record Ownership (`owner_user_id`):** Every Customer/Party, Deal, Quote, and Sales Order records its responsible owner automatically upon creation (with manager ability to reassign ownership).
-- **Two Clear Visibility Modes (Configurable per Role OR overridden per Team Member):**
-  1. **`all` (همه اطلاعات تیم / Team-Wide Access):** For founders, managers, finance officers, and admins — full visibility across all records with instant filtering by sales rep name.
-  2. **`own` (فقط اطلاعات خودم / Own Records Only):** For sales representatives — enforced strictly on the server across:
+### A. 3-Level Row-Level Data Visibility Scope & Task Delegation Governance (`data_scope`)
+One of the most requested real-world features for growing organizations—implemented end-to-end across database, API, search, CSV exports, tasks, and AI Copilot:
+- **Automatic Record Ownership (`owner_user_id`):** Every Customer/Party, Deal, Quote, Sales Order, and Invoice records its responsible owner automatically upon creation (with manager ability to reassign ownership within their authorized boundary).
+- **Three Clear Visibility Modes (Configurable per HR Role OR overridden per Team Member):**
+  1. **`all` (کل سازمان / Organization-Wide Access):** For founders, admins, and executives — full visibility across all departments and records with instant filtering by department or team member.
+  2. **`department` (دپارتمان خودم / Own Department & Team):** Connected natively to Brandyar's HR Departments & Department Managers — department heads and team leads see records, customers, orders, invoices, and tasks across their own department and can assign work strictly to teammates within that department.
+  3. **`own` (فقط خودم / Own Records Only):** For individual reps — enforced strictly on the server across:
      - CRM Parties & Deals lists
-     - 360° Customer Drawer & direct detail URLs (`403 Forbidden` if another rep's record ID is guessed)
-     - Sales Quotes & Sales Orders
-     - Related Invoices & Global Workspace Search
+     - 360° Customer Drawer & direct detail URLs (`403 Forbidden` if another user's record ID is guessed)
+     - Sales Quotes, Sales Orders, Related Invoices & Contracts
+     - Central Tasks, Global Workspace Search & CSV Exports
      - AI Copilot tool queries
-- **Zero Leakage Guarantee:** Because filtering happens in server-side SQL/service queries (`dataScope.ts`), restricted reps cannot view colleagues' customers even by inspecting network requests or asking the AI assistant.
+- **Creator Accountability & Safe Task Deletion:** Users always retain visibility into tasks they created and delegated to teammates (in a dedicated **Delegated by Me** view), while deleting a task is protected on the server so only the task creator, the relevant department manager, or an organization admin can remove it.
+- **Zero Leakage Guarantee:** Because filtering happens in server-side SQL/service queries (`dataScope.ts` & `rbac.ts`), restricted users cannot view unauthorized records even by inspecting network requests or asking the AI assistant.
 
 ### B. Granular Module RBAC & Custom Roles
 - Built-in system roles (`Owner`, `Admin`, `Manager`, `Sales`, `Finance`, `Operations`, `Member`) plus unlimited **Custom Workspace Roles**.
 - Per-module permission matrices (`crm:read`, `crm:write`, `sales:write`, `finance:read`, `finance:write`, `hr:write`, `inventory:write`, `automation:write`, etc.) verified on every backend API route.
 
-### C. Authentication, Multi-Tenancy & Auditability
-- **Multi-Tenant Isolation:** Every single one of Brandyar's **77 relational tables** is scoped strictly by `workspace_id`, guaranteeing mathematical tenant isolation on shared cloud deployments.
+### C. Authentication, Multi-Tenancy, Real-Time Sync & Auditability
+- **Multi-Tenant Isolation:** Every single one of Brandyar's **78 relational tables** is scoped strictly by `workspace_id`, guaranteeing mathematical tenant isolation on shared cloud deployments.
+- **Real-Time Multi-User Sync (Authenticated SSE):** Teammates working simultaneously on Cloud or Office LAN receive instant workspace updates via authenticated Server-Sent Events (`/api/workspace/events`) without manual page refreshes, while respecting each user's RBAC & Data Scope.
 - **Native Password Hashing & Signed Sessions:** Uses Node.js native cryptographic `scrypt` password hashing with per-user salts, HMAC-signed HTTP-only session cookies, and API rate limiting (`rateLimit.ts`).
 - **Immutable Audit Logs:** Every sensitive operation—including role changes, invoice postings, check transitions, API key creation, and AI Copilot actions—is recorded in the workspace Audit Log with actor, timestamp, and payload metadata.
 - **Scoped API Keys:** External integrations and MCP clients authenticate using prefix-hashed Scoped API Keys restricted to explicit permission scopes (revokable in one click).

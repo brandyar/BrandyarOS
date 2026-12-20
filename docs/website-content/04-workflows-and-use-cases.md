@@ -37,7 +37,7 @@ This 5-stage visual story is the centerpiece of Brandyar's homepage ("How Brandy
 - **Persian Title:** تیم‌های فروش چندکارشناسه و شرکت‌های پخش
 - **Core Challenge:** Protecting customer lists between sales reps, eliminating messy Excel commission disputes, and tracking post-dated checks & overdue receivables.
 - **Exact Brandyar Solution:**
-  - **Row-Level Data Visibility Scope (`own` vs `all`):** Each sales rep is restricted at the server level to *only* their own customers, deals, quotes, and orders—including global search and AI Copilot—while the Sales Manager sees all reps, filters performance by owner, and reassigns accounts anytime.
+  - **3-Level Row-Level Data Visibility Scope (`own` / `department` / `all`):** Each sales rep is restricted at the server level to *only* their own customers, deals, quotes, orders, and tasks—including global search and AI Copilot—department leads oversee and assign work within their own HR department, and executives see the entire organization and filter by department or owner anytime.
   - **CRM 360° Drawer + Duplicate Merge:** Keeps phone numbers, follow-up notes, and deal history clean even with 20+ reps.
   - **Check Portfolio & Treasury:** Track Sayadi receivable checks, due dates, bank clearance, bounced checks, and endorsements.
   - **Automated Tiered Commission Payroll:** Configure `fixed_plus_commission` or `commission_only` plans with `marginal` / `non_marginal` tiers that compute payouts automatically from real sales.

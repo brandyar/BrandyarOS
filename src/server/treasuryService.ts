@@ -19,6 +19,12 @@ import {
 import type { CurrencyCode } from '../types/os.ts';
 import type { AuthContext } from './auth.ts';
 import {
+  assertInvoiceAccess,
+  assertPartyAccess,
+  getAllowedOwnerUserIds,
+  getOwnedPartyIds,
+} from './dataScope.ts';
+import {
   getWorkspaceFxRates,
   isSupportedCurrency,
   microsToRate,
@@ -198,9 +204,12 @@ async function ensureDefaultTreasuryAccounts(workspaceId: string) {
     .where(eq(treasuryAccounts.workspaceId, workspaceId));
 }
 
-export async function getTreasuryOverview(workspaceId: string) {
+export async function getTreasuryOverview(
+  workspaceId: string,
+  auth?: AuthContext,
+) {
   const accounts = await ensureDefaultTreasuryAccounts(workspaceId);
-  const [fxSnap, txRows, checkRows, partyRows, invRows] = await Promise.all([
+  const [fxSnap, rawTxRows, rawCheckRows, partyRows, invRows] = await Promise.all([
     getWorkspaceFxRates(workspaceId),
     db
       .select()
@@ -223,6 +232,7 @@ export async function getTreasuryOverview(workspaceId: string) {
         id: invoices.id,
         number: invoices.number,
         partyId: invoices.partyId,
+        ownerUserId: invoices.ownerUserId,
         totalCents: invoices.totalCents,
         paidCents: invoices.paidCents,
         status: invoices.status,
@@ -230,6 +240,36 @@ export async function getTreasuryOverview(workspaceId: string) {
       .from(invoices)
       .where(eq(invoices.workspaceId, workspaceId)),
   ]);
+
+  const allowedOwnerIds = auth ? getAllowedOwnerUserIds(auth) : null;
+  let txRows = rawTxRows;
+  let checkRows = rawCheckRows;
+  if (allowedOwnerIds !== null) {
+    const ownedPartyIdSet = new Set(
+      await getOwnedPartyIds(workspaceId, allowedOwnerIds),
+    );
+    const visibleInvoiceIdSet = new Set(
+      invRows
+        .filter(
+          (i) =>
+            (i.ownerUserId && allowedOwnerIds.includes(i.ownerUserId)) ||
+            ownedPartyIdSet.has(i.partyId),
+        )
+        .map((i) => i.id),
+    );
+    txRows = rawTxRows.filter((t) => {
+      if (!t.partyId && !t.invoiceId) return true;
+      if (t.invoiceId && !visibleInvoiceIdSet.has(t.invoiceId)) return false;
+      if (t.partyId && !ownedPartyIdSet.has(t.partyId)) return false;
+      return true;
+    });
+    checkRows = rawCheckRows.filter((c) => {
+      if (!c.partyId && !c.invoiceId) return true;
+      if (c.invoiceId && !visibleInvoiceIdSet.has(c.invoiceId)) return false;
+      if (c.partyId && !ownedPartyIdSet.has(c.partyId)) return false;
+      return true;
+    });
+  }
 
   const partyMap = new Map(
     partyRows.map((p) => [p.id, p.nameFa || p.nameEn || '']),
@@ -450,7 +490,7 @@ export async function createTreasuryAccountRecord(
     ipAddress,
   });
 
-  return getTreasuryOverview(auth.workspaceId);
+  return getTreasuryOverview(auth.workspaceId, auth);
 }
 
 export async function updateTreasuryAccountRecord(
@@ -521,7 +561,7 @@ export async function updateTreasuryAccountRecord(
     ipAddress,
   });
 
-  return getTreasuryOverview(auth.workspaceId);
+  return getTreasuryOverview(auth.workspaceId, auth);
 }
 
 export async function recordTreasuryTransactionTransactional(
@@ -542,6 +582,20 @@ export async function recordTreasuryTransactionTransactional(
   const amountCents = toCents(input.amountUsd);
   if (amountCents <= 0) {
     throw new Error('Transaction amount must be positive.');
+  }
+
+  if (input.partyId) {
+    const [party] = await db
+      .select({ id: parties.id })
+      .from(parties)
+      .where(
+        and(eq(parties.id, input.partyId), eq(parties.workspaceId, auth.workspaceId)),
+      )
+      .limit(1);
+    if (!party) {
+      throw new Error('Selected party not found in workspace.');
+    }
+    await assertPartyAccess(auth.workspaceId, auth, input.partyId);
   }
 
   const [sourceAcc] = await db
@@ -803,7 +857,7 @@ export async function recordTreasuryTransactionTransactional(
     ipAddress,
   });
 
-  return getTreasuryOverview(auth.workspaceId);
+  return getTreasuryOverview(auth.workspaceId, auth);
 }
 
 export async function toggleTransactionReconciledRecord(
@@ -824,6 +878,12 @@ export async function toggleTransactionReconciledRecord(
 
   if (!existing) {
     throw new Error('Treasury transaction not found.');
+  }
+  if (existing.partyId) {
+    await assertPartyAccess(auth.workspaceId, auth, existing.partyId);
+  }
+  if (existing.invoiceId) {
+    await assertInvoiceAccess(auth.workspaceId, auth, existing.invoiceId);
   }
 
   const nextReconciled = !existing.reconciled;
@@ -849,7 +909,7 @@ export async function toggleTransactionReconciledRecord(
     ipAddress,
   });
 
-  return getTreasuryOverview(auth.workspaceId);
+  return getTreasuryOverview(auth.workspaceId, auth);
 }
 
 export async function createTreasuryCheckRecord(
@@ -874,6 +934,51 @@ export async function createTreasuryCheckRecord(
   const amountCents = toCents(input.amountUsd);
   if (amountCents <= 0) {
     throw new Error('Check amount must be positive.');
+  }
+
+  if (input.partyId) {
+    const [party] = await db
+      .select({ id: parties.id })
+      .from(parties)
+      .where(
+        and(eq(parties.id, input.partyId), eq(parties.workspaceId, auth.workspaceId)),
+      )
+      .limit(1);
+    if (!party) {
+      throw new Error('Selected party not found in workspace.');
+    }
+    await assertPartyAccess(auth.workspaceId, auth, input.partyId);
+  }
+  if (input.invoiceId) {
+    const [inv] = await db
+      .select({ id: invoices.id })
+      .from(invoices)
+      .where(
+        and(
+          eq(invoices.id, input.invoiceId),
+          eq(invoices.workspaceId, auth.workspaceId),
+        ),
+      )
+      .limit(1);
+    if (!inv) {
+      throw new Error('Selected invoice not found in workspace.');
+    }
+    await assertInvoiceAccess(auth.workspaceId, auth, input.invoiceId);
+  }
+  if (input.treasuryAccountId) {
+    const [acc] = await db
+      .select({ id: treasuryAccounts.id })
+      .from(treasuryAccounts)
+      .where(
+        and(
+          eq(treasuryAccounts.id, input.treasuryAccountId),
+          eq(treasuryAccounts.workspaceId, auth.workspaceId),
+        ),
+      )
+      .limit(1);
+    if (!acc) {
+      throw new Error('Selected treasury account not found in workspace.');
+    }
   }
 
   const id = uid('chk');
@@ -916,7 +1021,7 @@ export async function createTreasuryCheckRecord(
     ipAddress,
   });
 
-  return getTreasuryOverview(auth.workspaceId);
+  return getTreasuryOverview(auth.workspaceId, auth);
 }
 
 export async function transitionCheckStatusTransactional(
@@ -942,6 +1047,12 @@ export async function transitionCheckStatusTransactional(
 
   if (!check) {
     throw new Error('Check not found.');
+  }
+  if (check.partyId) {
+    await assertPartyAccess(auth.workspaceId, auth, check.partyId);
+  }
+  if (check.invoiceId) {
+    await assertInvoiceAccess(auth.workspaceId, auth, check.invoiceId);
   }
   if (check.status === 'cleared' || check.status === 'cancelled') {
     throw new Error('Cleared or cancelled checks cannot change status.');
@@ -1146,7 +1257,7 @@ export async function transitionCheckStatusTransactional(
     ipAddress,
   });
 
-  return getTreasuryOverview(auth.workspaceId);
+  return getTreasuryOverview(auth.workspaceId, auth);
 }
 
 // =============================================================================
@@ -1191,7 +1302,10 @@ async function getOrCreateTaxProfile(workspaceId: string) {
   return created;
 }
 
-export async function getTaxComplianceOverview(workspaceId: string) {
+export async function getTaxComplianceOverview(
+  workspaceId: string,
+  auth?: AuthContext,
+) {
   const [ws] = await db
     .select()
     .from(workspaces)
@@ -1202,7 +1316,7 @@ export async function getTaxComplianceOverview(workspaceId: string) {
   const standard: EInvoiceStandard =
     countryPack === 'pack-ir-essentials' ? 'ir_moadian' : 'global_ubl';
 
-  const [profile, invRows, subRows, partyRows] = await Promise.all([
+  const [profile, rawInvRows, subRows, partyRows] = await Promise.all([
     getOrCreateTaxProfile(workspaceId),
     db
       .select()
@@ -1225,6 +1339,19 @@ export async function getTaxComplianceOverview(workspaceId: string) {
       .from(parties)
       .where(eq(parties.workspaceId, workspaceId)),
   ]);
+
+  const allowedOwnerIds = auth ? getAllowedOwnerUserIds(auth) : null;
+  let invRows = rawInvRows;
+  if (allowedOwnerIds !== null) {
+    const ownedPartyIdSet = new Set(
+      await getOwnedPartyIds(workspaceId, allowedOwnerIds),
+    );
+    invRows = rawInvRows.filter(
+      (inv) =>
+        (inv.ownerUserId && allowedOwnerIds.includes(inv.ownerUserId)) ||
+        ownedPartyIdSet.has(inv.partyId),
+    );
+  }
 
   const subMap = new Map(subRows.map((s) => [s.invoiceId, s]));
   const partyMap = new Map(partyRows.map((p) => [p.id, p]));
@@ -1356,7 +1483,7 @@ export async function saveTaxComplianceProfileRecord(
     ipAddress,
   });
 
-  return getTaxComplianceOverview(auth.workspaceId);
+  return getTaxComplianceOverview(auth.workspaceId, auth);
 }
 
 export async function prepareInvoiceESubmission(
@@ -1370,6 +1497,7 @@ export async function prepareInvoiceESubmission(
   },
   ipAddress: string | null,
 ) {
+  await assertInvoiceAccess(auth.workspaceId, auth, invoiceId);
   const [ws] = await db
     .select()
     .from(workspaces)
@@ -1607,7 +1735,7 @@ export async function prepareInvoiceESubmission(
     ipAddress,
   });
 
-  return getTaxComplianceOverview(auth.workspaceId);
+  return getTaxComplianceOverview(auth.workspaceId, auth);
 }
 
 export async function updateInvoiceESubmissionStatus(
@@ -1620,6 +1748,7 @@ export async function updateInvoiceESubmissionStatus(
   },
   ipAddress: string | null,
 ) {
+  await assertInvoiceAccess(auth.workspaceId, auth, invoiceId);
   let [existing] = await db
     .select()
     .from(invoiceESubmissions)
@@ -1685,7 +1814,7 @@ export async function updateInvoiceESubmissionStatus(
     ipAddress,
   });
 
-  return getTaxComplianceOverview(auth.workspaceId);
+  return getTaxComplianceOverview(auth.workspaceId, auth);
 }
 
 export async function buildInvoiceEExportArtifact(
@@ -1693,6 +1822,7 @@ export async function buildInvoiceEExportArtifact(
   invoiceId: string,
   ipAddress: string | null,
 ): Promise<{ filename: string; contentType: string; content: string }> {
+  await assertInvoiceAccess(auth.workspaceId, auth, invoiceId);
   let [sub] = await db
     .select()
     .from(invoiceESubmissions)

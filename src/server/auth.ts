@@ -373,6 +373,14 @@ export function hashToken(rawToken: string): string {
     .digest('hex');
 }
 
+export function getMaxConcurrentSessionsPerUser(): number {
+  const envOverride = Number(process.env.BRANDYAR_MAX_SESSIONS_PER_USER || '');
+  if (Number.isFinite(envOverride) && envOverride >= 1) {
+    return Math.min(20, Math.floor(envOverride));
+  }
+  return isDesktopEdition() ? 1 : 2;
+}
+
 export async function createSession(
   userId: string,
   activeWorkspaceId?: string | null,
@@ -389,13 +397,14 @@ export async function createSession(
   const cleanUa = meta?.userAgent ? meta.userAgent.slice(0, 240) : null;
   const cleanIp = meta?.ipAddress ? meta.ipAddress.slice(0, 80) : null;
   const cleanDeviceId = meta?.deviceId ? meta.deviceId.slice(0, 80) : null;
+  const maxSessions = getMaxConcurrentSessionsPerUser();
 
   // Prune already-expired sessions for this user to keep the sessions table clean
   await db
     .delete(sessions)
     .where(and(eq(sessions.userId, userId), lte(sessions.expiresAt, now)));
 
-  // Look for existing active sessions belonging to this same device/browser
+  // Look for existing active sessions belonging to this user (most recent first)
   const activeRows = await db
     .select({
       id: sessions.id,
@@ -419,7 +428,15 @@ export async function createSession(
 
   if (matchingRows.length > 0) {
     const primary = matchingRows[0];
-    const duplicateIds = matchingRows.slice(1).map((r) => r.id);
+    const matchingSet = new Set(matchingRows.map((r) => r.id));
+    const otherActiveRows = activeRows.filter((r) => !matchingSet.has(r.id));
+    const overflowIds = otherActiveRows
+      .slice(Math.max(0, maxSessions - 1))
+      .map((r) => r.id);
+    const idsToDelete = [
+      ...matchingRows.slice(1).map((r) => r.id),
+      ...overflowIds,
+    ];
 
     // Rotate the session token on the existing device record instead of creating a duplicate
     await db
@@ -435,13 +452,25 @@ export async function createSession(
       })
       .where(eq(sessions.id, primary.id));
 
-    if (duplicateIds.length > 0) {
+    if (idsToDelete.length > 0) {
       await db
         .delete(sessions)
-        .where(and(eq(sessions.userId, userId), inArray(sessions.id, duplicateIds)));
+        .where(and(eq(sessions.userId, userId), inArray(sessions.id, idsToDelete)));
     }
 
     return rawToken;
+  }
+
+  // Enforce concurrent device session limit by rotating out the oldest session(s)
+  if (activeRows.length >= maxSessions) {
+    const evictIds = activeRows
+      .slice(Math.max(0, maxSessions - 1))
+      .map((r) => r.id);
+    if (evictIds.length > 0) {
+      await db
+        .delete(sessions)
+        .where(and(eq(sessions.userId, userId), inArray(sessions.id, evictIds)));
+    }
   }
 
   const id = `ses_${crypto.randomBytes(8).toString('hex')}`;

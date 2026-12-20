@@ -15,8 +15,20 @@ Brandyar includes **14 core workspace modules** (plus Overview, Settings, and Pl
 - **Real Capabilities:**
   - Live KPI cards: Total Revenue, Pending Receivables, Active Deals Pipeline Value, Low-Stock Alerts, Active Projects & Overdue Tasks.
   - Real-time cashflow & revenue performance summaries formatted in the workspace's active display currency (`IRT`, `USD`, `EUR`, etc.) and calendar (`Jalali` or `Gregorian`).
-  - Recent cross-module activity feed and quick creation shortcuts.
-  - **Data-Scope Aware:** Automatically scopes executive/sales metrics when viewed by a restricted (`own`) sales rep vs. a full-visibility (`all`) manager.
+  - **Calm Personal Today Strip:** Displays only the logged-in user's own due/overdue tasks & follow-ups alongside urgent checks and receivables—keeping delegated team tasks out of personal clutter.
+  - **Data-Scope Aware:** Automatically scopes executive/sales metrics according to the user's 3-level visibility (`own`, `department`, or `all`).
+
+---
+
+## Core Hub: Central Tasks, Follow-ups & Calendar (`tasks`)
+- **Persian Name:** وظایف (کارتابل مرکزی، پیگیری‌ها و تقویم)
+- **Sub-tabs:** `List` (لیست و اولویت‌بندی زمانی) | `Kanban` (بورد کانبان) | `Calendar` (تقویم هوشمند)
+- **Real Capabilities:**
+  - **One Unified Hub Across the Entire Business:** Consolidates standalone daily tasks, CRM customer & deal follow-ups, contract deliverables, invoice/order follow-ups, and project tasks into a single calm workspace.
+  - **Direct Contextual Creation & Searchable Record Linking:** Create linked tasks directly from a Customer Profile, Deal card, Contract row, Invoice row, or Sales Order—or link any record from the central Tasks modal using fast searchable pickers.
+  - **Complete & Schedule Next Follow-up Loop:** Completing a call, meeting, or customer follow-up records an outcome note (automatically logged to the Customer's timeline) and optionally schedules the next follow-up date in one step.
+  - **Color-Coded Active Calendar & Full Detail Inspector:** Displays the workspace's active calendar (`Jalali` or `Gregorian`) with clear color-coding + legend by task type (`Task`, `Follow-up`, `Call`, `Meeting`, `Message`) and status (`Overdue`, `Done`). Clicking any task on the calendar highlights it in the side agenda panel with full description text, outcome notes, assignee/department, creator, linked record shortcut, and quick actions.
+  - **Delegation & Team Scope Views:** Cleanly separates **My Tasks (`کارهای من`)** from **Delegated by Me (`سپرده‌شده توسط من`)**, plus **My Department (`دپارتمان من`)** or **All Organization (`کل سازمان`)** with a Department filter—ensuring creators always see tasks they assigned to teammates while protecting tasks from unauthorized deletion.
 
 ---
 
@@ -24,11 +36,11 @@ Brandyar includes **14 core workspace modules** (plus Overview, Settings, and Pl
 - **Persian Name:** مدیریت مشتریان و فرصت‌ها (CRM)
 - **Sub-tabs:** `Pipeline` (قیف فروش کانبان) | `Parties` (مخاطبین و شرکت‌ها — مشتریان، تامین‌کنندگان و سرنخ‌ها)
 - **Real Capabilities:**
-  - **Unified Party Directory:** Manage Customers, Leads, Vendors/Suppliers, and Hybrid Parties in one deduplicated ledger with company details, tax IDs, tags, and multiple phone numbers / addresses.
-  - **360° Party Profile Drawer (`PartyProfileDrawer`):** Click any customer to inspect their complete history in a slide-over drawer—contact info, assigned owner, activity timeline, internal notes, deals, quotes, sales orders, invoices, payments, contracts, projects, and linked files.
-  - **Interactive Kanban Sales Pipeline:** Drag-and-drop deals across stages (`Lead` → `Qualified` → `Proposal` → `Negotiation` → `Won` / `Lost`), weighted pipeline value, expected close dates, and instant **One-Click Deal → Quote** or **Deal → Sales Order** conversion.
-  - **Duplicate Detection & Merge:** Smart duplicate scanning and safe merge tool that consolidates duplicate party records without breaking invoices or orders.
-  - **Record Ownership & Row-Level Isolation:** Every party and deal tracks `owner_user_id`. Sales reps with `data_scope = 'own'` see only their own customers and deals; managers (`data_scope = 'all'`) see everything, can filter by rep, and can reassign ownership anytime.
+  - **Unified Party Directory & Editable Customer Value:** Manage Customers, Leads, Vendors/Suppliers, and Hybrid Parties in one deduplicated ledger with company details, tax IDs, tags, multiple phone numbers/addresses, and support for both **automatic invoice-calculated LTV** and **editable manual baseline customer value**.
+  - **360° Party Profile Drawer (`PartyProfileDrawer`):** Click any customer to inspect their complete history in a slide-over drawer—contact info, assigned owner, **dedicated Follow-up Tasks tab**, activity timeline, internal notes, deals, quotes, sales orders, invoices, payments, contracts, projects, and linked files.
+  - **Interactive Kanban Sales Pipeline:** Drag-and-drop deals across stages (`Lead` → `Qualified` → `Proposal` → `Negotiation` → `Won` / `Lost`), weighted pipeline value, expected close dates, live next-follow-up pills on deal cards, and instant **One-Click Deal → Quote** or **Deal → Sales Order** conversion with clear feedback and navigation.
+  - **Duplicate Detection & Merge:** Smart duplicate scanning and safe merge tool that consolidates duplicate party records without breaking invoices, orders, or linked tasks.
+  - **Record Ownership & 3-Level Row-Level Isolation:** Every party and deal tracks `owner_user_id`. Users with `own` scope see only their own records, `department` users collaborate within their HR department, and `all` managers oversee the entire organization with rep & department filtering.
   - **CSV Import & Export** for rapid onboarding from Excel.
 
 ---
@@ -52,7 +64,7 @@ Brandyar includes **14 core workspace modules** (plus Overview, Settings, and Pl
 ## Module 4: Finance, Treasury, Checks & Double-Entry Accounting (`finance`)
 - **Persian Name:** مالی، خزانه‌داری و حسابداری دوبل
 - **All 12 Live Sub-tabs:**
-  1. **`Invoices` (فاکتورهای فروش):** Issue, print (`InvoicePrintModal` with RTL/LTR professional layout), email, attach online payment links (Zibal/Stripe/PayPal), record partial or full payments, and track overdue balances.
+  1. **`Invoices` (فاکتورهای فروش):** Issue invoices from Sales Orders **or create direct manual/ad-hoc invoices without pre-entering catalog products**, attach follow-up tasks directly from any invoice row, print (`InvoicePrintModal` with RTL/LTR professional layout), email, attach online payment links (Zibal/Stripe/PayPal), record partial or full payments, and track overdue balances.
   2. **`Treasury` (خزانه‌داری و حساب‌ها):** Manage **Bank Accounts (`bank`)**, **Cash Registers (`cash`)**, **POS Terminals (`pos`)**, and **Petty Cash (`petty_cash`)**. Record Inflows, Outflows, and Inter-Account Transfers with real-time balances and ledger synchronization.
   3. **`Checks` (مدیریت چک‌ها / صیادی):** Full lifecycle tracking for **Receivable (`receivable`)** and **Payable (`payable`)** checks across all 6 statuses: `registered` (ثبت‌شده), `in_bank` (در جریان وصول), `cleared` (پاس‌شده), `bounced` (برگشتی), `endorsed` (خرج‌شده), and `cancelled` (ابطال‌شده)—with Sayadi ID, due date alerts, and automatic treasury & journal posting on clearance.
   4. **`Tax Compliance` (مالیات و فاکتور الکترونیک):** Configure tax profiles and generate compliance-ready electronic invoices:
@@ -99,7 +111,7 @@ Brandyar includes **14 core workspace modules** (plus Overview, Settings, and Pl
 - **Real Capabilities:**
   - Manage client and vendor contracts across full lifecycle statuses: `draft`, `sent`, `active`, `expiring`, `expired`, `terminated`.
   - Supports flexible billing cycles: `one_time`, `monthly`, `quarterly`, `annual`.
-  - **Structured Payment Milestones:** Define milestone deliverables and amounts inside each contract, attach signed contract files from the File Vault, link directly to an active Project, and **generate an Invoice from any Milestone in one click**.
+  - **Structured Payment Milestones & Linked Follow-ups:** Define milestone deliverables and amounts inside each contract, attach signed contract files from the File Vault, link directly to an active Project, schedule follow-up tasks straight from any contract row, and **generate an Invoice from any Milestone in one click**.
   - Automatic expiring-contract visibility so renewals never slip through the cracks.
 
 ---
@@ -116,7 +128,7 @@ Brandyar includes **14 core workspace modules** (plus Overview, Settings, and Pl
   - **Payroll Runs & Printable Payslips (`PayslipPrintModal`):** Generate monthly payslips factoring in base salary, earned commissions, deductions, bonuses, and approved salary advances—with print-ready bilingual payslips and accounting integration.
   - **Leave Management:** Request and approve `annual` (استحقاقی), `sick` (استعلاجی), `remote` (دورکاری), and `unpaid` (بدون حقوق) leaves in daily or hourly units.
   - **Salary Advances:** Track employee cash advances and automatically deduct them during payroll.
-  - **Custom Workspace Roles & Row-Level Data Scope:** Create unlimited custom roles, toggle granular permissions per module (`read` / `write` / `delete`), and assign **Data Visibility Scope (`all` vs `own`)** at both Role level and individual Member override level.
+  - **Custom Workspace Roles & 3-Level Row-Level Data Scope:** Create unlimited custom roles, toggle granular permissions per module (`read` / `write` / `delete`), and assign **3-Level Data Visibility Scope (`all` / `department` / `own`)** at both Role level and individual Member override level—linked natively to HR Departments and Department Managers.
 
 ---
 
@@ -177,7 +189,7 @@ Brandyar includes **14 core workspace modules** (plus Overview, Settings, and Pl
   - **Built-In AI Copilot (18 Audited, RBAC-Enforced Tools):**
     - *Read & Analytics Tools (10):* `get_workspace_overview`, `search_workspace`, `list_parties`, `list_deals`, `list_sales_orders`, `list_inventory_items`, `list_projects_and_tasks`, `get_finance_summary`, `get_treasury_overview`, `list_contracts`.
     - *Action Tools (8):* `create_party`, `create_deal`, `add_party_note`, `create_project_task`, `create_quote`, `create_expense`, `create_sales_order`, `navigate_workspace`.
-    - Strictly enforces the logged-in user's RBAC permissions and **Row-Level Data Scope (`own` vs `all`)** — an AI prompt can never bypass permissions! Every AI action is written to the workspace Audit Log.
+    - Strictly enforces the logged-in user's RBAC permissions and **3-Level Row-Level Data Scope (`own` / `department` / `all`)** — an AI prompt can never bypass permissions! Every AI action is written to the workspace Audit Log.
   - **Native JSON-RPC MCP Server (Model Context Protocol):**
     - Allows external AI assistants (Claude Desktop, Cursor, custom enterprise agents) to connect safely via **Scoped API Keys** and invoke 6 live tools: `crm_list_deals`, `crm_create_party`, `sales_create_order`, `projects_list_tasks`, `finance_summary`, and `workspace_search`.
 

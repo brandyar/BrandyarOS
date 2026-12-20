@@ -93,13 +93,14 @@ export async function createContractRecord(
 
   if (input.projectId) {
     const [proj] = await db
-      .select({ id: projects.id })
+      .select({ id: projects.id, partyId: projects.partyId })
       .from(projects)
       .where(
         and(eq(projects.workspaceId, workspaceId), eq(projects.id, input.projectId)),
       )
       .limit(1);
     if (!proj) throw new Error('Selected project not found in this workspace.');
+    if (proj.partyId) await assertPartyAccess(workspaceId, auth, proj.partyId);
   }
 
   if (input.fileId) {
@@ -237,13 +238,14 @@ export async function updateContractRecord(
 
   if (patch.projectId) {
     const [proj] = await db
-      .select({ id: projects.id })
+      .select({ id: projects.id, partyId: projects.partyId })
       .from(projects)
       .where(
         and(eq(projects.workspaceId, workspaceId), eq(projects.id, patch.projectId)),
       )
       .limit(1);
     if (!proj) throw new Error('Selected project not found in this workspace.');
+    if (proj.partyId) await assertPartyAccess(workspaceId, auth, proj.partyId);
   }
 
   if (patch.fileId) {

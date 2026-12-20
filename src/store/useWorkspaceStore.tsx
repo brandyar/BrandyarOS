@@ -1350,11 +1350,14 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const applyValidState = useCallback((next: WorkspaceState | undefined | null) => {
     if (next && typeof next === 'object' && next.config && typeof next.config === 'object') {
       setState(next);
+      if (next.config.locale) {
+        setAuthLocale(next.config.locale);
+      }
       setStateVersion((v) => v + 1);
       return true;
     }
     return false;
-  }, []);
+  }, [setAuthLocale]);
 
   const refreshWorkspaceSession = useCallback(async () => {
     if (!token) return;
@@ -1620,6 +1623,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
+    if (state.config?.locale) {
+      setAuthLocale(state.config.locale);
+    }
     if (token) {
       await apiRequest('/api/auth/logout', { method: 'POST', token }).catch(
         () => undefined,
@@ -2192,6 +2198,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   };
 
   const setLocale = (locale: Locale) => {
+    setAuthLocale(locale);
     void runMutation('/api/workspace/settings', 'PATCH', { locale });
   };
 
@@ -2236,6 +2243,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
             fiscalYearStartFa: 'ژانویه (۲۰۲۶)',
             fiscalYearStartEn: 'January (FY26)',
           };
+    setAuthLocale(patch.locale as Locale);
     void runMutation('/api/workspace/settings', 'PATCH', patch);
   };
 

@@ -70,6 +70,7 @@ export interface PublicPlatformConfig {
   appVersion?: string;
   maxSeats?: number | null;
   cloudOnlyModules?: string[];
+  proLanLockedModules?: string[];
   cloudServerUrl?: string;
   connectionMode?: 'offline' | 'online';
 }
@@ -916,6 +917,49 @@ export function apiAcceptPublicPortalQuote(portalToken: string, quoteId: string)
   );
 }
 
+export interface DesktopEntitlementInfo {
+  tier: 'free_solo' | 'grandfathered_lan' | 'pro_lan' | 'enterprise_lan';
+  licenseStatus: 'none' | 'active' | 'grace' | 'expired' | 'invalid';
+  maxSeats: number;
+  maxSessionsPerUser: number;
+  lanAllowed: boolean;
+  isGrandfathered: boolean;
+  grandfatheredSeats: number | null;
+  machineId: string;
+  expiresAt: string | null;
+  graceEndsAt: string | null;
+  daysRemaining: number | null;
+  graceDaysRemaining: number | null;
+  licenseError: string | null;
+  license: {
+    licId: string;
+    plan: 'pro_lan' | 'enterprise_lan';
+    maxSeats: number;
+    issuedAt: string;
+    expiresAt: string;
+    graceDays: number;
+    licenseeEmail: string;
+    orgName: string;
+    machineId: string | null;
+    paymentId: string | null;
+  } | null;
+}
+
+export interface IssuedDesktopLicenseItem {
+  licId: string;
+  plan: 'pro_lan' | 'enterprise_lan';
+  maxSeats: number;
+  issuedAt: string;
+  expiresAt: string;
+  graceDays: number;
+  licenseeEmail: string;
+  orgName: string;
+  machineId: string | null;
+  paymentId: string | null;
+  licenseKey: string;
+  issuedBy: string;
+}
+
 export interface SystemRuntimeInfo {
   edition: 'cloud' | 'self_hosted' | 'desktop';
   isDesktop: boolean;
@@ -927,7 +971,9 @@ export interface SystemRuntimeInfo {
   lanUrls: string[];
   maxSeats: number | null;
   activeUsers: number;
+  desktopEntitlement?: DesktopEntitlementInfo | null;
   cloudOnlyModules: string[];
+  proLanLockedModules?: string[];
   connectionMode?: 'offline' | 'online';
   cloudServerUrl?: string;
   offlineOptIn?: boolean;
@@ -990,6 +1036,63 @@ export function apiSetDesktopLan(token: string, enabled: boolean) {
     method: 'POST',
     token,
     body: { enabled },
+  });
+}
+
+export function apiGetDesktopLicense(token: string) {
+  return apiRequest<{ entitlement: DesktopEntitlementInfo }>(
+    '/api/workspace/desktop/license',
+    { method: 'GET', token },
+  );
+}
+
+export function apiActivateDesktopLicense(token: string, licenseKey: string) {
+  return apiRequest<{ entitlement: DesktopEntitlementInfo }>(
+    '/api/workspace/desktop/license',
+    { method: 'POST', token, body: { licenseKey } },
+  );
+}
+
+export function apiRemoveDesktopLicense(token: string) {
+  return apiRequest<{ entitlement: DesktopEntitlementInfo }>(
+    '/api/workspace/desktop/license',
+    { method: 'DELETE', token },
+  );
+}
+
+export function apiGetUserDesktopLicenses(token: string) {
+  return apiRequest<{ licenses: IssuedDesktopLicenseItem[] }>(
+    '/api/billing/desktop-licenses',
+    { method: 'GET', token },
+  );
+}
+
+export function apiGetPlatformDesktopLicenses(token: string) {
+  return apiRequest<{
+    licenses: IssuedDesktopLicenseItem[];
+    persistentSigningConfigured: boolean;
+  }>('/api/platform/desktop-licenses', { method: 'GET', token });
+}
+
+export function apiIssuePlatformDesktopLicense(
+  token: string,
+  payload: {
+    plan: 'pro_lan' | 'enterprise_lan';
+    maxSeats: number;
+    durationDays?: number;
+    graceDays?: number;
+    licenseeEmail: string;
+    orgName: string;
+    machineId?: string | null;
+  },
+) {
+  return apiRequest<{
+    license: IssuedDesktopLicenseItem;
+    persistentSigningConfigured: boolean;
+  }>('/api/platform/desktop-licenses/issue', {
+    method: 'POST',
+    token,
+    body: payload,
   });
 }
 
