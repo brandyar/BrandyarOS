@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
-import { CheckCircle2, Clock, CloudDownload, Loader2, Trash2, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, CloudDownload, Loader2, Trash2, X } from 'lucide-react';
 import { CascadeBanner } from './components/CascadeBanner';
 import {
   CommandPalette,
@@ -315,21 +315,17 @@ function BrandyarShell() {
   }, []);
   const [billingBanner, setBillingBanner] = useState<{
     status: 'paid' | 'failed';
-    message: string;
+    plan?: string;
+    isSandbox?: boolean;
   } | null>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       const res = params.get('billingResult');
       if (res === 'paid' || res === 'failed') {
-        const plan = params.get('plan') || '';
+        const plan = params.get('plan') || undefined;
         return {
           status: res,
-          message:
-            res === 'paid'
-              ? plan
-                ? `پرداخت اشتراک با موفقیت انجام شد و پلن ${plan.toUpperCase()} فعال گردید.`
-                : 'پرداخت اشتراک با موفقیت انجام شد و اشتراک شما فعال گردید.'
-              : 'پرداخت اشتراک تکمیل نشد یا توسط کاربر لغو گردید.',
+          plan,
         };
       }
       return null;
@@ -687,14 +683,8 @@ function BrandyarShell() {
             setSubPaySimId(null);
             setBillingBanner({
               status: result,
-              message:
-                result === 'paid'
-                  ? isFa
-                    ? `پرداخت آزمایشی اشتراک با موفقیت تأیید شد${planCode ? ` (پلن ${planCode.toUpperCase()})` : ''}.`
-                    : `Sandbox subscription payment confirmed${planCode ? ` (${planCode.toUpperCase()})` : ''}.`
-                  : isFa
-                    ? 'پرداخت آزمایشی اشتراک لغو شد.'
-                    : 'Sandbox subscription payment was cancelled.',
+              plan: planCode || undefined,
+              isSandbox: true,
             });
           }}
         />
@@ -783,13 +773,39 @@ function BrandyarShell() {
     );
   }
 
+  const resolvedBillingBanner = billingBanner
+    ? {
+        status: billingBanner.status,
+        message:
+          billingBanner.status === 'paid'
+            ? billingBanner.isSandbox
+              ? isFa
+                ? `پرداخت آزمایشی اشتراک با موفقیت تأیید شد${billingBanner.plan ? ` (پلن ${billingBanner.plan.toUpperCase()})` : ''}.`
+                : `Sandbox subscription payment confirmed${billingBanner.plan ? ` (${billingBanner.plan.toUpperCase()})` : ''}.`
+              : billingBanner.plan
+                ? isFa
+                  ? `پرداخت اشتراک با موفقیت انجام شد و پلن ${billingBanner.plan.toUpperCase()} فعال گردید.`
+                  : `Subscription payment succeeded and the ${billingBanner.plan.toUpperCase()} plan is now active.`
+                : isFa
+                  ? 'پرداخت اشتراک با موفقیت انجام شد و اشتراک شما فعال گردید.'
+                  : 'Subscription payment succeeded and your plan is now active.'
+            : billingBanner.isSandbox
+              ? isFa
+                ? 'پرداخت آزمایشی اشتراک لغو شد.'
+                : 'Sandbox subscription payment was cancelled.'
+              : isFa
+                ? 'پرداخت اشتراک تکمیل نشد یا توسط کاربر لغو گردید.'
+                : 'Subscription payment was not completed or was cancelled.',
+      }
+    : null;
+
   if (isCloudPanelLocked) {
     return (
       <>
         <DesktopUpdateBanner />
         <Suspense fallback={<ScreenLoadingFallback fullPage />}>
           <CloudAccessGate
-            billingBanner={billingBanner}
+            billingBanner={resolvedBillingBanner}
             onDismissBillingBanner={() => setBillingBanner(null)}
           />
         </Suspense>
@@ -1023,17 +1039,21 @@ function BrandyarShell() {
                 </div>
               </div>
             )}
-          {billingBanner && (
+          {resolvedBillingBanner && (
             <div
               className={`mb-6 rounded-[14px] px-4 py-3 text-[13px] flex items-center justify-between gap-4 border ${
-                billingBanner.status === 'paid'
+                resolvedBillingBanner.status === 'paid'
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                   : 'bg-rose-50 border-rose-200 text-rose-800'
               }`}
             >
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>{billingBanner.message}</span>
+                {resolvedBillingBanner.status === 'paid' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                )}
+                <span>{resolvedBillingBanner.message}</span>
               </div>
               <button
                 type="button"

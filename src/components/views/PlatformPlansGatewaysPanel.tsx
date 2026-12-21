@@ -494,6 +494,48 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
     }
   };
 
+  const handleToggleGatewayEnabled = async (
+    provider: PlatformPaymentProvider,
+    nextEnabled: boolean,
+  ) => {
+    if (!authToken || savingGw) return;
+    setSavingGw(provider);
+    setError(null);
+    setSuccess(null);
+    setGwDrafts((prev) => ({
+      ...prev,
+      [provider]: {
+        ...prev[provider],
+        enabled: nextEnabled,
+      },
+    }));
+    try {
+      const res = await apiUpdatePlatformGateway(authToken, provider, {
+        enabled: nextEnabled,
+      });
+      setBilling((prev) => (prev ? { ...prev, gateways: res.gateways } : prev));
+      hydrateGatewayDrafts(res.gateways);
+      setSuccess(
+        isFa
+          ? `درگاه ${provider.toUpperCase()} ${nextEnabled ? 'فعال' : 'غیرفعال'} شد.`
+          : `${provider.toUpperCase()} gateway ${nextEnabled ? 'enabled' : 'disabled'}.`,
+      );
+    } catch (err) {
+      setGwDrafts((prev) => ({
+        ...prev,
+        [provider]: {
+          ...prev[provider],
+          enabled: !nextEnabled,
+        },
+      }));
+      setError(
+        err instanceof Error ? err.message : 'Failed to update gateway status.',
+      );
+    } finally {
+      setSavingGw(null);
+    }
+  };
+
   const handleTestStripe = async () => {
     if (!authToken || testingStripe) return;
     setTestingStripe(true);
@@ -999,18 +1041,24 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
               return (
                 <div
                   key={gw.provider}
-                  className="bg-white border border-[#d2d2d7]/70 rounded-[20px] p-6 space-y-4 flex flex-col justify-between"
+                  className={`bg-white border rounded-[20px] p-6 space-y-4 flex flex-col justify-between transition-opacity ${
+                    draft.enabled
+                      ? 'border-[#d2d2d7]/70'
+                      : 'border-[#d2d2d7]/50 opacity-80'
+                  }`}
                 >
                   <div className="space-y-4">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2.5">
                         <div
                           className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
-                            isZibal
-                              ? 'bg-indigo-50 text-indigo-700'
-                              : isStripe
-                                ? 'bg-[#0071e3]/10 text-[#0071e3]'
-                                : 'bg-amber-50 text-amber-700'
+                            !draft.enabled
+                              ? 'bg-[#f5f5f7] text-[#86868b]'
+                              : isZibal
+                                ? 'bg-indigo-50 text-indigo-700'
+                                : isStripe
+                                  ? 'bg-[#0071e3]/10 text-[#0071e3]'
+                                  : 'bg-amber-50 text-amber-700'
                           }`}
                         >
                           <CreditCard className="w-5 h-5" />
@@ -1039,28 +1087,48 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
 
                       <button
                         type="button"
+                        role="switch"
+                        aria-checked={draft.enabled}
+                        disabled={busy}
                         onClick={() =>
-                          setGwDrafts((prev) => ({
-                            ...prev,
-                            [gw.provider]: {
-                              ...prev[gw.provider],
-                              enabled: !prev[gw.provider].enabled,
-                            },
-                          }))
+                          void handleToggleGatewayEnabled(gw.provider, !draft.enabled)
                         }
-                        className={`px-3 py-1 text-[11.5px] font-semibold rounded-full transition-colors ${
+                        title={
                           draft.enabled
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-[#f5f5f7] text-[#6e6e73] border border-[#d2d2d7]'
-                        }`}
+                            ? isFa
+                              ? 'خاموش کردن این درگاه در صفحه پرداخت'
+                              : 'Disable this gateway on checkout'
+                            : isFa
+                              ? 'روشن کردن این درگاه در صفحه پرداخت'
+                              : 'Enable this gateway on checkout'
+                        }
+                        className="inline-flex items-center gap-2 shrink-0 disabled:opacity-60"
                       >
-                        {draft.enabled
-                          ? isFa
-                            ? 'فعال'
-                            : 'Enabled'
-                          : isFa
-                            ? 'غیرفعال'
-                            : 'Disabled'}
+                        <span
+                          className={`text-[11.5px] font-medium ${
+                            draft.enabled ? 'text-emerald-700' : 'text-[#6e6e73]'
+                          }`}
+                        >
+                          {draft.enabled
+                            ? isFa
+                              ? 'روشن'
+                              : 'On'
+                            : isFa
+                              ? 'خاموش'
+                              : 'Off'}
+                        </span>
+                        <span
+                          dir="ltr"
+                          className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                            draft.enabled ? 'bg-emerald-600' : 'bg-[#d2d2d7]'
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                              draft.enabled ? 'translate-x-6' : 'translate-x-1'
+                            }`}
+                          />
+                        </span>
                       </button>
                     </div>
 

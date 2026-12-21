@@ -1230,7 +1230,6 @@ export async function updatePartyProfileRecord(
     taxCountryCode?: string | null;
     taxExemptReason?: string | null;
     ownerUserId?: string | null;
-    manualLifetimeValueUsd?: number;
   },
 ): Promise<WorkspaceState> {
   await assertPartyAccess(auth.workspaceId, auth, partyId);
@@ -1301,16 +1300,6 @@ export async function updatePartyProfileRecord(
     );
     updates.ownerUserId = reassigned.ownerUserId;
   }
-  if (
-    typeof patch.manualLifetimeValueUsd === 'number' &&
-    Number.isFinite(patch.manualLifetimeValueUsd)
-  ) {
-    updates.manualLifetimeValueCents = Math.max(
-      0,
-      Math.round(patch.manualLifetimeValueUsd * 100),
-    );
-  }
-
   if (Object.keys(updates).length > 0) {
     await db
       .update(parties)

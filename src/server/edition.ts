@@ -35,9 +35,9 @@ export function getAppVersion(): string {
       version?: string;
     };
     const raw = parsed.version?.trim();
-    cachedPackageVersion = raw && raw !== '0.0.0' ? raw : '1.0.10';
+    cachedPackageVersion = raw && raw !== '0.0.0' ? raw : '1.0.11';
   } catch {
-    cachedPackageVersion = '1.0.10';
+    cachedPackageVersion = '1.0.11';
   }
   return cachedPackageVersion;
 }

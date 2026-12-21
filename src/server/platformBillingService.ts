@@ -628,7 +628,7 @@ export async function ensureDefaultPlatformGateways(): Promise<void> {
     {
       provider: 'paypal',
       market: 'global',
-      enabled: true,
+      enabled: false,
       sandbox: true,
       labelFa: 'پی‌پال (پرداخت بین‌المللی)',
       labelEn: 'PayPal Checkout (USD / EUR)',
@@ -641,6 +641,27 @@ export async function ensureDefaultPlatformGateways(): Promise<void> {
       .insert(platformPaymentGateways)
       .values(gw)
       .onConflictDoNothing({ target: platformPaymentGateways.provider });
+  }
+
+  // Turn off legacy default-seeded PayPal rows that were never configured or explicitly saved by an admin
+  const [ppRow] = await db
+    .select()
+    .from(platformPaymentGateways)
+    .where(eq(platformPaymentGateways.provider, 'paypal'))
+    .limit(1);
+  if (
+    ppRow &&
+    ppRow.enabled &&
+    !ppRow.merchantIdEnc &&
+    !ppRow.secretKeyEnc &&
+    ppRow.createdAt &&
+    ppRow.updatedAt &&
+    Math.abs(ppRow.updatedAt.getTime() - ppRow.createdAt.getTime()) < 2000
+  ) {
+    await db
+      .update(platformPaymentGateways)
+      .set({ enabled: false, updatedAt: new Date() })
+      .where(eq(platformPaymentGateways.provider, 'paypal'));
   }
 }
 

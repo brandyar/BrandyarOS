@@ -1443,37 +1443,51 @@ export async function paySalaryAdvanceTransactional(
   const now = new Date();
 
   await db.transaction(async (tx) => {
-    await tx.insert(journalEntries).values({
-      id: entryId,
-      workspaceId: auth.workspaceId,
-      reference: adv.number,
-      descriptionFa: `پرداخت مساعده حقوق ${adv.number} — ${empNameFa}`,
-      descriptionEn: `Disbursed salary advance ${adv.number} — ${empNameEn}`,
-      createdAt: now,
-    });
+    const [finMod] = await tx
+      .select({ enabled: workspaceModules.enabled })
+      .from(workspaceModules)
+      .where(
+        and(
+          eq(workspaceModules.workspaceId, auth.workspaceId),
+          eq(workspaceModules.moduleId, 'finance'),
+        ),
+      )
+      .limit(1);
+    const financeEnabled = !finMod || finMod.enabled;
 
-    await tx.insert(journalLines).values([
-      {
-        id: uid('jln'),
+    if (financeEnabled) {
+      await tx.insert(journalEntries).values({
+        id: entryId,
         workspaceId: auth.workspaceId,
-        entryId,
-        accountCode: '1150',
-        accountNameFa: 'پیش‌پرداخت و مساعده کارکنان',
-        accountNameEn: 'Employee Salary Advances',
-        debitCents: adv.amountCents,
-        creditCents: 0,
-      },
-      {
-        id: uid('jln'),
-        workspaceId: auth.workspaceId,
-        entryId,
-        accountCode: '1010',
-        accountNameFa: 'نقد و بانک عملیاتی',
-        accountNameEn: 'Operating Cash & Bank',
-        debitCents: 0,
-        creditCents: adv.amountCents,
-      },
-    ]);
+        reference: adv.number,
+        descriptionFa: `پرداخت مساعده حقوق ${adv.number} — ${empNameFa}`,
+        descriptionEn: `Disbursed salary advance ${adv.number} — ${empNameEn}`,
+        createdAt: now,
+      });
+
+      await tx.insert(journalLines).values([
+        {
+          id: uid('jln'),
+          workspaceId: auth.workspaceId,
+          entryId,
+          accountCode: '1150',
+          accountNameFa: 'پیش‌پرداخت و مساعده کارکنان',
+          accountNameEn: 'Employee Salary Advances',
+          debitCents: adv.amountCents,
+          creditCents: 0,
+        },
+        {
+          id: uid('jln'),
+          workspaceId: auth.workspaceId,
+          entryId,
+          accountCode: '1010',
+          accountNameFa: 'نقد و بانک عملیاتی',
+          accountNameEn: 'Operating Cash & Bank',
+          debitCents: 0,
+          creditCents: adv.amountCents,
+        },
+      ]);
+    }
 
     await tx
       .update(hrSalaryAdvances)
@@ -1482,7 +1496,7 @@ export async function paySalaryAdvanceTransactional(
         reviewedByName: adv.reviewedByName ?? auth.fullName,
         reviewedAt: adv.reviewedAt ?? now,
         paidAt: now,
-        journalEntryId: entryId,
+        journalEntryId: financeEnabled ? entryId : null,
       })
       .where(
         and(
@@ -1799,7 +1813,19 @@ export async function payPayslipTransactional(
   const now = new Date();
 
   await db.transaction(async (tx) => {
-    if (grossCents > 0) {
+    const [finMod] = await tx
+      .select({ enabled: workspaceModules.enabled })
+      .from(workspaceModules)
+      .where(
+        and(
+          eq(workspaceModules.workspaceId, auth.workspaceId),
+          eq(workspaceModules.moduleId, 'finance'),
+        ),
+      )
+      .limit(1);
+    const financeEnabled = !finMod || finMod.enabled;
+
+    if (grossCents > 0 && financeEnabled) {
       await tx.insert(journalEntries).values({
         id: entryId,
         workspaceId: auth.workspaceId,
@@ -1878,7 +1904,7 @@ export async function payPayslipTransactional(
       .set({
         status: 'paid',
         paidAt: now,
-        journalEntryId: grossCents > 0 ? entryId : null,
+        journalEntryId: grossCents > 0 && financeEnabled ? entryId : null,
       })
       .where(
         and(

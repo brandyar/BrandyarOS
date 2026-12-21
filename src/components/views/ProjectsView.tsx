@@ -138,7 +138,6 @@ export function ProjectsView({
     state,
     user,
     hasPermission,
-    isModuleEnabled,
     createProject,
     updateProject,
     startTimer,
@@ -166,9 +165,7 @@ export function ProjectsView({
     hasPermission('crm:write') ||
     hasPermission('sales:write');
   const canInvoice =
-    hasPermission('projects:write') &&
-    hasPermission('sales:confirm') &&
-    isModuleEnabled('finance');
+    hasPermission('projects:write') && hasPermission('sales:confirm');
 
   const [localTab, setLocalTab] = useState<ProjectsTab>('kanban');
   const activeTab = controlledTab ?? localTab;

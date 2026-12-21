@@ -5,7 +5,6 @@ import {
   FileText,
   Mail,
   MessageSquare,
-  Pencil,
   Phone,
   Plus,
   Printer,
@@ -16,11 +15,9 @@ import {
 } from 'lucide-react';
 import { COUNTRY_PROFILES, SUPPORTED_CURRENCIES } from '../../lib/countries';
 import {
-  currencyInputToUsd,
   formatDate,
   formatMoney,
   pickText,
-  usdToCurrencyInput,
 } from '../../lib/format';
 import { getTodayIsoDate, parseIsoDateParts, toIsoDateString } from '../../lib/jalali';
 import { t, tNoteKind, tPartySource } from '../../lib/i18n';
@@ -195,32 +192,16 @@ export function PartyProfileDrawer({
     0,
     Number((party.lifetimeValueUsd - manualLtvUsd).toFixed(2)),
   );
-  const [editingLtv, setEditingLtv] = useState(false);
-  const [manualLtvInput, setManualLtvInput] = useState('');
-  const [savingLtv, setSavingLtv] = useState(false);
-
-  useEffect(() => {
-    setEditingLtv(false);
-    setManualLtvInput(
-      manualLtvUsd > 0 ? String(usdToCurrencyInput(manualLtvUsd, currency)) : '',
-    );
-  }, [party.id, manualLtvUsd, currency]);
-
-  const handleSaveManualLtv = async () => {
-    const parsed = Number(manualLtvInput);
-    const amountInCurrency =
-      Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-    const nextManualUsd =
-      amountInCurrency > 0
-        ? currencyInputToUsd(amountInCurrency, currency)
-        : 0;
-    setSavingLtv(true);
-    await updatePartyProfile(party.id, {
-      manualLifetimeValueUsd: nextManualUsd,
-    });
-    setSavingLtv(false);
-    setEditingLtv(false);
-  };
+  const openPipelineUsd = useMemo(
+    () =>
+      state.deals
+        .filter(
+          (d) =>
+            d.partyId === party.id && d.stage !== 'won' && d.stage !== 'lost',
+        )
+        .reduce((sum, d) => sum + d.valueUsd, 0),
+    [state.deals, party.id],
+  );
   const [noteKind, setNoteKind] = useState<PartyNoteKind>('call');
   const [selectedPhoneId, setSelectedPhoneId] = useState<string>(
     partyPhones[0]?.id ?? '',
@@ -683,93 +664,34 @@ export function PartyProfileDrawer({
 
         {/* 360 Key Metrics + Editable Lead Score, Source, Owner & Preferred Currency */}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 p-4 bg-[#f5f5f7] rounded-[14px]">
-          <div className={editingLtv ? 'col-span-2 sm:col-span-3' : ''}>
-            <div className="flex items-center gap-1.5 text-[11.5px] text-[#6e6e73]">
-              <span>{t(locale, 'ltv')}</span>
-              {canWrite && !editingLtv && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setManualLtvInput(
-                      manualLtvUsd > 0
-                        ? String(usdToCurrencyInput(manualLtvUsd, currency))
-                        : '',
-                    );
-                    setEditingLtv(true);
-                  }}
-                  title={
-                    locale === 'fa'
-                      ? 'ویرایش ارزش پایه / دستی مشتری'
-                      : 'Edit base / manual customer value'
-                  }
-                  className="p-0.5 rounded text-[#86868b] hover:text-[#0071e3] transition-colors"
-                >
-                  <Pencil className="w-3 h-3" />
-                </button>
-              )}
+          <div>
+            <div className="text-[11.5px] text-[#6e6e73]">
+              {t(locale, 'ltv')}
             </div>
-            {editingLtv ? (
-              <div className="mt-1.5 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="number"
-                    min={0}
-                    step="any"
-                    value={manualLtvInput}
-                    onChange={(e) => setManualLtvInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        void handleSaveManualLtv();
-                      } else if (e.key === 'Escape') {
-                        setEditingLtv(false);
-                      }
-                    }}
-                    placeholder={
-                      locale === 'fa'
-                        ? `ارزش دستی / سابقه قبلی (${currency})`
-                        : `Manual / opening value (${currency})`
-                    }
-                    className="flex-1 min-w-[160px] px-3 py-1.5 text-[13px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] tabular-nums"
-                    autoFocus
-                  />
-                  <button
-                    type="button"
-                    disabled={savingLtv}
-                    onClick={() => void handleSaveManualLtv()}
-                    className="px-3 py-1.5 text-[12px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full inline-flex items-center gap-1"
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                    {locale === 'fa' ? 'ذخیره' : 'Save'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditingLtv(false)}
-                    className="px-2.5 py-1.5 text-[12px] text-[#6e6e73] hover:text-[#1d1d1f] rounded-full"
-                  >
-                    {t(locale, 'cancel')}
-                  </button>
-                </div>
-                <p className="text-[11px] text-[#6e6e73] tabular-nums">
-                  {locale === 'fa'
-                    ? `فاکتورهای پرداخت‌شده سیستم: ${formatMoney(systemLtvUsd, currency, locale)} (به‌صورت خودکار با مقدار دستی جمع می‌شود)`
-                    : `Paid invoices in system: ${formatMoney(systemLtvUsd, currency, locale)} (added automatically to manual value)`}
-                </p>
-              </div>
-            ) : (
-              <>
-                <div className="font-display text-[17px] font-semibold text-[#1d1d1f] tabular-nums mt-0.5">
-                  {formatMoney(party.lifetimeValueUsd, currency, locale)}
-                </div>
-                {manualLtvUsd > 0 && (
-                  <div className="text-[10.5px] text-[#6e6e73] tabular-nums mt-0.5">
-                    {locale === 'fa'
-                      ? `دستی: ${formatMoney(manualLtvUsd, currency, locale)}${systemLtvUsd > 0 ? ` + فاکتور: ${formatMoney(systemLtvUsd, currency, locale)}` : ''}`
-                      : `Manual: ${formatMoney(manualLtvUsd, currency, locale)}${systemLtvUsd > 0 ? ` + Invoices: ${formatMoney(systemLtvUsd, currency, locale)}` : ''}`}
-                  </div>
-                )}
-              </>
-            )}
+            <div className="font-display text-[17px] font-semibold text-[#1d1d1f] tabular-nums mt-0.5">
+              {formatMoney(party.lifetimeValueUsd, currency, locale)}
+            </div>
+            <div className="text-[10.5px] text-[#6e6e73] tabular-nums mt-0.5">
+              {manualLtvUsd > 0
+                ? locale === 'fa'
+                  ? `خریدهای ثبت‌شده: ${formatMoney(systemLtvUsd, currency, locale)} · سابقه قبلی: ${formatMoney(manualLtvUsd, currency, locale)}`
+                  : `Purchases: ${formatMoney(systemLtvUsd, currency, locale)} · Historical: ${formatMoney(manualLtvUsd, currency, locale)}`
+                : locale === 'fa'
+                  ? 'محاسبه خودکار از خریدها و پرداخت‌ها'
+                  : 'Auto-calculated from purchases & payments'}
+            </div>
+          </div>
+
+          <div>
+            <div className="text-[11.5px] text-[#6e6e73]">
+              {locale === 'fa' ? 'ارزش فرصت‌های باز' : 'Open Pipeline'}
+            </div>
+            <div className="font-display text-[17px] font-semibold text-[#0066cc] tabular-nums mt-0.5">
+              {formatMoney(openPipelineUsd, currency, locale)}
+            </div>
+            <div className="text-[10.5px] text-[#6e6e73] mt-0.5">
+              {locale === 'fa' ? 'فرصت‌های جاری در قیف' : 'Active deals in pipeline'}
+            </div>
           </div>
 
           <div>

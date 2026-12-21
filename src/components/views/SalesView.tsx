@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarClock, Download, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { CalendarClock, CheckCircle2, Download, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { usePaginatedQuery } from '../../hooks/usePaginatedQuery';
 import { usePersistedViewMode } from '../../hooks/usePersistedViewMode';
 import {
@@ -51,6 +51,7 @@ export function SalesView({
     hasPermission,
     createOrder,
     confirmOrder,
+    markOrderPaid,
     cancelOrder,
     returnOrder,
     exportCsvResource,
@@ -89,7 +90,18 @@ export function SalesView({
   const [returnTargetOrder, setReturnTargetOrder] = useState<SalesOrder | null>(null);
   const [returnReason, setReturnReason] = useState('');
   const [returningBusy, setReturningBusy] = useState(false);
+  const [payingOrderId, setPayingOrderId] = useState<string | null>(null);
   const [quickTaskTarget, setQuickTaskTarget] = useState<QuickTaskTarget | null>(null);
+
+  const handleMarkOrderPaid = async (orderId: string) => {
+    if (payingOrderId) return;
+    setPayingOrderId(orderId);
+    try {
+      await markOrderPaid(orderId);
+    } finally {
+      setPayingOrderId(null);
+    }
+  };
 
   const openTasksByOrderId = useMemo(() => {
     const map = new Map<string, number>();
@@ -647,6 +659,23 @@ export function SalesView({
                             {t(locale, 'confirmOrder')}
                           </button>
                         )}
+                        {order.status === 'confirmed' && canConfirm && (
+                          <button
+                            type="button"
+                            disabled={payingOrderId === order.id}
+                            onClick={() => void handleMarkOrderPaid(order.id)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-[11.5px] font-medium text-white bg-emerald-600 rounded-full hover:bg-emerald-700 disabled:opacity-60"
+                          >
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>
+                              {payingOrderId === order.id
+                                ? t(locale, 'savingEllipsis')
+                                : locale === 'fa'
+                                  ? 'ثبت پرداخت'
+                                  : 'Mark Paid'}
+                            </span>
+                          </button>
+                        )}
                         {(order.status === 'draft' || order.status === 'confirmed') &&
                           canConfirm && (
                             <button
@@ -858,6 +887,23 @@ export function SalesView({
                             className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3.5 py-1.5 text-[12px]'} font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all`}
                           >
                             {t(locale, 'confirmOrder')}
+                          </button>
+                        )}
+                        {order.status === 'confirmed' && canConfirm && (
+                          <button
+                            type="button"
+                            disabled={payingOrderId === order.id}
+                            onClick={() => void handleMarkOrderPaid(order.id)}
+                            className={`inline-flex items-center gap-1 ${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3.5 py-1.5 text-[12px]'} font-medium text-white bg-emerald-600 rounded-full hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-60 transition-all`}
+                          >
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>
+                              {payingOrderId === order.id
+                                ? t(locale, 'savingEllipsis')
+                                : locale === 'fa'
+                                  ? 'ثبت پرداخت'
+                                  : 'Mark Paid'}
+                            </span>
                           </button>
                         )}
                         {(order.status === 'draft' || order.status === 'confirmed') &&
@@ -1529,6 +1575,23 @@ export function SalesView({
                       className="px-4 py-1.5 text-[12.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full"
                     >
                       {t(locale, 'confirmOrder')}
+                    </button>
+                  )}
+                  {selectedOrder.status === 'confirmed' && (
+                    <button
+                      type="button"
+                      disabled={payingOrderId === selectedOrder.id}
+                      onClick={() => void handleMarkOrderPaid(selectedOrder.id)}
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 text-[12.5px] font-medium text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 rounded-full"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>
+                        {payingOrderId === selectedOrder.id
+                          ? t(locale, 'savingEllipsis')
+                          : locale === 'fa'
+                            ? 'ثبت پرداخت'
+                            : 'Mark Paid'}
+                      </span>
                     </button>
                   )}
                   {(selectedOrder.status === 'draft' ||

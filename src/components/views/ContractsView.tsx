@@ -100,8 +100,7 @@ export function ContractsView({
   } = useWorkspace();
   const { locale, calendar, currency } = state.config;
   const canWrite = hasPermission('contracts:write');
-  const canInvoiceMilestone =
-    canWrite && hasPermission('sales:confirm') && isModuleEnabled('finance');
+  const canInvoiceMilestone = canWrite && hasPermission('sales:confirm');
 
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | ContractStatus>('all');

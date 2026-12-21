@@ -732,9 +732,7 @@ export async function generateInvoiceFromBillableTime(
         ),
       )
       .limit(1);
-    if (finMod && !finMod.enabled) {
-      throw new Error('Finance module must be enabled to generate invoices.');
-    }
+    const financeEnabled = !finMod || finMod.enabled;
 
     const [prj] = await tx
       .select()
@@ -824,48 +822,50 @@ export async function generateInvoiceFromBillableTime(
         ),
       );
 
-    // Balanced Double-Entry General Ledger posting
-    const entryId = uid('jrn');
-    await tx.insert(journalEntries).values({
-      id: entryId,
-      workspaceId,
-      reference: createdInvoiceNumber,
-      descriptionFa: `صدور فاکتور ساعات کاری پروژه ${prj.code} (${totalHoursLabel} ساعت) برای ${party.nameFa}`,
-      descriptionEn: `Billable time invoice for ${prj.code} (${totalHoursLabel}h) — ${party.nameEn}`,
-    });
+    // Optional Double-Entry General Ledger posting (only when Finance/Accounting module is enabled)
+    if (financeEnabled) {
+      const entryId = uid('jrn');
+      await tx.insert(journalEntries).values({
+        id: entryId,
+        workspaceId,
+        reference: createdInvoiceNumber,
+        descriptionFa: `صدور فاکتور ساعات کاری پروژه ${prj.code} (${totalHoursLabel} ساعت) برای ${party.nameFa}`,
+        descriptionEn: `Billable time invoice for ${prj.code} (${totalHoursLabel}h) — ${party.nameEn}`,
+      });
 
-    await tx.insert(journalLines).values([
-      {
-        id: uid('jln'),
-        workspaceId,
-        entryId,
-        accountCode: '1100',
-        accountNameFa: 'حساب‌های دریافتنی تجاری',
-        accountNameEn: 'Accounts Receivable',
-        debitCents: totalCents,
-        creditCents: 0,
-      },
-      {
-        id: uid('jln'),
-        workspaceId,
-        entryId,
-        accountCode: '4020',
-        accountNameFa: 'درآمد خدمات و ساعات پروژه',
-        accountNameEn: 'Project & Consulting Time Revenue',
-        debitCents: 0,
-        creditCents: subtotalCents,
-      },
-      {
-        id: uid('jln'),
-        workspaceId,
-        entryId,
-        accountCode: '2150',
-        accountNameFa: 'مالیات بر ارزش افزوده پرداختنی',
-        accountNameEn: 'VAT / Tax Payable',
-        debitCents: 0,
-        creditCents: taxCents,
-      },
-    ]);
+      await tx.insert(journalLines).values([
+        {
+          id: uid('jln'),
+          workspaceId,
+          entryId,
+          accountCode: '1100',
+          accountNameFa: 'حساب‌های دریافتنی تجاری',
+          accountNameEn: 'Accounts Receivable',
+          debitCents: totalCents,
+          creditCents: 0,
+        },
+        {
+          id: uid('jln'),
+          workspaceId,
+          entryId,
+          accountCode: '4020',
+          accountNameFa: 'درآمد خدمات و ساعات پروژه',
+          accountNameEn: 'Project & Consulting Time Revenue',
+          debitCents: 0,
+          creditCents: subtotalCents,
+        },
+        {
+          id: uid('jln'),
+          workspaceId,
+          entryId,
+          accountCode: '2150',
+          accountNameFa: 'مالیات بر ارزش افزوده پرداختنی',
+          accountNameEn: 'VAT / Tax Payable',
+          debitCents: 0,
+          creditCents: taxCents,
+        },
+      ]);
+    }
 
     await tx.insert(activities).values({
       id: uid('act'),

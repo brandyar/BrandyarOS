@@ -213,7 +213,6 @@ interface UpdatePartyPatch {
     | 'export_zero_rated'
     | 'tax_exempt_org'
     | null;
-  manualLifetimeValueUsd?: number;
 }
 
 interface RegisterInput {
@@ -724,6 +723,7 @@ interface WorkspaceContextValue {
   applyBusinessMode: (mode: BusinessMode) => Promise<boolean>;
   createOrder: (input: CreateOrderInput) => Promise<boolean>;
   confirmOrder: (orderId: string) => void;
+  markOrderPaid: (orderId: string) => Promise<boolean>;
   createCatalogItem: (input: CreateCatalogItemInput) => Promise<boolean>;
   updateCatalogItem: (itemId: string, patch: UpdateCatalogItemInput) => Promise<boolean>;
   deleteCatalogItem: (itemId: string) => Promise<boolean>;
@@ -2476,6 +2476,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     void runMutation(`/api/workspace/orders/${orderId}/confirm`, 'POST');
   };
 
+  const markOrderPaid = (orderId: string) => {
+    return runMutation(`/api/workspace/orders/${orderId}/pay`, 'POST');
+  };
+
   const cancelOrder = (orderId: string) => {
     return runMutation(`/api/workspace/orders/${orderId}/cancel`, 'POST');
   };
@@ -3827,6 +3831,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         applyBusinessMode,
         createOrder,
         confirmOrder,
+        markOrderPaid,
         cancelOrder,
         returnOrder,
         createCatalogItem,

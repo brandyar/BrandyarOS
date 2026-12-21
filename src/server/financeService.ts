@@ -407,9 +407,7 @@ export async function convertQuoteToInvoiceTransactional(
         ),
       )
       .limit(1);
-    if (finMod && !finMod.enabled) {
-      throw new Error('Finance module must be enabled to generate invoices.');
-    }
+    const financeEnabled = !finMod || finMod.enabled;
 
     const [quote] = await tx
       .select()
@@ -509,51 +507,53 @@ export async function convertQuoteToInvoiceTransactional(
         ),
       );
 
-    // Balanced Double-Entry Journal: Dr 1100 AR / Cr 4000 Revenue + Cr 2150 Tax
-    const entryId = uid('jrn');
-    await tx.insert(journalEntries).values({
-      id: entryId,
-      workspaceId,
-      reference: invoiceNumber,
-      descriptionFa: `صدور فاکتور ${invoiceNumber} از پیش‌فاکتور ${quote.number}`,
-      descriptionEn: `Invoice ${invoiceNumber} converted from quote ${quote.number}`,
-    });
-
-    const linesToInsert: Array<typeof journalLines.$inferInsert> = [
-      {
-        id: uid('jln'),
+    // Optional Double-Entry Journal: only when Finance/Accounting module is enabled
+    if (financeEnabled) {
+      const entryId = uid('jrn');
+      await tx.insert(journalEntries).values({
+        id: entryId,
         workspaceId,
-        entryId,
-        accountCode: '1100',
-        accountNameFa: 'حساب‌های دریافتنی تجاری',
-        accountNameEn: 'Accounts Receivable',
-        debitCents: quote.totalCents,
-        creditCents: 0,
-      },
-      {
-        id: uid('jln'),
-        workspaceId,
-        entryId,
-        accountCode: '4000',
-        accountNameFa: 'درآمد فروش کالا و خدمات',
-        accountNameEn: 'Sales & Service Revenue',
-        debitCents: 0,
-        creditCents: quote.subtotalCents,
-      },
-    ];
-    if (quote.taxCents > 0) {
-      linesToInsert.push({
-        id: uid('jln'),
-        workspaceId,
-        entryId,
-        accountCode: '2150',
-        accountNameFa: 'مالیات بر ارزش افزوده پرداختنی',
-        accountNameEn: 'VAT / Tax Payable',
-        debitCents: 0,
-        creditCents: quote.taxCents,
+        reference: invoiceNumber,
+        descriptionFa: `صدور فاکتور ${invoiceNumber} از پیش‌فاکتور ${quote.number}`,
+        descriptionEn: `Invoice ${invoiceNumber} converted from quote ${quote.number}`,
       });
+
+      const linesToInsert: Array<typeof journalLines.$inferInsert> = [
+        {
+          id: uid('jln'),
+          workspaceId,
+          entryId,
+          accountCode: '1100',
+          accountNameFa: 'حساب‌های دریافتنی تجاری',
+          accountNameEn: 'Accounts Receivable',
+          debitCents: quote.totalCents,
+          creditCents: 0,
+        },
+        {
+          id: uid('jln'),
+          workspaceId,
+          entryId,
+          accountCode: '4000',
+          accountNameFa: 'درآمد فروش کالا و خدمات',
+          accountNameEn: 'Sales & Service Revenue',
+          debitCents: 0,
+          creditCents: quote.subtotalCents,
+        },
+      ];
+      if (quote.taxCents > 0) {
+        linesToInsert.push({
+          id: uid('jln'),
+          workspaceId,
+          entryId,
+          accountCode: '2150',
+          accountNameFa: 'مالیات بر ارزش افزوده پرداختنی',
+          accountNameEn: 'VAT / Tax Payable',
+          debitCents: 0,
+          creditCents: quote.taxCents,
+        });
+      }
+      await tx.insert(journalLines).values(linesToInsert);
     }
-    await tx.insert(journalLines).values(linesToInsert);
 
     await tx.insert(activities).values({
       id: uid('act'),
@@ -564,8 +564,12 @@ export async function convertQuoteToInvoiceTransactional(
       actorNameFa: 'گذرگاه رویداد هسته',
       actorNameEn: 'Core Event Bus',
       eventName: 'finance.quote.converted',
-      summaryFa: `پیش‌فاکتور ${quote.number} به فاکتور ${invoiceNumber} تبدیل و سند دوبل ثبت شد.`,
-      summaryEn: `Quote ${quote.number} converted to ${invoiceNumber} with balanced ledger entry.`,
+      summaryFa: financeEnabled
+        ? `پیش‌فاکتور ${quote.number} به فاکتور ${invoiceNumber} تبدیل و سند دوبل ثبت شد.`
+        : `پیش‌فاکتور ${quote.number} به فاکتور تجاری ${invoiceNumber} تبدیل شد.`,
+      summaryEn: financeEnabled
+        ? `Quote ${quote.number} converted to ${invoiceNumber} with balanced ledger entry.`
+        : `Quote ${quote.number} converted to commercial invoice ${invoiceNumber}.`,
     });
 
     createdInvoiceId = invoiceId;
@@ -1027,70 +1031,84 @@ export async function recordPartialInvoicePaymentTransactional(
         );
     }
 
-    // Balanced Double-Entry Journal: Dr 1010 Cash / Cr 1100 AR (+ 4200 FX Gain / 5900 FX Loss if applicable)
-    const entryId = uid('jrn');
-    await tx.insert(journalEntries).values({
-      id: entryId,
-      workspaceId,
-      reference: paymentRef,
-      descriptionFa: isFullyPaid
-        ? `تسویه کامل فاکتور ${inv.number} (${paymentRef})`
-        : `دریافت علی‌الحساب فاکتور ${inv.number} (${paymentRef})`,
-      descriptionEn: isFullyPaid
-        ? `Full settlement for ${inv.number} (${paymentRef})`
-        : `Partial payment received for ${inv.number} (${paymentRef})`,
-    });
+    const [finModPay] = await tx
+      .select({ enabled: workspaceModules.enabled })
+      .from(workspaceModules)
+      .where(
+        and(
+          eq(workspaceModules.workspaceId, workspaceId),
+          eq(workspaceModules.moduleId, 'finance'),
+        ),
+      )
+      .limit(1);
+    const financeEnabledPay = !finModPay || finModPay.enabled;
 
-    const cashDebitCents = Math.max(0, amountCents + fxGainLossCents);
-    const paymentJournalLines: Array<typeof journalLines.$inferInsert> = [
-      {
-        id: uid('jln'),
+    if (financeEnabledPay) {
+      // Balanced Double-Entry Journal: Dr 1010 Cash / Cr 1100 AR (+ 4200 FX Gain / 5900 FX Loss if applicable)
+      const entryId = uid('jrn');
+      await tx.insert(journalEntries).values({
+        id: entryId,
         workspaceId,
-        entryId,
-        accountCode: '1010',
-        accountNameFa: 'نقد و بانک عملیاتی',
-        accountNameEn: 'Operating Cash & Bank',
-        debitCents: cashDebitCents,
-        creditCents: 0,
-      },
-      {
-        id: uid('jln'),
-        workspaceId,
-        entryId,
-        accountCode: '1100',
-        accountNameFa: 'حساب‌های دریافتنی تجاری',
-        accountNameEn: 'Accounts Receivable',
-        debitCents: 0,
-        creditCents: amountCents,
-      },
-    ];
-    if (fxGainLossCents > 0) {
-      paymentJournalLines.push({
-        id: uid('jln'),
-        workspaceId,
-        entryId,
-        accountCode: '4200',
-        accountNameFa: 'سود تسعیر ارز',
-        accountNameEn: 'Realized Foreign Exchange Gain',
-        debitCents: 0,
-        creditCents: fxGainLossCents,
+        reference: paymentRef,
+        descriptionFa: isFullyPaid
+          ? `تسویه کامل فاکتور ${inv.number} (${paymentRef})`
+          : `دریافت علی‌الحساب فاکتور ${inv.number} (${paymentRef})`,
+        descriptionEn: isFullyPaid
+          ? `Full settlement for ${inv.number} (${paymentRef})`
+          : `Partial payment received for ${inv.number} (${paymentRef})`,
       });
-    } else if (fxGainLossCents < 0) {
-      const fxLossCents = amountCents - cashDebitCents;
-      if (fxLossCents > 0) {
+
+      const cashDebitCents = Math.max(0, amountCents + fxGainLossCents);
+      const paymentJournalLines: Array<typeof journalLines.$inferInsert> = [
+        {
+          id: uid('jln'),
+          workspaceId,
+          entryId,
+          accountCode: '1010',
+          accountNameFa: 'نقد و بانک عملیاتی',
+          accountNameEn: 'Operating Cash & Bank',
+          debitCents: cashDebitCents,
+          creditCents: 0,
+        },
+        {
+          id: uid('jln'),
+          workspaceId,
+          entryId,
+          accountCode: '1100',
+          accountNameFa: 'حساب‌های دریافتنی تجاری',
+          accountNameEn: 'Accounts Receivable',
+          debitCents: 0,
+          creditCents: amountCents,
+        },
+      ];
+      if (fxGainLossCents > 0) {
         paymentJournalLines.push({
           id: uid('jln'),
           workspaceId,
           entryId,
-          accountCode: '5900',
-          accountNameFa: 'زیان تسعیر ارز',
-          accountNameEn: 'Realized Foreign Exchange Loss',
-          debitCents: fxLossCents,
-          creditCents: 0,
+          accountCode: '4200',
+          accountNameFa: 'سود تسعیر ارز',
+          accountNameEn: 'Realized Foreign Exchange Gain',
+          debitCents: 0,
+          creditCents: fxGainLossCents,
         });
+      } else if (fxGainLossCents < 0) {
+        const fxLossCents = amountCents - cashDebitCents;
+        if (fxLossCents > 0) {
+          paymentJournalLines.push({
+            id: uid('jln'),
+            workspaceId,
+            entryId,
+            accountCode: '5900',
+            accountNameFa: 'زیان تسعیر ارز',
+            accountNameEn: 'Realized Foreign Exchange Loss',
+            debitCents: fxLossCents,
+            creditCents: 0,
+          });
+        }
       }
+      await tx.insert(journalLines).values(paymentJournalLines);
     }
-    await tx.insert(journalLines).values(paymentJournalLines);
 
     await tx.insert(activities).values({
       id: uid('act'),

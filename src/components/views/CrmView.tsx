@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
+  Archive,
   ArrowRightLeft,
   CheckCircle2,
   ChevronDown,
@@ -14,11 +15,14 @@ import {
   Phone,
   Plus,
   Receipt,
+  RotateCcw,
   Search,
   Trash2,
+  Trophy,
   Upload,
   UserPlus,
   X,
+  XCircle,
 } from 'lucide-react';
 import { usePaginatedQuery } from '../../hooks/usePaginatedQuery';
 import { usePersistedViewMode } from '../../hooks/usePersistedViewMode';
@@ -65,15 +69,22 @@ interface CrmViewProps {
   onClearInitialDeal?: () => void;
 }
 
-const ACTIVE_STAGES: DealStage[] = [
+const OPEN_PIPELINE_STAGES: DealStage[] = [
   'qualification',
   'discovery',
   'proposal',
   'negotiation',
-  'won',
 ];
 
-const ALL_STAGES: DealStage[] = [...ACTIVE_STAGES, 'lost'];
+const ALL_STAGES: DealStage[] = [...OPEN_PIPELINE_STAGES, 'won', 'lost'];
+
+const LOST_REASON_PRESETS: Array<{ id: string; fa: string; en: string }> = [
+  { id: 'price', fa: 'قیمت بالا / بودجه نامناسب', en: 'Price / Budget mismatch' },
+  { id: 'competitor', fa: 'انتخاب رقیب', en: 'Chose a competitor' },
+  { id: 'timing', fa: 'زمان‌بندی نامناسب / تعویق پروژه', en: 'Timing / Project postponed' },
+  { id: 'no_response', fa: 'عدم پاسخگویی مشتری', en: 'No response / Unresponsive' },
+  { id: 'scope', fa: 'خارج از محدوده خدمات ما', en: 'Out of scope' },
+];
 
 const STAGE_LABEL_KEYS: Record<
   DealStage,
@@ -169,8 +180,7 @@ export function CrmView({
   const canConvertQuote =
     canWriteCrm &&
     conversionTargets.has('quote') &&
-    hasPermission('sales:write') &&
-    isModuleEnabled('finance');
+    hasPermission('sales:write');
   const canConvertContract =
     canWriteCrm &&
     conversionTargets.has('contract') &&
@@ -182,7 +192,19 @@ export function CrmView({
     setLocalViewMode(mode);
     onTabChange?.(mode);
   };
-  const [showLostColumn, setShowLostColumn] = useState(false);
+  const [pipelineScope, setPipelineScope] = useState<'open' | 'closed'>('open');
+  const [closedOutcomeFilter, setClosedOutcomeFilter] = useState<'all' | 'won' | 'lost'>('all');
+  const [lostReasonTarget, setLostReasonTarget] = useState<{
+    dealId: string;
+    title: string;
+    existingNotes: string;
+  } | null>(null);
+  const [lostReasonChoice, setLostReasonChoice] = useState<string>('');
+  const [lostReasonNote, setLostReasonNote] = useState<string>('');
+  const [closedFeedback, setClosedFeedback] = useState<{
+    outcome: 'won' | 'lost';
+    title: string;
+  } | null>(null);
   const [draggedDealId, setDraggedDealId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<DealStage | null>(null);
   const [selectedDealId, setSelectedDealId] = useState<string | null>(null);
@@ -438,7 +460,17 @@ export function CrmView({
     [selectedDealId, state.deals],
   );
 
-  const visibleStages = showLostColumn ? ALL_STAGES : ACTIVE_STAGES;
+  const closedDeals = useMemo(() => {
+    return filteredDeals
+      .filter((d) => {
+        if (d.stage !== 'won' && d.stage !== 'lost') return false;
+        if (closedOutcomeFilter !== 'all' && d.stage !== closedOutcomeFilter) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
+  }, [filteredDeals, closedOutcomeFilter]);
 
   useEffect(() => {
     if (externalNewDealOpen) {
@@ -615,6 +647,67 @@ export function CrmView({
     }
   };
 
+  const requestStageChange = (
+    deal: { id: string; title: { fa: string; en: string }; stage: DealStage; notes?: string },
+    nextStage: DealStage,
+  ) => {
+    if (!canWriteCrm || deal.stage === nextStage) return;
+    if (nextStage === 'lost') {
+      setLostReasonChoice('');
+      setLostReasonNote('');
+      setLostReasonTarget({
+        dealId: deal.id,
+        title: pickText(deal.title, locale),
+        existingNotes: deal.notes ?? '',
+      });
+      return;
+    }
+    updateDeal(deal.id, { stage: nextStage });
+    if (nextStage === 'won') {
+      setClosedFeedback({
+        outcome: 'won',
+        title: pickText(deal.title, locale),
+      });
+    }
+  };
+
+  const handleConfirmLostDeal = (e: FormEvent) => {
+    e.preventDefault();
+    if (!lostReasonTarget) return;
+    const preset = LOST_REASON_PRESETS.find((p) => p.id === lostReasonChoice);
+    const reasonParts: string[] = [];
+    if (preset) {
+      reasonParts.push(locale === 'fa' ? preset.fa : preset.en);
+    }
+    if (lostReasonNote.trim()) {
+      reasonParts.push(lostReasonNote.trim());
+    }
+    const reasonLine =
+      reasonParts.length > 0
+        ? locale === 'fa'
+          ? `[علت عدم موفقیت: ${reasonParts.join(' — ')}]`
+          : `[Lost Reason: ${reasonParts.join(' — ')}]`
+        : '';
+    const existing = lostReasonTarget.existingNotes.trim();
+    const combinedNotes = reasonLine
+      ? existing
+        ? `${existing}\n${reasonLine}`
+        : reasonLine
+      : existing;
+
+    updateDeal(lostReasonTarget.dealId, {
+      stage: 'lost',
+      notes: combinedNotes || undefined,
+    });
+    setClosedFeedback({
+      outcome: 'lost',
+      title: lostReasonTarget.title,
+    });
+    setLostReasonTarget(null);
+    setLostReasonChoice('');
+    setLostReasonNote('');
+  };
+
   const handleDropOnStage = (stage: DealStage, transferredId?: string) => {
     const dealId = transferredId || draggedDealId;
     setDragOverStage(null);
@@ -622,7 +715,7 @@ export function CrmView({
     if (!dealId || !canWriteCrm) return;
     const targetDeal = state.deals.find((d) => d.id === dealId);
     if (targetDeal && targetDeal.stage !== stage) {
-      updateDeal(targetDeal.id, { stage });
+      requestStageChange(targetDeal, stage);
     }
   };
 
@@ -918,12 +1011,20 @@ export function CrmView({
         </div>
       )}
 
-      {/* VIEW 1: SALES PIPELINE KANBAN */}
+      {/* VIEW 1: SALES PIPELINE KANBAN & CLOSED DEALS ARCHIVE */}
       {viewMode === 'pipeline' && (
         <div className="space-y-5">
           {/* 4-Column Pipeline KPI Summary Strip */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5">
+            <button
+              type="button"
+              onClick={() => setPipelineScope('open')}
+              className={`text-start bg-white border rounded-[18px] p-5 transition-all ${
+                pipelineScope === 'open'
+                  ? 'border-[#0071e3]/50 ring-2 ring-[#0071e3]/10'
+                  : 'border-[#d2d2d7]/60 hover:border-[#0071e3]/40'
+              }`}
+            >
               <div className="text-[12.5px] text-[#6e6e73]">
                 {t(locale, 'openPipeline')}
               </div>
@@ -933,7 +1034,7 @@ export function CrmView({
               <div className="text-[12px] text-[#6e6e73] mt-1 tabular-nums">
                 {pipelineStats.openCount} {t(locale, 'openOpportunitiesLabel')}
               </div>
-            </div>
+            </button>
 
             <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5">
               <div className="text-[12.5px] text-[#6e6e73]">
@@ -947,7 +1048,18 @@ export function CrmView({
               </div>
             </div>
 
-            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5">
+            <button
+              type="button"
+              onClick={() => {
+                setPipelineScope('closed');
+                setClosedOutcomeFilter('won');
+              }}
+              className={`text-start bg-white border rounded-[18px] p-5 transition-all ${
+                pipelineScope === 'closed' && closedOutcomeFilter === 'won'
+                  ? 'border-emerald-500/60 ring-2 ring-emerald-500/10'
+                  : 'border-[#d2d2d7]/60 hover:border-emerald-500/40'
+              }`}
+            >
               <div className="text-[12.5px] text-[#6e6e73]">
                 {t(locale, 'wonRevenue')}
               </div>
@@ -957,9 +1069,20 @@ export function CrmView({
               <div className="text-[12px] text-[#6e6e73] mt-1 tabular-nums">
                 {pipelineStats.wonCount} {t(locale, 'dealsClosedWonLabel')}
               </div>
-            </div>
+            </button>
 
-            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 flex flex-col justify-between">
+            <button
+              type="button"
+              onClick={() => {
+                setPipelineScope('closed');
+                setClosedOutcomeFilter('all');
+              }}
+              className={`text-start bg-white border rounded-[18px] p-5 flex flex-col justify-between transition-all ${
+                pipelineScope === 'closed' && closedOutcomeFilter !== 'won'
+                  ? 'border-[#0071e3]/50 ring-2 ring-[#0071e3]/10'
+                  : 'border-[#d2d2d7]/60 hover:border-[#0071e3]/40'
+              }`}
+            >
               <div>
                 <div className="text-[12.5px] text-[#6e6e73]">
                   {t(locale, 'winRate')}
@@ -968,26 +1091,139 @@ export function CrmView({
                   {pipelineStats.winRatePct}%
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowLostColumn((v) => !v)}
-                className="text-[12px] text-[#0066cc] hover:underline self-start mt-1 whitespace-nowrap"
-              >
-                {showLostColumn
-                  ? t(locale, 'hideLostColumn')
-                  : `${t(locale, 'showLostColumn')} (${pipelineStats.lostCount})`}
-              </button>
-            </div>
+              <div className="text-[12px] text-[#6e6e73] mt-1 tabular-nums">
+                {locale === 'fa'
+                  ? `${pipelineStats.wonCount} موفق · ${pipelineStats.lostCount} ناموفق`
+                  : `${pipelineStats.wonCount} Won · ${pipelineStats.lostCount} Lost`}
+              </div>
+            </button>
           </div>
 
-          {/* Kanban Board */}
-          <div className="overflow-x-auto pb-2">
+          {/* Pipeline Scope Switcher: Active Pipeline (Open) vs Closed Deals Archive */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex items-center gap-1 p-1 bg-[#e8e8ed]/80 rounded-full">
+              <button
+                type="button"
+                onClick={() => setPipelineScope('open')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all whitespace-nowrap ${
+                  pipelineScope === 'open'
+                    ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
+                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                }`}
+              >
+                <span>{locale === 'fa' ? 'قیف فعال' : 'Active Pipeline'}</span>
+                <span className="px-1.5 py-0.5 text-[11px] rounded-full bg-[#f5f5f7] text-[#424245] tabular-nums">
+                  {pipelineStats.openCount}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPipelineScope('closed')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all whitespace-nowrap ${
+                  pipelineScope === 'closed'
+                    ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
+                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                }`}
+              >
+                <Archive className="w-3.5 h-3.5" />
+                <span>{locale === 'fa' ? 'بایگانی بسته‌شده‌ها' : 'Closed Deals'}</span>
+                <span className="px-1.5 py-0.5 text-[11px] rounded-full bg-[#f5f5f7] text-[#424245] tabular-nums">
+                  {pipelineStats.wonCount + pipelineStats.lostCount}
+                </span>
+              </button>
+            </div>
+
+            {pipelineScope === 'closed' ? (
+              <div className="inline-flex items-center gap-1 p-1 bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full">
+                {(
+                  [
+                    ['all', locale === 'fa' ? 'همه' : 'All'],
+                    ['won', `${t(locale, 'stageWon')} (${pipelineStats.wonCount})`],
+                    ['lost', `${t(locale, 'stageLost')} (${pipelineStats.lostCount})`],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setClosedOutcomeFilter(key)}
+                    className={`px-3 py-1 text-[12px] font-medium rounded-full transition-all whitespace-nowrap ${
+                      closedOutcomeFilter === key
+                        ? key === 'won'
+                          ? 'bg-emerald-600 text-white'
+                          : key === 'lost'
+                            ? 'bg-rose-600 text-white'
+                            : 'bg-[#1d1d1f] text-white'
+                        : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="text-[12px] text-[#6e6e73]">
+                {locale === 'fa'
+                  ? 'فرصت‌های موفق و ناموفق پس از بسته‌شدن از قیف فعال خارج و به بایگانی منتقل می‌شوند.'
+                  : 'Won & Lost deals automatically exit the active pipeline into Closed Deals.'}
+              </div>
+            )}
+          </div>
+
+          {/* Feedback banner when a deal exits the active pipeline */}
+          {closedFeedback && (
             <div
-              className={`grid gap-4 min-w-[980px] ${
-                showLostColumn ? 'grid-cols-6' : 'grid-cols-5'
+              className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-[14px] border text-[13px] ${
+                closedFeedback.outcome === 'won'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-[#f5f5f7] border-[#d2d2d7] text-[#1d1d1f]'
               }`}
             >
-              {visibleStages.map((stage) => {
+              <div className="flex items-center gap-2 min-w-0">
+                {closedFeedback.outcome === 'won' ? (
+                  <Trophy className="w-4 h-4 text-emerald-600 shrink-0" />
+                ) : (
+                  <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                )}
+                <span className="truncate">
+                  {closedFeedback.outcome === 'won'
+                    ? locale === 'fa'
+                      ? `فرصت «${closedFeedback.title}» به‌عنوان موفق بسته شد و به بایگانی بسته‌شده‌ها منتقل گردید.`
+                      : `"${closedFeedback.title}" closed as Won and moved to Closed Deals.`
+                    : locale === 'fa'
+                      ? `فرصت «${closedFeedback.title}» به‌عنوان ناموفق بسته شد و به بایگانی منتقل گردید.`
+                      : `"${closedFeedback.title}" closed as Lost and moved to Closed Deals.`}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPipelineScope('closed');
+                    setClosedOutcomeFilter(closedFeedback.outcome);
+                    setClosedFeedback(null);
+                  }}
+                  className="px-3 py-1 text-[12px] font-medium bg-white border border-[#d2d2d7] rounded-full hover:border-[#0071e3] text-[#1d1d1f]"
+                >
+                  {locale === 'fa' ? 'مشاهده در بایگانی' : 'View in Archive'}
+                </button>
+                <button
+                  type="button"
+                  aria-label={t(locale, 'close')}
+                  onClick={() => setClosedFeedback(null)}
+                  className="p-1 text-[#6e6e73] hover:text-[#1d1d1f]"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {pipelineScope === 'open' ? (
+            <>
+          {/* Kanban Board (Open Stages Only) */}
+          <div className="overflow-x-auto pb-2">
+            <div className="grid gap-4 min-w-[880px] grid-cols-4">
+              {OPEN_PIPELINE_STAGES.map((stage) => {
                 const stageDeals = filteredDeals.filter((d) => d.stage === stage);
                 const stageTotalUsd = stageDeals.reduce(
                   (sum, d) => sum + d.valueUsd,
@@ -1026,15 +1262,7 @@ export function CrmView({
                     {/* Column Header */}
                     <div className="px-1 pb-2.5 border-b border-[#d2d2d7]/70 flex items-baseline justify-between gap-2">
                       <div>
-                        <h3
-                          className={`text-[13.5px] font-semibold ${
-                            stage === 'won'
-                              ? 'text-emerald-700'
-                              : stage === 'lost'
-                                ? 'text-rose-700'
-                                : 'text-[#1d1d1f]'
-                          }`}
-                        >
+                        <h3 className="text-[13.5px] font-semibold text-[#1d1d1f]">
                           {t(locale, STAGE_LABEL_KEYS[stage])}
                         </h3>
                         <div className="text-[11.5px] text-[#6e6e73] tabular-nums mt-0.5">
@@ -1331,16 +1559,17 @@ export function CrmView({
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 <div className="flex items-center gap-1.5">
-                                  <select
-                                    aria-label={t(locale, 'moveStageLabel')}
-                                    value={deal.stage}
-                                    onChange={(e) =>
-                                      updateDeal(deal.id, {
-                                        stage: e.target.value as DealStage,
-                                      })
-                                    }
-                                    className="flex-1 min-w-0 px-2.5 py-1 text-[11.5px] bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors"
-                                  >
+                                    <select
+                                      aria-label={t(locale, 'moveStageLabel')}
+                                      value={deal.stage}
+                                      onChange={(e) =>
+                                        requestStageChange(
+                                          deal,
+                                          e.target.value as DealStage,
+                                        )
+                                      }
+                                      className="flex-1 min-w-0 px-2.5 py-1 text-[11.5px] bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors"
+                                    >
                                     {ALL_STAGES.map((st) => (
                                       <option key={st} value={st}>
                                         {t(locale, STAGE_LABEL_KEYS[st])}
@@ -1498,6 +1727,322 @@ export function CrmView({
               })}
             </div>
           </div>
+
+          {/* Drag-to-Close Dock (Won / Lost Exit Targets) */}
+          {canWriteCrm && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dragOverStage !== 'won') setDragOverStage('won');
+                }}
+                onDragLeave={(e) => {
+                  if (
+                    !e.currentTarget.contains(e.relatedTarget as Node | null) &&
+                    dragOverStage === 'won'
+                  ) {
+                    setDragOverStage(null);
+                  }
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const transferred = e.dataTransfer.getData('text/plain');
+                  handleDropOnStage('won', transferred);
+                }}
+                className={`rounded-[16px] px-4 py-3.5 border-2 border-dashed flex items-center justify-center gap-2 text-[13px] font-medium transition-all ${
+                  dragOverStage === 'won'
+                    ? 'bg-emerald-100 border-emerald-600 text-emerald-900 scale-[1.01]'
+                    : draggedDealId
+                      ? 'bg-emerald-50/90 border-emerald-400 text-emerald-800'
+                      : 'bg-emerald-50/40 border-emerald-300/70 text-emerald-700'
+                }`}
+              >
+                <Trophy className="w-4 h-4 shrink-0" />
+                <span>
+                  {locale === 'fa'
+                    ? 'بکشید اینجا برای بستن به‌عنوان موفق (Won)'
+                    : 'Drop here to close as Won'}
+                </span>
+              </div>
+
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dragOverStage !== 'lost') setDragOverStage('lost');
+                }}
+                onDragLeave={(e) => {
+                  if (
+                    !e.currentTarget.contains(e.relatedTarget as Node | null) &&
+                    dragOverStage === 'lost'
+                  ) {
+                    setDragOverStage(null);
+                  }
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const transferred = e.dataTransfer.getData('text/plain');
+                  handleDropOnStage('lost', transferred);
+                }}
+                className={`rounded-[16px] px-4 py-3.5 border-2 border-dashed flex items-center justify-center gap-2 text-[13px] font-medium transition-all ${
+                  dragOverStage === 'lost'
+                    ? 'bg-rose-100 border-rose-600 text-rose-900 scale-[1.01]'
+                    : draggedDealId
+                      ? 'bg-rose-50/90 border-rose-400 text-rose-800'
+                      : 'bg-rose-50/40 border-rose-300/70 text-rose-700'
+                }`}
+              >
+                <XCircle className="w-4 h-4 shrink-0" />
+                <span>
+                  {locale === 'fa'
+                    ? 'بکشید اینجا برای بستن به‌عنوان ناموفق (Lost)'
+                    : 'Drop here to close as Lost'}
+                </span>
+              </div>
+            </div>
+          )}
+            </>
+          ) : (
+            /* CLOSED DEALS ARCHIVE TABLE (WON / LOST) */
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+              {closedDeals.length === 0 ? (
+                <div className="px-6 py-12 text-center text-[13.5px] text-[#6e6e73]">
+                  {locale === 'fa'
+                    ? 'هنوز هیچ فرصت بسته‌شده‌ای (موفق یا ناموفق) ثبت نشده است.'
+                    : 'No closed deals (Won or Lost) yet.'}
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[13.5px]">
+                    <thead>
+                      <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                        <th className="text-start font-medium px-5 py-3.5">
+                          {locale === 'fa' ? 'فرصت / مشتری' : 'Deal / Party'}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {locale === 'fa' ? 'نتیجه' : 'Outcome'}
+                        </th>
+                        <th className="text-end font-medium px-4 py-3.5">
+                          {locale === 'fa' ? 'مبلغ' : 'Value'}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {locale === 'fa' ? 'اسناد مرتبط / علت' : 'Linked Docs / Reason'}
+                        </th>
+                        <th className="text-end font-medium px-5 py-3.5">
+                          {t(locale, 'actions')}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#f5f5f7]">
+                      {closedDeals.map((deal) => {
+                        const party = partyById.get(deal.partyId);
+                        const linkedOrder = deal.linkedOrderId
+                          ? orderById.get(deal.linkedOrderId)
+                          : undefined;
+                        const lostReasonMatch = deal.notes?.match(
+                          /\[(?:علت عدم موفقیت|Lost Reason):\s*([^\]]+)\]/,
+                        );
+                        const lostReasonText = lostReasonMatch?.[1]?.trim();
+
+                        return (
+                          <tr
+                            key={deal.id}
+                            onClick={() => setSelectedDealId(deal.id)}
+                            className="hover:bg-[#f5f5f7]/60 cursor-pointer transition-colors"
+                          >
+                            <td className="px-5 py-3.5 align-top">
+                              <div className="font-semibold text-[#1d1d1f]">
+                                {pickText(deal.title, locale)}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[12px] text-[#6e6e73]">
+                                <span className="font-mono">{deal.code}</span>
+                                {party && (
+                                  <>
+                                    <span>·</span>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        onSelectParty(party.id);
+                                      }}
+                                      className="text-[#0066cc] hover:underline"
+                                    >
+                                      {pickText(party.name, locale)}
+                                    </button>
+                                  </>
+                                )}
+                                {deal.ownerDisplayName && (
+                                  <>
+                                    <span>·</span>
+                                    <span>{deal.ownerDisplayName}</span>
+                                  </>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3.5 align-top whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold ${
+                                  deal.stage === 'won'
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : 'bg-rose-50 text-rose-700'
+                                }`}
+                              >
+                                {deal.stage === 'won' ? (
+                                  <Trophy className="w-3 h-3" />
+                                ) : (
+                                  <XCircle className="w-3 h-3" />
+                                )}
+                                <span>{t(locale, STAGE_LABEL_KEYS[deal.stage])}</span>
+                              </span>
+                              <div className="text-[11px] text-[#86868b] tabular-nums mt-1">
+                                {formatDate(deal.updatedAt || deal.expectedCloseAt, calendar, locale)}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3.5 align-top text-end font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap">
+                              {formatMoney(deal.valueUsd, currency, locale)}
+                            </td>
+                            <td
+                              className="px-4 py-3.5 align-top"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {deal.stage === 'lost' && lostReasonText && (
+                                <div className="text-[12px] text-rose-700 bg-rose-50/70 border border-rose-200/70 rounded-[10px] px-2.5 py-1 mb-1.5 inline-block">
+                                  {lostReasonText}
+                                </div>
+                              )}
+                              <div className="flex flex-wrap gap-1.5 text-[11px] font-mono">
+                                {linkedOrder && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openLinkedTarget('order')}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                  >
+                                    <span>
+                                      {t(locale, 'linkedOrderPrefix')} {linkedOrder.number}
+                                    </span>
+                                    <ExternalLink className="h-2.5 w-2.5" />
+                                  </button>
+                                )}
+                                {deal.linkedProjectId && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openLinkedTarget('project')}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                  >
+                                    <span>
+                                      {t(locale, 'linkedProjectPrefix')}{' '}
+                                      {projectById.get(deal.linkedProjectId)?.code ??
+                                        deal.linkedProjectId.slice(0, 8)}
+                                    </span>
+                                    <ExternalLink className="h-2.5 w-2.5" />
+                                  </button>
+                                )}
+                                {deal.linkedQuoteId && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openLinkedTarget('quote')}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                  >
+                                    <span>
+                                      {t(locale, 'linkedQuotePrefix')}{' '}
+                                      {quoteById.get(deal.linkedQuoteId)?.number ??
+                                        deal.linkedQuoteId.slice(0, 8)}
+                                    </span>
+                                    <ExternalLink className="h-2.5 w-2.5" />
+                                  </button>
+                                )}
+                                {deal.linkedContractId && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openLinkedTarget('contract')}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                  >
+                                    <span>
+                                      {t(locale, 'linkedContractPrefix')}{' '}
+                                      {deal.linkedContractId.slice(0, 10)}
+                                    </span>
+                                    <ExternalLink className="h-2.5 w-2.5" />
+                                  </button>
+                                )}
+                                {!linkedOrder &&
+                                  !deal.linkedProjectId &&
+                                  !deal.linkedQuoteId &&
+                                  !deal.linkedContractId &&
+                                  !lostReasonText && (
+                                    <span className="text-[#86868b] font-sans">—</span>
+                                  )}
+                              </div>
+                            </td>
+                            <td
+                              className="px-5 py-3.5 align-top text-end whitespace-nowrap"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {canWriteCrm && (
+                                <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                  {deal.stage === 'won' &&
+                                    canConvertOrder &&
+                                    !deal.linkedOrderId && (
+                                      <button
+                                        type="button"
+                                        disabled={convertingDealId === deal.id}
+                                        onClick={() =>
+                                          void handleDealConversion(
+                                            deal.id,
+                                            pickText(deal.title, locale),
+                                            'order',
+                                          )
+                                        }
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#0066cc] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full disabled:opacity-50"
+                                      >
+                                        <ArrowRightLeft className="w-3 h-3" />
+                                        <span>{t(locale, 'convertDealToOrder')}</span>
+                                      </button>
+                                    )}
+                                  {deal.stage === 'won' &&
+                                    canConvertProject &&
+                                    !deal.linkedProjectId && (
+                                      <button
+                                        type="button"
+                                        disabled={convertingDealId === deal.id}
+                                        onClick={() =>
+                                          void handleDealConversion(
+                                            deal.id,
+                                            pickText(deal.title, locale),
+                                            'project',
+                                          )
+                                        }
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full disabled:opacity-50"
+                                      >
+                                        <FolderKanban className="w-3 h-3" />
+                                        <span>{t(locale, 'convertDealToProject')}</span>
+                                      </button>
+                                    )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      updateDeal(deal.id, { stage: 'negotiation' });
+                                      setPipelineScope('open');
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] border border-[#d2d2d7] rounded-full"
+                                  >
+                                    <RotateCcw className="w-3 h-3" />
+                                    <span>
+                                      {locale === 'fa' ? 'بازگشایی' : 'Reopen'}
+                                    </span>
+                                  </button>
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -2655,6 +3200,103 @@ export function CrmView({
           onOpenLinkedTarget={openLinkedTarget}
           onDelete={(id) => deleteDeal(id)}
         />
+      )}
+
+      {/* Lost Reason Modal when closing a deal as Lost */}
+      {lostReasonTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4"
+          onClick={() => setLostReasonTarget(null)}
+        >
+          <form
+            onSubmit={handleConfirmLostDeal}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)]"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#d2d2d7]/60 pb-3.5">
+              <div className="min-w-0">
+                <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f]">
+                  {locale === 'fa'
+                    ? 'ثبت علت عدم موفقیت فرصت'
+                    : 'Close Deal as Lost'}
+                </h3>
+                <div className="text-[12.5px] text-[#6e6e73] truncate mt-0.5">
+                  {lostReasonTarget.title}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLostReasonTarget(null)}
+                aria-label={t(locale, 'close')}
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] shrink-0"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-[12px] font-medium text-[#6e6e73]">
+                {locale === 'fa' ? 'علت اصلی (اختیاری)' : 'Primary reason (optional)'}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {LOST_REASON_PRESETS.map((preset) => {
+                  const active = lostReasonChoice === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() =>
+                        setLostReasonChoice((prev) =>
+                          prev === preset.id ? '' : preset.id,
+                        )
+                      }
+                      className={`px-3 py-1.5 text-[12px] font-medium rounded-full border transition-colors ${
+                        active
+                          ? 'bg-rose-600 text-white border-rose-600'
+                          : 'bg-[#f5f5f7] text-[#424245] border-[#d2d2d7] hover:border-rose-400'
+                      }`}
+                    >
+                      {locale === 'fa' ? preset.fa : preset.en}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                {locale === 'fa' ? 'توضیح تکمیلی (اختیاری)' : 'Additional note (optional)'}
+              </label>
+              <textarea
+                rows={2}
+                value={lostReasonNote}
+                onChange={(e) => setLostReasonNote(e.target.value)}
+                placeholder={
+                  locale === 'fa'
+                    ? 'مثلاً مشتری برای فصل آینده درخواست پیگیری مجدد داد...'
+                    : 'e.g., Client asked to revisit next quarter...'
+                }
+                className="w-full px-3.5 py-2.5 text-[13px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[16px] focus:bg-white focus:outline-none focus:border-[#0071e3] resize-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setLostReasonTarget(null)}
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+              >
+                {t(locale, 'cancel')}
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 text-[13px] font-medium text-white bg-rose-600 rounded-full hover:bg-rose-700"
+              >
+                {locale === 'fa' ? 'بستن به‌عنوان ناموفق' : 'Mark as Lost'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {/* Safe Delete Confirmation Dialog */}

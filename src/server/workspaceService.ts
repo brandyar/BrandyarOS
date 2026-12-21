@@ -3519,9 +3519,9 @@ export async function confirmOrderTransactional(
       }
     }
 
-    // 3. Finance Invoice + Balanced Double-Entry Journal
+    // 3. Commercial Invoice (always available for Sales) + Optional Double-Entry Journal (only when Accounting/Finance module is enabled)
     let linkedInvoiceId: string | null = null;
-    if (modEnabled('finance') && autoEnabled('aut_3')) {
+    if (autoEnabled('aut_3')) {
       const existingInvoices = await tx
         .select({ id: invoices.id })
         .from(invoices)
@@ -3570,65 +3570,72 @@ export async function confirmOrderTransactional(
         dueDate,
       });
 
-      const entryId = uid('jrn');
-      await tx.insert(journalEntries).values({
-        id: entryId,
-        workspaceId,
-        reference: invNumber,
-        descriptionFa: `شناسایی درآمد و مالیات سفارش ${order.number}`,
-        descriptionEn: `Revenue & tax recognition for ${order.number}`,
-      });
+      if (modEnabled('finance')) {
+        const entryId = uid('jrn');
+        await tx.insert(journalEntries).values({
+          id: entryId,
+          workspaceId,
+          reference: invNumber,
+          descriptionFa: `شناسایی درآمد و مالیات سفارش ${order.number}`,
+          descriptionEn: `Revenue & tax recognition for ${order.number}`,
+        });
 
-      const orderJournalLines: Array<typeof journalLines.$inferInsert> = [
-        {
-          id: uid('jln'),
-          workspaceId,
-          entryId,
-          accountCode: '1100',
-          accountNameFa: 'حساب‌های دریافتنی تجاری',
-          accountNameEn: 'Accounts Receivable',
-          debitCents: totalCents,
-          creditCents: 0,
-        },
-        {
-          id: uid('jln'),
-          workspaceId,
-          entryId,
-          accountCode: '4000',
-          accountNameFa: 'درآمد فروش کالا و خدمات',
-          accountNameEn: 'Sales & Service Revenue',
-          debitCents: 0,
-          creditCents: order.subtotalCents,
-        },
-      ];
-      if (taxCents > 0) {
-        orderJournalLines.push({
-          id: uid('jln'),
-          workspaceId,
-          entryId,
-          accountCode: '2150',
-          accountNameFa: 'مالیات پرداختنی (Country Pack)',
-          accountNameEn: 'Tax / VAT Payable',
-          debitCents: 0,
-          creditCents: taxCents,
+        const orderJournalLines: Array<typeof journalLines.$inferInsert> = [
+          {
+            id: uid('jln'),
+            workspaceId,
+            entryId,
+            accountCode: '1100',
+            accountNameFa: 'حساب‌های دریافتنی تجاری',
+            accountNameEn: 'Accounts Receivable',
+            debitCents: totalCents,
+            creditCents: 0,
+          },
+          {
+            id: uid('jln'),
+            workspaceId,
+            entryId,
+            accountCode: '4000',
+            accountNameFa: 'درآمد فروش کالا و خدمات',
+            accountNameEn: 'Sales & Service Revenue',
+            debitCents: 0,
+            creditCents: order.subtotalCents,
+          },
+        ];
+        if (taxCents > 0) {
+          orderJournalLines.push({
+            id: uid('jln'),
+            workspaceId,
+            entryId,
+            accountCode: '2150',
+            accountNameFa: 'مالیات پرداختنی (Country Pack)',
+            accountNameEn: 'Tax / VAT Payable',
+            debitCents: 0,
+            creditCents: taxCents,
+          });
+        }
+        await tx.insert(journalLines).values(orderJournalLines);
+
+        await bumpRule(
+          'aut_3',
+          `صدور فاکتور ${invNumber} و سند دوطرفه برای ${order.number}`,
+          `Issued ${invNumber} & balanced ledger entry for ${order.number}`,
+        );
+        reactions.push({
+          fa: `مالی (Finance): فاکتور ${invNumber} با مالیات ${(taxRateBps / 100).toFixed(1)}٪ صادر و سند دوطرفه در دفتر کل ثبت شد.`,
+          en: `Finance: Issued ${invNumber} (${(taxRateBps / 100).toFixed(1)}% tax) and posted balanced Double-Entry Ledger lines.`,
+        });
+      } else {
+        await bumpRule(
+          'aut_3',
+          `صدور فاکتور تجاری ${invNumber} برای ${order.number}`,
+          `Issued commercial invoice ${invNumber} for ${order.number}`,
+        );
+        reactions.push({
+          fa: `فروش (Sales): فاکتور تجاری ${invNumber} صادر شد (سند دفتر کل به‌دلیل غیرفعال بودن ماژول حسابداری رد شد).`,
+          en: `Sales: Issued commercial invoice ${invNumber} (GL accounting entry skipped because Finance module is off).`,
         });
       }
-      await tx.insert(journalLines).values(orderJournalLines);
-
-      await bumpRule(
-        'aut_3',
-        `صدور فاکتور ${invNumber} و سند دوطرفه برای ${order.number}`,
-        `Issued ${invNumber} & balanced ledger entry for ${order.number}`,
-      );
-      reactions.push({
-        fa: `مالی (Finance): فاکتور ${invNumber} با مالیات ${(taxRateBps / 100).toFixed(1)}٪ صادر و سند دوطرفه در دفتر کل ثبت شد.`,
-        en: `Finance: Issued ${invNumber} (${(taxRateBps / 100).toFixed(1)}% tax) and posted balanced Double-Entry Ledger lines.`,
-      });
-    } else {
-      reactions.push({
-        fa: 'ماژول مالی غیرفعال است ← صدور فاکتور و سند حسابداری رد شد.',
-        en: 'Finance disabled -> invoice & ledger posting skipped cleanly.',
-      });
     }
 
     await tx
@@ -3883,50 +3890,69 @@ export async function cancelOrderTransactional(
           .set({ creditedCents: inv.totalCents, status: 'credited' })
           .where(eq(invoices.id, inv.id));
 
-        const jrnId = uid('jrn');
-        await tx.insert(journalEntries).values({
-          id: jrnId,
-          workspaceId,
-          reference: cnNumber,
-          descriptionFa: `ابطال و برگشت سند فاکتور ${inv.number} بابت لغو سفارش ${order.number}`,
-          descriptionEn: `Reversal credit note ${cnNumber} for cancelled order ${order.number}`,
-        });
-        await tx.insert(journalLines).values([
-          {
-            id: uid('jln'),
+        const [finModRow] = await tx
+          .select({ enabled: workspaceModules.enabled })
+          .from(workspaceModules)
+          .where(
+            and(
+              eq(workspaceModules.workspaceId, workspaceId),
+              eq(workspaceModules.moduleId, 'finance'),
+            ),
+          )
+          .limit(1);
+        const financeEnabled = !finModRow || finModRow.enabled;
+
+        if (financeEnabled) {
+          const jrnId = uid('jrn');
+          await tx.insert(journalEntries).values({
+            id: jrnId,
             workspaceId,
-            entryId: jrnId,
-            accountCode: '4000',
-            accountNameFa: 'درآمد فروش کالا و خدمات',
-            accountNameEn: 'Sales & Service Revenue',
-            debitCents: inv.subtotalCents,
-            creditCents: 0,
-          },
-          {
-            id: uid('jln'),
-            workspaceId,
-            entryId: jrnId,
-            accountCode: '2150',
-            accountNameFa: 'مالیات پرداختنی (Country Pack)',
-            accountNameEn: 'Tax / VAT Payable',
-            debitCents: inv.taxCents,
-            creditCents: 0,
-          },
-          {
-            id: uid('jln'),
-            workspaceId,
-            entryId: jrnId,
-            accountCode: '1100',
-            accountNameFa: 'حساب‌های دریافتنی تجاری',
-            accountNameEn: 'Accounts Receivable',
-            debitCents: 0,
-            creditCents: inv.totalCents,
-          },
-        ]);
-        reactions.push({
-          fa: `مالی: برگشت فروش ${cnNumber} صادر و سند فاکتور ${inv.number} خنثی شد.`,
-          en: `Finance: Issued ${cnNumber} and posted balanced GL reversal for ${inv.number}.`,
-        });
+            reference: cnNumber,
+            descriptionFa: `ابطال و برگشت سند فاکتور ${inv.number} بابت لغو سفارش ${order.number}`,
+            descriptionEn: `Reversal credit note ${cnNumber} for cancelled order ${order.number}`,
+          });
+          await tx.insert(journalLines).values([
+            {
+              id: uid('jln'),
+              workspaceId,
+              entryId: jrnId,
+              accountCode: '4000',
+              accountNameFa: 'درآمد فروش کالا و خدمات',
+              accountNameEn: 'Sales & Service Revenue',
+              debitCents: inv.subtotalCents,
+              creditCents: 0,
+            },
+            {
+              id: uid('jln'),
+              workspaceId,
+              entryId: jrnId,
+              accountCode: '2150',
+              accountNameFa: 'مالیات پرداختنی (Country Pack)',
+              accountNameEn: 'Tax / VAT Payable',
+              debitCents: inv.taxCents,
+              creditCents: 0,
+            },
+            {
+              id: uid('jln'),
+              workspaceId,
+              entryId: jrnId,
+              accountCode: '1100',
+              accountNameFa: 'حساب‌های دریافتنی تجاری',
+              accountNameEn: 'Accounts Receivable',
+              debitCents: 0,
+              creditCents: inv.totalCents,
+            },
+          ]);
+          reactions.push({
+            fa: `مالی: برگشت فروش ${cnNumber} صادر و سند فاکتور ${inv.number} خنثی شد.`,
+            en: `Finance: Issued ${cnNumber} and posted balanced GL reversal for ${inv.number}.`,
+          });
+        } else {
+          reactions.push({
+            fa: `فروش: فاکتور ${inv.number} با برگشت ${cnNumber} ابطال شد.`,
+            en: `Sales: Credited ${inv.number} via ${cnNumber}.`,
+          });
+        }
       }
     }
 
@@ -4208,67 +4234,86 @@ export async function returnOrderTransactional(
           .set({ creditedCents: inv.totalCents, status: 'credited' })
           .where(eq(invoices.id, inv.id));
 
-        const jrnId = uid('jrn');
-        await tx.insert(journalEntries).values({
-          id: jrnId,
-          workspaceId,
-          reference: cnNumber,
-          descriptionFa: `برگشت از فروش ${cnNumber} بابت مرجوعی سفارش ${order.number}`,
-          descriptionEn: `Sales return credit note ${cnNumber} for order ${order.number}`,
-        });
+        const [finModRow] = await tx
+          .select({ enabled: workspaceModules.enabled })
+          .from(workspaceModules)
+          .where(
+            and(
+              eq(workspaceModules.workspaceId, workspaceId),
+              eq(workspaceModules.moduleId, 'finance'),
+            ),
+          )
+          .limit(1);
+        const financeEnabled = !finModRow || finModRow.enabled;
 
-        const jLines = [
-          {
-            id: uid('jln'),
+        if (financeEnabled) {
+          const jrnId = uid('jrn');
+          await tx.insert(journalEntries).values({
+            id: jrnId,
             workspaceId,
-            entryId: jrnId,
-            accountCode: '4000',
-            accountNameFa: 'درآمد فروش کالا و خدمات',
-            accountNameEn: 'Sales & Service Revenue',
-            debitCents: subCents,
-            creditCents: 0,
-          },
-          {
-            id: uid('jln'),
-            workspaceId,
-            entryId: jrnId,
-            accountCode: '2150',
-            accountNameFa: 'مالیات پرداختنی (Country Pack)',
-            accountNameEn: 'Tax / VAT Payable',
-            debitCents: taxCents,
-            creditCents: 0,
-          },
-        ];
-        if (arReducedCents > 0) {
-          jLines.push({
-            id: uid('jln'),
-            workspaceId,
-            entryId: jrnId,
-            accountCode: '1100',
-            accountNameFa: 'حساب‌های دریافتنی تجاری',
-            accountNameEn: 'Accounts Receivable',
-            debitCents: 0,
-            creditCents: arReducedCents,
+            reference: cnNumber,
+            descriptionFa: `برگشت از فروش ${cnNumber} بابت مرجوعی سفارش ${order.number}`,
+            descriptionEn: `Sales return credit note ${cnNumber} for order ${order.number}`,
+          });
+
+          const jLines = [
+            {
+              id: uid('jln'),
+              workspaceId,
+              entryId: jrnId,
+              accountCode: '4000',
+              accountNameFa: 'درآمد فروش کالا و خدمات',
+              accountNameEn: 'Sales & Service Revenue',
+              debitCents: subCents,
+              creditCents: 0,
+            },
+            {
+              id: uid('jln'),
+              workspaceId,
+              entryId: jrnId,
+              accountCode: '2150',
+              accountNameFa: 'مالیات پرداختنی (Country Pack)',
+              accountNameEn: 'Tax / VAT Payable',
+              debitCents: taxCents,
+              creditCents: 0,
+            },
+          ];
+          if (arReducedCents > 0) {
+            jLines.push({
+              id: uid('jln'),
+              workspaceId,
+              entryId: jrnId,
+              accountCode: '1100',
+              accountNameFa: 'حساب‌های دریافتنی تجاری',
+              accountNameEn: 'Accounts Receivable',
+              debitCents: 0,
+              creditCents: arReducedCents,
+            });
+          }
+          if (refundCents > 0) {
+            jLines.push({
+              id: uid('jln'),
+              workspaceId,
+              entryId: jrnId,
+              accountCode: '1010',
+              accountNameFa: 'نقد و بانک عملیاتی',
+              accountNameEn: 'Operating Cash & Bank',
+              debitCents: 0,
+              creditCents: refundCents,
+            });
+          }
+          await tx.insert(journalLines).values(jLines);
+
+          reactions.push({
+            fa: `مالی: سند برگشت فروش ${cnNumber} صادر و دفتر کل متوازن شد.`,
+            en: `Finance: Issued ${cnNumber} and posted reversing Double-Entry Ledger lines.`,
+          });
+        } else {
+          reactions.push({
+            fa: `فروش: برگشت فروش ${cnNumber} ثبت و فاکتور ابطال شد.`,
+            en: `Sales: Recorded return credit ${cnNumber}.`,
           });
         }
-        if (refundCents > 0) {
-          jLines.push({
-            id: uid('jln'),
-            workspaceId,
-            entryId: jrnId,
-            accountCode: '1010',
-            accountNameFa: 'نقد و بانک عملیاتی',
-            accountNameEn: 'Operating Cash & Bank',
-            debitCents: 0,
-            creditCents: refundCents,
-          });
-        }
-        await tx.insert(journalLines).values(jLines);
-
-        reactions.push({
-          fa: `مالی: سند برگشت فروش ${cnNumber} صادر و دفتر کل متوازن شد.`,
-          en: `Finance: Issued ${cnNumber} and posted reversing Double-Entry Ledger lines.`,
-        });
       }
     }
 
@@ -4616,65 +4661,79 @@ export async function recordInvoicePaymentTransactional(
         );
     }
 
-    const entryId = uid('jrn');
-    await tx.insert(journalEntries).values({
-      id: entryId,
-      workspaceId,
-      reference: payRef,
-      descriptionFa: `تسویه فاکتور ${inv.number} به حساب بانکی`,
-      descriptionEn: `Payment settlement for ${inv.number}`,
-    });
+    const [finModRow] = await tx
+      .select({ enabled: workspaceModules.enabled })
+      .from(workspaceModules)
+      .where(
+        and(
+          eq(workspaceModules.workspaceId, workspaceId),
+          eq(workspaceModules.moduleId, 'finance'),
+        ),
+      )
+      .limit(1);
+    const financeEnabled = !finModRow || finModRow.enabled;
 
-    const cashDebitCents = Math.max(0, remainingCents + fxGainLossCents);
-    const settlementLines: Array<typeof journalLines.$inferInsert> = [
-      {
-        id: uid('jln'),
+    if (financeEnabled) {
+      const entryId = uid('jrn');
+      await tx.insert(journalEntries).values({
+        id: entryId,
         workspaceId,
-        entryId,
-        accountCode: '1010',
-        accountNameFa: 'نقد و بانک عملیاتی',
-        accountNameEn: 'Operating Cash & Bank',
-        debitCents: cashDebitCents,
-        creditCents: 0,
-      },
-      {
-        id: uid('jln'),
-        workspaceId,
-        entryId,
-        accountCode: '1100',
-        accountNameFa: 'حساب‌های دریافتنی تجاری',
-        accountNameEn: 'Accounts Receivable',
-        debitCents: 0,
-        creditCents: remainingCents,
-      },
-    ];
-    if (fxGainLossCents > 0) {
-      settlementLines.push({
-        id: uid('jln'),
-        workspaceId,
-        entryId,
-        accountCode: '4200',
-        accountNameFa: 'سود تسعیر ارز',
-        accountNameEn: 'Realized Foreign Exchange Gain',
-        debitCents: 0,
-        creditCents: fxGainLossCents,
+        reference: payRef,
+        descriptionFa: `تسویه فاکتور ${inv.number} به حساب بانکی`,
+        descriptionEn: `Payment settlement for ${inv.number}`,
       });
-    } else if (fxGainLossCents < 0) {
-      const fxLossCents = remainingCents - cashDebitCents;
-      if (fxLossCents > 0) {
+
+      const cashDebitCents = Math.max(0, remainingCents + fxGainLossCents);
+      const settlementLines: Array<typeof journalLines.$inferInsert> = [
+        {
+          id: uid('jln'),
+          workspaceId,
+          entryId,
+          accountCode: '1010',
+          accountNameFa: 'نقد و بانک عملیاتی',
+          accountNameEn: 'Operating Cash & Bank',
+          debitCents: cashDebitCents,
+          creditCents: 0,
+        },
+        {
+          id: uid('jln'),
+          workspaceId,
+          entryId,
+          accountCode: '1100',
+          accountNameFa: 'حساب‌های دریافتنی تجاری',
+          accountNameEn: 'Accounts Receivable',
+          debitCents: 0,
+          creditCents: remainingCents,
+        },
+      ];
+      if (fxGainLossCents > 0) {
         settlementLines.push({
           id: uid('jln'),
           workspaceId,
           entryId,
-          accountCode: '5900',
-          accountNameFa: 'زیان تسعیر ارز',
-          accountNameEn: 'Realized Foreign Exchange Loss',
-          debitCents: fxLossCents,
-          creditCents: 0,
+          accountCode: '4200',
+          accountNameFa: 'سود تسعیر ارز',
+          accountNameEn: 'Realized Foreign Exchange Gain',
+          debitCents: 0,
+          creditCents: fxGainLossCents,
         });
+      } else if (fxGainLossCents < 0) {
+        const fxLossCents = remainingCents - cashDebitCents;
+        if (fxLossCents > 0) {
+          settlementLines.push({
+            id: uid('jln'),
+            workspaceId,
+            entryId,
+            accountCode: '5900',
+            accountNameFa: 'زیان تسعیر ارز',
+            accountNameEn: 'Realized Foreign Exchange Loss',
+            debitCents: fxLossCents,
+            creditCents: 0,
+          });
+        }
       }
+      await tx.insert(journalLines).values(settlementLines);
     }
-    await tx.insert(journalLines).values(settlementLines);
 
     await tx.insert(activities).values({
       id: uid('act'),
@@ -4685,8 +4744,12 @@ export async function recordInvoicePaymentTransactional(
       actorNameFa: 'گذرگاه رویداد هسته',
       actorNameEn: 'Core Event Bus',
       eventName: 'finance.invoice.paid',
-      summaryFa: `فاکتور ${inv.number} تسویه شد ← سند بانکی ثبت، سفارش پرداخت‌شده و ارزش مشتری به‌روزرسانی گردید.`,
-      summaryEn: `Invoice ${inv.number} paid -> cash journal posted, order marked paid, party LTV updated.`,
+      summaryFa: financeEnabled
+        ? `فاکتور ${inv.number} تسویه شد ← سند بانکی ثبت، سفارش پرداخت‌شده و ارزش مشتری به‌روزرسانی گردید.`
+        : `فاکتور ${inv.number} تسویه شد ← سفارش پرداخت‌شده و ارزش مشتری به‌روزرسانی گردید.`,
+      summaryEn: financeEnabled
+        ? `Invoice ${inv.number} paid -> cash journal posted, order marked paid, party LTV updated.`
+        : `Invoice ${inv.number} paid -> order marked paid, party LTV updated.`,
     });
 
     cascade = {
@@ -4696,12 +4759,149 @@ export async function recordInvoicePaymentTransactional(
         en: `Event finance.invoice.paid committed for ${inv.number}`,
       },
       reactions: [
-        {
-          fa: `دفتر کل دوطرفه: سند ${payRef} (بدهکار نقد و بانک / بستانکار دریافتنی) ثبت شد.`,
-          en: `General Ledger: Posted ${payRef} (Debit Cash / Credit Accounts Receivable).`,
-        },
+        ...(financeEnabled
+          ? [
+              {
+                fa: `دفتر کل دوطرفه: سند ${payRef} (بدهکار نقد و بانک / بستانکار دریافتنی) ثبت شد.`,
+                en: `Double-Entry Ledger: Posted ${payRef} (Dr Cash / Cr AR).`,
+              },
+            ]
+          : []),
         {
           fa: 'فروش و CRM: وضعیت سفارش به تسویه‌شده تغییر کرد و ارزش کل مشتری (LTV) افزایش یافت.',
+          en: 'Sales & CRM: Order marked Paid and customer Lifetime Value updated.',
+        },
+      ],
+    };
+  });
+
+  const state = await getWorkspaceState(workspaceId);
+  return { state, cascade };
+}
+
+export async function markOrderPaidTransactional(
+  workspaceId: string,
+  orderId: string,
+  auth?: AuthContext,
+): Promise<{ state: WorkspaceState; cascade: CascadeNotice | null }> {
+  if (auth) {
+    await assertOrderAccess(workspaceId, auth, orderId);
+  }
+
+  const [order] = await db
+    .select()
+    .from(salesOrders)
+    .where(
+      and(eq(salesOrders.workspaceId, workspaceId), eq(salesOrders.id, orderId)),
+    )
+    .limit(1);
+
+  if (!order) {
+    throw new Error('Sales order not found.');
+  }
+  if (order.status === 'paid') {
+    const state = await getWorkspaceState(workspaceId);
+    return { state, cascade: null };
+  }
+  if (order.status !== 'confirmed') {
+    throw new Error('Only confirmed sales orders can be marked as paid.');
+  }
+
+  const [linkedInv] = order.linkedInvoiceId
+    ? await db
+        .select()
+        .from(invoices)
+        .where(
+          and(
+            eq(invoices.workspaceId, workspaceId),
+            eq(invoices.id, order.linkedInvoiceId),
+          ),
+        )
+        .limit(1)
+    : await db
+        .select()
+        .from(invoices)
+        .where(
+          and(
+            eq(invoices.workspaceId, workspaceId),
+            eq(invoices.orderId, order.id),
+          ),
+        )
+        .limit(1);
+
+  if (linkedInv && linkedInv.status !== 'paid' && linkedInv.status !== 'credited') {
+    return recordInvoicePaymentTransactional(workspaceId, linkedInv.id);
+  }
+
+  let cascade: CascadeNotice | null = null;
+
+  await db.transaction(async (tx) => {
+    const [freshOrder] = await tx
+      .select()
+      .from(salesOrders)
+      .where(
+        and(eq(salesOrders.workspaceId, workspaceId), eq(salesOrders.id, orderId)),
+      )
+      .limit(1);
+    if (!freshOrder || freshOrder.status !== 'confirmed') return;
+
+    await tx
+      .update(salesOrders)
+      .set({ status: 'paid' })
+      .where(
+        and(eq(salesOrders.workspaceId, workspaceId), eq(salesOrders.id, orderId)),
+      );
+
+    if (!linkedInv) {
+      const [party] = await tx
+        .select()
+        .from(parties)
+        .where(
+          and(
+            eq(parties.workspaceId, workspaceId),
+            eq(parties.id, freshOrder.partyId),
+          ),
+        )
+        .limit(1);
+
+      if (party) {
+        const nextRoles = Array.from(
+          new Set([...party.roles.filter((r) => r !== 'lead'), 'customer']),
+        );
+        await tx
+          .update(parties)
+          .set({
+            roles: nextRoles,
+            lifetimeValueCents: party.lifetimeValueCents + freshOrder.totalCents,
+          })
+          .where(
+            and(eq(parties.workspaceId, workspaceId), eq(parties.id, party.id)),
+          );
+      }
+    }
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'order',
+      entityId: orderId,
+      actorType: 'EVENT_BUS',
+      actorNameFa: 'گذرگاه رویداد هسته',
+      actorNameEn: 'Core Event Bus',
+      eventName: 'sales.order.paid',
+      summaryFa: `پرداخت سفارش ${freshOrder.number} ثبت شد ← وضعیت سفارش به پرداخت‌شده تغییر کرد و ارزش کل مشتری به‌روزرسانی گردید.`,
+      summaryEn: `Order ${freshOrder.number} marked paid -> customer Lifetime Value updated.`,
+    });
+
+    cascade = {
+      id: uid('csc'),
+      title: {
+        fa: `پرداخت سفارش ${freshOrder.number} ثبت شد`,
+        en: `Payment recorded for order ${freshOrder.number}`,
+      },
+      reactions: [
+        {
+          fa: 'فروش و CRM: وضعیت سفارش به پرداخت‌شده تغییر یافت و ارزش کل مشتری (LTV) به‌روزرسانی شد.',
           en: 'Sales & CRM: Order marked Paid and customer Lifetime Value updated.',
         },
       ],

@@ -25,6 +25,7 @@ import {
   createOrderRecord,
   createPartyRecord,
   getWorkspaceState,
+  markOrderPaidTransactional,
   returnOrderTransactional,
   toggleWorkspaceModule,
   updateWorkspaceSettings,
@@ -246,12 +247,6 @@ const updatePartySchema = z.object({
   taxExemptReason: z
     .enum(['none', 'eu_reverse_charge', 'export_zero_rated', 'tax_exempt_org'])
     .nullable()
-    .optional(),
-  manualLifetimeValueUsd: z
-    .number()
-    .finite()
-    .min(0)
-    .max(1_000_000_000)
     .optional(),
 });
 
@@ -1626,6 +1621,37 @@ export function registerCrmSalesRoutes(app: express.Express) {
         }
         console.error('Confirm order error:', err);
         res.status(500).json({ error: 'Failed to confirm order.' });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/orders/:orderId/pay',
+    requireAuth,
+    requirePermission('sales:confirm'),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const result = await markOrderPaidTransactional(
+          req.auth!.workspaceId,
+          String(req.params.orderId),
+          req.auth!,
+        );
+        void notifyWorkspaceMembers({
+          workspaceId: req.auth!.workspaceId,
+          actorUserId: req.auth!.userId,
+          actorName: req.auth!.fullName,
+          category: 'sales',
+          titleFa: 'پرداخت سفارش فروش ثبت شد',
+          titleEn: 'Sales order marked paid',
+          bodyFa: `${req.auth!.fullName} پرداخت سفارش فروش را ثبت کرد.`,
+          bodyEn: `${req.auth!.fullName} marked a sales order as paid.`,
+          linkSection: 'sales',
+        }).catch(() => undefined);
+        res.json(result);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to mark order as paid.';
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },
   );
