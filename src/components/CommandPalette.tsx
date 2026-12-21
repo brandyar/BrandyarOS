@@ -1,5 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
-import { HardDrive, Loader2, Plus, Search, X } from 'lucide-react';
+import {
+  Briefcase,
+  CheckSquare,
+  FileSignature,
+  FileText,
+  Folder,
+  FolderKanban,
+  HardDrive,
+  Loader2,
+  Package,
+  Plus,
+  Search,
+  ShoppingCart,
+  User,
+  Users,
+  X,
+} from 'lucide-react';
 import type { GlobalSearchResult } from '../lib/api';
 import { formatMoney, pickText } from '../lib/format';
 import { isTauriDesktop } from '../lib/desktopBridge';
@@ -14,12 +30,20 @@ export type CommandQuickAction =
   | 'new_order'
   | 'new_quote'
   | 'new_project'
+  | 'new_task'
   | 'open_desktop_settings';
+
+export interface CommandNavigateTarget {
+  section: NavSection;
+  kind?: GlobalSearchResult['kind'];
+  entityId?: string;
+  partyId?: string;
+}
 
 interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
-  onNavigate: (section: NavSection, partyId?: string) => void;
+  onNavigate: (target: CommandNavigateTarget) => void;
   onQuickAction?: (action: CommandQuickAction) => void;
 }
 
@@ -28,6 +52,8 @@ interface SearchHit {
   label: string;
   meta: string;
   section: NavSection;
+  kind?: GlobalSearchResult['kind'];
+  entityId?: string;
   partyId?: string;
   quickAction?: CommandQuickAction;
 }
@@ -161,6 +187,15 @@ export function CommandPalette({
         allowed: isModuleEnabled('projects') && hasPermission('projects:write'),
       },
       {
+        id: 'qa_new_task',
+        label: isFa ? 'ثبت وظیفه / پیگیری جدید' : 'New Task / Follow-up',
+        meta: isFa ? 'عملیات سریع · وظایف' : 'Quick Action · Tasks',
+        section: 'tasks',
+        quickAction: 'new_task',
+        keywords: 'new task todo follow up وظیفه تسک پیگیری جدید',
+        allowed: isModuleEnabled('projects') && hasPermission('projects:write'),
+      },
+      {
         id: 'qa_desktop_settings',
         label: isFa
           ? 'نسخه دسکتاپ، بروزرسانی و پشتیبان‌گیری'
@@ -269,6 +304,8 @@ export function CommandPalette({
         label,
         meta,
         section: r.section,
+        kind: r.kind,
+        entityId: r.entityId,
         partyId: r.partyId,
       };
     });
@@ -277,16 +314,66 @@ export function CommandPalette({
       ...quickActionHits.slice(0, 3),
       ...dbHits,
       ...moduleShortcuts.slice(0, 3),
-    ].slice(0, 14);
+    ].slice(0, 16);
   }, [query, quickActionHits, serverResults, moduleShortcuts, currency, locale]);
 
   const executeHit = (hit: SearchHit) => {
     if (hit.quickAction && onQuickAction) {
       onQuickAction(hit.quickAction);
     } else {
-      onNavigate(hit.section, hit.partyId);
+      onNavigate({
+        section: hit.section,
+        kind: hit.kind,
+        entityId: hit.entityId,
+        partyId: hit.partyId,
+      });
     }
     onClose();
+  };
+
+  const renderHitIcon = (hit: SearchHit) => {
+    if (hit.quickAction) {
+      return (
+        <span className="w-6 h-6 rounded-full bg-[#0071e3]/10 text-[#0071e3] inline-flex items-center justify-center shrink-0">
+          {hit.quickAction === 'open_desktop_settings' ? (
+            <HardDrive className="w-3.5 h-3.5" />
+          ) : (
+            <Plus className="w-3.5 h-3.5" />
+          )}
+        </span>
+      );
+    }
+    if (!hit.kind) return null;
+    const iconCls = 'w-3.5 h-3.5 text-[#6e6e73]';
+    const iconEl = (() => {
+      switch (hit.kind) {
+        case 'party':
+          return <User className={iconCls} />;
+        case 'deal':
+          return <Briefcase className={iconCls} />;
+        case 'order':
+          return <ShoppingCart className={iconCls} />;
+        case 'invoice':
+          return <FileText className={iconCls} />;
+        case 'catalog':
+          return <Package className={iconCls} />;
+        case 'project':
+          return <FolderKanban className={iconCls} />;
+        case 'task':
+          return <CheckSquare className={iconCls} />;
+        case 'employee':
+          return <Users className={iconCls} />;
+        case 'contract':
+          return <FileSignature className={iconCls} />;
+        default:
+          return <Folder className={iconCls} />;
+      }
+    })();
+    return (
+      <span className="w-6 h-6 rounded-full bg-[#f5f5f7] inline-flex items-center justify-center shrink-0">
+        {iconEl}
+      </span>
+    );
   };
 
   useEffect(() => {
@@ -371,15 +458,7 @@ export function CommandPalette({
                 }`}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
-                  {hit.quickAction && (
-                    <span className="w-6 h-6 rounded-full bg-[#0071e3]/10 text-[#0071e3] inline-flex items-center justify-center shrink-0">
-                      {hit.quickAction === 'open_desktop_settings' ? (
-                        <HardDrive className="w-3.5 h-3.5" />
-                      ) : (
-                        <Plus className="w-3.5 h-3.5" />
-                      )}
-                    </span>
-                  )}
+                  {renderHitIcon(hit)}
                   <span
                     className={`text-[14px] font-medium truncate transition-colors ${
                       idx === selectedIndex ? 'text-[#0066cc]' : 'text-[#1d1d1f]'

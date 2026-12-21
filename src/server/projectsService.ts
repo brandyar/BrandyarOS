@@ -6,14 +6,16 @@ import {
   invoices,
   journalEntries,
   journalLines,
+  memberships,
   parties,
   projects,
   projectSubtasks,
   projectTaskComments,
-  projectTasks,
   timeEntries,
+  users,
   workspaceModules,
   workspaces,
+  workspaceTasks,
 } from '../db/schema.ts';
 import type { WorkspaceState } from '../data/seed.ts';
 import type {
@@ -21,6 +23,7 @@ import type {
   CascadeNotice,
   TaskPriority,
   TaskStatus,
+  WorkspaceTaskType,
 } from '../types/os.ts';
 import type { AuthContext } from './auth.ts';
 import { assertPartyAccess, isUserIdInScope } from './dataScope.ts';
@@ -142,12 +145,84 @@ export async function createProjectRecord(
   return getWorkspaceState(workspaceId);
 }
 
+export async function updateProjectRecord(
+  auth: AuthContext,
+  projectId: string,
+  patch: {
+    partyId?: string;
+    titleFa?: string;
+    titleEn?: string;
+    description?: string | null;
+    hourlyRateUsd?: number;
+    status?: 'active' | 'completed';
+  },
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  const workspaceId = auth.workspaceId;
+  await assertProjectAccess(workspaceId, auth, projectId);
+
+  if (patch.partyId) {
+    await assertPartyAccess(workspaceId, auth, patch.partyId);
+    const [party] = await db
+      .select({ id: parties.id })
+      .from(parties)
+      .where(
+        and(eq(parties.workspaceId, workspaceId), eq(parties.id, patch.partyId)),
+      )
+      .limit(1);
+    if (!party) throw new Error('Client party not found in workspace.');
+  }
+
+  const updateData: Partial<typeof projects.$inferInsert> = {};
+  if (patch.partyId) updateData.partyId = patch.partyId;
+  if (patch.titleFa !== undefined && patch.titleFa.trim()) {
+    updateData.titleFa = patch.titleFa.trim();
+  }
+  if (patch.titleEn !== undefined && patch.titleEn.trim()) {
+    updateData.titleEn = patch.titleEn.trim();
+  }
+  if (patch.description !== undefined) {
+    updateData.description = patch.description?.trim() || null;
+  }
+  if (typeof patch.hourlyRateUsd === 'number' && Number.isFinite(patch.hourlyRateUsd)) {
+    updateData.hourlyRateCents = toCents(patch.hourlyRateUsd);
+  }
+  if (patch.status) {
+    updateData.status = patch.status;
+  }
+
+  if (Object.keys(updateData).length > 0) {
+    await db
+      .update(projects)
+      .set(updateData)
+      .where(and(eq(projects.workspaceId, workspaceId), eq(projects.id, projectId)));
+  }
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'projects.project.updated',
+    entityType: 'project',
+    entityId: projectId,
+    afterJson: patch as Record<string, unknown>,
+    ipAddress,
+  });
+
+  return getWorkspaceState(workspaceId);
+}
+
 export async function createProjectTaskRecord(
   auth: AuthContext,
   projectId: string,
   input: {
     titleFa: string;
     titleEn: string;
+    description?: string;
+    taskType?: WorkspaceTaskType;
+    assigneeUserId?: string | null;
     assigneeFa?: string;
     assigneeEn?: string;
     status?: TaskStatus;
@@ -170,23 +245,55 @@ export async function createProjectTaskRecord(
   const due = input.dueDate
     ? new Date(input.dueDate)
     : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-  const assigneeFa = input.assigneeFa?.trim() || auth.fullName;
-  const assigneeEn = input.assigneeEn?.trim() || auth.fullName;
+  const dueAt = Number.isNaN(due.getTime())
+    ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+    : due;
+  const title = input.titleFa.trim() || input.titleEn.trim();
 
-  await db.insert(projectTasks).values({
+  let assigneeUserId: string | null = null;
+  let assigneeName = input.assigneeFa?.trim() || input.assigneeEn?.trim() || auth.fullName;
+
+  if (input.assigneeUserId) {
+    const [member] = await db
+      .select({ userId: users.id, fullName: users.fullName })
+      .from(memberships)
+      .innerJoin(users, eq(memberships.userId, users.id))
+      .where(
+        and(
+          eq(memberships.workspaceId, workspaceId),
+          eq(memberships.userId, input.assigneeUserId),
+          eq(memberships.status, 'active'),
+        ),
+      )
+      .limit(1);
+    if (member) {
+      assigneeUserId = member.userId;
+      assigneeName = member.fullName;
+    }
+  } else if (!input.assigneeFa && !input.assigneeEn) {
+    assigneeUserId = auth.userId;
+    assigneeName = auth.fullName;
+  }
+
+  await db.insert(workspaceTasks).values({
     id: taskId,
     workspaceId,
-    projectId,
-    titleFa: input.titleFa.trim(),
-    titleEn: input.titleEn.trim(),
-    assigneeFa,
-    assigneeEn,
+    title,
+    description: input.description?.trim() || null,
+    taskType: input.taskType ?? 'todo',
     status: input.status ?? 'todo',
     priority: input.priority ?? 'medium',
-    estimatedMinutes: Math.max(15, Math.min(100000, Math.round(input.estimatedMinutes ?? 120))),
-    dueDate: Number.isNaN(due.getTime())
-      ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-      : due,
+    entityType: 'project',
+    entityId: projectId,
+    assigneeUserId,
+    assigneeName,
+    createdByUserId: auth.userId,
+    estimatedMinutes: Math.max(
+      15,
+      Math.min(100000, Math.round(input.estimatedMinutes ?? 120)),
+    ),
+    dueAt,
+    completedAt: input.status === 'done' ? new Date() : null,
   });
 
   await recordAuditLog({
@@ -210,41 +317,87 @@ export async function updateProjectTaskRecord(
   projectId: string,
   taskId: string,
   patch: {
+    titleFa?: string;
+    titleEn?: string;
+    description?: string | null;
+    taskType?: WorkspaceTaskType;
     status?: TaskStatus;
     priority?: TaskPriority;
     estimatedMinutes?: number;
     dueDate?: string;
+    assigneeUserId?: string | null;
     assigneeFa?: string;
     assigneeEn?: string;
   },
 ): Promise<WorkspaceState> {
   const workspaceId = auth.workspaceId;
   await assertProjectAccess(workspaceId, auth, projectId);
-  const updateData: Partial<typeof projectTasks.$inferInsert> = {};
-  if (patch.status) updateData.status = patch.status;
+  const updateData: Partial<typeof workspaceTasks.$inferInsert> = {
+    updatedAt: new Date(),
+  };
+  if (patch.titleFa !== undefined && patch.titleFa.trim()) {
+    updateData.title = patch.titleFa.trim();
+  } else if (patch.titleEn !== undefined && patch.titleEn.trim()) {
+    updateData.title = patch.titleEn.trim();
+  }
+  if (patch.description !== undefined) {
+    updateData.description = patch.description?.trim() || null;
+  }
+  if (patch.taskType) updateData.taskType = patch.taskType;
+  if (patch.status) {
+    updateData.status = patch.status;
+    updateData.completedAt = patch.status === 'done' ? new Date() : null;
+  }
   if (patch.priority) updateData.priority = patch.priority;
   if (typeof patch.estimatedMinutes === 'number') {
-    updateData.estimatedMinutes = Math.max(15, Math.min(100000, Math.round(patch.estimatedMinutes)));
+    updateData.estimatedMinutes = Math.max(
+      15,
+      Math.min(100000, Math.round(patch.estimatedMinutes)),
+    );
   }
   if (patch.dueDate) {
     const dt = new Date(patch.dueDate);
-    if (!Number.isNaN(dt.getTime())) updateData.dueDate = dt;
+    if (!Number.isNaN(dt.getTime())) updateData.dueAt = dt;
   }
-  if (patch.assigneeFa !== undefined) updateData.assigneeFa = patch.assigneeFa.trim();
-  if (patch.assigneeEn !== undefined) updateData.assigneeEn = patch.assigneeEn.trim();
+  if (patch.assigneeUserId !== undefined) {
+    if (patch.assigneeUserId === null) {
+      updateData.assigneeUserId = null;
+      updateData.assigneeName = null;
+    } else {
+      const [member] = await db
+        .select({ userId: users.id, fullName: users.fullName })
+        .from(memberships)
+        .innerJoin(users, eq(memberships.userId, users.id))
+        .where(
+          and(
+            eq(memberships.workspaceId, workspaceId),
+            eq(memberships.userId, patch.assigneeUserId),
+            eq(memberships.status, 'active'),
+          ),
+        )
+        .limit(1);
+      if (member) {
+        updateData.assigneeUserId = member.userId;
+        updateData.assigneeName = member.fullName;
+      }
+    }
+  } else if (patch.assigneeFa !== undefined && patch.assigneeFa.trim()) {
+    updateData.assigneeName = patch.assigneeFa.trim();
+  } else if (patch.assigneeEn !== undefined && patch.assigneeEn.trim()) {
+    updateData.assigneeName = patch.assigneeEn.trim();
+  }
 
-  if (Object.keys(updateData).length > 0) {
-    await db
-      .update(projectTasks)
-      .set(updateData)
-      .where(
-        and(
-          eq(projectTasks.workspaceId, workspaceId),
-          eq(projectTasks.projectId, projectId),
-          eq(projectTasks.id, taskId),
-        ),
-      );
-  }
+  await db
+    .update(workspaceTasks)
+    .set(updateData)
+    .where(
+      and(
+        eq(workspaceTasks.workspaceId, workspaceId),
+        eq(workspaceTasks.entityType, 'project'),
+        eq(workspaceTasks.entityId, projectId),
+        eq(workspaceTasks.id, taskId),
+      ),
+    );
 
   return getWorkspaceState(workspaceId);
 }
@@ -256,12 +409,13 @@ export async function deleteProjectTaskRecord(
 ): Promise<WorkspaceState> {
   await assertProjectAccess(auth.workspaceId, auth, projectId);
   await db
-    .delete(projectTasks)
+    .delete(workspaceTasks)
     .where(
       and(
-        eq(projectTasks.workspaceId, auth.workspaceId),
-        eq(projectTasks.projectId, projectId),
-        eq(projectTasks.id, taskId),
+        eq(workspaceTasks.workspaceId, auth.workspaceId),
+        eq(workspaceTasks.entityType, 'project'),
+        eq(workspaceTasks.entityId, projectId),
+        eq(workspaceTasks.id, taskId),
       ),
     );
   return getWorkspaceState(auth.workspaceId);
@@ -275,13 +429,14 @@ export async function createSubtaskRecord(
 ): Promise<WorkspaceState> {
   await assertProjectAccess(auth.workspaceId, auth, projectId);
   const [task] = await db
-    .select({ id: projectTasks.id })
-    .from(projectTasks)
+    .select({ id: workspaceTasks.id })
+    .from(workspaceTasks)
     .where(
       and(
-        eq(projectTasks.workspaceId, auth.workspaceId),
-        eq(projectTasks.projectId, projectId),
-        eq(projectTasks.id, taskId),
+        eq(workspaceTasks.workspaceId, auth.workspaceId),
+        eq(workspaceTasks.entityType, 'project'),
+        eq(workspaceTasks.entityId, projectId),
+        eq(workspaceTasks.id, taskId),
       ),
     )
     .limit(1);
@@ -315,7 +470,9 @@ export async function toggleSubtaskRecord(
     )
     .limit(1);
   if (!sub) throw new Error('Subtask not found.');
-  await assertProjectAccess(auth.workspaceId, auth, sub.projectId);
+  if (sub.projectId) {
+    await assertProjectAccess(auth.workspaceId, auth, sub.projectId);
+  }
 
   await db
     .update(projectSubtasks)
@@ -344,7 +501,9 @@ export async function deleteSubtaskRecord(
     )
     .limit(1);
   if (!sub) throw new Error('Subtask not found.');
-  await assertProjectAccess(auth.workspaceId, auth, sub.projectId);
+  if (sub.projectId) {
+    await assertProjectAccess(auth.workspaceId, auth, sub.projectId);
+  }
 
   await db
     .delete(projectSubtasks)
@@ -768,13 +927,14 @@ export async function createTaskCommentRecord(
 ): Promise<WorkspaceState> {
   await assertProjectAccess(auth.workspaceId, auth, projectId);
   const [task] = await db
-    .select({ id: projectTasks.id })
-    .from(projectTasks)
+    .select({ id: workspaceTasks.id })
+    .from(workspaceTasks)
     .where(
       and(
-        eq(projectTasks.workspaceId, auth.workspaceId),
-        eq(projectTasks.projectId, projectId),
-        eq(projectTasks.id, taskId),
+        eq(workspaceTasks.workspaceId, auth.workspaceId),
+        eq(workspaceTasks.entityType, 'project'),
+        eq(workspaceTasks.entityId, projectId),
+        eq(workspaceTasks.id, taskId),
       ),
     )
     .limit(1);

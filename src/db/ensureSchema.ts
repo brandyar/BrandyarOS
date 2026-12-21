@@ -1493,9 +1493,13 @@ const SCHEMA_STATEMENTS: string[] = [
     due_at TIMESTAMPTZ,
     completed_at TIMESTAMPTZ,
     outcome_note TEXT,
+    estimated_minutes INTEGER NOT NULL DEFAULT 120,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );`,
+  `ALTER TABLE workspace_tasks ADD COLUMN IF NOT EXISTS estimated_minutes INTEGER NOT NULL DEFAULT 120;`,
+  `ALTER TABLE project_subtasks ALTER COLUMN project_id DROP NOT NULL;`,
+  `ALTER TABLE project_task_comments ALTER COLUMN project_id DROP NOT NULL;`,
   `CREATE INDEX IF NOT EXISTS idx_ws_tasks_ws ON workspace_tasks(workspace_id);`,
   `CREATE INDEX IF NOT EXISTS idx_ws_tasks_due ON workspace_tasks(workspace_id, status, due_at);`,
   `CREATE INDEX IF NOT EXISTS idx_ws_tasks_entity ON workspace_tasks(workspace_id, entity_type, entity_id);`,
@@ -1625,6 +1629,116 @@ export function ensureDatabaseSchema(): Promise<void> {
            SET country_code = 'US'
            WHERE country_code = 'IR' AND country_pack = 'pack-global-standard'`,
         );
+
+        // Unified Task System migration: migrate any legacy project_tasks rows into workspace_tasks (preserving exact IDs)
+        await client.query(`
+          INSERT INTO workspace_tasks (
+            id,
+            workspace_id,
+            title,
+            description,
+            task_type,
+            status,
+            priority,
+            entity_type,
+            entity_id,
+            assignee_user_id,
+            assignee_name,
+            estimated_minutes,
+            due_at,
+            completed_at,
+            created_at,
+            updated_at
+          )
+          SELECT
+            pt.id,
+            pt.workspace_id,
+            CASE
+              WHEN w.locale = 'en' THEN COALESCE(NULLIF(TRIM(pt.title_en), ''), pt.title_fa)
+              ELSE COALESCE(NULLIF(TRIM(pt.title_fa), ''), pt.title_en)
+            END,
+            NULL,
+            'todo',
+            COALESCE(pt.status, 'todo'),
+            COALESCE(pt.priority, 'medium'),
+            'project',
+            pt.project_id,
+            (
+              SELECT m.user_id
+              FROM memberships m
+              JOIN users u ON u.id = m.user_id
+              WHERE m.workspace_id = pt.workspace_id
+                AND m.status = 'active'
+                AND (
+                  LOWER(TRIM(u.full_name)) = LOWER(TRIM(pt.assignee_fa))
+                  OR LOWER(TRIM(u.full_name)) = LOWER(TRIM(pt.assignee_en))
+                )
+              LIMIT 1
+            ),
+            CASE
+              WHEN w.locale = 'en' THEN COALESCE(NULLIF(TRIM(pt.assignee_en), ''), pt.assignee_fa)
+              ELSE COALESCE(NULLIF(TRIM(pt.assignee_fa), ''), pt.assignee_en)
+            END,
+            COALESCE(pt.estimated_minutes, 120),
+            pt.due_date,
+            CASE WHEN pt.status = 'done' THEN NOW() ELSE NULL END,
+            NOW(),
+            NOW()
+          FROM project_tasks pt
+          JOIN workspaces w ON w.id = pt.workspace_id
+          ON CONFLICT (id) DO NOTHING;
+        `);
+
+        // Repoint task_id FKs on project_subtasks, project_task_comments, and time_entries from project_tasks -> workspace_tasks
+        await client.query(`
+          DO $$
+          DECLARE
+            r RECORD;
+          BEGIN
+            FOR r IN
+              SELECT conname, conrelid::regclass AS tbl
+              FROM pg_constraint
+              WHERE contype = 'f'
+                AND confrelid = 'project_tasks'::regclass
+                AND conrelid IN ('project_subtasks'::regclass, 'project_task_comments'::regclass, 'time_entries'::regclass)
+            LOOP
+              EXECUTE format('ALTER TABLE %s DROP CONSTRAINT IF EXISTS %I', r.tbl, r.conname);
+            END LOOP;
+
+            IF NOT EXISTS (
+              SELECT 1 FROM pg_constraint
+              WHERE conname = 'fk_project_subtasks_ws_task'
+                AND conrelid = 'project_subtasks'::regclass
+            ) THEN
+              DELETE FROM project_subtasks WHERE task_id NOT IN (SELECT id FROM workspace_tasks);
+              ALTER TABLE project_subtasks
+                ADD CONSTRAINT fk_project_subtasks_ws_task
+                FOREIGN KEY (task_id) REFERENCES workspace_tasks(id) ON DELETE CASCADE;
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1 FROM pg_constraint
+              WHERE conname = 'fk_project_task_comments_ws_task'
+                AND conrelid = 'project_task_comments'::regclass
+            ) THEN
+              DELETE FROM project_task_comments WHERE task_id NOT IN (SELECT id FROM workspace_tasks);
+              ALTER TABLE project_task_comments
+                ADD CONSTRAINT fk_project_task_comments_ws_task
+                FOREIGN KEY (task_id) REFERENCES workspace_tasks(id) ON DELETE CASCADE;
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1 FROM pg_constraint
+              WHERE conname = 'fk_time_entries_ws_task'
+                AND conrelid = 'time_entries'::regclass
+            ) THEN
+              UPDATE time_entries SET task_id = NULL WHERE task_id IS NOT NULL AND task_id NOT IN (SELECT id FROM workspace_tasks);
+              ALTER TABLE time_entries
+                ADD CONSTRAINT fk_time_entries_ws_task
+                FOREIGN KEY (task_id) REFERENCES workspace_tasks(id) ON DELETE SET NULL;
+            END IF;
+          END $$;
+        `);
       } finally {
         client.release();
       }

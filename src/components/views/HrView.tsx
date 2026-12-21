@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Banknote,
   Building2,
@@ -7,12 +7,14 @@ import {
   Check,
   Clock,
   Copy,
+  Download,
   Edit3,
   FileText,
   Link2,
   MailCheck,
   Plus,
   Printer,
+  Search,
   Trash2,
   UserPlus,
   Users,
@@ -20,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { resolveShareableAppOrigin } from '../../lib/desktopBridge';
+import { downloadCsvRows } from '../../lib/exportCsv';
 import { formatDate, formatMoney, formatNumber, pickText } from '../../lib/format';
 import { t, tRoleName, type UiKey } from '../../lib/i18n';
 import type { HrTab } from '../../lib/navigation';
@@ -41,12 +44,17 @@ import type {
   PermissionKey,
   WorkspaceRole,
 } from '../../types/os';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { DatePicker } from '../ui/DatePicker';
+import { PrintableReportModal } from '../ui/PrintableReportModal';
+import { EmployeeDetailDrawer } from './EmployeeDetailDrawer';
 import { PayslipPrintModal } from './PayslipPrintModal';
 
 interface HrViewProps {
   activeTab?: HrTab;
   onTabChange?: (tab: HrTab) => void;
+  initialEntityId?: string | null;
+  onClearInitialEntity?: () => void;
 }
 
 const LEAVE_TYPES: LeaveType[] = ['annual', 'sick', 'remote', 'unpaid'];
@@ -201,7 +209,12 @@ const INVITABLE_WORKSPACE_ROLES: WorkspaceRole[] = [
   'viewer',
 ];
 
-export function HrView({ activeTab, onTabChange }: HrViewProps) {
+export function HrView({
+  activeTab,
+  onTabChange,
+  initialEntityId,
+  onClearInitialEntity,
+}: HrViewProps) {
   const {
     state,
     user,
@@ -233,6 +246,53 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
     setInternalTab(nextTab);
     onTabChange?.(nextTab);
   };
+
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{
+    kind: 'employee' | 'department' | 'plan' | 'payslip';
+    id: string;
+    label: string;
+  } | null>(null);
+  const [empSearch, setEmpSearch] = useState('');
+  const [empDeptFilter, setEmpDeptFilter] = useState<string>('all');
+  const [empStatusFilter, setEmpStatusFilter] = useState<
+    'all' | 'active' | 'on_leave' | 'inactive'
+  >('all');
+  const [hrReportModal, setHrReportModal] = useState<'employees' | 'payslips' | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!initialEntityId) return;
+    handleSelectTab('employees');
+    setSelectedEmployeeId(initialEntityId);
+    onClearInitialEntity?.();
+  }, [initialEntityId]);
+
+  const selectedEmployee = useMemo(
+    () =>
+      selectedEmployeeId
+        ? state.employees.find((e) => e.id === selectedEmployeeId) ?? null
+        : null,
+    [selectedEmployeeId, state.employees],
+  );
+
+  const filteredEmployees = useMemo(() => {
+    const q = empSearch.trim().toLowerCase();
+    return state.employees.filter((emp) => {
+      if (empStatusFilter !== 'all' && emp.status !== empStatusFilter) return false;
+      if (empDeptFilter !== 'all' && emp.departmentId !== empDeptFilter) return false;
+      if (!q) return true;
+      return (
+        emp.name.fa.toLowerCase().includes(q) ||
+        emp.name.en.toLowerCase().includes(q) ||
+        (emp.employeeCode ?? '').toLowerCase().includes(q) ||
+        emp.email.toLowerCase().includes(q) ||
+        emp.role.fa.toLowerCase().includes(q) ||
+        emp.role.en.toLowerCase().includes(q)
+      );
+    });
+  }, [state.employees, empSearch, empDeptFilter, empStatusFilter]);
 
   const canManageHr = hasPermission('hr:write');
   const canInviteMembers = hasPermission('members:manage');
@@ -1177,6 +1237,98 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
           )}
 
           <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+            {/* Quick Filters & Reports Bar */}
+            <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-2.5">
+              <div className="relative flex-1 min-w-[200px] max-w-xs">
+                <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={empSearch}
+                  onChange={(e) => setEmpSearch(e.target.value)}
+                  placeholder={
+                    locale === 'fa'
+                      ? 'جستجوی نام، کد پرسنلی یا ایمیل...'
+                      : 'Search employee, code, email...'
+                  }
+                  className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[12.5px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:outline-none"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {departments.length > 0 && (
+                  <select
+                    value={empDeptFilter}
+                    onChange={(e) => setEmpDeptFilter(e.target.value)}
+                    className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:outline-none"
+                  >
+                    <option value="all">
+                      {locale === 'fa' ? 'همه دپارتمان‌ها' : 'All Departments'}
+                    </option>
+                    {departments.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {pickText(d.name, locale)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <div className="inline-flex items-center p-0.5 bg-[#f5f5f7] rounded-full border border-[#d2d2d7]/60">
+                  {(['all', 'active', 'on_leave', 'inactive'] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setEmpStatusFilter(st)}
+                      className={`px-2.5 py-1 text-[11.5px] font-medium rounded-full transition-colors whitespace-nowrap ${
+                        empStatusFilter === st
+                          ? 'bg-white text-[#1d1d1f] shadow-xs'
+                          : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                      }`}
+                    >
+                      {st === 'all'
+                        ? t(locale, 'all')
+                        : t(locale, `hrStatus_${st}` as UiKey)}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const isFa = locale === 'fa';
+                    downloadCsvRows(
+                      'brandyar-employees',
+                      isFa
+                        ? ['کد پرسنلی', 'نام', 'سمت', 'دپارتمان', 'ایمیل', 'حقوق پایه', 'وضعیت']
+                        : ['Code', 'Name', 'Role', 'Department', 'Email', 'Base Salary', 'Status'],
+                      filteredEmployees.map((emp) => [
+                        emp.employeeCode ?? '',
+                        pickText(emp.name, locale),
+                        pickText(emp.role, locale),
+                        pickText(emp.department, locale),
+                        emp.email,
+                        formatMoney(emp.baseSalaryUsd, currency, locale),
+                        t(locale, `hrStatus_${emp.status}` as UiKey),
+                      ]),
+                    );
+                  }}
+                  title={locale === 'fa' ? 'خروجی اکسل پرسنل' : 'Export Employees CSV'}
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHrReportModal('employees')}
+                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] transition-colors whitespace-nowrap"
+                >
+                  <Printer className="w-3.5 h-3.5 text-[#0071e3]" />
+                  <span className="hidden sm:inline">
+                    {locale === 'fa' ? 'گزارش پرسنل' : 'Directory Report'}
+                  </span>
+                </button>
+              </div>
+            </div>
+
             <div className="overflow-x-auto">
               <table className="w-full text-[13.5px]">
                 <thead>
@@ -1210,7 +1362,7 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#f5f5f7]">
-                  {state.employees.length === 0 ? (
+                  {filteredEmployees.length === 0 ? (
                     <tr>
                       <td
                         colSpan={canManageHr ? 8 : 7}
@@ -1220,7 +1372,7 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
                       </td>
                     </tr>
                   ) : (
-                    state.employees.map((emp) => {
+                    filteredEmployees.map((emp) => {
                       const dept = emp.departmentId
                         ? departmentMap.get(emp.departmentId)
                         : undefined;
@@ -1254,11 +1406,15 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
                         <tr key={emp.id} className="hover:bg-[#f5f5f7]/60">
                           <td className="px-6 py-3.5 whitespace-nowrap">
                             <div className="flex items-center gap-2">
-                              <span className="font-semibold text-[#1d1d1f]">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedEmployeeId(emp.id)}
+                                className="font-semibold text-[#1d1d1f] hover:text-[#0066cc] transition-colors text-start"
+                              >
                                 {pickText(emp.name, locale)}
-                              </span>
+                              </button>
                               {emp.employeeCode && (
-                                <span className="text-[11px] font-mono text-[#6e6e73] bg-[#f5f5f7] px-2 py-0.5 rounded-md">
+                                <span className="text-[11px] font-mono text-[#6e6e73]">
                                   {emp.employeeCode}
                                 </span>
                               )}
@@ -1457,7 +1613,13 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => void deleteEmployee(emp.id)}
+                                  onClick={() =>
+                                    setPendingDelete({
+                                      kind: 'employee',
+                                      id: emp.id,
+                                      label: pickText(emp.name, locale),
+                                    })
+                                  }
                                   aria-label={t(locale, 'remove')}
                                   className="p-1.5 text-[#86868b] hover:text-rose-600 transition-colors"
                                 >
@@ -1543,7 +1705,13 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
                           </button>
                           <button
                             type="button"
-                            onClick={() => void deleteDepartment(dept.id)}
+                            onClick={() =>
+                              setPendingDelete({
+                                kind: 'department',
+                                id: dept.id,
+                                label: pickText(dept.name, locale),
+                              })
+                            }
                             className="p-1.5 text-[#6e6e73] hover:text-rose-600"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -1595,7 +1763,13 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
                           </button>
                           <button
                             type="button"
-                            onClick={() => void deleteCompensationPlan(plan.id)}
+                            onClick={() =>
+                              setPendingDelete({
+                                kind: 'plan',
+                                id: plan.id,
+                                label: pickText(plan.name, locale),
+                              })
+                            }
                             className="p-1 text-[#6e6e73] hover:text-rose-600"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -2018,7 +2192,13 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => void deletePayslip(ps.id)}
+                                  onClick={() =>
+                                    setPendingDelete({
+                                      kind: 'payslip',
+                                      id: ps.id,
+                                      label: `${ps.number} · ${ps.periodLabel}`,
+                                    })
+                                  }
                                   className="p-1.5 text-[#6e6e73] hover:text-rose-600"
                                 >
                                   <Trash2 className="w-4 h-4" />
@@ -3912,6 +4092,142 @@ export function HrView({ activeTab, onTabChange }: HrViewProps) {
           viewingPayslip ? employeeMap.get(viewingPayslip.employeeId) : undefined
         }
         onClose={() => setViewingPayslip(null)}
+      />
+
+      <EmployeeDetailDrawer
+        employee={selectedEmployee}
+        canWrite={canManageHr}
+        onClose={() => setSelectedEmployeeId(null)}
+        onEdit={(emp) => {
+          setSelectedEmployeeId(null);
+          openEditEmployeeModal(emp);
+        }}
+        onDelete={(emp) => {
+          setSelectedEmployeeId(null);
+          setPendingDelete({
+            kind: 'employee',
+            id: emp.id,
+            label: pickText(emp.name, locale),
+          });
+        }}
+        onPrintPayslip={(ps) => setViewingPayslip(ps)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        locale={locale}
+        title={
+          pendingDelete?.kind === 'employee'
+            ? locale === 'fa'
+              ? 'حذف پرونده کارمند؟'
+              : 'Delete employee record?'
+            : pendingDelete?.kind === 'department'
+              ? locale === 'fa'
+                ? 'حذف دپارتمان؟'
+                : 'Delete department?'
+              : pendingDelete?.kind === 'plan'
+                ? locale === 'fa'
+                  ? 'حذف الگوی حقوق و پورسانت؟'
+                  : 'Delete compensation plan?'
+                : locale === 'fa'
+                  ? 'حذف فیش حقوقی؟'
+                  : 'Delete payslip?'
+        }
+        description={
+          pendingDelete
+            ? locale === 'fa'
+              ? `آیا از حذف «${pendingDelete.label}» مطمئن هستید؟ این عملیات قابل بازگشت نیست.`
+              : `Are you sure you want to delete "${pendingDelete.label}"? This action cannot be undone.`
+            : undefined
+        }
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={async () => {
+          if (!pendingDelete) return;
+          if (pendingDelete.kind === 'employee') {
+            await deleteEmployee(pendingDelete.id);
+          } else if (pendingDelete.kind === 'department') {
+            await deleteDepartment(pendingDelete.id);
+          } else if (pendingDelete.kind === 'plan') {
+            await deleteCompensationPlan(pendingDelete.id);
+          } else {
+            await deletePayslip(pendingDelete.id);
+          }
+          setPendingDelete(null);
+        }}
+      />
+
+      <PrintableReportModal
+        open={hrReportModal === 'employees'}
+        onClose={() => setHrReportModal(null)}
+        title={
+          locale === 'fa'
+            ? 'گزارش فهرست پرسنل و حقوق پایه'
+            : 'Employee Directory & Payroll Summary'
+        }
+        subtitle={
+          locale === 'fa'
+            ? 'لیست پرسنل فعال، سمت، دپارتمان و حقوق پایه ماهانه'
+            : 'Employees directory with department, role, status, and monthly base salary'
+        }
+        filenameBase="brandyar-employees-report"
+        workspaceName={pickText(state.config.name, locale)}
+        locale={locale}
+        calendar={calendar}
+        metrics={[
+          {
+            label: locale === 'fa' ? 'تعداد کل پرسنل' : 'Total Staff',
+            value: formatNumber(filteredEmployees.length, locale),
+          },
+          {
+            label: locale === 'fa' ? 'فعال' : 'Active',
+            value: formatNumber(
+              filteredEmployees.filter((e) => e.status === 'active').length,
+              locale,
+            ),
+            tone: 'emerald',
+          },
+          {
+            label: locale === 'fa' ? 'دپارتمان‌ها' : 'Departments',
+            value: formatNumber(departments.length, locale),
+          },
+          {
+            label: locale === 'fa' ? 'مجموع حقوق پایه ماهانه' : 'Monthly Base Payroll',
+            value: formatMoney(
+              filteredEmployees
+                .filter((e) => e.status !== 'inactive')
+                .reduce((s, e) => s + e.baseSalaryUsd, 0),
+              currency,
+              locale,
+            ),
+          },
+        ]}
+        columns={
+          locale === 'fa'
+            ? [
+                { header: 'کد', mono: true },
+                { header: 'نام و نام خانوادگی' },
+                { header: 'سمت' },
+                { header: 'دپارتمان' },
+                { header: 'وضعیت' },
+                { header: 'حقوق پایه', align: 'end' },
+              ]
+            : [
+                { header: 'Code', mono: true },
+                { header: 'Full Name' },
+                { header: 'Role' },
+                { header: 'Department' },
+                { header: 'Status' },
+                { header: 'Base Salary', align: 'end' },
+              ]
+        }
+        rows={filteredEmployees.map((emp) => [
+          emp.employeeCode ?? '—',
+          pickText(emp.name, locale),
+          pickText(emp.role, locale),
+          pickText(emp.department, locale),
+          t(locale, `hrStatus_${emp.status}` as UiKey),
+          formatMoney(emp.baseSalaryUsd, currency, locale),
+        ])}
       />
     </div>
   );

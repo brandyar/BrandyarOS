@@ -70,6 +70,9 @@ import { SearchableSelect } from '../ui/SearchableSelect';
 import { ViewModeSwitcher } from '../ui/ViewModeSwitcher';
 import type { FinanceTab } from '../../lib/navigation';
 import { QuickTaskModal, type QuickTaskTarget } from '../QuickTaskModal';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { PrintableReportModal } from '../ui/PrintableReportModal';
+import { InvoiceDetailDrawer } from './InvoiceDetailDrawer';
 import { InvoicePrintModal } from './InvoicePrintModal';
 import { ChecksPanel } from './finance/ChecksPanel';
 import { TaxCompliancePanel } from './finance/TaxCompliancePanel';
@@ -80,6 +83,9 @@ interface FinanceViewProps {
   onTabChange?: (tab: FinanceTab) => void;
   newQuoteModalOpen?: boolean;
   onCloseNewQuoteModal?: () => void;
+  initialEntityId?: string | null;
+  onClearInitialEntity?: () => void;
+  onOpenParty?: (partyId: string) => void;
 }
 
 const ACCOUNT_TYPES: AccountType[] = [
@@ -121,6 +127,9 @@ export function FinanceView({
   onTabChange,
   newQuoteModalOpen = false,
   onCloseNewQuoteModal,
+  initialEntityId,
+  onClearInitialEntity,
+  onOpenParty,
 }: FinanceViewProps) {
   const {
     state,
@@ -182,8 +191,29 @@ export function FinanceView({
     invoice?: Invoice | null;
     quote?: FinanceQuote | null;
   } | null>(null);
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
+  const [pendingDeleteExpense, setPendingDeleteExpense] =
+    useState<FinanceExpense | null>(null);
+  const [financeReportOpen, setFinanceReportOpen] = useState<
+    'invoices' | 'expenses' | null
+  >(null);
   const [payLinkBusyId, setPayLinkBusyId] = useState<string | null>(null);
   const [copiedPayLinkId, setCopiedPayLinkId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!initialEntityId) return;
+    setTab('invoices');
+    setSelectedInvoiceId(initialEntityId);
+    onClearInitialEntity?.();
+  }, [initialEntityId]);
+
+  const selectedInvoice = useMemo(
+    () =>
+      selectedInvoiceId
+        ? state.invoices.find((inv) => inv.id === selectedInvoiceId) ?? null
+        : null,
+    [selectedInvoiceId, state.invoices],
+  );
 
   const handleCopyInvoicePayLink = async (inv: Invoice) => {
     if (!authToken) return;
@@ -1185,10 +1215,20 @@ export function FinanceView({
                   tab === 'vendorBills' ? 'vendor_bills' : tab,
                 )
               }
-              className="px-4 py-2 text-[13px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e5e5ea] border border-[#d2d2d7]/70 disabled:opacity-60 rounded-full inline-flex items-center gap-1.5 transition-colors"
+              className="px-4 py-2 text-[13px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e5e5ea] border border-[#d2d2d7]/70 disabled:opacity-60 rounded-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
               {t(locale, 'csvExportBtn')}
+            </button>
+          )}
+          {(tab === 'invoices' || tab === 'expenses') && (
+            <button
+              type="button"
+              onClick={() => setFinanceReportOpen(tab)}
+              className="px-4 py-2 text-[13px] font-medium text-[#1d1d1f] bg-white hover:bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            >
+              <Printer className="w-3.5 h-3.5 text-[#0071e3]" />
+              {locale === 'fa' ? 'گزارش چاپی / PDF' : 'Print Report'}
             </button>
           )}
           {tab === 'invoices' && canCreateManualInvoice && (
@@ -1294,20 +1334,32 @@ export function FinanceView({
               />
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={invStatus}
-                onChange={(e) => {
-                  setInvStatus(e.target.value as 'all' | InvoiceStatus);
-                  setInvPage(1);
-                }}
-                className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
-              >
-                <option value="all">{t(locale, 'all')}</option>
-                <option value="unpaid">{t(locale, 'unpaid')}</option>
-                <option value="partial">{t(locale, 'finPartialStatus')}</option>
-                <option value="paid">{t(locale, 'markPaid')}</option>
-                <option value="credited">{t(locale, 'finStatusCredited')}</option>
-              </select>
+              <div className="inline-flex items-center p-0.5 bg-[#f5f5f7] rounded-full border border-[#d2d2d7]/60">
+                {(
+                  [
+                    { key: 'all', label: t(locale, 'all') },
+                    { key: 'unpaid', label: t(locale, 'unpaid') },
+                    { key: 'partial', label: t(locale, 'finPartialStatus') },
+                    { key: 'paid', label: t(locale, 'markPaid') },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => {
+                      setInvStatus(opt.key);
+                      setInvPage(1);
+                    }}
+                    className={`px-3 py-1 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
+                      invStatus === opt.key
+                        ? 'bg-white text-[#1d1d1f] shadow-xs'
+                        : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
 
               {canManageOwners && (
                 <select
@@ -1422,9 +1474,13 @@ export function FinanceView({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="font-mono text-[14px] font-semibold text-[#1d1d1f]">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedInvoiceId(inv.id)}
+                            className="font-mono text-[14px] font-semibold text-[#1d1d1f] hover:text-[#0066cc] transition-colors text-start"
+                          >
                             {inv.number}
-                          </div>
+                          </button>
                           <div className="text-[13px] font-medium text-[#424245] truncate mt-0.5">
                             {party ? pickText(party.name, locale) : '—'}
                           </div>
@@ -1702,9 +1758,13 @@ export function FinanceView({
                       <Fragment key={inv.id}>
                         <tr className="hover:bg-[#f5f5f7]/60 transition-colors">
                           <td className={`${edgePx} ${cellPy} whitespace-nowrap`}>
-                            <div className={`font-mono font-semibold text-[#1d1d1f] ${isCompact ? 'text-[12px]' : 'text-[13px]'}`}>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedInvoiceId(inv.id)}
+                              className={`font-mono font-semibold text-[#1d1d1f] hover:text-[#0066cc] transition-colors text-start ${isCompact ? 'text-[12px]' : 'text-[13px]'}`}
+                            >
                               {inv.number}
-                            </div>
+                            </button>
                             {!isCompact && linkedProject && (
                               <div className="text-[11.5px] text-[#6e6e73] mt-0.5">
                                 {t(locale, 'projectsSourceProject')} ·{' '}
@@ -2860,7 +2920,7 @@ export function FinanceView({
                         ) : (
                           <button
                             type="button"
-                            onClick={() => deleteExpense(exp.id)}
+                            onClick={() => setPendingDeleteExpense(exp)}
                             className="text-[#86868b] hover:text-rose-600 p-1.5 rounded-full hover:bg-rose-50 transition-colors"
                             aria-label={t(locale, 'remove')}
                           >
@@ -2998,7 +3058,7 @@ export function FinanceView({
                           ) : canPay && exp.status !== 'approved' ? (
                             <button
                               type="button"
-                              onClick={() => deleteExpense(exp.id)}
+                              onClick={() => setPendingDeleteExpense(exp)}
                               className="text-[#86868b] hover:text-rose-600 p-1 transition-colors"
                               aria-label={t(locale, 'remove')}
                             >
@@ -5475,6 +5535,237 @@ export function FinanceView({
       <QuickTaskModal
         target={quickTaskTarget}
         onClose={() => setQuickTaskTarget(null)}
+      />
+
+      <InvoiceDetailDrawer
+        invoice={selectedInvoice}
+        canWrite={canPay}
+        onClose={() => setSelectedInvoiceId(null)}
+        onPrint={(inv) => setPrintTarget({ invoice: inv })}
+        onRecordPayment={(inv) => {
+          setSelectedInvoiceId(null);
+          openPaymentModal(inv);
+        }}
+        onMarkPaid={async (invId) => {
+          const inv = state.invoices.find((i) => i.id === invId);
+          if (!inv) return;
+          const rem = Math.max(
+            0,
+            Number((inv.totalUsd - (inv.creditedUsd ?? 0) - inv.paidUsd).toFixed(2)),
+          );
+          if (rem <= 0) return;
+          await recordPartialPayment(inv.id, {
+            amountUsd: rem,
+            method: 'bank_transfer',
+            reference: 'FULL',
+          });
+        }}
+        onOpenParty={
+          onOpenParty
+            ? (partyId) => {
+                setSelectedInvoiceId(null);
+                onOpenParty(partyId);
+              }
+            : undefined
+        }
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteExpense)}
+        locale={locale}
+        title={locale === 'fa' ? 'حذف سند هزینه؟' : 'Delete expense record?'}
+        description={
+          pendingDeleteExpense
+            ? locale === 'fa'
+              ? `آیا از حذف هزینه «${pendingDeleteExpense.number} · ${pendingDeleteExpense.vendorName}» مطمئن هستید؟`
+              : `Are you sure you want to delete expense "${pendingDeleteExpense.number} · ${pendingDeleteExpense.vendorName}"?`
+            : undefined
+        }
+        onCancel={() => setPendingDeleteExpense(null)}
+        onConfirm={async () => {
+          if (!pendingDeleteExpense) return;
+          await deleteExpense(pendingDeleteExpense.id);
+          setPendingDeleteExpense(null);
+        }}
+      />
+
+      <PrintableReportModal
+        open={financeReportOpen === 'expenses'}
+        onClose={() => setFinanceReportOpen(null)}
+        title={locale === 'fa' ? 'گزارش هزینه‌های عملیاتی' : 'Operating Expenses Report'}
+        subtitle={
+          locale === 'fa'
+            ? 'لیست هزینه‌های ثبت‌شده به تفکیک تأمین‌کننده و سرفصل حسابداری'
+            : 'Recorded business expenses grouped by vendor and ledger account'
+        }
+        filenameBase="brandyar-expenses-report"
+        workspaceName={pickText(state.config.name, locale)}
+        locale={locale}
+        calendar={calendar}
+        metrics={[
+          {
+            label: locale === 'fa' ? 'تعداد اسناد' : 'Total Records',
+            value: formatNumber(state.expenses.length, locale),
+          },
+          {
+            label: locale === 'fa' ? 'جمع هزینه‌های تاییدشده' : 'Approved Total',
+            value: formatMoney(
+              state.expenses
+                .filter((e) => e.status === 'approved')
+                .reduce((s, e) => s + e.amountUsd, 0),
+              currency,
+              locale,
+            ),
+            tone: 'emerald',
+          },
+          {
+            label: locale === 'fa' ? 'در انتظار تایید' : 'Pending Approval',
+            value: formatMoney(
+              state.expenses
+                .filter((e) => e.status === 'pending')
+                .reduce((s, e) => s + e.amountUsd, 0),
+              currency,
+              locale,
+            ),
+            tone: 'amber',
+          },
+          {
+            label: locale === 'fa' ? 'جمع کل هزینه‌ها' : 'Grand Total',
+            value: formatMoney(
+              state.expenses.reduce((s, e) => s + e.amountUsd, 0),
+              currency,
+              locale,
+            ),
+          },
+        ]}
+        columns={
+          locale === 'fa'
+            ? [
+                { header: 'شماره', mono: true },
+                { header: 'تاریخ' },
+                { header: 'فروشنده / شرح' },
+                { header: 'سرفصل حساب' },
+                { header: 'وضعیت' },
+                { header: 'مبلغ', align: 'end' },
+              ]
+            : [
+                { header: 'Ref #', mono: true },
+                { header: 'Date' },
+                { header: 'Vendor / Description' },
+                { header: 'Account' },
+                { header: 'Status' },
+                { header: 'Amount', align: 'end' },
+              ]
+        }
+        rows={state.expenses.map((exp) => {
+          const acc = state.accounts.find((a) => a.code === exp.accountCode);
+          return [
+            exp.number,
+            formatDate(exp.expenseDate, calendar, locale),
+            `${exp.vendorName} — ${exp.description}`,
+            `${exp.accountCode}${acc ? ` · ${pickText(acc.name, locale)}` : ''}`,
+            tExpenseStatus(locale, exp.status),
+            formatMoney(exp.amountUsd, currency, locale),
+          ];
+        })}
+      />
+
+      <PrintableReportModal
+        open={financeReportOpen === 'invoices'}
+        onClose={() => setFinanceReportOpen(null)}
+        title={locale === 'fa' ? 'گزارش فاکتورها و وصولی‌ها' : 'Invoices & Receivables Report'}
+        subtitle={
+          locale === 'fa'
+            ? 'خلاصه وضعیت فاکتورهای فروش، دریافتی‌ها و مانده مطالبات'
+            : 'Summary of sales invoices, collected amounts, and open balances'
+        }
+        filenameBase="brandyar-invoices-report"
+        workspaceName={pickText(state.config.name, locale)}
+        locale={locale}
+        calendar={calendar}
+        metrics={[
+          {
+            label: locale === 'fa' ? 'تعداد فاکتورها' : 'Total Invoices',
+            value: formatNumber(state.invoices.length, locale),
+          },
+          {
+            label: locale === 'fa' ? 'جمع فروش فاکتور‌شده' : 'Total Invoiced',
+            value: formatMoney(
+              state.invoices.reduce((s, i) => s + i.totalUsd, 0),
+              currency,
+              locale,
+            ),
+          },
+          {
+            label: locale === 'fa' ? 'وصول‌شده' : 'Collected',
+            value: formatMoney(
+              state.invoices.reduce((s, i) => s + i.paidUsd, 0),
+              currency,
+              locale,
+            ),
+            tone: 'emerald',
+          },
+          {
+            label: locale === 'fa' ? 'مانده مطالبات' : 'Open Receivables',
+            value: formatMoney(
+              state.invoices.reduce(
+                (s, i) => s + Math.max(0, i.totalUsd - (i.creditedUsd ?? 0) - i.paidUsd),
+                0,
+              ),
+              currency,
+              locale,
+            ),
+            tone: 'rose',
+          },
+        ]}
+        columns={
+          locale === 'fa'
+            ? [
+                { header: 'شماره فاکتور', mono: true },
+                { header: 'مشتری' },
+                { header: 'تاریخ صدور' },
+                { header: 'وضعیت' },
+                { header: 'مبلغ کل', align: 'end' },
+                { header: 'مانده', align: 'end' },
+              ]
+            : [
+                { header: 'Invoice #', mono: true },
+                { header: 'Customer' },
+                { header: 'Issued' },
+                { header: 'Status' },
+                { header: 'Total', align: 'end' },
+                { header: 'Balance', align: 'end' },
+              ]
+        }
+        rows={state.invoices.map((inv) => {
+          const p = state.parties.find((x) => x.id === inv.partyId);
+          const rem = Math.max(
+            0,
+            Number((inv.totalUsd - (inv.creditedUsd ?? 0) - inv.paidUsd).toFixed(2)),
+          );
+          return [
+            inv.number,
+            p ? pickText(p.name, locale) : '—',
+            formatDate(inv.issuedAt, calendar, locale),
+            inv.status === 'paid'
+              ? locale === 'fa'
+                ? 'تسویه‌شده'
+                : 'Paid'
+              : inv.status === 'partial'
+                ? locale === 'fa'
+                  ? 'جزئی'
+                  : 'Partial'
+                : inv.status === 'credited'
+                  ? locale === 'fa'
+                    ? 'بستانکار'
+                    : 'Credited'
+                  : locale === 'fa'
+                    ? 'باز'
+                    : 'Unpaid',
+            formatMoney(inv.totalUsd, currency, locale),
+            formatMoney(rem, currency, locale),
+          ];
+        })}
       />
     </div>
   );

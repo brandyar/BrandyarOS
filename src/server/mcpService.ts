@@ -9,9 +9,9 @@ import {
   journalEntries,
   parties,
   projects,
-  projectTasks,
   workspaceModules,
   workspaces,
+  workspaceTasks,
 } from '../db/schema.ts';
 import { getCountryProfile } from '../lib/countries.ts';
 import { searchWorkspaceGlobal } from './accountAndSearchService.ts';
@@ -610,18 +610,21 @@ async function executeMcpTool(
       };
     }
 
-    const conditions = [eq(projectTasks.workspaceId, ctx.workspaceId)];
+    const conditions = [
+      eq(workspaceTasks.workspaceId, ctx.workspaceId),
+      eq(workspaceTasks.entityType, 'project'),
+    ];
     if (parsed.data.projectId) {
-      conditions.push(eq(projectTasks.projectId, parsed.data.projectId));
+      conditions.push(eq(workspaceTasks.entityId, parsed.data.projectId));
     }
     if (parsed.data.status) {
-      conditions.push(eq(projectTasks.status, parsed.data.status));
+      conditions.push(eq(workspaceTasks.status, parsed.data.status));
     }
 
     const [taskRows, prjRows] = await Promise.all([
       db
         .select()
-        .from(projectTasks)
+        .from(workspaceTasks)
         .where(and(...conditions))
         .limit(parsed.data.limit),
       db
@@ -637,17 +640,17 @@ async function executeMcpTool(
 
     const prjMap = new Map(prjRows.map((p) => [p.id, p]));
     const tasks = taskRows.map((tk) => {
-      const prj = prjMap.get(tk.projectId);
+      const prj = tk.entityId ? prjMap.get(tk.entityId) : undefined;
       return {
         id: tk.id,
-        projectId: tk.projectId,
+        projectId: tk.entityId,
         projectCode: prj?.code ?? null,
-        title: { fa: tk.titleFa, en: tk.titleEn },
-        assignee: { fa: tk.assigneeFa, en: tk.assigneeEn },
+        title: { fa: tk.title, en: tk.title },
+        assignee: { fa: tk.assigneeName ?? '', en: tk.assigneeName ?? '' },
         status: tk.status,
         priority: tk.priority,
         estimatedMinutes: tk.estimatedMinutes,
-        dueDate: tk.dueDate.toISOString(),
+        dueDate: (tk.dueAt ?? tk.createdAt).toISOString(),
       };
     });
 

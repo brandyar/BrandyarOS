@@ -370,6 +370,8 @@ interface CreateTaskInput {
 }
 
 interface UpdateTaskPatch {
+  titleFa?: string;
+  titleEn?: string;
   status?: TaskStatus;
   priority?: TaskPriority;
   estimatedMinutes?: number;
@@ -756,10 +758,21 @@ interface WorkspaceContextValue {
   ) => Promise<boolean>;
   restockItem: (itemId: string, amount?: number) => void;
   createProject: (input: CreateProjectInput) => Promise<boolean>;
+  updateProject: (
+    projectId: string,
+    patch: {
+      titleFa?: string;
+      titleEn?: string;
+      partyId?: string | null;
+      status?: 'planning' | 'active' | 'completed';
+      hourlyRateUsd?: number;
+      description?: string;
+    },
+  ) => Promise<boolean>;
   createTask: (projectId: string, input: CreateTaskInput) => Promise<boolean>;
   updateTaskStatus: (projectId: string, taskId: string, status: TaskStatus) => void;
-  updateTask: (projectId: string, taskId: string, patch: UpdateTaskPatch) => void;
-  deleteTask: (projectId: string, taskId: string) => void;
+  updateTask: (projectId: string, taskId: string, patch: UpdateTaskPatch) => Promise<boolean>;
+  deleteTask: (projectId: string, taskId: string) => Promise<boolean>;
   createSubtask: (projectId: string, taskId: string, title: string) => Promise<boolean>;
   toggleSubtask: (subtaskId: string, completed: boolean) => void;
   deleteSubtask: (subtaskId: string) => void;
@@ -793,10 +806,12 @@ interface WorkspaceContextValue {
     title: string;
     description?: string;
     taskType?: WorkspaceTaskType;
+    status?: TaskStatus;
     priority?: TaskPriority;
     entityType?: WorkspaceTaskEntityType;
     entityId?: string | null;
     assigneeUserId?: string | null;
+    estimatedMinutes?: number;
     dueAt?: string | null;
   }) => Promise<boolean>;
   updateWorkspaceTask: (
@@ -807,7 +822,10 @@ interface WorkspaceContextValue {
       taskType?: WorkspaceTaskType;
       status?: TaskStatus;
       priority?: TaskPriority;
+      entityType?: WorkspaceTaskEntityType;
+      entityId?: string | null;
       assigneeUserId?: string | null;
+      estimatedMinutes?: number;
       dueAt?: string | null;
       outcomeNote?: string | null;
     },
@@ -822,6 +840,14 @@ interface WorkspaceContextValue {
     },
   ) => Promise<boolean>;
   deleteWorkspaceTask: (taskId: string) => Promise<boolean>;
+  createTaskSubtask: (taskId: string, title: string) => Promise<boolean>;
+  toggleTaskSubtask: (subtaskId: string, completed: boolean) => Promise<boolean>;
+  deleteTaskSubtask: (subtaskId: string) => Promise<boolean>;
+  createWorkspaceTaskComment: (taskId: string, content: string) => Promise<boolean>;
+  deleteWorkspaceTaskComment: (
+    taskId: string,
+    commentId: string,
+  ) => Promise<boolean>;
   updateQuoteStatus: (
     quoteId: string,
     status: Exclude<QuoteStatus, 'converted'>,
@@ -1130,6 +1156,12 @@ interface WorkspaceContextValue {
   updateCampaign: (
     campaignId: string,
     patch: {
+      nameFa?: string;
+      nameEn?: string;
+      channelFa?: string;
+      channelEn?: string;
+      audienceFa?: string;
+      audienceEn?: string;
       status?: 'active' | 'scheduled' | 'completed';
       sentCount?: number;
       conversionRate?: number;
@@ -1144,6 +1176,16 @@ interface WorkspaceContextValue {
     campaignId?: string;
     slug?: string;
   }) => Promise<boolean>;
+  updateLeadForm: (
+    formId: string,
+    patch: {
+      titleFa?: string;
+      titleEn?: string;
+      description?: string;
+      defaultSource?: PartySource;
+      campaignId?: string | null;
+    },
+  ) => Promise<boolean>;
   toggleLeadForm: (formId: string) => Promise<boolean>;
   deleteLeadForm: (formId: string) => Promise<boolean>;
   createCustomAutomation: (input: {
@@ -1158,6 +1200,21 @@ interface WorkspaceContextValue {
     actionLabelEn?: string;
     actionConfig: Record<string, unknown>;
   }) => Promise<boolean>;
+  updateCustomAutomation: (
+    ruleId: string,
+    patch: {
+      nameFa?: string;
+      nameEn?: string;
+      triggerEvent?: 'order.confirmed' | 'deal.won' | 'invoice.paid' | 'stock.low' | 'lead.captured';
+      actionType?: Exclude<AutomationActionType, 'builtin'>;
+      targetModule?: ModuleId;
+      conditionLabelFa?: string;
+      conditionLabelEn?: string;
+      actionLabelFa?: string;
+      actionLabelEn?: string;
+      actionConfig?: Record<string, unknown>;
+    },
+  ) => Promise<boolean>;
   deleteAutomation: (ruleId: string) => Promise<boolean>;
   testRunAutomation: (ruleId: string) => Promise<boolean>;
   issueMemberResetLink: (membershipId: string) => Promise<PasswordResetLinkResult>;
@@ -2500,6 +2557,24 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     return runMutation('/api/workspace/projects', 'POST', input);
   };
 
+  const updateProject = (
+    projectId: string,
+    patch: {
+      titleFa?: string;
+      titleEn?: string;
+      partyId?: string | null;
+      status?: 'planning' | 'active' | 'completed';
+      hourlyRateUsd?: number;
+      description?: string;
+    },
+  ) => {
+    return runMutation(
+      `/api/workspace/projects/${encodeURIComponent(projectId)}`,
+      'PATCH',
+      patch,
+    );
+  };
+
   const createTask = (projectId: string, input: CreateTaskInput) => {
     return runMutation(`/api/workspace/projects/${projectId}/tasks`, 'POST', input);
   };
@@ -2521,7 +2596,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     taskId: string,
     patch: UpdateTaskPatch,
   ) => {
-    void runMutation(
+    return runMutation(
       `/api/workspace/projects/${projectId}/tasks/${taskId}`,
       'PATCH',
       patch,
@@ -2529,7 +2604,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteTask = (projectId: string, taskId: string) => {
-    void runMutation(
+    return runMutation(
       `/api/workspace/projects/${projectId}/tasks/${taskId}`,
       'DELETE',
     );
@@ -2624,10 +2699,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     title: string;
     description?: string;
     taskType?: WorkspaceTaskType;
+    status?: TaskStatus;
     priority?: TaskPriority;
     entityType?: WorkspaceTaskEntityType;
     entityId?: string | null;
     assigneeUserId?: string | null;
+    estimatedMinutes?: number;
     dueAt?: string | null;
   }) => {
     return runMutation('/api/workspace/tasks', 'POST', input);
@@ -2641,7 +2718,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       taskType?: WorkspaceTaskType;
       status?: TaskStatus;
       priority?: TaskPriority;
+      entityType?: WorkspaceTaskEntityType;
+      entityId?: string | null;
       assigneeUserId?: string | null;
+      estimatedMinutes?: number;
       dueAt?: string | null;
       outcomeNote?: string | null;
     },
@@ -2663,6 +2743,33 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const deleteWorkspaceTask = (taskId: string) => {
     return runMutation(`/api/workspace/tasks/${taskId}`, 'DELETE');
+  };
+
+  const createTaskSubtask = (taskId: string, title: string) => {
+    return runMutation(`/api/workspace/tasks/${taskId}/subtasks`, 'POST', { title });
+  };
+
+  const toggleTaskSubtask = (subtaskId: string, completed: boolean) => {
+    return runMutation(`/api/workspace/tasks/subtasks/${subtaskId}`, 'PATCH', {
+      completed,
+    });
+  };
+
+  const deleteTaskSubtask = (subtaskId: string) => {
+    return runMutation(`/api/workspace/tasks/subtasks/${subtaskId}`, 'DELETE');
+  };
+
+  const createWorkspaceTaskComment = (taskId: string, content: string) => {
+    return runMutation(`/api/workspace/tasks/${taskId}/comments`, 'POST', {
+      content,
+    });
+  };
+
+  const deleteWorkspaceTaskComment = (taskId: string, commentId: string) => {
+    return runMutation(
+      `/api/workspace/tasks/${taskId}/comments/${commentId}`,
+      'DELETE',
+    );
   };
 
   const updateQuoteStatus = (
@@ -3370,6 +3477,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const updateCampaign = (
     campaignId: string,
     patch: {
+      nameFa?: string;
+      nameEn?: string;
+      channelFa?: string;
+      channelEn?: string;
+      audienceFa?: string;
+      audienceEn?: string;
       status?: 'active' | 'scheduled' | 'completed';
       sentCount?: number;
       conversionRate?: number;
@@ -3400,6 +3513,23 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     return runMutation('/api/workspace/marketing/lead-forms', 'POST', input);
   };
 
+  const updateLeadForm = (
+    formId: string,
+    patch: {
+      titleFa?: string;
+      titleEn?: string;
+      description?: string;
+      defaultSource?: PartySource;
+      campaignId?: string | null;
+    },
+  ) => {
+    return runMutation(
+      `/api/workspace/marketing/lead-forms/${encodeURIComponent(formId)}`,
+      'PATCH',
+      patch,
+    );
+  };
+
   const toggleLeadForm = (formId: string) => {
     return runMutation(
       `/api/workspace/marketing/lead-forms/${encodeURIComponent(formId)}/toggle`,
@@ -3427,6 +3557,28 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     actionConfig: Record<string, unknown>;
   }) => {
     return runMutation('/api/workspace/automations', 'POST', input);
+  };
+
+  const updateCustomAutomation = (
+    ruleId: string,
+    patch: {
+      nameFa?: string;
+      nameEn?: string;
+      triggerEvent?: 'order.confirmed' | 'deal.won' | 'invoice.paid' | 'stock.low' | 'lead.captured';
+      actionType?: Exclude<AutomationActionType, 'builtin'>;
+      targetModule?: ModuleId;
+      conditionLabelFa?: string;
+      conditionLabelEn?: string;
+      actionLabelFa?: string;
+      actionLabelEn?: string;
+      actionConfig?: Record<string, unknown>;
+    },
+  ) => {
+    return runMutation(
+      `/api/workspace/automations/${encodeURIComponent(ruleId)}`,
+      'PATCH',
+      patch,
+    );
   };
 
   const deleteAutomation = (ruleId: string) => {
@@ -3661,6 +3813,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         recordVendorBillPayment,
         restockItem,
         createProject,
+        updateProject,
         createTask,
         updateTaskStatus,
         updateTask,
@@ -3693,6 +3846,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         runDueRecurringInvoices,
         toggleAutomation,
         createCustomAutomation,
+        updateCustomAutomation,
         deleteAutomation,
         testRunAutomation,
         resetDemoData,
@@ -3742,6 +3896,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         updateCampaign,
         deleteCampaign,
         createLeadForm,
+        updateLeadForm,
         toggleLeadForm,
         deleteLeadForm,
         issueMemberResetLink,
@@ -3758,6 +3913,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         updateWorkspaceTask,
         completeWorkspaceTask,
         deleteWorkspaceTask,
+        createTaskSubtask,
+        toggleTaskSubtask,
+        deleteTaskSubtask,
+        createWorkspaceTaskComment,
+        deleteWorkspaceTaskComment,
       }}
     >
       {children}

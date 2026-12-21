@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Clock,
   FolderKanban,
+  GripVertical,
   Mail,
   Pencil,
   Phone,
@@ -44,6 +45,7 @@ import type {
   NavSection,
   Party,
   Project,
+  ProjectTask,
   SalesOrder,
   TaskPriority,
   TaskStatus,
@@ -51,9 +53,11 @@ import type {
   WorkspaceTaskEntityType,
   WorkspaceTaskType,
 } from '../../types/os';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { DatePicker } from '../ui/DatePicker';
 import { LocalSearchableSelect } from '../ui/LocalSearchableSelect';
 import { SearchableSelect } from '../ui/SearchableSelect';
+import { TaskDetailDrawer } from './TaskDetailDrawer';
 
 interface TasksViewProps {
   activeTab?: TasksTab;
@@ -63,11 +67,12 @@ interface TasksViewProps {
   onOpenParty?: (partyId: string) => void;
   newTaskModalOpen?: boolean;
   onCloseNewTaskModal?: () => void;
+  initialEntityId?: string | null;
+  onClearInitialEntity?: () => void;
 }
 
 interface UnifiedTaskItem {
   id: string;
-  source: 'workspace' | 'project';
   title: string;
   description?: string;
   taskType: WorkspaceTaskType;
@@ -76,13 +81,13 @@ interface UnifiedTaskItem {
   entityType: WorkspaceTaskEntityType;
   entityId?: string;
   entityLabel?: string;
-  projectId?: string;
   assigneeUserId?: string;
   assigneeName?: string;
+  estimatedMinutes?: number;
   dueAt?: string;
   dueIsoDate?: string;
   outcomeNote?: string;
-  raw?: WorkspaceTask;
+  raw: WorkspaceTask;
 }
 
 type TimeBucket = 'open' | 'overdue' | 'today' | 'upcoming' | 'done';
@@ -126,6 +131,8 @@ export function TasksView({
   onOpenParty,
   newTaskModalOpen = false,
   onCloseNewTaskModal,
+  initialEntityId,
+  onClearInitialEntity,
 }: TasksViewProps) {
   const {
     state,
@@ -135,20 +142,20 @@ export function TasksView({
     updateWorkspaceTask,
     completeWorkspaceTask,
     deleteWorkspaceTask,
-    updateTaskStatus,
   } = useWorkspace();
 
   const { locale, calendar: workspaceCalendar } = state.config;
   const isFa = locale === 'fa';
   const tab: TasksTab = activeTab ?? 'list';
 
+  const canWriteProjects = hasPermission('projects:write');
   const canWriteTasks =
     user?.role === 'owner' ||
     user?.role === 'admin' ||
     user?.role === 'manager' ||
     user?.role === 'member' ||
     hasPermission('crm:write') ||
-    hasPermission('projects:write') ||
+    canWriteProjects ||
     hasPermission('sales:write');
 
   const teamOwners = state.teamOwners ?? [];
@@ -258,14 +265,28 @@ export function TasksView({
   const [editingTask, setEditingTask] = useState<WorkspaceTask | null>(null);
   const modalOpen = newTaskModalOpen || localModalOpen;
 
+  // Task Detail Slide-Over Drawer & Kanban Drag-and-Drop
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!initialEntityId) return;
+    setSelectedTaskId(initialEntityId);
+    onClearInitialEntity?.();
+  }, [initialEntityId]);
+  const [pendingDeleteItem, setPendingDeleteItem] = useState<UnifiedTaskItem | null>(null);
+  const [deletingTask, setDeletingTask] = useState(false);
+  const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
+  const [dragOverStatus, setDragOverStatus] = useState<TaskStatus | null>(null);
+
   const [formTitle, setFormTitle] = useState('');
   const [formDesc, setFormDesc] = useState('');
-  const [formType, setFormType] = useState<WorkspaceTaskType>('followup');
+  const [formType, setFormType] = useState<WorkspaceTaskType>('todo');
   const [formPriority, setFormPriority] = useState<TaskPriority>('medium');
   const [formEntityType, setFormEntityType] =
     useState<WorkspaceTaskEntityType>('general');
   const [formEntityId, setFormEntityId] = useState('');
   const [formAssigneeId, setFormAssigneeId] = useState('');
+  const [formEstimatedHours, setFormEstimatedHours] = useState('2');
   const [formDueDate, setFormDueDate] = useState(todayIso);
   const [formBusy, setFormBusy] = useState(false);
 
@@ -294,6 +315,7 @@ export function TasksView({
     setFormEntityType(preset?.entityType ?? 'general');
     setFormEntityId(preset?.entityId ?? '');
     setFormAssigneeId(user?.id ?? '');
+    setFormEstimatedHours('2');
     setFormDueDate(preset?.dueDate ?? todayIso);
     setLocalModalOpen(true);
   };
@@ -307,8 +329,15 @@ export function TasksView({
     setFormEntityType(task.entityType);
     setFormEntityId(task.entityId ?? '');
     setFormAssigneeId(task.assigneeUserId ?? '');
+    setFormEstimatedHours(
+      String(Math.max(0.25, Number(((task.estimatedMinutes ?? 120) / 60).toFixed(2)))),
+    );
     setFormDueDate(extractIsoDate(task.dueAt) ?? '');
     setLocalModalOpen(true);
+  };
+
+  const openEditUnifiedItem = (item: UnifiedTaskItem) => {
+    openEditModal(item.raw);
   };
 
   const closeTaskModal = () => {
@@ -361,7 +390,7 @@ export function TasksView({
     [state.orders],
   );
 
-  // Build unified list combining central workspaceTasks + project_tasks
+  // Build unified list directly from the single workspaceTasks source of truth
   const unifiedTasks = useMemo<UnifiedTaskItem[]>(() => {
     const items: UnifiedTaskItem[] = [];
 
@@ -376,7 +405,7 @@ export function TasksView({
           entityLabel = d ? pickText(d.title, locale) : undefined;
         } else if (wt.entityType === 'project' && wt.entityId) {
           const pr = projectById.get(wt.entityId);
-          entityLabel = pr ? pickText(pr.title, locale) : undefined;
+          entityLabel = pr ? `${pr.code} · ${pickText(pr.title, locale)}` : undefined;
         } else if (wt.entityType === 'invoice' && wt.entityId) {
           const inv = invoiceById.get(wt.entityId);
           entityLabel = inv?.number;
@@ -388,7 +417,6 @@ export function TasksView({
 
       items.push({
         id: wt.id,
-        source: 'workspace',
         title: wt.title,
         description: wt.description,
         taskType: wt.taskType,
@@ -399,31 +427,12 @@ export function TasksView({
         entityLabel,
         assigneeUserId: wt.assigneeUserId,
         assigneeName: wt.assigneeName,
+        estimatedMinutes: wt.estimatedMinutes,
         dueAt: wt.dueAt,
         dueIsoDate: extractIsoDate(wt.dueAt),
         outcomeNote: wt.outcomeNote,
         raw: wt,
       });
-    }
-
-    for (const proj of state.projects) {
-      for (const pt of proj.tasks) {
-        items.push({
-          id: `prj_${pt.id}`,
-          source: 'project',
-          title: pickText(pt.title, locale),
-          taskType: 'todo',
-          status: pt.status,
-          priority: pt.priority ?? 'medium',
-          entityType: 'project',
-          entityId: proj.id,
-          entityLabel: `${proj.code} · ${pickText(proj.title, locale)}`,
-          projectId: proj.id,
-          assigneeName: pickText(pt.assignee, locale),
-          dueAt: pt.dueDate,
-          dueIsoDate: extractIsoDate(pt.dueDate),
-        });
-      }
     }
 
     return items.sort((a, b) => {
@@ -435,7 +444,6 @@ export function TasksView({
     });
   }, [
     state.workspaceTasks,
-    state.projects,
     partyById,
     dealById,
     projectById,
@@ -444,14 +452,21 @@ export function TasksView({
     locale,
   ]);
 
+  const selectedTask = useMemo(
+    () =>
+      selectedTaskId
+        ? unifiedTasks.find((item) => item.id === selectedTaskId) ?? null
+        : null,
+    [selectedTaskId, unifiedTasks],
+  );
+
   const delegatedStats = useMemo(() => {
     if (!user) return { total: 0, open: 0 };
     let total = 0;
     let open = 0;
     for (const item of unifiedTasks) {
       if (
-        item.source === 'workspace' &&
-        item.raw?.createdByUserId === user.id &&
+        item.raw.createdByUserId === user.id &&
         item.assigneeUserId &&
         item.assigneeUserId !== user.id
       ) {
@@ -463,7 +478,7 @@ export function TasksView({
   }, [unifiedTasks, user]);
 
   const canDeleteItem = (item: UnifiedTaskItem): boolean => {
-    if (item.source !== 'workspace' || !item.raw || !canWriteTasks || !user) {
+    if (!canWriteTasks || !user) {
       return false;
     }
     if (user.role === 'owner' || user.role === 'admin') return true;
@@ -493,21 +508,13 @@ export function TasksView({
     const q = searchQuery.trim().toLowerCase();
     return unifiedTasks.filter((item) => {
       if (scopeFilter === 'mine' && user) {
-        if (item.source === 'workspace') {
-          const assignedToMe = item.assigneeUserId === user.id;
-          const unassignedMine =
-            !item.assigneeUserId && item.raw?.createdByUserId === user.id;
-          if (!assignedToMe && !unassignedMine) return false;
-        } else {
-          const matchesName =
-            item.assigneeName &&
-            item.assigneeName.toLowerCase().includes(user.fullName.toLowerCase());
-          if (!matchesName) return false;
-        }
+        const assignedToMe = item.assigneeUserId === user.id;
+        const unassignedMine =
+          !item.assigneeUserId && item.raw.createdByUserId === user.id;
+        if (!assignedToMe && !unassignedMine) return false;
       } else if (scopeFilter === 'delegated' && user) {
         if (
-          item.source !== 'workspace' ||
-          item.raw?.createdByUserId !== user.id ||
+          item.raw.createdByUserId !== user.id ||
           !item.assigneeUserId ||
           item.assigneeUserId === user.id
         ) {
@@ -681,6 +688,11 @@ export function TasksView({
     e.preventDefault();
     if (!formTitle.trim() || !canWriteTasks) return;
     setFormBusy(true);
+    const estHours = Number(formEstimatedHours);
+    const estimatedMinutes =
+      Number.isFinite(estHours) && estHours > 0
+        ? Math.max(15, Math.round(estHours * 60))
+        : 120;
     let ok = false;
     if (editingTask) {
       ok = await updateWorkspaceTask(editingTask.id, {
@@ -688,7 +700,11 @@ export function TasksView({
         description: formDesc.trim() || null,
         taskType: formType,
         priority: formPriority,
+        entityType: formEntityType,
+        entityId:
+          formEntityType !== 'general' && formEntityId ? formEntityId : null,
         assigneeUserId: canAssignOthers ? formAssigneeId || null : undefined,
+        estimatedMinutes,
         dueAt: formDueDate || null,
       });
     } else {
@@ -701,6 +717,7 @@ export function TasksView({
         entityId:
           formEntityType !== 'general' && formEntityId ? formEntityId : null,
         assigneeUserId: canAssignOthers ? formAssigneeId || null : undefined,
+        estimatedMinutes,
         dueAt: formDueDate || null,
       });
     }
@@ -723,15 +740,34 @@ export function TasksView({
     if (ok) setCompletingTask(null);
   };
 
+  const handleMoveTaskStatus = async (
+    item: UnifiedTaskItem | WorkspaceTask,
+    nextStatus: TaskStatus,
+  ) => {
+    if (item.status === nextStatus || !canWriteTasks) return;
+    if (nextStatus === 'done') {
+      await completeWorkspaceTask(item.id, {});
+    } else {
+      await updateWorkspaceTask(item.id, { status: nextStatus });
+    }
+  };
+
+  const handleUpdateTaskPriority = async (
+    item: UnifiedTaskItem | WorkspaceTask,
+    priority: TaskPriority,
+  ) => {
+    if (item.priority === priority || !canWriteTasks) return;
+    await updateWorkspaceTask(item.id, { priority });
+  };
+
+  const handleDeleteTaskItem = async (item: UnifiedTaskItem) => {
+    if (!canDeleteItem(item)) return;
+    await deleteWorkspaceTask(item.id);
+    if (selectedTaskId === item.id) setSelectedTaskId(null);
+  };
+
   const handleToggleItemDone = async (item: UnifiedTaskItem) => {
     if (!canWriteTasks) return;
-    if (item.source === 'project' && item.projectId) {
-      const rawId = item.id.replace(/^prj_/, '');
-      const nextStatus: TaskStatus = item.status === 'done' ? 'todo' : 'done';
-      updateTaskStatus(item.projectId, rawId, nextStatus);
-      return;
-    }
-    if (!item.raw) return;
     if (item.status === 'done') {
       await updateWorkspaceTask(item.id, { status: 'todo' });
     } else if (
@@ -1221,16 +1257,25 @@ export function TasksView({
                     item.status !== 'done' && item.dueIsoDate === todayIso,
                   );
 
+                  const canEditRow = canWriteTasks;
                   return (
                     <div
                       key={item.id}
-                      className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#fbfbfd] transition-colors"
+                      onClick={() => setSelectedTaskId(item.id)}
+                      className={`px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer transition-colors ${
+                        selectedTaskId === item.id
+                          ? 'bg-[#0071e3]/[0.05]'
+                          : 'hover:bg-[#fbfbfd]'
+                      }`}
                     >
                       <div className="flex items-start gap-3 min-w-0">
                         <button
                           type="button"
-                          disabled={!canWriteTasks}
-                          onClick={() => void handleToggleItemDone(item)}
+                          disabled={!canEditRow}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleToggleItemDone(item);
+                          }}
                           title={
                             item.status === 'done'
                               ? isFa
@@ -1270,7 +1315,7 @@ export function TasksView({
                               <TypeIcon className="w-3 h-3" />
                               {meta.label}
                             </span>
-                            {item.source === 'project' && (
+                            {item.entityType === 'project' && (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded-full bg-purple-50 text-purple-700 border border-purple-200/70">
                                 <FolderKanban className="w-3 h-3" />
                                 {isFa ? 'پروژه' : 'Project'}
@@ -1290,7 +1335,10 @@ export function TasksView({
                             {item.entityLabel && (
                               <button
                                 type="button"
-                                onClick={() => handleJumpEntity(item)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleJumpEntity(item);
+                                }}
                                 className="inline-flex items-center gap-1 text-[#0066cc] hover:underline font-medium"
                               >
                                 <Users className="w-3 h-3" />
@@ -1326,18 +1374,16 @@ export function TasksView({
                             )}
                             {item.assigneeName && (
                               <span className="text-[#86868b]">
-                                {item.source === 'workspace' &&
-                                user &&
-                                item.raw?.createdByUserId === user.id &&
+                                {user &&
+                                item.raw.createdByUserId === user.id &&
                                 item.assigneeUserId &&
                                 item.assigneeUserId !== user.id
                                   ? `${isFa ? 'سپرده‌شده به' : 'Assigned to'}: ${item.assigneeName}`
                                   : item.assigneeName}
                               </span>
                             )}
-                            {item.source === 'workspace' &&
-                              user &&
-                              item.raw?.createdByUserId &&
+                            {user &&
+                              item.raw.createdByUserId &&
                               item.raw.createdByUserId !== user.id &&
                               item.assigneeUserId === user.id &&
                               teamOwnerById.get(item.raw.createdByUserId) && (
@@ -1351,44 +1397,42 @@ export function TasksView({
                       </div>
 
                       {/* Row actions */}
-                      <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
-                        {item.source === 'workspace' &&
-                          item.raw &&
-                          item.status !== 'done' &&
-                          canWriteTasks && (
+                      <div
+                        className="flex items-center gap-1.5 shrink-0 self-end sm:self-center"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {item.status !== 'done' && canWriteTasks && (
+                          <button
+                            type="button"
+                            onClick={() => openCompleteModal(item.raw)}
+                            className="px-3 py-1.5 text-[11.5px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 rounded-full inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                          >
+                            <Repeat className="w-3 h-3" />
+                            {isFa ? 'تکمیل و پیگیری بعدی' : 'Complete & Next'}
+                          </button>
+                        )}
+                        {canEditRow && (
+                          <>
                             <button
                               type="button"
-                              onClick={() => openCompleteModal(item.raw!)}
-                              className="px-3 py-1.5 text-[11.5px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 rounded-full inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                              onClick={() => openEditUnifiedItem(item)}
+                              className="p-1.5 rounded-full text-[#86868b] hover:text-[#1d1d1f] hover:bg-[#f5f5f7] transition-colors"
+                              title={isFa ? 'ویرایش' : 'Edit'}
                             >
-                              <Repeat className="w-3 h-3" />
-                              {isFa ? 'تکمیل و پیگیری بعدی' : 'Complete & Next'}
+                              <Pencil className="w-3.5 h-3.5" />
                             </button>
-                          )}
-                        {item.source === 'workspace' &&
-                          item.raw &&
-                          canWriteTasks && (
-                            <>
+                            {canDeleteItem(item) && (
                               <button
                                 type="button"
-                                onClick={() => openEditModal(item.raw!)}
-                                className="p-1.5 rounded-full text-[#86868b] hover:text-[#1d1d1f] hover:bg-[#f5f5f7] transition-colors"
-                                title={isFa ? 'ویرایش' : 'Edit'}
+                                onClick={() => setPendingDeleteItem(item)}
+                                className="p-1.5 rounded-full text-[#86868b] hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                title={isFa ? 'حذف' : 'Delete'}
                               >
-                                <Pencil className="w-3.5 h-3.5" />
+                                <Trash2 className="w-3.5 h-3.5" />
                               </button>
-                              {canDeleteItem(item) && (
-                                <button
-                                  type="button"
-                                  onClick={() => void deleteWorkspaceTask(item.id)}
-                                  className="p-1.5 rounded-full text-[#86868b] hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                                  title={isFa ? 'حذف' : 'Delete'}
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                            </>
-                          )}
+                            )}
+                          </>
+                        )}
                       </div>
                     </div>
                   );
@@ -1399,26 +1443,77 @@ export function TasksView({
         </div>
       )}
 
-      {/* ==================== TAB 2: KANBAN VIEW ==================== */}
+      {/* ==================== TAB 2: KANBAN VIEW (WITH DRAG & DROP) ==================== */}
       {tab === 'kanban' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
           {(
             [
-              { status: 'todo', label: isFa ? 'برای انجام' : 'To Do' },
-              { status: 'in_progress', label: isFa ? 'در حال انجام' : 'In Progress' },
-              { status: 'done', label: isFa ? 'انجام‌شده' : 'Done' },
-            ] as Array<{ status: TaskStatus; label: string }>
+              {
+                status: 'todo',
+                label: isFa ? 'برای انجام' : 'To Do',
+                dot: 'bg-[#86868b]',
+              },
+              {
+                status: 'in_progress',
+                label: isFa ? 'در حال انجام' : 'In Progress',
+                dot: 'bg-[#0071e3]',
+              },
+              {
+                status: 'done',
+                label: isFa ? 'انجام‌شده' : 'Done',
+                dot: 'bg-emerald-500',
+              },
+            ] as Array<{ status: TaskStatus; label: string; dot: string }>
           ).map((col) => {
-            const colItems = scopedTasks.filter((tItem) => tItem.status === col.status);
+            const colItems = scopedTasks.filter(
+              (tItem) => tItem.status === col.status,
+            );
+            const isDropOver = dragOverStatus === col.status;
             return (
               <div
                 key={col.status}
-                className="bg-[#f5f5f7]/80 border border-[#d2d2d7]/60 rounded-[20px] p-3.5 space-y-3"
+                onDragOver={(e) => {
+                  if (!canWriteTasks && !canWriteProjects) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dragOverStatus !== col.status) {
+                    setDragOverStatus(col.status);
+                  }
+                }}
+                onDragLeave={(e) => {
+                  if (
+                    dragOverStatus === col.status &&
+                    !e.currentTarget.contains(e.relatedTarget as Node | null)
+                  ) {
+                    setDragOverStatus(null);
+                  }
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragOverStatus(null);
+                  const droppedId =
+                    draggingTaskId || e.dataTransfer.getData('text/plain');
+                  setDraggingTaskId(null);
+                  if (!droppedId) return;
+                  const draggedItem = unifiedTasks.find(
+                    (u) => u.id === droppedId,
+                  );
+                  if (!draggedItem || draggedItem.status === col.status) return;
+                  void handleMoveTaskStatus(draggedItem, col.status);
+                }}
+                className={`rounded-[20px] p-3.5 space-y-3 border-2 min-h-[360px] transition-all ${
+                  isDropOver
+                    ? 'bg-[#0071e3]/[0.06] border-[#0071e3] border-dashed'
+                    : 'bg-[#f5f5f7]/80 border-transparent'
+                }`}
               >
                 <div className="flex items-center justify-between px-1">
-                  <span className="text-[13.5px] font-semibold text-[#1d1d1f]">
-                    {col.label}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className={`w-2 h-2 rounded-full ${col.dot}`} />
+                    <span className="text-[13.5px] font-semibold text-[#1d1d1f]">
+                      {col.label}
+                    </span>
+                  </div>
                   <span className="text-[11.5px] font-medium text-[#6e6e73] bg-white px-2 py-0.5 rounded-full border border-[#d2d2d7]/60 tabular-nums">
                     {formatNumber(colItems.length, locale)}
                   </span>
@@ -1426,8 +1521,20 @@ export function TasksView({
 
                 <div className="space-y-2.5">
                   {colItems.length === 0 ? (
-                    <div className="py-8 text-center text-[12px] text-[#86868b]">
-                      {isFa ? 'موردی نیست' : 'Empty'}
+                    <div
+                      className={`py-10 text-center text-[12px] rounded-[14px] transition-colors ${
+                        isDropOver
+                          ? 'text-[#0071e3] font-medium bg-white/70'
+                          : 'text-[#86868b]'
+                      }`}
+                    >
+                      {isDropOver
+                        ? isFa
+                          ? 'کارت را اینجا رها کنید'
+                          : 'Drop card here'
+                        : isFa
+                          ? 'موردی نیست'
+                          : 'Empty'}
                     </div>
                   ) : (
                     colItems.map((item) => {
@@ -1437,21 +1544,47 @@ export function TasksView({
                           item.dueIsoDate &&
                           item.dueIsoDate < todayIso,
                       );
+                      const canEditCard = canWriteTasks;
+                      const isDraggingThis = draggingTaskId === item.id;
                       return (
                         <div
                           key={item.id}
-                          className="bg-white border border-[#d2d2d7]/60 rounded-[15px] p-3.5 space-y-2 shadow-2xs"
+                          draggable={canEditCard}
+                          onDragStart={(e) => {
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', item.id);
+                            setDraggingTaskId(item.id);
+                          }}
+                          onDragEnd={() => {
+                            setDraggingTaskId(null);
+                            setDragOverStatus(null);
+                          }}
+                          onClick={() => setSelectedTaskId(item.id)}
+                          className={`bg-white border rounded-[15px] p-3.5 space-y-2 shadow-2xs transition-all cursor-pointer ${
+                            canEditCard ? 'active:cursor-grabbing' : ''
+                          } ${
+                            isDraggingThis
+                              ? 'opacity-45 scale-[0.98] border-[#0071e3]/50'
+                              : selectedTaskId === item.id
+                                ? 'border-[#0071e3] ring-1 ring-[#0071e3]/20'
+                                : 'border-[#d2d2d7]/60 hover:border-[#86868b]/70'
+                          }`}
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <span
-                              className={`text-[13.5px] font-medium leading-snug ${
-                                item.status === 'done'
-                                  ? 'line-through text-[#86868b]'
-                                  : 'text-[#1d1d1f]'
-                              }`}
-                            >
-                              {item.title}
-                            </span>
+                            <div className="flex items-start gap-1.5 min-w-0">
+                              {canEditCard && (
+                                <GripVertical className="w-3.5 h-3.5 text-[#aeaeb2] shrink-0 mt-0.5 cursor-grab" />
+                              )}
+                              <span
+                                className={`text-[13.5px] font-medium leading-snug break-words ${
+                                  item.status === 'done'
+                                    ? 'line-through text-[#86868b]'
+                                    : 'text-[#1d1d1f]'
+                                }`}
+                              >
+                                {item.title}
+                              </span>
+                            </div>
                             <span
                               className={`w-2 h-2 rounded-full shrink-0 mt-1.5 ${priorityDot(item.priority)}`}
                             />
@@ -1463,10 +1596,19 @@ export function TasksView({
                             >
                               {meta.label}
                             </span>
+                            {item.entityType === 'project' && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] font-medium rounded-full bg-purple-50 text-purple-700 border border-purple-200/70">
+                                <FolderKanban className="w-2.5 h-2.5" />
+                                {isFa ? 'پروژه' : 'Project'}
+                              </span>
+                            )}
                             {item.entityLabel && (
                               <button
                                 type="button"
-                                onClick={() => handleJumpEntity(item)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleJumpEntity(item);
+                                }}
                                 className="text-[11px] font-medium text-[#0066cc] hover:underline truncate max-w-[160px]"
                               >
                                 {item.entityLabel}
@@ -1474,55 +1616,68 @@ export function TasksView({
                             )}
                           </div>
 
-                          <div className="flex items-center justify-between pt-1.5 border-t border-[#f5f5f7] text-[11.5px]">
+                          {item.assigneeName && (
+                            <div className="text-[11.5px] text-[#86868b] truncate">
+                              {item.assigneeName}
+                            </div>
+                          )}
+
+                          <div
+                            className="flex items-center justify-between pt-1.5 border-t border-[#f5f5f7] text-[11.5px]"
+                            onClick={(e) => e.stopPropagation()}
+                          >
                             <span
                               className={`tabular-nums ${
-                                isOverdue ? 'text-rose-600 font-medium' : 'text-[#6e6e73]'
+                                isOverdue
+                                  ? 'text-rose-600 font-medium'
+                                  : 'text-[#6e6e73]'
                               }`}
                             >
                               {item.dueAt
-                                ? formatDate(item.dueAt, workspaceCalendar, locale)
+                                ? formatDate(
+                                    item.dueAt,
+                                    workspaceCalendar,
+                                    locale,
+                                  )
                                 : '—'}
                             </span>
 
-                            {canWriteTasks && (
+                            {canEditCard && (
                               <div className="flex items-center gap-1">
-                                {item.source === 'workspace' &&
-                                  item.status === 'todo' && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        void updateWorkspaceTask(item.id, {
-                                          status: 'in_progress',
-                                        })
-                                      }
-                                      className="px-2 py-0.5 text-[11px] font-medium text-[#0066cc] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full"
-                                    >
-                                      {isFa ? 'شروع' : 'Start'}
-                                    </button>
-                                  )}
+                                {item.status === 'todo' && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleMoveTaskStatus(
+                                        item,
+                                        'in_progress',
+                                      )
+                                    }
+                                    className="px-2 py-0.5 text-[11px] font-medium text-[#0066cc] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full"
+                                  >
+                                    {isFa ? 'شروع' : 'Start'}
+                                  </button>
+                                )}
                                 {item.status !== 'done' ? (
                                   <button
                                     type="button"
-                                    onClick={() => void handleToggleItemDone(item)}
+                                    onClick={() =>
+                                      void handleToggleItemDone(item)
+                                    }
                                     className="px-2 py-0.5 text-[11px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-full"
                                   >
                                     {isFa ? 'تکمیل' : 'Done'}
                                   </button>
                                 ) : (
-                                  item.source === 'workspace' && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        void updateWorkspaceTask(item.id, {
-                                          status: 'todo',
-                                        })
-                                      }
-                                      className="px-2 py-0.5 text-[11px] text-[#6e6e73] hover:text-[#1d1d1f]"
-                                    >
-                                      {isFa ? 'بازگشایی' : 'Reopen'}
-                                    </button>
-                                  )
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleMoveTaskStatus(item, 'todo')
+                                    }
+                                    className="px-2 py-0.5 text-[11px] text-[#6e6e73] hover:text-[#1d1d1f]"
+                                  >
+                                    {isFa ? 'بازگشایی' : 'Reopen'}
+                                  </button>
                                 )}
                               </div>
                             )}
@@ -1778,8 +1933,11 @@ export function TasksView({
                     return (
                       <div
                         key={item.id}
-                        onClick={() => setSelectedCalendarTaskId(item.id)}
-                        className={`p-3.5 rounded-[16px] border space-y-2.5 transition-all ${
+                        onClick={() => {
+                          setSelectedCalendarTaskId(item.id);
+                          setSelectedTaskId(item.id);
+                        }}
+                        className={`p-3.5 rounded-[16px] border space-y-2.5 cursor-pointer transition-all ${
                           isFocused
                             ? 'bg-[#0071e3]/[0.03] border-[#0071e3]/50 ring-2 ring-[#0071e3]/15'
                             : 'bg-[#fbfbfd] border-[#e5e5ea] hover:border-[#d2d2d7]'
@@ -1844,7 +2002,7 @@ export function TasksView({
                                 {isFa ? 'اولویت:' : 'Priority:'}{' '}
                                 {priorityLabel(item.priority)}
                               </span>
-                              {item.source === 'project' && (
+                              {item.entityType === 'project' && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] font-medium rounded-full bg-purple-50 text-purple-700 border border-purple-200/70">
                                   <FolderKanban className="w-3 h-3" />
                                   {isFa ? 'پروژه' : 'Project'}
@@ -1950,9 +2108,7 @@ export function TasksView({
                         </div>
 
                         {/* Actions Footer */}
-                        {item.source === 'workspace' &&
-                          item.raw &&
-                          canWriteTasks && (
+                        {canWriteTasks && (
                             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#f0f0f5]">
                               <div className="flex items-center gap-1.5">
                                 {item.status === 'todo' && (
@@ -2000,7 +2156,7 @@ export function TasksView({
                                     type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      void deleteWorkspaceTask(item.id);
+                                      setPendingDeleteItem(item);
                                     }}
                                     className="p-1.5 rounded-full text-[#86868b] hover:text-rose-600 hover:bg-rose-50 transition-colors"
                                     title={isFa ? 'حذف' : 'Delete'}
@@ -2064,7 +2220,7 @@ export function TasksView({
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 <div>
                   <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
                     {isFa ? 'نوع اقدام' : 'Activity Type'}
@@ -2101,6 +2257,21 @@ export function TasksView({
                     <option value="urgent">{isFa ? 'فوری' : 'Urgent'}</option>
                   </select>
                 </div>
+
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {isFa ? 'برآورد زمان (ساعت)' : 'Est. Hours'}
+                  </label>
+                  <input
+                    type="number"
+                    min="0.25"
+                    max="500"
+                    step="0.25"
+                    value={formEstimatedHours}
+                    onChange={(e) => setFormEstimatedHours(e.target.value)}
+                    className={`${PILL_INPUT} tabular-nums`}
+                  />
+                </div>
               </div>
 
               <div>
@@ -2131,12 +2302,11 @@ export function TasksView({
                 </div>
               </div>
 
-              {!editingTask && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
-                      {isFa ? 'متصل به بخش' : 'Linked To'}
-                    </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {isFa ? 'متصل به بخش' : 'Linked To'}
+                  </label>
                     <select
                       value={formEntityType}
                       onChange={(e) => {
@@ -2266,8 +2436,7 @@ export function TasksView({
                       )}
                     </div>
                   )}
-                </div>
-              )}
+              </div>
 
               {canAssignOthers && (
                 <div>
@@ -2313,7 +2482,7 @@ export function TasksView({
                   disabled={
                     formBusy ||
                     !formTitle.trim() ||
-                    (!editingTask && formEntityType !== 'general' && !formEntityId)
+                    (formEntityType !== 'general' && !formEntityId)
                   }
                   className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full"
                 >
@@ -2480,6 +2649,52 @@ export function TasksView({
           </div>
         </div>
       )}
+
+      {/* ==================== SLIDE-OVER TASK DETAIL DRAWER (OPPOSITE SIDEBAR) ==================== */}
+      {selectedTask && (
+        <TaskDetailDrawer
+          task={selectedTask.raw}
+          todayIso={todayIso}
+          canWrite={canWriteTasks}
+          canDelete={canDeleteItem(selectedTask)}
+          onClose={() => setSelectedTaskId(null)}
+          onStatusChange={handleMoveTaskStatus}
+          onPriorityChange={handleUpdateTaskPriority}
+          onEdit={(task) => openEditModal(task)}
+          onCompleteWithFollowUp={(task) => openCompleteModal(task)}
+          onDelete={async () => {
+            await handleDeleteTaskItem(selectedTask);
+          }}
+          onJumpEntity={() => handleJumpEntity(selectedTask)}
+        />
+      )}
+      {/* Safe Delete Confirmation Dialog */}
+      <ConfirmDialog
+        open={Boolean(pendingDeleteItem)}
+        locale={locale}
+        busy={deletingTask}
+        title={isFa ? 'حذف وظیفه؟' : 'Delete this task?'}
+        description={
+          pendingDeleteItem
+            ? isFa
+              ? `وظیفه «${pendingDeleteItem.title}» حذف خواهد شد.`
+              : `"${pendingDeleteItem.title}" will be permanently removed.`
+            : undefined
+        }
+        onCancel={() => {
+          if (!deletingTask) setPendingDeleteItem(null);
+        }}
+        onConfirm={async () => {
+          if (!pendingDeleteItem) return;
+          setDeletingTask(true);
+          try {
+            await handleDeleteTaskItem(pendingDeleteItem);
+          } finally {
+            setDeletingTask(false);
+            setPendingDeleteItem(null);
+          }
+        }}
+      />
     </div>
   );
 }

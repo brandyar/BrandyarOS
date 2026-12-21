@@ -40,6 +40,8 @@ import {
   testRunAutomationRecord,
   toggleLeadFormRecord,
   updateCampaignRecord,
+  updateCustomAutomationRecord,
+  updateLeadFormRecord,
 } from '../growthAndOpsService.ts';
 import {
   exportWorkspaceCsv,
@@ -234,6 +236,73 @@ export function registerGrowthOpsRoutes(app: express.Express) {
     },
   );
 
+  app.patch(
+    '/api/workspace/automations/:ruleId',
+    requireAuth,
+    requirePermission('automation:write'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = z
+        .object({
+          nameFa: z.string().trim().min(2).max(160).optional(),
+          nameEn: z.string().trim().min(2).max(160).optional(),
+          triggerEvent: z
+            .enum([
+              'order.confirmed',
+              'deal.won',
+              'invoice.paid',
+              'stock.low',
+              'lead.captured',
+            ])
+            .optional(),
+          actionType: z
+            .enum(['create_notification', 'create_task', 'webhook'])
+            .optional(),
+          targetModule: z
+            .enum([
+              'crm',
+              'sales',
+              'inventory',
+              'projects',
+              'finance',
+              'automation',
+              'hr',
+              'marketing',
+              'website',
+            ])
+            .optional(),
+          conditionLabelFa: z.string().trim().max(200).optional(),
+          conditionLabelEn: z.string().trim().max(200).optional(),
+          actionLabelFa: z.string().trim().max(200).optional(),
+          actionLabelEn: z.string().trim().max(200).optional(),
+          actionConfig: z.record(z.string(), z.unknown()).optional(),
+        })
+        .safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid automation update payload.' });
+        return;
+      }
+      try {
+        const state = await updateCustomAutomationRecord(
+          req.auth!,
+          String(req.params.ruleId),
+          {
+            ...parsed.data,
+            actionType: parsed.data.actionType as
+              | Exclude<AutomationActionType, 'builtin'>
+              | undefined,
+            targetModule: parsed.data.targetModule as ModuleId | undefined,
+          },
+          getClientIp(req),
+        );
+        res.json({ state });
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to update automation rule.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
   app.delete(
     '/api/workspace/automations/:ruleId',
     requireAuth,
@@ -314,6 +383,12 @@ export function registerGrowthOpsRoutes(app: express.Express) {
     async (req: AuthenticatedRequest, res) => {
       const parsed = z
         .object({
+          nameFa: z.string().trim().min(2).max(160).optional(),
+          nameEn: z.string().trim().min(2).max(160).optional(),
+          channelFa: z.string().trim().min(2).max(120).optional(),
+          channelEn: z.string().trim().min(2).max(120).optional(),
+          audienceFa: z.string().trim().min(2).max(160).optional(),
+          audienceEn: z.string().trim().min(2).max(160).optional(),
           status: z.enum(['active', 'scheduled', 'completed']).optional(),
           sentCount: z.number().int().min(0).max(10_000_000).optional(),
           conversionRate: z.number().finite().min(0).max(100).optional(),
@@ -409,6 +484,44 @@ export function registerGrowthOpsRoutes(app: express.Express) {
         res.json({ state });
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Failed to toggle lead form.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.patch(
+    '/api/workspace/marketing/lead-forms/:formId',
+    requireAuth,
+    requirePermission('crm:write'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = z
+        .object({
+          titleFa: z.string().trim().min(2).max(160).optional(),
+          titleEn: z.string().trim().min(2).max(160).optional(),
+          description: z.string().trim().max(500).nullable().optional(),
+          defaultSource: z
+            .enum(['direct', 'inbound', 'referral', 'campaign', 'partner'])
+            .optional(),
+          campaignId: z.string().trim().max(80).nullable().optional(),
+        })
+        .safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid lead form update fields.' });
+        return;
+      }
+      try {
+        const state = await updateLeadFormRecord(
+          req.auth!,
+          String(req.params.formId),
+          {
+            ...parsed.data,
+            defaultSource: parsed.data.defaultSource as PartySource | undefined,
+          },
+          getClientIp(req),
+        );
+        res.json({ state });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to update lead form.';
         res.status(400).json({ error: msg });
       }
     },

@@ -101,6 +101,12 @@ const WORKSPACE_TABLE_SPECS: TableSpec[] = [
     remapUserIdFields: ['ownerUserId'],
   },
   { key: 'projects', table: projects, hasWorkspaceId: true },
+  {
+    key: 'workspaceTasks',
+    table: workspaceTasks,
+    hasWorkspaceId: true,
+    remapUserIdFields: ['assigneeUserId', 'createdByUserId'],
+  },
   { key: 'projectTasks', table: projectTasks, hasWorkspaceId: true },
   { key: 'projectSubtasks', table: projectSubtasks, hasWorkspaceId: true },
   { key: 'ledgerAccounts', table: ledgerAccounts, hasWorkspaceId: true },
@@ -149,12 +155,6 @@ const WORKSPACE_TABLE_SPECS: TableSpec[] = [
   { key: 'treasuryTransactions', table: treasuryTransactions, hasWorkspaceId: true },
   { key: 'taxComplianceProfiles', table: taxComplianceProfiles, hasWorkspaceId: true },
   { key: 'invoiceESubmissions', table: invoiceESubmissions, hasWorkspaceId: true },
-  {
-    key: 'workspaceTasks',
-    table: workspaceTasks,
-    hasWorkspaceId: true,
-    remapUserIdFields: ['assigneeUserId', 'createdByUserId'],
-  },
   { key: 'activities', table: activities, hasWorkspaceId: true },
 ];
 

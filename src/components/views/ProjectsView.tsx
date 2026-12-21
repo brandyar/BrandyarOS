@@ -10,10 +10,13 @@ import {
   Clock,
   Download,
   FileText,
+  GripVertical,
   ListChecks,
   MessageSquare,
+  Pencil,
   Play,
   Plus,
+  Printer,
   Search,
   Square,
   Trash2,
@@ -29,21 +32,41 @@ import {
   formatMoney,
   formatNumber,
   pickText,
+  usdToCurrencyInput,
 } from '../../lib/format';
+import {
+  GREGORIAN_WEEKDAYS_EN,
+  GREGORIAN_WEEKDAYS_FA,
+  JALALI_WEEKDAYS_EN,
+  JALALI_WEEKDAYS_FA,
+  getGregorianMonthLength,
+  getGregorianMonthName,
+  getJalaliMonthLength,
+  getJalaliMonthName,
+  getTodayIsoDate,
+  gregorianToJalali,
+  jalaliToGregorian,
+  parseIsoDateParts,
+  toIsoDateString,
+} from '../../lib/jalali';
 import { t, tTaskPriority } from '../../lib/i18n';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type {
   Party,
   Project,
-  ProjectTask,
   TaskPriority,
   TaskStatus,
   TimeEntry,
+  WorkspaceTask,
+  WorkspaceTaskType,
 } from '../../types/os';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { DatePicker } from '../ui/DatePicker';
 import { PaginationBar } from '../ui/PaginationBar';
+import { PrintableReportModal } from '../ui/PrintableReportModal';
 import { SearchableSelect } from '../ui/SearchableSelect';
 import { ViewModeSwitcher } from '../ui/ViewModeSwitcher';
+import { TaskDetailDrawer } from './TaskDetailDrawer';
 import type { ProjectsTab } from '../../lib/navigation';
 
 interface ProjectsViewProps {
@@ -117,24 +140,31 @@ export function ProjectsView({
     hasPermission,
     isModuleEnabled,
     createProject,
-    createTask,
-    updateTask,
-    deleteTask,
-    createSubtask,
-    toggleSubtask,
-    deleteSubtask,
+    updateProject,
     startTimer,
     stopTimer,
     logManualTime,
     deleteTimeEntry,
     invoiceProjectTime,
     completeProject,
-    addTaskComment,
-    deleteTaskComment,
+    createWorkspaceTask,
+    updateWorkspaceTask,
+    deleteWorkspaceTask,
+    createTaskSubtask,
+    toggleTaskSubtask,
+    deleteTaskSubtask,
   } = useWorkspace();
 
   const { locale, calendar, currency } = state.config;
   const canWrite = hasPermission('projects:write');
+  const canManageTasks =
+    canWrite ||
+    user?.role === 'owner' ||
+    user?.role === 'admin' ||
+    user?.role === 'manager' ||
+    user?.role === 'member' ||
+    hasPermission('crm:write') ||
+    hasPermission('sales:write');
   const canInvoice =
     hasPermission('projects:write') &&
     hasPermission('sales:confirm') &&
@@ -175,8 +205,11 @@ export function ProjectsView({
   const [draggingTask, setDraggingTask] = useState<{
     projectId: string;
     taskId: string;
+    currentStatus: TaskStatus;
   } | null>(null);
   const [dragOverCol, setDragOverCol] = useState<TaskStatus | null>(null);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [timeReportOpen, setTimeReportOpen] = useState(false);
 
   // Live ticking clock only while a timer is running
   const activeTimer = useMemo(
@@ -191,17 +224,48 @@ export function ProjectsView({
     return () => window.clearInterval(id);
   }, [activeTimer]);
 
-  // New Project modal state
+  // New / Edit Project modal state
   const defaultRateForCurrency =
     currency === 'IRT' ? '4500000' : currency === 'EUR' ? '80' : '85';
+  const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [prjPartyId, setPrjPartyId] = useState(state.parties[0]?.id ?? '');
   const [prjTitle, setPrjTitle] = useState('');
   const [prjDesc, setPrjDesc] = useState('');
+  const [prjStatus, setPrjStatus] = useState<'planning' | 'active' | 'completed'>('active');
   const [prjRateInput, setPrjRateInput] = useState(defaultRateForCurrency);
   const [prjSubmitting, setPrjSubmitting] = useState(false);
 
+  const [pendingDelete, setPendingDelete] = useState<
+    | { kind: 'task'; id: string; label: string }
+    | { kind: 'timeEntry'; id: string; label: string }
+    | null
+  >(null);
+
+  const isProjectModalOpen = newProjectModalOpen || Boolean(editingProject);
+
+  const openEditProjectModal = (project: Project) => {
+    setEditingProject(project);
+    setPrjPartyId(project.partyId);
+    setPrjTitle(pickText(project.title, locale));
+    setPrjDesc(project.description ?? '');
+    setPrjStatus(project.status);
+    setPrjRateInput(
+      project.hourlyRateUsd > 0
+        ? String(usdToCurrencyInput(project.hourlyRateUsd, currency))
+        : '0',
+    );
+  };
+
+  const closeProjectModal = () => {
+    setEditingProject(null);
+    onCloseNewProjectModal();
+  };
+
   useEffect(() => {
-    if (newProjectModalOpen) {
+    if (newProjectModalOpen && !editingProject) {
+      setPrjTitle('');
+      setPrjDesc('');
+      setPrjStatus('active');
       if (!prjPartyId && state.parties[0]) {
         setPrjPartyId(state.parties[0].id);
       }
@@ -209,15 +273,18 @@ export function ProjectsView({
         currency === 'IRT' ? '4500000' : currency === 'EUR' ? '80' : '85',
       );
     }
-  }, [newProjectModalOpen, state.parties, prjPartyId, currency]);
+  }, [newProjectModalOpen, editingProject, state.parties, prjPartyId, currency]);
 
-  // New Task modal state
+  // Unified New / Edit Task modal state
   const [newTaskModalOpen, setNewTaskModalOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<WorkspaceTask | null>(null);
   const [taskProjectId, setTaskProjectId] = useState(
     state.projects[0]?.id ?? '',
   );
   const [taskTitle, setTaskTitle] = useState('');
-  const [taskAssignee, setTaskAssignee] = useState(user?.fullName ?? '');
+  const [taskDescription, setTaskDescription] = useState('');
+  const [taskType, setTaskType] = useState<WorkspaceTaskType>('todo');
+  const [taskAssigneeUserId, setTaskAssigneeUserId] = useState(user?.id ?? '');
   const [taskStatus, setTaskStatus] = useState<TaskStatus>('todo');
   const [taskPriority, setTaskPriority] = useState<TaskPriority>('medium');
   const [taskEstimateHours, setTaskEstimateHours] = useState('2');
@@ -238,17 +305,42 @@ export function ProjectsView({
     null,
   );
 
-  // Calendar / Timeline & Task Comments state
-  const [calendarCursor, setCalendarCursor] = useState(() => {
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), 1);
-  });
-  const [commentTarget, setCommentTarget] = useState<{
-    projectId: string;
-    taskId: string;
-  } | null>(null);
-  const [commentInput, setCommentInput] = useState('');
-  const [commentBusy, setCommentBusy] = useState(false);
+  // Calendar / Timeline & Task Comments state (supports both Jalali & Gregorian)
+  const todayIso = useMemo(() => getTodayIsoDate(), []);
+  const todayGreg = useMemo(
+    () => parseIsoDateParts(todayIso) ?? { gy: 2026, gm: 12, gd: 20 },
+    [todayIso],
+  );
+  const todayJalali = useMemo(
+    () => gregorianToJalali(todayGreg.gy, todayGreg.gm, todayGreg.gd),
+    [todayGreg],
+  );
+  const [calYear, setCalYear] = useState<number>(() =>
+    calendar === 'jalali' ? todayJalali.jy : todayGreg.gy,
+  );
+  const [calMonth, setCalMonth] = useState<number>(() =>
+    calendar === 'jalali' ? todayJalali.jm : todayGreg.gm,
+  );
+
+  useEffect(() => {
+    if (calendar === 'jalali') {
+      setCalYear(todayJalali.jy);
+      setCalMonth(todayJalali.jm);
+    } else {
+      setCalYear(todayGreg.gy);
+      setCalMonth(todayGreg.gm);
+    }
+  }, [calendar, todayJalali, todayGreg]);
+
+  // Selected task for detail drawer (always reflects latest store state)
+  const selectedTask = useMemo(
+    () =>
+      selectedTaskId
+        ? (state.workspaceTasks ?? []).find((t) => t.id === selectedTaskId) ??
+          null
+        : null,
+    [selectedTaskId, state.workspaceTasks],
+  );
 
   // Keep tracker/task default project synced if projects list changes
   useEffect(() => {
@@ -284,15 +376,29 @@ export function ProjectsView({
     return map;
   }, [state.projects]);
 
+  // Single source of truth: all tasks linked to projects come from workspaceTasks
+  const tasksByProject = useMemo(() => {
+    const map = new Map<string, WorkspaceTask[]>();
+    for (const wt of state.workspaceTasks ?? []) {
+      if (wt.entityType !== 'project' || !wt.entityId) continue;
+      const list = map.get(wt.entityId) ?? [];
+      list.push(wt);
+      map.set(wt.entityId, list);
+    }
+    return map;
+  }, [state.workspaceTasks]);
+
   const taskById = useMemo(() => {
-    const map = new Map<string, { task: ProjectTask; project: Project }>();
-    for (const p of state.projects) {
-      for (const task of p.tasks) {
-        map.set(task.id, { task, project: p });
+    const map = new Map<string, { task: WorkspaceTask; project: Project }>();
+    for (const [projectId, tasks] of tasksByProject.entries()) {
+      const project = projectById.get(projectId);
+      if (!project) continue;
+      for (const task of tasks) {
+        map.set(task.id, { task, project });
       }
     }
     return map;
-  }, [state.projects]);
+  }, [tasksByProject, projectById]);
 
   const partyById = useMemo(() => {
     const map = new Map(state.parties.map((p) => [p.id, p]));
@@ -314,7 +420,7 @@ export function ProjectsView({
     return map;
   }, [state.timeEntries]);
 
-  // KPI metrics
+  // KPI metrics (computed once from unified tasksByProject)
   const kpis = useMemo(() => {
     const activeProjectsCount = state.projects.filter(
       (p) => p.status === 'active',
@@ -322,8 +428,9 @@ export function ProjectsView({
     let totalTasks = 0;
     let doneTasks = 0;
     for (const p of filteredProjects) {
-      totalTasks += p.tasks.length;
-      doneTasks += p.tasks.filter((tk) => tk.status === 'done').length;
+      const prjTasks = tasksByProject.get(p.id) ?? [];
+      totalTasks += prjTasks.length;
+      doneTasks += prjTasks.filter((tk) => tk.status === 'done').length;
     }
     let totalLoggedMin = 0;
     let unbilledUsd = 0;
@@ -340,7 +447,12 @@ export function ProjectsView({
       totalLoggedHours: totalLoggedMin / 60,
       unbilledUsd: Number(unbilledUsd.toFixed(2)),
     };
-  }, [state.projects, filteredProjects, filteredTimeEntries]);
+  }, [
+    state.projects,
+    filteredProjects,
+    filteredTimeEntries,
+    tasksByProject,
+  ]);
 
   // Projects ready to invoice (completed unbilled billable entries)
   const readyToInvoiceProjects = useMemo(() => {
@@ -386,16 +498,23 @@ export function ProjectsView({
     return map;
   }, [state.timeEntries]);
 
-  // Flat tasks for Kanban board
-  const kanbanTasks = useMemo(() => {
-    const list: Array<{ project: Project; task: ProjectTask }> = [];
+  // Unified flat tasks for Kanban board & Timeline
+  interface ProjectBoardItem {
+    id: string;
+    project: Project;
+    task: WorkspaceTask;
+  }
+
+  const kanbanTasks = useMemo<ProjectBoardItem[]>(() => {
+    const list: ProjectBoardItem[] = [];
     for (const project of filteredProjects) {
-      for (const task of project.tasks) {
-        list.push({ project, task });
+      const prjTasks = tasksByProject.get(project.id) ?? [];
+      for (const task of prjTasks) {
+        list.push({ id: task.id, project, task });
       }
     }
     return list;
-  }, [filteredProjects]);
+  }, [filteredProjects, tasksByProject]);
 
   const toggleExpandTask = (taskId: string) => {
     setExpandedTasks((prev) => ({ ...prev, [taskId]: !prev[taskId] }));
@@ -410,84 +529,135 @@ export function ProjectsView({
       (selectedProjectFilter !== 'all'
         ? selectedProjectFilter
         : state.projects[0]?.id ?? '');
+    setEditingTask(null);
     setTaskProjectId(targetProject);
     setTaskStatus(presetStatus);
     setTaskPriority('medium');
+    setTaskType('todo');
     setTaskTitle('');
-    setTaskAssignee(user?.fullName ?? '');
+    setTaskDescription('');
+    setTaskAssigneeUserId(user?.id ?? '');
     setTaskEstimateHours('2');
     setTaskDueDate('');
+    setNewTaskModalOpen(true);
+  };
+
+  const openEditTaskModal = (task: WorkspaceTask) => {
+    setEditingTask(task);
+    setTaskProjectId(
+      task.entityType === 'project' && task.entityId
+        ? task.entityId
+        : state.projects[0]?.id ?? '',
+    );
+    setTaskTitle(task.title);
+    setTaskDescription(task.description ?? '');
+    setTaskType(task.taskType);
+    setTaskAssigneeUserId(task.assigneeUserId ?? '');
+    setTaskStatus(task.status);
+    setTaskPriority(task.priority);
+    const estMins = task.estimatedMinutes ?? 120;
+    setTaskEstimateHours(
+      estMins > 0 ? String(Number((estMins / 60).toFixed(2))) : '0',
+    );
+    setTaskDueDate(task.dueAt ? task.dueAt.slice(0, 10) : '');
     setNewTaskModalOpen(true);
   };
 
   const handleCreateProject = async (e: FormEvent) => {
     e.preventDefault();
     const trimmed = prjTitle.trim();
-    if (!trimmed || !prjPartyId) return;
+    if (!trimmed || (!editingProject && !prjPartyId)) return;
     setPrjSubmitting(true);
     const rateNum = Number(prjRateInput);
     const hourlyRateUsd =
       Number.isFinite(rateNum) && rateNum >= 0
         ? currencyInputToUsd(rateNum, currency)
         : 85;
-    const ok = await createProject({
-      partyId: prjPartyId,
-      titleFa: trimmed,
-      titleEn: trimmed,
-      description: prjDesc.trim() || undefined,
-      hourlyRateUsd,
-    });
+    let ok = false;
+    if (editingProject) {
+      ok = await updateProject(editingProject.id, {
+        titleFa: locale === 'fa' ? trimmed : editingProject.title.fa,
+        titleEn: locale === 'en' ? trimmed : editingProject.title.en,
+        partyId: prjPartyId || null,
+        status: prjStatus,
+        hourlyRateUsd,
+        description: prjDesc.trim(),
+      });
+    } else {
+      ok = await createProject({
+        partyId: prjPartyId,
+        titleFa: trimmed,
+        titleEn: trimmed,
+        description: prjDesc.trim() || undefined,
+        hourlyRateUsd,
+      });
+    }
     setPrjSubmitting(false);
     if (ok) {
       setPrjTitle('');
       setPrjDesc('');
-      onCloseNewProjectModal();
+      closeProjectModal();
     }
   };
 
-  const handleCreateTask = async (e: FormEvent) => {
+  const handleSaveTask = async (e: FormEvent) => {
     e.preventDefault();
     const trimmed = taskTitle.trim();
     if (!trimmed || !taskProjectId) return;
     setTaskSubmitting(true);
     const estHours = Number(taskEstimateHours);
     const estimatedMinutes =
-      Number.isFinite(estHours) && estHours > 0
+      Number.isFinite(estHours) && estHours >= 0
         ? Math.round(estHours * 60)
-        : 0;
-    const assignee = taskAssignee.trim();
-    const ok = await createTask(taskProjectId, {
-      titleFa: trimmed,
-      titleEn: trimmed,
-      assigneeFa: assignee || undefined,
-      assigneeEn: assignee || undefined,
-      status: taskStatus,
-      priority: taskPriority,
-      estimatedMinutes,
-      dueDate: taskDueDate || undefined,
-    });
+        : 120;
+    let ok = false;
+    if (editingTask) {
+      ok = await updateWorkspaceTask(editingTask.id, {
+        title: trimmed,
+        description: taskDescription.trim(),
+        taskType,
+        status: taskStatus,
+        priority: taskPriority,
+        assigneeUserId: taskAssigneeUserId || null,
+        dueAt: taskDueDate || null,
+        estimatedMinutes,
+        entityType: 'project',
+        entityId: taskProjectId,
+      });
+    } else {
+      ok = await createWorkspaceTask({
+        title: trimmed,
+        description: taskDescription.trim() || undefined,
+        taskType,
+        status: taskStatus,
+        priority: taskPriority,
+        assigneeUserId: taskAssigneeUserId || undefined,
+        dueAt: taskDueDate || undefined,
+        estimatedMinutes,
+        entityType: 'project',
+        entityId: taskProjectId,
+      });
+    }
     setTaskSubmitting(false);
     if (ok) {
       setNewTaskModalOpen(false);
+      setEditingTask(null);
       setTaskTitle('');
+      setTaskDescription('');
     }
   };
 
-  const handleAddSubtask = async (
-    e: FormEvent,
-    projectId: string,
-    taskId: string,
-  ) => {
+  const handleAddSubtask = async (e: FormEvent, taskId: string) => {
     e.preventDefault();
     const title = (subtaskDrafts[taskId] ?? '').trim();
     if (!title) return;
-    const ok = await createSubtask(projectId, taskId, title);
+    const ok = await createTaskSubtask(taskId, title);
     if (ok) {
       setSubtaskDrafts((prev) => ({ ...prev, [taskId]: '' }));
     }
   };
 
-  const handleQuickTaskTimer = async (project: Project, task: ProjectTask) => {
+  const handleQuickTaskTimer = async (project: Project, task: WorkspaceTask) => {
     if (!canWrite) return;
     if (activeTimer && activeTimer.taskId === task.id) {
       await stopTimer(activeTimer.id);
@@ -496,7 +666,7 @@ export function ProjectsView({
     await startTimer({
       projectId: project.id,
       taskId: task.id,
-      description: pickText(task.title, locale),
+      description: task.title,
       billable: true,
     });
   };
@@ -507,7 +677,7 @@ export function ProjectsView({
     const chosenTask = trackerTaskId ? taskById.get(trackerTaskId)?.task : null;
     const desc =
       trackerDesc.trim() ||
-      (chosenTask ? pickText(chosenTask.title, locale) : '') ||
+      (chosenTask ? chosenTask.title : '') ||
       pickText(
         projectById.get(trackerProjectId)?.title ?? { fa: '', en: '' },
         locale,
@@ -545,58 +715,108 @@ export function ProjectsView({
     setInvoicingProjectId(null);
   };
 
-  const handleAddComment = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!commentTarget || !commentInput.trim()) return;
-    setCommentBusy(true);
-    const ok = await addTaskComment(
-      commentTarget.projectId,
-      commentTarget.taskId,
-      commentInput.trim(),
-    );
-    setCommentBusy(false);
-    if (ok) {
-      setCommentInput('');
+  const timelineCalendar = useMemo(() => {
+    if (calendar === 'jalali') {
+      const len = getJalaliMonthLength(calYear, calMonth);
+      const firstGreg = jalaliToGregorian(calYear, calMonth, 1);
+      const lastGreg = jalaliToGregorian(calYear, calMonth, len);
+      const jsDow = new Date(
+        firstGreg.gy,
+        firstGreg.gm - 1,
+        firstGreg.gd,
+      ).getDay();
+      const startOffset = (jsDow + 1) % 7; // Saturday = 0
+      const cells: Array<{ iso: string | null; day: number | null }> =
+        Array.from({ length: startOffset }, () => ({ iso: null, day: null }));
+      for (let d = 1; d <= len; d += 1) {
+        const g = jalaliToGregorian(calYear, calMonth, d);
+        cells.push({ iso: toIsoDateString(g), day: d });
+      }
+      while (cells.length % 7 !== 0) cells.push({ iso: null, day: null });
+      const startMs = new Date(
+        firstGreg.gy,
+        firstGreg.gm - 1,
+        firstGreg.gd,
+      ).getTime();
+      const endMs =
+        new Date(lastGreg.gy, lastGreg.gm - 1, lastGreg.gd).getTime() +
+        86400000;
+      return {
+        monthTitle: `${getJalaliMonthName(calMonth, locale)} ${formatNumber(calYear, locale)}`,
+        weekdays: locale === 'fa' ? JALALI_WEEKDAYS_FA : JALALI_WEEKDAYS_EN,
+        cells,
+        startMs,
+        endMs,
+        totalMs: Math.max(1, endMs - startMs),
+      };
+    }
+
+    const len = getGregorianMonthLength(calYear, calMonth);
+    const startOffset = new Date(calYear, calMonth - 1, 1).getDay();
+    const cells: Array<{ iso: string | null; day: number | null }> =
+      Array.from({ length: startOffset }, () => ({ iso: null, day: null }));
+    for (let d = 1; d <= len; d += 1) {
+      cells.push({
+        iso: toIsoDateString({ gy: calYear, gm: calMonth, gd: d }),
+        day: d,
+      });
+    }
+    while (cells.length % 7 !== 0) cells.push({ iso: null, day: null });
+    const startMs = new Date(calYear, calMonth - 1, 1).getTime();
+    const endMs = new Date(calYear, calMonth - 1, len).getTime() + 86400000;
+    return {
+      monthTitle: `${getGregorianMonthName(calMonth, locale)} ${formatNumber(calYear, locale)}`,
+      weekdays: locale === 'fa' ? GREGORIAN_WEEKDAYS_FA : GREGORIAN_WEEKDAYS_EN,
+      cells,
+      startMs,
+      endMs,
+      totalMs: Math.max(1, endMs - startMs),
+    };
+  }, [calendar, calYear, calMonth, locale]);
+
+  const ganttWindow = {
+    startMs: timelineCalendar.startMs,
+    endMs: timelineCalendar.endMs,
+    totalMs: timelineCalendar.totalMs,
+  };
+
+  const handlePrevCalMonth = () => {
+    if (calMonth === 1) {
+      setCalMonth(12);
+      setCalYear((y) => y - 1);
+    } else {
+      setCalMonth((m) => m - 1);
     }
   };
 
-  const calendarDays = useMemo(() => {
-    const year = calendarCursor.getFullYear();
-    const month = calendarCursor.getMonth();
-    const firstDow = new Date(year, month, 1).getDay();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const cells: Array<{ iso: string | null; day: number | null }> = [];
-    for (let i = 0; i < firstDow; i += 1) {
-      cells.push({ iso: null, day: null });
+  const handleNextCalMonth = () => {
+    if (calMonth === 12) {
+      setCalMonth(1);
+      setCalYear((y) => y + 1);
+    } else {
+      setCalMonth((m) => m + 1);
     }
-    for (let d = 1; d <= daysInMonth; d += 1) {
-      const mm = String(month + 1).padStart(2, '0');
-      const dd = String(d).padStart(2, '0');
-      cells.push({ iso: `${year}-${mm}-${dd}`, day: d });
-    }
-    return cells;
-  }, [calendarCursor]);
+  };
 
-  const ganttWindow = useMemo(() => {
-    const startMs = calendarCursor.getTime();
-    const daysInMonth = new Date(
-      calendarCursor.getFullYear(),
-      calendarCursor.getMonth() + 1,
-      0,
-    ).getDate();
-    const endMs = startMs + daysInMonth * 86400000;
-    return { startMs, endMs, totalMs: Math.max(1, endMs - startMs) };
-  }, [calendarCursor]);
+  const handleJumpTodayCal = () => {
+    if (calendar === 'jalali') {
+      setCalYear(todayJalali.jy);
+      setCalMonth(todayJalali.jm);
+    } else {
+      setCalYear(todayGreg.gy);
+      setCalMonth(todayGreg.gm);
+    }
+  };
 
   const trackerProjectTasks = useMemo(() => {
-    return projectById.get(trackerProjectId)?.tasks ?? [];
-  }, [projectById, trackerProjectId]);
+    return tasksByProject.get(trackerProjectId) ?? [];
+  }, [tasksByProject, trackerProjectId]);
 
   const activeTimerProject = activeTimer
     ? projectById.get(activeTimer.projectId)
     : null;
 
-  const renderSubtaskPanel = (project: Project, task: ProjectTask) => {
+  const renderSubtaskPanel = (task: WorkspaceTask) => {
     const subtasks = task.subtasks ?? [];
     return (
       <div className="mt-3 pt-3 border-t border-[#f5f5f7] space-y-2">
@@ -607,8 +827,8 @@ export function ProjectsView({
           >
             <button
               type="button"
-              disabled={!canWrite}
-              onClick={() => toggleSubtask(sub.id, !sub.completed)}
+              disabled={!canManageTasks}
+              onClick={() => toggleTaskSubtask(sub.id, !sub.completed)}
               className="flex items-center gap-2 text-start flex-1 min-w-0 disabled:cursor-default"
             >
               <span
@@ -630,10 +850,10 @@ export function ProjectsView({
                 {sub.title}
               </span>
             </button>
-            {canWrite && (
+            {canManageTasks && (
               <button
                 type="button"
-                onClick={() => deleteSubtask(sub.id)}
+                onClick={() => deleteTaskSubtask(sub.id)}
                 className="text-[#86868b] hover:text-rose-600 opacity-70 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity p-0.5 shrink-0"
                 aria-label={t(locale, 'remove')}
               >
@@ -643,9 +863,9 @@ export function ProjectsView({
           </div>
         ))}
 
-        {canWrite && (
+        {canManageTasks && (
           <form
-            onSubmit={(e) => handleAddSubtask(e, project.id, task.id)}
+            onSubmit={(e) => handleAddSubtask(e, task.id)}
             className="flex items-center gap-1.5 pt-1"
           >
             <input
@@ -846,7 +1066,8 @@ export function ProjectsView({
                   ],
                   filteredProjects.map((project) => {
                     const party = partyById.get(project.partyId);
-                    const doneCount = project.tasks.filter(
+                    const prjTasks = tasksByProject.get(project.id) ?? [];
+                    const doneCount = prjTasks.filter(
                       (tk) => tk.status === 'done',
                     ).length;
                     const unbilled = unbilledByProjectId.get(project.id);
@@ -856,7 +1077,7 @@ export function ProjectsView({
                       party ? pickText(party.name, locale) : '',
                       t(locale, project.status),
                       doneCount,
-                      project.tasks.length,
+                      prjTasks.length,
                       formatMoney(project.hourlyRateUsd, currency, locale),
                       formatMoney(unbilled?.amountUsd ?? 0, currency, locale),
                     ];
@@ -900,26 +1121,44 @@ export function ProjectsView({
               <div
                 key={colStatus}
                 onDragOver={(e) => {
-                  if (!canWrite) return;
+                  if (!canManageTasks) return;
                   e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
                   if (dragOverCol !== colStatus) setDragOverCol(colStatus);
                 }}
-                onDragLeave={() => {
-                  if (dragOverCol === colStatus) setDragOverCol(null);
+                onDragLeave={(e) => {
+                  if (
+                    dragOverCol === colStatus &&
+                    !e.currentTarget.contains(e.relatedTarget as Node | null)
+                  ) {
+                    setDragOverCol(null);
+                  }
                 }}
                 onDrop={(e) => {
                   e.preventDefault();
                   setDragOverCol(null);
-                  if (!canWrite || !draggingTask) return;
-                  updateTask(draggingTask.projectId, draggingTask.taskId, {
+                  let payload = draggingTask;
+                  if (!payload) {
+                    const raw = e.dataTransfer.getData('text/plain');
+                    if (raw) {
+                      try {
+                        payload = JSON.parse(raw) as typeof draggingTask;
+                      } catch {
+                        payload = null;
+                      }
+                    }
+                  }
+                  setDraggingTask(null);
+                  if (!payload || payload.currentStatus === colStatus) return;
+                  if (!canManageTasks) return;
+                  void updateWorkspaceTask(payload.taskId, {
                     status: colStatus,
                   });
-                  setDraggingTask(null);
                 }}
-                className={`rounded-[18px] p-3.5 border transition-colors min-h-[320px] ${
+                className={`rounded-[18px] p-3.5 border-2 transition-all min-h-[340px] ${
                   isOver
-                    ? 'bg-[#0071e3]/[0.05] border-[#0071e3]/50'
-                    : 'bg-[#e8e8ed]/50 border-[#d2d2d7]/50'
+                    ? 'bg-[#0071e3]/[0.07] border-[#0071e3] border-dashed'
+                    : 'bg-[#e8e8ed]/50 border-transparent'
                 }`}
               >
                 <div className="flex items-center justify-between px-1.5 pb-3">
@@ -940,7 +1179,7 @@ export function ProjectsView({
                       {formatNumber(colItems.length, locale)}
                     </span>
                   </div>
-                  {canWrite && (
+                  {canManageTasks && (
                     <button
                       type="button"
                       onClick={() => openNewTaskModal(undefined, colStatus)}
@@ -954,8 +1193,18 @@ export function ProjectsView({
 
                 <div className="space-y-3">
                   {colItems.length === 0 ? (
-                    <div className="py-10 text-center text-[12.5px] text-[#86868b]">
-                      {t(locale, 'projectsNoTasksInCol')}
+                    <div
+                      className={`py-10 text-center text-[12.5px] rounded-[14px] transition-colors ${
+                        isOver
+                          ? 'text-[#0071e3] font-medium bg-white/60'
+                          : 'text-[#86868b]'
+                      }`}
+                    >
+                      {isOver
+                        ? locale === 'fa'
+                          ? 'اینجا رها کنید'
+                          : 'Drop here'
+                        : t(locale, 'projectsNoTasksInCol')}
                     </div>
                   ) : (
                     colItems.map(({ project, task }) => {
@@ -965,33 +1214,46 @@ export function ProjectsView({
                       ).length;
                       const isExpanded = Boolean(expandedTasks[task.id]);
                       const loggedMin = taskLoggedMinutes.get(task.id) ?? 0;
+                      const estMin = task.estimatedMinutes ?? 0;
                       const isRunningThisTask = activeTimer?.taskId === task.id;
 
                       return (
                         <div
                           key={task.id}
-                          draggable={canWrite}
-                          onDragStart={() =>
-                            setDraggingTask({
+                          draggable={canManageTasks}
+                          onDragStart={(e) => {
+                            const payload = {
                               projectId: project.id,
                               taskId: task.id,
-                            })
-                          }
+                              currentStatus: task.status,
+                            };
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData(
+                              'text/plain',
+                              JSON.stringify(payload),
+                            );
+                            setDraggingTask(payload);
+                          }}
                           onDragEnd={() => {
                             setDraggingTask(null);
                             setDragOverCol(null);
                           }}
                           className={`bg-white border border-[#d2d2d7]/60 rounded-[14px] p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-all ${
-                            canWrite ? 'cursor-grab active:cursor-grabbing' : ''
+                            canManageTasks
+                              ? 'cursor-grab active:cursor-grabbing'
+                              : ''
                           } ${
                             draggingTask?.taskId === task.id
-                              ? 'opacity-50'
+                              ? 'opacity-45 scale-[0.98]'
                               : 'hover:border-[#86868b]/60'
                           }`}
                         >
                           {/* Metadata line */}
                           <div className="flex items-center justify-between gap-2 text-[11.5px] text-[#6e6e73]">
                             <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                              {canManageTasks && (
+                                <GripVertical className="w-3.5 h-3.5 text-[#aeaeb2] shrink-0" />
+                              )}
                               <span className="font-mono text-[#0066cc] font-medium">
                                 {project.code}
                               </span>
@@ -999,19 +1261,25 @@ export function ProjectsView({
                               <span className={priorityColorClass(task.priority)}>
                                 {tTaskPriority(locale, task.priority)}
                               </span>
-                              {task.dueDate && (
+                              {task.dueAt && (
                                 <>
                                   <span>·</span>
                                   <span className="tabular-nums">
-                                    {formatDate(task.dueDate, calendar, locale)}
+                                    {formatDate(task.dueAt, calendar, locale)}
                                   </span>
                                 </>
                               )}
                             </div>
-                            {canWrite && (
+                            {canManageTasks && (
                               <button
                                 type="button"
-                                onClick={() => deleteTask(project.id, task.id)}
+                                onClick={() =>
+                                  setPendingDelete({
+                                    kind: 'task',
+                                    id: task.id,
+                                    label: task.title,
+                                  })
+                                }
                                 className="text-[#86868b] hover:text-rose-600 p-0.5 transition-colors shrink-0"
                                 aria-label={t(locale, 'remove')}
                               >
@@ -1020,15 +1288,26 @@ export function ProjectsView({
                             )}
                           </div>
 
-                          {/* Title & Assignee */}
-                          <div className="mt-2 text-[14px] font-semibold text-[#1d1d1f] leading-snug">
-                            {pickText(task.title, locale)}
-                          </div>
-                          <div className="mt-1 text-[12px] text-[#6e6e73]">
-                            {pickText(task.assignee, locale)}
-                          </div>
+                          {/* Title & Assignee (click title to open unified Task Detail Drawer) */}
+                          <button
+                            type="button"
+                            onClick={() => setSelectedTaskId(task.id)}
+                            className="mt-2 text-start block w-full text-[14px] font-semibold text-[#1d1d1f] hover:text-[#0066cc] leading-snug transition-colors"
+                          >
+                            {task.title}
+                          </button>
+                          {task.description && (
+                            <p className="mt-1 text-[12px] text-[#6e6e73] line-clamp-2">
+                              {task.description}
+                            </p>
+                          )}
+                          {task.assigneeName && (
+                            <div className="mt-1 text-[12px] text-[#6e6e73]">
+                              {task.assigneeName}
+                            </div>
+                          )}
 
-                          {/* Logged Time & Subtasks Toggle */}
+                          {/* Logged Time, Comments & Subtasks Toggle */}
                           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6e6e73]">
                             <div className="flex items-center gap-2">
                               <button
@@ -1051,41 +1330,38 @@ export function ProjectsView({
 
                               <button
                                 type="button"
-                                onClick={() =>
-                                  setCommentTarget({
-                                    projectId: project.id,
-                                    taskId: task.id,
-                                  })
-                                }
+                                onClick={() => setSelectedTaskId(task.id)}
                                 className="inline-flex items-center gap-1 hover:text-[#0066cc] transition-colors tabular-nums"
                                 title={t(locale, 'projectsCommentsBtn')}
                               >
                                 <MessageSquare className="w-3.5 h-3.5" />
-                                <span>{formatNumber(task.comments?.length ?? 0, locale)}</span>
+                                <span>
+                                  {formatNumber(task.comments?.length ?? 0, locale)}
+                                </span>
                               </button>
                             </div>
 
-                            {(loggedMin > 0 || task.estimatedMinutes > 0) && (
+                            {(loggedMin > 0 || estMin > 0) && (
                               <span className="inline-flex items-center gap-1 font-mono text-[11.5px] tabular-nums">
                                 <Clock className="w-3 h-3" />
                                 {formatDurationShort(loggedMin)}
-                                {task.estimatedMinutes > 0
-                                  ? ` / ${formatDurationShort(task.estimatedMinutes)}`
+                                {estMin > 0
+                                  ? ` / ${formatDurationShort(estMin)}`
                                   : ''}
                               </span>
                             )}
                           </div>
 
                           {/* Expandable Subtasks */}
-                          {isExpanded && renderSubtaskPanel(project, task)}
+                          {isExpanded && renderSubtaskPanel(task)}
 
                           {/* Card Footer: Stage Select + Timer */}
                           <div className="mt-3.5 pt-3 border-t border-[#f5f5f7] flex items-center justify-between gap-2">
-                            {canWrite ? (
+                            {canManageTasks ? (
                               <select
                                 value={task.status}
                                 onChange={(e) =>
-                                  updateTask(project.id, task.id, {
+                                  void updateWorkspaceTask(task.id, {
                                     status: e.target.value as TaskStatus,
                                   })
                                 }
@@ -1150,12 +1426,14 @@ export function ProjectsView({
               const order = project.linkedOrderId
                 ? state.orders.find((o) => o.id === project.linkedOrderId)
                 : undefined;
-              const doneCount = project.tasks.filter(
+              const prjTasks = tasksByProject.get(project.id) ?? [];
+              const totalCount = prjTasks.length;
+              const doneCount = prjTasks.filter(
                 (tk) => tk.status === 'done',
               ).length;
               const progressPct =
-                project.tasks.length > 0
-                  ? Math.round((doneCount / project.tasks.length) * 100)
+                totalCount > 0
+                  ? Math.round((doneCount / totalCount) * 100)
                   : 0;
               const unbilled = unbilledByProjectId.get(project.id);
 
@@ -1208,7 +1486,7 @@ export function ProjectsView({
                         </span>
                         <span className="font-medium text-[#1d1d1f] tabular-nums">
                           {formatNumber(doneCount, locale)}/
-                          {formatNumber(project.tasks.length, locale)} (
+                          {formatNumber(totalCount, locale)} (
                           {formatNumber(progressPct, locale)}%)
                         </span>
                       </div>
@@ -1236,14 +1514,24 @@ export function ProjectsView({
 
                     <div className="flex flex-wrap items-center gap-2">
                       {canWrite && (
-                        <button
-                          type="button"
-                          onClick={() => openNewTaskModal(project.id)}
-                          className="px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          {t(locale, 'newTask')}
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openEditProjectModal(project)}
+                            className="px-3 py-1.5 text-[12px] font-medium text-[#424245] bg-white border border-[#d2d2d7] hover:bg-[#f5f5f7] rounded-full inline-flex items-center gap-1 transition-colors"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            {locale === 'fa' ? 'ویرایش' : 'Edit'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openNewTaskModal(project.id)}
+                            className="px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            {t(locale, 'newTask')}
+                          </button>
+                        </>
                       )}
                       {canInvoice && unbilled && unbilled.count > 0 && (
                         <button
@@ -1306,7 +1594,9 @@ export function ProjectsView({
                 <tbody className="divide-y divide-[#f5f5f7] text-[12.5px]">
                   {filteredProjects.map((project) => {
                     const party = partyById.get(project.partyId);
-                    const doneCount = project.tasks.filter(
+                    const prjTasks = tasksByProject.get(project.id) ?? [];
+                    const totalCount = prjTasks.length;
+                    const doneCount = prjTasks.filter(
                       (tk) => tk.status === 'done',
                     ).length;
                     const unbilled = unbilledByProjectId.get(project.id);
@@ -1337,7 +1627,7 @@ export function ProjectsView({
                         </td>
                         <td className="py-2.5 px-3 text-end tabular-nums text-[#1d1d1f] whitespace-nowrap">
                           {formatNumber(doneCount, locale)}/
-                          {formatNumber(project.tasks.length, locale)}
+                          {formatNumber(totalCount, locale)}
                         </td>
                         <td className="py-2.5 px-3 text-end tabular-nums text-[#6e6e73] whitespace-nowrap">
                           {formatMoney(project.hourlyRateUsd, currency, locale)}
@@ -1350,14 +1640,24 @@ export function ProjectsView({
                         <td className="py-2.5 ps-3 pe-5 text-end whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
                             {canWrite && (
-                              <button
-                                type="button"
-                                onClick={() => openNewTaskModal(project.id)}
-                                className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors"
-                              >
-                                <Plus className="w-3 h-3" />
-                                {t(locale, 'newTask')}
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditProjectModal(project)}
+                                  title={locale === 'fa' ? 'ویرایش پروژه' : 'Edit Project'}
+                                  className="p-1.5 text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-[#f5f5f7] rounded-full transition-colors"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openNewTaskModal(project.id)}
+                                  className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                  {t(locale, 'newTask')}
+                                </button>
+                              </>
                             )}
                             {canInvoice && unbilled && unbilled.count > 0 && (
                               <button
@@ -1394,7 +1694,9 @@ export function ProjectsView({
             const order = project.linkedOrderId
               ? state.orders.find((o) => o.id === project.linkedOrderId)
               : undefined;
-            const doneCount = project.tasks.filter(
+            const prjTasks = tasksByProject.get(project.id) ?? [];
+            const totalCount = prjTasks.length;
+            const doneCount = prjTasks.filter(
               (tk) => tk.status === 'done',
             ).length;
             const unbilled = unbilledByProjectId.get(project.id);
@@ -1454,19 +1756,29 @@ export function ProjectsView({
                   <div className="flex flex-wrap items-center gap-2.5">
                     <span className="text-[13px] text-[#6e6e73] tabular-nums me-1">
                       {formatNumber(doneCount, locale)}/
-                      {formatNumber(project.tasks.length, locale)}{' '}
+                      {formatNumber(totalCount, locale)}{' '}
                       {t(locale, 'tasks')}
                     </span>
 
                     {canWrite && (
-                      <button
-                        type="button"
-                        onClick={() => openNewTaskModal(project.id)}
-                        className="px-3.5 py-1.5 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        {t(locale, 'newTask')}
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEditProjectModal(project)}
+                          className="px-3 py-1.5 text-[12.5px] font-medium text-[#424245] bg-white border border-[#d2d2d7] hover:bg-[#f5f5f7] rounded-full inline-flex items-center gap-1 transition-colors"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          {locale === 'fa' ? 'ویرایش' : 'Edit'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openNewTaskModal(project.id)}
+                          className="px-3.5 py-1.5 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          {t(locale, 'newTask')}
+                        </button>
+                      </>
                     )}
 
                     {canInvoice && unbilled && unbilled.count > 0 && (
@@ -1494,19 +1806,20 @@ export function ProjectsView({
                   </div>
                 </div>
 
-                {project.tasks.length === 0 ? (
+                {totalCount === 0 ? (
                   <div className="px-6 py-8 text-center text-[13px] text-[#86868b]">
                     {t(locale, 'projectsNoTasksInCol')}
                   </div>
                 ) : (
                   <div className="divide-y divide-[#f5f5f7]">
-                    {project.tasks.map((task) => {
+                    {prjTasks.map((task) => {
                       const subtasks = task.subtasks ?? [];
                       const completedSubs = subtasks.filter(
                         (s) => s.completed,
                       ).length;
                       const isExpanded = Boolean(expandedTasks[task.id]);
                       const loggedMin = taskLoggedMinutes.get(task.id) ?? 0;
+                      const estMin = task.estimatedMinutes ?? 0;
                       const isRunningThisTask = activeTimer?.taskId === task.id;
 
                       return (
@@ -1515,9 +1828,9 @@ export function ProjectsView({
                             <div className="flex items-start gap-3 min-w-0 flex-1">
                               <button
                                 type="button"
-                                disabled={!canWrite}
+                                disabled={!canManageTasks}
                                 onClick={() =>
-                                  updateTask(project.id, task.id, {
+                                  void updateWorkspaceTask(task.id, {
                                     status: nextTaskStatus(task.status),
                                   })
                                 }
@@ -1534,43 +1847,48 @@ export function ProjectsView({
                               </button>
 
                               <div className="min-w-0 flex-1">
-                                <div
-                                  className={`text-[14px] font-medium ${
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedTaskId(task.id)}
+                                  className={`text-start text-[14px] font-medium hover:text-[#0066cc] transition-colors ${
                                     task.status === 'done'
                                       ? 'line-through text-[#86868b]'
                                       : 'text-[#1d1d1f]'
                                   }`}
                                 >
-                                  {pickText(task.title, locale)}
-                                </div>
+                                  {task.title}
+                                </button>
                                 <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-[#6e6e73]">
-                                  <span>{pickText(task.assignee, locale)}</span>
-                                  <span>·</span>
+                                  {task.assigneeName && (
+                                    <>
+                                      <span>{task.assigneeName}</span>
+                                      <span>·</span>
+                                    </>
+                                  )}
                                   <span
                                     className={priorityColorClass(task.priority)}
                                   >
                                     {tTaskPriority(locale, task.priority)}
                                   </span>
-                                  {task.dueDate && (
+                                  {task.dueAt && (
                                     <>
                                       <span>·</span>
                                       <span className="tabular-nums">
                                         {formatDate(
-                                          task.dueDate,
+                                          task.dueAt,
                                           calendar,
                                           locale,
                                         )}
                                       </span>
                                     </>
                                   )}
-                                  {(loggedMin > 0 ||
-                                    task.estimatedMinutes > 0) && (
+                                  {(loggedMin > 0 || estMin > 0) && (
                                     <>
                                       <span>·</span>
                                       <span className="font-mono tabular-nums">
                                         {formatDurationShort(loggedMin)}
-                                        {task.estimatedMinutes > 0
-                                          ? ` / ${formatDurationShort(task.estimatedMinutes)}`
+                                        {estMin > 0
+                                          ? ` / ${formatDurationShort(estMin)}`
                                           : ''}
                                       </span>
                                     </>
@@ -1592,12 +1910,7 @@ export function ProjectsView({
 
                               <button
                                 type="button"
-                                onClick={() =>
-                                  setCommentTarget({
-                                    projectId: project.id,
-                                    taskId: task.id,
-                                  })
-                                }
+                                onClick={() => setSelectedTaskId(task.id)}
                                 className="px-3 py-1 text-[12px] text-[#6e6e73] hover:text-[#0066cc] hover:bg-[#f5f5f7] rounded-full inline-flex items-center gap-1 transition-colors tabular-nums"
                               >
                                 <MessageSquare className="w-3.5 h-3.5" />
@@ -1645,11 +1958,15 @@ export function ProjectsView({
                                 {t(locale, task.status)}
                               </span>
 
-                              {canWrite && (
+                              {canManageTasks && (
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    deleteTask(project.id, task.id)
+                                    setPendingDelete({
+                                      kind: 'task',
+                                      id: task.id,
+                                      label: task.title,
+                                    })
                                   }
                                   className="text-[#86868b] hover:text-rose-600 p-1 transition-colors"
                                   aria-label={t(locale, 'remove')}
@@ -1662,7 +1979,7 @@ export function ProjectsView({
 
                           {isExpanded && (
                             <div className="ps-8">
-                              {renderSubtaskPanel(project, task)}
+                              {renderSubtaskPanel(task)}
                             </div>
                           )}
                         </div>
@@ -1683,80 +2000,96 @@ export function ProjectsView({
             <div className="px-6 py-4 border-b border-[#f5f5f7] flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-[15px] font-semibold text-[#1d1d1f]">
                 <CalendarIcon className="w-4 h-4 text-[#0071e3]" />
-                <span>
-                  {calendarCursor.toLocaleDateString(
-                    locale === 'fa' ? 'fa-IR-u-ca-persian' : 'en-US',
-                    { month: 'long', year: 'numeric' },
-                  )}
-                </span>
+                <span>{timelineCalendar.monthTitle}</span>
               </div>
 
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() =>
-                    setCalendarCursor(
-                      (prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1),
-                    )
-                  }
+                  onClick={handlePrevCalMonth}
                   aria-label={t(locale, 'prevPage')}
                   className="h-8 w-8 rounded-full border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#f5f5f7]"
                 >
-                  <ChevronLeft className="w-4 h-4" />
+                  {locale === 'fa' ? (
+                    <ChevronRight className="w-4 h-4" />
+                  ) : (
+                    <ChevronLeft className="w-4 h-4" />
+                  )}
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    const now = new Date();
-                    setCalendarCursor(new Date(now.getFullYear(), now.getMonth(), 1));
-                  }}
+                  onClick={handleJumpTodayCal}
                   className="px-3.5 py-1 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] rounded-full hover:bg-[#e8e8ed]"
                 >
                   {t(locale, 'projectsTodayBtn')}
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    setCalendarCursor(
-                      (prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1),
-                    )
-                  }
+                  onClick={handleNextCalMonth}
                   aria-label={t(locale, 'nextPage')}
                   className="h-8 w-8 rounded-full border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#f5f5f7]"
                 >
-                  <ChevronRight className="w-4 h-4" />
+                  {locale === 'fa' ? (
+                    <ChevronLeft className="w-4 h-4" />
+                  ) : (
+                    <ChevronRight className="w-4 h-4" />
+                  )}
                 </button>
               </div>
             </div>
 
+            {/* Weekday Header Row */}
+            <div className="grid grid-cols-7 border-b border-[#e5e5ea] bg-[#fbfbfd]">
+              {timelineCalendar.weekdays.map((wd) => (
+                <div
+                  key={wd}
+                  className="py-2 px-2 text-center text-[11.5px] font-medium text-[#6e6e73]"
+                >
+                  {wd}
+                </div>
+              ))}
+            </div>
+
             <div className="grid grid-cols-7 gap-px bg-[#e5e5ea]">
-              {calendarDays.map((cell, idx) => {
+              {timelineCalendar.cells.map((cell, idx) => {
+                const isTodayCell = cell.iso === todayIso;
                 const dayTasks = cell.iso
                   ? kanbanTasks.filter(
-                      ({ task }) =>
-                        task.dueDate && task.dueDate.slice(0, 10) === cell.iso,
+                      (boardItem) =>
+                        boardItem.task.dueAt &&
+                        boardItem.task.dueAt.slice(0, 10) === cell.iso,
                     )
                   : [];
 
                 return (
                   <div
                     key={idx}
-                    className={`min-h-[92px] p-2 bg-white flex flex-col gap-1 ${
-                      !cell.day ? 'bg-[#fbfbfd]' : ''
+                    className={`min-h-[92px] p-2 flex flex-col gap-1 ${
+                      !cell.day
+                        ? 'bg-[#fbfbfd]'
+                        : isTodayCell
+                          ? 'bg-[#0071e3]/[0.04]'
+                          : 'bg-white'
                     }`}
                   >
                     {cell.day && (
-                      <div className="text-[11.5px] font-medium text-[#6e6e73] tabular-nums">
-                        {formatNumber(cell.day, locale)}
+                      <div className="flex items-center justify-between">
+                        <span
+                          className={`text-[11.5px] font-medium tabular-nums inline-flex items-center justify-center ${
+                            isTodayCell
+                              ? 'w-6 h-6 rounded-full bg-[#0071e3] text-white'
+                              : 'text-[#6e6e73]'
+                          }`}
+                        >
+                          {formatNumber(cell.day, locale)}
+                        </span>
                       </div>
                     )}
                     {dayTasks.map(({ project, task }) => (
                       <button
                         key={task.id}
                         type="button"
-                        onClick={() =>
-                          setCommentTarget({ projectId: project.id, taskId: task.id })
-                        }
+                        onClick={() => setSelectedTaskId(task.id)}
                         className={`w-full text-start px-2 py-1 rounded-[8px] text-[11px] font-medium truncate transition-opacity hover:opacity-85 ${
                           task.status === 'done'
                             ? 'bg-emerald-50 text-emerald-800'
@@ -1765,7 +2098,7 @@ export function ProjectsView({
                               : 'bg-[#f5f5f7] text-[#1d1d1f]'
                         }`}
                       >
-                        {project.code}: {pickText(task.title, locale)}
+                        {project.code}: {task.title}
                       </button>
                     ))}
                   </div>
@@ -1780,89 +2113,108 @@ export function ProjectsView({
               {t(locale, 'projectsGanttTitle')}
             </h3>
 
-            {filteredProjects.map((project) => (
-              <div key={project.id} className="space-y-2.5 pt-2 border-t border-[#f5f5f7] first:border-t-0 first:pt-0">
-                <div className="flex items-center justify-between text-[13px]">
-                  <span className="font-semibold text-[#1d1d1f]">
-                    <span className="font-mono text-[#0066cc] me-2">
-                      {project.code}
+            {filteredProjects.map((project) => {
+              const prjTasks = tasksByProject.get(project.id) ?? [];
+              return (
+                <div
+                  key={project.id}
+                  className="space-y-2.5 pt-2 border-t border-[#f5f5f7] first:border-t-0 first:pt-0"
+                >
+                  <div className="flex items-center justify-between text-[13px]">
+                    <span className="font-semibold text-[#1d1d1f]">
+                      <span className="font-mono text-[#0066cc] me-2">
+                        {project.code}
+                      </span>
+                      {pickText(project.title, locale)}
                     </span>
-                    {pickText(project.title, locale)}
-                  </span>
-                  <span className="text-[12px] text-[#6e6e73] tabular-nums">
-                    {formatNumber(project.tasks.length, locale)} {t(locale, 'tasks')}
-                  </span>
-                </div>
-
-                {project.tasks.length === 0 ? (
-                  <div className="text-[12.5px] text-[#86868b]">
-                    {t(locale, 'projectsNoTasksInCol')}
+                    <span className="text-[12px] text-[#6e6e73] tabular-nums">
+                      {formatNumber(prjTasks.length, locale)}{' '}
+                      {t(locale, 'tasks')}
+                    </span>
                   </div>
-                ) : (
-                  <div className="space-y-2">
-                    {project.tasks.map((task) => {
-                      const endMs = task.dueDate
-                        ? new Date(task.dueDate).getTime()
-                        : new Date(project.createdAt).getTime() + 7 * 86400000;
-                      const startMs = Math.min(
-                        endMs - 3 * 86400000,
-                        new Date(project.createdAt).getTime(),
-                      );
-                      const clampedStart = Math.max(ganttWindow.startMs, startMs);
-                      const clampedEnd = Math.min(ganttWindow.endMs, Math.max(clampedStart + 86400000, endMs));
-                      const leftPct = Math.max(
-                        0,
-                        Math.min(92, ((clampedStart - ganttWindow.startMs) / ganttWindow.totalMs) * 100),
-                      );
-                      const widthPct = Math.max(
-                        8,
-                        Math.min(100 - leftPct, ((clampedEnd - clampedStart) / ganttWindow.totalMs) * 100),
-                      );
 
-                      return (
-                        <div
-                          key={task.id}
-                          className="grid grid-cols-12 gap-3 items-center text-[12.5px]"
-                        >
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCommentTarget({
-                                projectId: project.id,
-                                taskId: task.id,
-                              })
-                            }
-                            className="col-span-12 sm:col-span-4 text-start truncate font-medium text-[#1d1d1f] hover:text-[#0066cc]"
+                  {prjTasks.length === 0 ? (
+                    <div className="text-[12.5px] text-[#86868b]">
+                      {t(locale, 'projectsNoTasksInCol')}
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {prjTasks.map((task) => {
+                        const endMs = task.dueAt
+                          ? new Date(task.dueAt).getTime()
+                          : new Date(project.createdAt).getTime() +
+                            7 * 86400000;
+                        const startMs = Math.min(
+                          endMs - 3 * 86400000,
+                          new Date(project.createdAt).getTime(),
+                        );
+                        const clampedStart = Math.max(
+                          ganttWindow.startMs,
+                          startMs,
+                        );
+                        const clampedEnd = Math.min(
+                          ganttWindow.endMs,
+                          Math.max(clampedStart + 86400000, endMs),
+                        );
+                        const leftPct = Math.max(
+                          0,
+                          Math.min(
+                            92,
+                            ((clampedStart - ganttWindow.startMs) /
+                              ganttWindow.totalMs) *
+                              100,
+                          ),
+                        );
+                        const widthPct = Math.max(
+                          8,
+                          Math.min(
+                            100 - leftPct,
+                            ((clampedEnd - clampedStart) /
+                              ganttWindow.totalMs) *
+                              100,
+                          ),
+                        );
+
+                        return (
+                          <div
+                            key={task.id}
+                            className="grid grid-cols-12 gap-3 items-center text-[12.5px]"
                           >
-                            {pickText(task.title, locale)}
-                          </button>
-                          <div className="col-span-9 sm:col-span-6 h-6 bg-[#f5f5f7] rounded-full relative overflow-hidden">
-                            <div
-                              style={{
-                                left: `${leftPct}%`,
-                                width: `${widthPct}%`,
-                              }}
-                              className={`absolute top-1 bottom-1 rounded-full ${
-                                task.status === 'done'
-                                  ? 'bg-emerald-500'
-                                  : task.status === 'in_progress'
-                                    ? 'bg-[#0071e3]'
-                                    : 'bg-[#86868b]'
-                              }`}
-                            />
+                            <button
+                              type="button"
+                              onClick={() => setSelectedTaskId(task.id)}
+                              className="col-span-12 sm:col-span-4 text-start truncate font-medium text-[#1d1d1f] hover:text-[#0066cc]"
+                            >
+                              {task.title}
+                            </button>
+                            <div className="col-span-9 sm:col-span-6 h-6 bg-[#f5f5f7] rounded-full relative overflow-hidden">
+                              <div
+                                style={{
+                                  left: `${leftPct}%`,
+                                  width: `${widthPct}%`,
+                                }}
+                                className={`absolute top-1 bottom-1 rounded-full ${
+                                  task.status === 'done'
+                                    ? 'bg-emerald-500'
+                                    : task.status === 'in_progress'
+                                      ? 'bg-[#0071e3]'
+                                      : 'bg-[#86868b]'
+                                }`}
+                              />
+                            </div>
+                            <div className="col-span-3 sm:col-span-2 text-end text-[11.5px] text-[#6e6e73] tabular-nums">
+                              {task.dueAt
+                                ? formatDate(task.dueAt, calendar, locale)
+                                : '—'}
+                            </div>
                           </div>
-                          <div className="col-span-3 sm:col-span-2 text-end text-[11.5px] text-[#6e6e73] tabular-nums">
-                            {task.dueDate
-                              ? formatDate(task.dueDate, calendar, locale)
-                              : '—'}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            ))}
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       ) : (
@@ -1947,7 +2299,7 @@ export function ProjectsView({
                     </option>
                     {trackerProjectTasks.map((tk) => (
                       <option key={tk.id} value={tk.id}>
-                        {pickText(tk.title, locale)}
+                        {tk.title}
                       </option>
                     ))}
                   </select>
@@ -2080,6 +2432,48 @@ export function ProjectsView({
                   className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
                 />
               </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={state.timeEntries.length === 0}
+                  onClick={() => {
+                    const isFa = locale === 'fa';
+                    downloadCsvRows(
+                      'brandyar-project-time-entries',
+                      isFa
+                        ? ['تاریخ', 'پروژه', 'عضو تیم', 'شرح کار', 'مدت (دقیقه)', 'قابل فاکتور', 'ارزش']
+                        : ['Date', 'Project', 'Member', 'Description', 'Duration (min)', 'Billable', 'Amount'],
+                      state.timeEntries.map((te) => {
+                        const prj = state.projects.find((p) => p.id === te.projectId);
+                        const val = te.billable
+                          ? Number(((te.durationMinutes / 60) * te.hourlyRateUsd).toFixed(2))
+                          : 0;
+                        return [
+                          formatDate(te.startedAt, calendar, locale),
+                          prj ? `${prj.code} · ${pickText(prj.title, locale)}` : te.projectId,
+                          te.userName,
+                          te.description,
+                          String(te.durationMinutes),
+                          te.billable ? (isFa ? 'بله' : 'Yes') : isFa ? 'خیر' : 'No',
+                          formatMoney(val, currency, locale),
+                        ];
+                      }),
+                    );
+                  }}
+                  title={locale === 'fa' ? 'خروجی اکسل ساعت‌کاری' : 'Export Time Entries CSV'}
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTimeReportOpen(true)}
+                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] transition-colors whitespace-nowrap"
+                >
+                  <Printer className="w-3.5 h-3.5 text-[#0071e3]" />
+                  <span>{locale === 'fa' ? 'گزارش ساعت‌کاری' : 'Time Report'}</span>
+                </button>
+              </div>
             </div>
             {timeEntriesQuery.items.length === 0 ? (
               <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b]">
@@ -2141,7 +2535,7 @@ export function ProjectsView({
                             </div>
                             {tsk && (
                               <div className="text-[12.5px] text-[#6e6e73] truncate max-w-[200px]">
-                                {pickText(tsk.title, locale)}
+                                {tsk.title}
                               </div>
                             )}
                           </td>
@@ -2210,7 +2604,13 @@ export function ProjectsView({
                             ) : canWrite && !entry.invoiceId ? (
                               <button
                                 type="button"
-                                onClick={() => deleteTimeEntry(entry.id)}
+                                onClick={() =>
+                                  setPendingDelete({
+                                    kind: 'timeEntry',
+                                    id: entry.id,
+                                    label: entry.description || entry.id,
+                                  })
+                                }
                                 className="text-[#86868b] hover:text-rose-600 p-1 transition-colors"
                                 aria-label={t(locale, 'remove')}
                               >
@@ -2240,17 +2640,27 @@ export function ProjectsView({
         </div>
       )}
 
-      {/* ==================== MODAL: NEW PROJECT ==================== */}
-      {newProjectModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-[24px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6">
+      {/* ==================== MODAL: NEW / EDIT PROJECT ==================== */}
+      {isProjectModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto"
+          onClick={closeProjectModal}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-[24px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6"
+          >
             <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
               <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
-                {t(locale, 'newProject')}
+                {editingProject
+                  ? locale === 'fa'
+                    ? `ویرایش پروژه ${editingProject.code}`
+                    : `Edit Project ${editingProject.code}`
+                  : t(locale, 'newProject')}
               </h2>
               <button
                 type="button"
-                onClick={onCloseNewProjectModal}
+                onClick={closeProjectModal}
                 className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
                 aria-label={t(locale, 'close')}
               >
@@ -2293,19 +2703,44 @@ export function ProjectsView({
                 />
               </div>
 
-              <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
-                  {t(locale, 'projectsHourlyRate')} ({currency})
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  step="any"
-                  required
-                  value={prjRateInput}
-                  onChange={(e) => setPrjRateInput(e.target.value)}
-                  className={`${PILL_INPUT} tabular-nums`}
-                />
+              <div className={editingProject ? 'grid grid-cols-1 sm:grid-cols-2 gap-3.5' : ''}>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {t(locale, 'projectsHourlyRate')} ({currency})
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    required
+                    value={prjRateInput}
+                    onChange={(e) => setPrjRateInput(e.target.value)}
+                    className={`${PILL_INPUT} tabular-nums`}
+                  />
+                </div>
+
+                {editingProject && (
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                      {t(locale, 'status')}
+                    </label>
+                    <select
+                      value={prjStatus}
+                      onChange={(e) =>
+                        setPrjStatus(
+                          e.target.value as 'planning' | 'active' | 'completed',
+                        )
+                      }
+                      className={PILL_SELECT}
+                    >
+                      <option value="planning">
+                        {locale === 'fa' ? 'برنامه‌ریزی' : 'Planning'}
+                      </option>
+                      <option value="active">{t(locale, 'active')}</option>
+                      <option value="completed">{t(locale, 'completed')}</option>
+                    </select>
+                  </div>
+                )}
               </div>
 
               <div>
@@ -2324,19 +2759,25 @@ export function ProjectsView({
               <div className="pt-2 flex items-center justify-end gap-2.5">
                 <button
                   type="button"
-                  onClick={onCloseNewProjectModal}
+                  onClick={closeProjectModal}
                   className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors"
                 >
                   {t(locale, 'cancel')}
                 </button>
                 <button
                   type="submit"
-                  disabled={prjSubmitting || !prjTitle.trim() || !prjPartyId}
+                  disabled={
+                    prjSubmitting ||
+                    !prjTitle.trim() ||
+                    (!editingProject && !prjPartyId)
+                  }
                   className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full transition-colors"
                 >
                   {prjSubmitting
                     ? t(locale, 'savingEllipsis')
-                    : t(locale, 'create')}
+                    : editingProject
+                      ? t(locale, 'save')
+                      : t(locale, 'create')}
                 </button>
               </div>
             </form>
@@ -2344,17 +2785,33 @@ export function ProjectsView({
         </div>
       )}
 
-      {/* ==================== MODAL: NEW TASK ==================== */}
+      {/* ==================== MODAL: NEW / EDIT TASK ==================== */}
       {newTaskModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-[24px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6">
+        <div
+          className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => {
+            setNewTaskModalOpen(false);
+            setEditingTask(null);
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-[24px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6"
+          >
             <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
               <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
-                {t(locale, 'newTask')}
+                {editingTask
+                  ? locale === 'fa'
+                    ? 'ویرایش وظیفه'
+                    : 'Edit Task'
+                  : t(locale, 'newTask')}
               </h2>
               <button
                 type="button"
-                onClick={() => setNewTaskModalOpen(false)}
+                onClick={() => {
+                  setNewTaskModalOpen(false);
+                  setEditingTask(null);
+                }}
                 className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
                 aria-label={t(locale, 'close')}
               >
@@ -2362,7 +2819,7 @@ export function ProjectsView({
               </button>
             </div>
 
-            <form onSubmit={handleCreateTask} className="p-6 space-y-4">
+            <form onSubmit={handleSaveTask} className="p-6 space-y-4">
               <div>
                 <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
                   {t(locale, 'projectsSourceProject')}
@@ -2401,18 +2858,61 @@ export function ProjectsView({
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  {locale === 'fa' ? 'توضیحات (اختیاری)' : 'Description (Optional)'}
+                </label>
+                <textarea
+                  rows={2}
+                  value={taskDescription}
+                  onChange={(e) => setTaskDescription(e.target.value)}
+                  placeholder={
+                    locale === 'fa'
+                      ? 'جزئیات یا خروجی مورد انتظار...'
+                      : 'Details or expected outcome...'
+                  }
+                  className={ROUNDED_TEXTAREA}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    {locale === 'fa' ? 'نوع' : 'Type'}
+                  </label>
+                  <select
+                    value={taskType}
+                    onChange={(e) =>
+                      setTaskType(e.target.value as WorkspaceTaskType)
+                    }
+                    className={PILL_SELECT}
+                  >
+                    <option value="todo">{locale === 'fa' ? 'وظیفه' : 'Task'}</option>
+                    <option value="followup">{locale === 'fa' ? 'پیگیری' : 'Follow-up'}</option>
+                    <option value="call">{locale === 'fa' ? 'تماس' : 'Call'}</option>
+                    <option value="meeting">{locale === 'fa' ? 'جلسه' : 'Meeting'}</option>
+                    <option value="email">{locale === 'fa' ? 'ایمیل' : 'Email'}</option>
+                  </select>
+                </div>
+
                 <div>
                   <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
                     {t(locale, 'projectsAssigneeLabel')}
                   </label>
-                  <input
-                    type="text"
-                    value={taskAssignee}
-                    onChange={(e) => setTaskAssignee(e.target.value)}
-                    placeholder={t(locale, 'projectsAssigneePh')}
-                    className={PILL_INPUT}
-                  />
+                  <select
+                    value={taskAssigneeUserId}
+                    onChange={(e) => setTaskAssigneeUserId(e.target.value)}
+                    className={PILL_SELECT}
+                  >
+                    <option value="">
+                      {locale === 'fa' ? 'بدون مسئول' : 'Unassigned'}
+                    </option>
+                    {(state.teamOwners ?? []).map((owner) => (
+                      <option key={owner.userId} value={owner.userId}>
+                        {owner.fullName}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div>
@@ -2484,7 +2984,10 @@ export function ProjectsView({
               <div className="pt-2 flex items-center justify-end gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setNewTaskModalOpen(false)}
+                  onClick={() => {
+                    setNewTaskModalOpen(false);
+                    setEditingTask(null);
+                  }}
                   className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors"
                 >
                   {t(locale, 'cancel')}
@@ -2496,7 +2999,9 @@ export function ProjectsView({
                 >
                   {taskSubmitting
                     ? t(locale, 'savingEllipsis')
-                    : t(locale, 'create')}
+                    : editingTask
+                      ? t(locale, 'save')
+                      : t(locale, 'create')}
                 </button>
               </div>
             </form>
@@ -2504,111 +3009,155 @@ export function ProjectsView({
         </div>
       )}
 
-      {/* ==================== MODAL: TASK COMMENTS ==================== */}
-      {commentTarget && (() => {
-        const entry = taskById.get(commentTarget.taskId);
-        if (!entry) return null;
-        const comments = entry.task.comments ?? [];
-        return (
-          <div
-            className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto"
-            onClick={() => setCommentTarget(null)}
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-[24px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/60 p-6 space-y-4 my-6"
-            >
-              <div className="flex items-start justify-between gap-3 border-b border-[#f5f5f7] pb-3.5">
-                <div>
-                  <div className="text-[11.5px] font-mono text-[#0066cc]">
-                    {entry.project.code}
-                  </div>
-                  <h3 className="text-[17px] font-semibold text-[#1d1d1f]">
-                    {pickText(entry.task.title, locale)}
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setCommentTarget(null)}
-                  aria-label={t(locale, 'close')}
-                  className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+      {/* ==================== UNIFIED TASK DETAIL DRAWER ==================== */}
+      {selectedTask && (
+        <TaskDetailDrawer
+          task={selectedTask}
+          todayIso={todayIso}
+          canWrite={canManageTasks}
+          canDelete={canManageTasks}
+          onClose={() => setSelectedTaskId(null)}
+          onStatusChange={async (task, status) => {
+            await updateWorkspaceTask(task.id, { status });
+          }}
+          onPriorityChange={async (task, priority) => {
+            await updateWorkspaceTask(task.id, { priority });
+          }}
+          onEdit={(task) => {
+            setSelectedTaskId(null);
+            openEditTaskModal(task);
+          }}
+          onDelete={async (task) => {
+            await deleteWorkspaceTask(task.id);
+            setSelectedTaskId(null);
+          }}
+        />
+      )}
 
-              <div className="space-y-2.5 max-h-64 overflow-y-auto">
-                {comments.length === 0 ? (
-                  <div className="py-6 text-center text-[13px] text-[#86868b]">
-                    {t(locale, 'projectsNoComments')}
-                  </div>
-                ) : (
-                  comments.map((cm) => (
-                    <div
-                      key={cm.id}
-                      className="p-3 bg-[#f5f5f7]/70 rounded-[14px] space-y-1"
-                    >
-                      <div className="flex items-center justify-between gap-2 text-[11.5px] text-[#6e6e73]">
-                        <span className="font-semibold text-[#1d1d1f]">
-                          {cm.authorName}
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <span className="tabular-nums">
-                            {formatDate(cm.createdAt, calendar, locale, true)}
-                          </span>
-                          {canWrite && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void deleteTaskComment(
-                                  entry.project.id,
-                                  entry.task.id,
-                                  cm.id,
-                                )
-                              }
-                              aria-label={t(locale, 'remove')}
-                              className="text-[#86868b] hover:text-rose-600"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      <p className="text-[13px] text-[#1d1d1f] whitespace-pre-wrap">
-                        {cm.content}
-                      </p>
-                    </div>
-                  ))
-                )}
-              </div>
-
-              {canWrite && (
-                <form onSubmit={handleAddComment} className="space-y-2.5 pt-2 border-t border-[#f5f5f7]">
-                  <textarea
-                    rows={2}
-                    required
-                    value={commentInput}
-                    onChange={(e) => setCommentInput(e.target.value)}
-                    placeholder={t(locale, 'projectsCommentPh')}
-                    className={ROUNDED_TEXTAREA}
-                  />
-                  <div className="flex justify-end">
-                    <button
-                      type="submit"
-                      disabled={commentBusy || !commentInput.trim()}
-                      className="px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60"
-                    >
-                      {commentBusy
-                        ? t(locale, 'savingEllipsis')
-                        : t(locale, 'projectsPostCommentBtn')}
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-          </div>
-        );
-      })()}
+      {/* Safe Delete Confirmation Dialog */}
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        locale={locale}
+        title={
+          pendingDelete?.kind === 'timeEntry'
+            ? locale === 'fa'
+              ? 'حذف رکورد زمان؟'
+              : 'Delete time entry?'
+            : locale === 'fa'
+              ? 'حذف وظیفه؟'
+              : 'Delete task?'
+        }
+        description={
+          pendingDelete
+            ? locale === 'fa'
+              ? `آیا از حذف «${pendingDelete.label}» مطمئن هستید؟`
+              : `Are you sure you want to permanently remove "${pendingDelete.label}"?`
+            : locale === 'fa'
+              ? 'این مورد به‌صورت دائمی حذف می‌شود.'
+              : 'This item will be permanently removed.'
+        }
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={async () => {
+          if (!pendingDelete) return;
+          if (pendingDelete.kind === 'task') {
+            await deleteWorkspaceTask(pendingDelete.id);
+          } else if (pendingDelete.kind === 'timeEntry') {
+            deleteTimeEntry(pendingDelete.id);
+          }
+          setPendingDelete(null);
+        }}
+      />
+      <PrintableReportModal
+        open={timeReportOpen}
+        onClose={() => setTimeReportOpen(false)}
+        title={
+          locale === 'fa'
+            ? 'گزارش ساعت‌کاری و زمان‌های قابل فاکتور پروژه‌ها'
+            : 'Project Time Tracking & Billable Hours Report'
+        }
+        subtitle={
+          locale === 'fa'
+            ? 'خلاصه زمان‌های ثبت‌شده تیم روی پروژه‌ها به تفکیک نرخ ساعتی و ارزش قابل فاکتور'
+            : 'Logged team hours across projects with billable valuation'
+        }
+        filenameBase="brandyar-project-time-report"
+        workspaceName={pickText(state.config.name, locale)}
+        locale={locale}
+        calendar={calendar}
+        metrics={[
+          {
+            label: locale === 'fa' ? 'تعداد رکوردها' : 'Entries',
+            value: formatNumber(state.timeEntries.length, locale),
+          },
+          {
+            label: locale === 'fa' ? 'مجموع ساعات' : 'Total Hours',
+            value: `${Number(
+              (
+                state.timeEntries.reduce((s, te) => s + te.durationMinutes, 0) /
+                60
+              ).toFixed(1),
+            )}h`,
+          },
+          {
+            label: locale === 'fa' ? 'ساعات قابل فاکتور' : 'Billable Hours',
+            value: `${Number(
+              (
+                state.timeEntries
+                  .filter((te) => te.billable)
+                  .reduce((s, te) => s + te.durationMinutes, 0) / 60
+              ).toFixed(1),
+            )}h`,
+            tone: 'emerald',
+          },
+          {
+            label: locale === 'fa' ? 'ارزش قابل فاکتور' : 'Billable Value',
+            value: formatMoney(
+              state.timeEntries
+                .filter((te) => te.billable)
+                .reduce(
+                  (s, te) => s + (te.durationMinutes / 60) * te.hourlyRateUsd,
+                  0,
+                ),
+              currency,
+              locale,
+            ),
+            tone: 'emerald',
+          },
+        ]}
+        columns={
+          locale === 'fa'
+            ? [
+                { header: 'تاریخ' },
+                { header: 'پروژه' },
+                { header: 'عضو تیم' },
+                { header: 'شرح کار' },
+                { header: 'مدت', align: 'end' },
+                { header: 'ارزش', align: 'end' },
+              ]
+            : [
+                { header: 'Date' },
+                { header: 'Project' },
+                { header: 'Member' },
+                { header: 'Description' },
+                { header: 'Duration', align: 'end' },
+                { header: 'Value', align: 'end' },
+              ]
+        }
+        rows={state.timeEntries.map((te) => {
+          const prj = state.projects.find((p) => p.id === te.projectId);
+          const val = te.billable
+            ? Number(((te.durationMinutes / 60) * te.hourlyRateUsd).toFixed(2))
+            : 0;
+          return [
+            formatDate(te.startedAt, calendar, locale),
+            prj ? `${prj.code} · ${pickText(prj.title, locale)}` : te.projectId,
+            te.userName,
+            te.description,
+            `${Number((te.durationMinutes / 60).toFixed(2))}h`,
+            te.billable ? formatMoney(val, currency, locale) : '—',
+          ];
+        })}
+      />
     </div>
   );
 }

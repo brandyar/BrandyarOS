@@ -15,6 +15,7 @@ import {
   PackagePlus,
   Percent,
   Plus,
+  Printer,
   Receipt,
   RefreshCw,
   Search,
@@ -59,6 +60,9 @@ import { SearchableSelect } from '../ui/SearchableSelect';
 import { ViewModeSwitcher } from '../ui/ViewModeSwitcher';
 import { VariantMatrixModal } from '../inventory/VariantMatrixModal';
 import { ImageUploadField } from '../ImageUploadField';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { PrintableReportModal } from '../ui/PrintableReportModal';
+import { ProductDetailDrawer } from './ProductDetailDrawer';
 import type { InventoryTab } from '../../lib/navigation';
 
 type ManualMovementType = Exclude<StockMovementType, 'po_receipt' | 'sales_issue'>;
@@ -66,6 +70,8 @@ type ManualMovementType = Exclude<StockMovementType, 'po_receipt' | 'sales_issue
 interface InventoryViewProps {
   activeTab?: InventoryTab;
   onTabChange?: (tab: InventoryTab) => void;
+  initialEntityId?: string | null;
+  onClearInitialEntity?: () => void;
 }
 
 const PILL_INPUT =
@@ -94,7 +100,12 @@ function parseAttributesInput(raw: string): Record<string, string> {
   return result;
 }
 
-export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {}) {
+export function InventoryView({
+  activeTab,
+  onTabChange,
+  initialEntityId,
+  onClearInitialEntity,
+}: InventoryViewProps = {}) {
   const {
     state,
     hasPermission,
@@ -128,6 +139,27 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
 
   const [localTab] = useState<InventoryTab>('catalog');
   const tab = activeTab ?? localTab;
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
+  const [pendingDeleteCategory, setPendingDeleteCategory] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [stockReportOpen, setStockReportOpen] = useState(false);
+
+  useEffect(() => {
+    if (!initialEntityId) return;
+    onTabChange?.('catalog');
+    setSelectedProductId(initialEntityId);
+    onClearInitialEntity?.();
+  }, [initialEntityId]);
+
+  const selectedProduct = useMemo(
+    () =>
+      selectedProductId
+        ? state.catalog.find((c) => c.id === selectedProductId) ?? null
+        : null,
+    [selectedProductId, state.catalog],
+  );
 
   // Paginated Queries
   const [catPage, setCatPage] = useState(1);
@@ -1096,17 +1128,36 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={catStockFilter}
-                  onChange={(e) => {
-                    setCatStockFilter(e.target.value as 'all' | 'low_stock');
-                    setCatPage(1);
-                  }}
-                  className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
-                >
-                  <option value="all">{t(locale, 'invFilterAllStock')}</option>
-                  <option value="low_stock">{t(locale, 'invFilterLowStockOnly')}</option>
-                </select>
+                <div className="inline-flex items-center p-0.5 bg-[#f5f5f7] rounded-full border border-[#d2d2d7]/60">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCatStockFilter('all');
+                      setCatPage(1);
+                    }}
+                    className={`px-3 py-1 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
+                      catStockFilter === 'all'
+                        ? 'bg-white text-[#1d1d1f] shadow-xs'
+                        : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                    }`}
+                  >
+                    {t(locale, 'invFilterAllStock')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCatStockFilter('low_stock');
+                      setCatPage(1);
+                    }}
+                    className={`px-3 py-1 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
+                      catStockFilter === 'low_stock'
+                        ? 'bg-white text-amber-700 shadow-xs'
+                        : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                    }`}
+                  >
+                    {t(locale, 'invFilterLowStockOnly')}
+                  </button>
+                </div>
 
                 <select
                   value={catCategoryFilter}
@@ -1185,6 +1236,18 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
                   className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors"
                 >
                   <Download className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStockReportOpen(true)}
+                  title={locale === 'fa' ? 'گزارش چاپی و ارزش موجودی انبار' : 'Print Stock Valuation Report'}
+                  aria-label={locale === 'fa' ? 'گزارش چاپی و ارزش موجودی انبار' : 'Print Stock Valuation Report'}
+                  className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] transition-colors whitespace-nowrap"
+                >
+                  <Printer className="w-3.5 h-3.5 text-[#0071e3]" />
+                  <span className="hidden sm:inline">
+                    {locale === 'fa' ? 'گزارش موجودی' : 'Stock Report'}
+                  </span>
                 </button>
               </div>
             </div>
@@ -1661,9 +1724,13 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
                                 </div>
                               )}
                               <div className="min-w-0 flex-1">
-                                <div className="font-medium text-[#1d1d1f] truncate">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedProductId(item.id)}
+                                  className="font-medium text-[#1d1d1f] hover:text-[#0066cc] transition-colors truncate block max-w-full text-start"
+                                >
                                   {pickText(item.name, locale)}
-                                </div>
+                                </button>
                                 <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#6e6e73]">
                                   <span className="font-mono text-[#424245]">{item.sku}</span>
                                   {!isCompact && item.barcode && (
@@ -1987,7 +2054,12 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => void deleteCategory(cat.id)}
+                                    onClick={() =>
+                                      setPendingDeleteCategory({
+                                        id: cat.id,
+                                        name: pickText(cat.name, locale),
+                                      })
+                                    }
                                     title={t(locale, 'remove')}
                                     aria-label={t(locale, 'remove')}
                                     className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#86868b] hover:text-rose-600 hover:bg-rose-50 transition-colors"
@@ -2828,7 +2900,12 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
                       </div>
                       <button
                         type="button"
-                        onClick={() => deleteCategory(cat.id)}
+                        onClick={() =>
+                          setPendingDeleteCategory({
+                            id: cat.id,
+                            name: pickText(cat.name, locale),
+                          })
+                        }
                         aria-label={t(locale, 'remove')}
                         className="p-1.5 text-[#86868b] hover:text-rose-600 transition-colors"
                       >
@@ -4053,6 +4130,162 @@ export function InventoryView({ activeTab, onTabChange }: InventoryViewProps = {
           </div>
         </div>
       )}
+      <ProductDetailDrawer
+        item={selectedProduct}
+        canWrite={canWriteInventory}
+        onClose={() => setSelectedProductId(null)}
+        onEdit={(item) => {
+          setSelectedProductId(null);
+          openEditModal(item);
+        }}
+        onAdjustStock={(item) => {
+          setSelectedProductId(null);
+          openMovementModal();
+          setMovItemId(item.id);
+          setMovSelectedItem(item);
+        }}
+        onDelete={(item) => {
+          setSelectedProductId(null);
+          clearActionError();
+          setSingleDeleteItem(item);
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteCategory)}
+        locale={locale}
+        title={locale === 'fa' ? 'حذف دسته‌بندی کالا؟' : 'Delete product category?'}
+        description={
+          pendingDeleteCategory
+            ? locale === 'fa'
+              ? `آیا از حذف دسته‌بندی «${pendingDeleteCategory.name}» مطمئن هستید؟ کالاهای این دسته بدون دسته‌بندی باقی می‌مانند.`
+              : `Are you sure you want to delete category "${pendingDeleteCategory.name}"? Items in this category will remain uncategorized.`
+            : undefined
+        }
+        onCancel={() => setPendingDeleteCategory(null)}
+        onConfirm={async () => {
+          if (!pendingDeleteCategory) return;
+          await deleteCategory(pendingDeleteCategory.id);
+          setPendingDeleteCategory(null);
+        }}
+      />
+
+      <PrintableReportModal
+        open={stockReportOpen}
+        onClose={() => setStockReportOpen(false)}
+        title={
+          locale === 'fa'
+            ? 'گزارش موجودی و ارزش‌گذاری انبار'
+            : 'Inventory Stock & Valuation Report'
+        }
+        subtitle={
+          locale === 'fa'
+            ? 'وضعیت موجودی کل، رزرو، نقطه سفارش و ارزش تمام‌شده کالاها'
+            : 'Stock on hand, reserved units, reorder status, and inventory valuation'
+        }
+        filenameBase="brandyar-inventory-valuation"
+        workspaceName={pickText(state.config.name, locale)}
+        locale={locale}
+        calendar={calendar}
+        metrics={[
+          {
+            label: locale === 'fa' ? 'کل اقلام کاتالوگ' : 'Total SKUs',
+            value: formatNumber(state.catalog.length, locale),
+          },
+          {
+            label: locale === 'fa' ? 'واحدهای موجود' : 'Total Units',
+            value: formatNumber(
+              state.catalog
+                .filter((i) => i.trackInventory)
+                .reduce((s, i) => s + i.stockOnHand, 0),
+              locale,
+            ),
+          },
+          {
+            label: locale === 'fa' ? 'کالاهای کم‌موجودی' : 'Low / Out of Stock',
+            value: formatNumber(
+              state.catalog.filter(
+                (i) => i.trackInventory && i.stockOnHand <= i.reorderPoint,
+              ).length,
+              locale,
+            ),
+            tone: 'amber',
+          },
+          {
+            label: locale === 'fa' ? 'ارزش کل موجودی' : 'Stock Valuation',
+            value: formatMoney(
+              state.catalog
+                .filter((i) => i.trackInventory)
+                .reduce(
+                  (s, i) =>
+                    s +
+                    i.stockOnHand *
+                      ((i.costPriceUsd ?? 0) > 0
+                        ? (i.costPriceUsd ?? 0)
+                        : i.unitPriceUsd),
+                  0,
+                ),
+              currency,
+              locale,
+            ),
+            tone: 'emerald',
+          },
+        ]}
+        columns={
+          locale === 'fa'
+            ? [
+                { header: 'کد (SKU)', mono: true },
+                { header: 'نام کالا' },
+                { header: 'دسته‌بندی' },
+                { header: 'موجودی', align: 'end' },
+                { header: 'قابل فروش', align: 'end' },
+                { header: 'وضعیت' },
+                { header: 'ارزش موجودی', align: 'end' },
+              ]
+            : [
+                { header: 'SKU', mono: true },
+                { header: 'Product' },
+                { header: 'Category' },
+                { header: 'On Hand', align: 'end' },
+                { header: 'Available', align: 'end' },
+                { header: 'Status' },
+                { header: 'Valuation', align: 'end' },
+              ]
+        }
+        rows={state.catalog.map((item) => {
+          const cat = item.categoryId ? categoryMap.get(item.categoryId) : undefined;
+          const avail = Math.max(0, item.stockOnHand - item.stockReserved);
+          const unitCost =
+            (item.costPriceUsd ?? 0) > 0
+              ? (item.costPriceUsd ?? 0)
+              : item.unitPriceUsd;
+          const val = item.trackInventory ? item.stockOnHand * unitCost : 0;
+          const statusText = !item.trackInventory
+            ? locale === 'fa'
+              ? 'خدمت'
+              : 'Service'
+            : item.stockOnHand <= 0
+              ? locale === 'fa'
+                ? 'ناموجود'
+                : 'Out of Stock'
+              : item.stockOnHand <= item.reorderPoint
+                ? locale === 'fa'
+                  ? 'کم‌موجودی'
+                  : 'Low Stock'
+                : locale === 'fa'
+                  ? 'موجود'
+                  : 'In Stock';
+          return [
+            item.sku,
+            pickText(item.name, locale),
+            cat ? pickText(cat.name, locale) : '—',
+            item.trackInventory ? formatNumber(item.stockOnHand, locale) : '—',
+            item.trackInventory ? formatNumber(avail, locale) : '—',
+            statusText,
+            item.trackInventory ? formatMoney(val, currency, locale) : '—',
+          ];
+        })}
+      />
     </div>
   );
 }

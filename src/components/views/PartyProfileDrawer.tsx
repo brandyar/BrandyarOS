@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   Check,
+  FileText,
   Mail,
   MessageSquare,
   Pencil,
   Phone,
   Plus,
+  Printer,
   Repeat,
   Star,
   Trash2,
@@ -28,8 +30,10 @@ import {
   validateTaxIdFormat,
   type TaxExemptReason,
 } from '../../lib/internationalTax';
+import { usePaginatedQuery } from '../../hooks/usePaginatedQuery';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type {
+  Contract,
   CurrencyCode,
   DealStage,
   Party,
@@ -39,7 +43,9 @@ import type {
   PartySource,
   WorkspaceTaskType,
 } from '../../types/os';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { DatePicker } from '../ui/DatePicker';
+import { CustomerStatementModal } from './CustomerStatementModal';
 
 interface PartyProfileDrawerProps {
   party: Party;
@@ -108,6 +114,8 @@ export function PartyProfileDrawer({
       hasPermission('members:manage')) &&
     teamOwners.length > 0;
 
+  const [statementOpen, setStatementOpen] = useState(false);
+
   const partyPhones = useMemo<PartyPhoneContact[]>(() => {
     if (party.phones && party.phones.length > 0) {
       return party.phones;
@@ -139,6 +147,11 @@ export function PartyProfileDrawer({
   const [newTaskType, setNewTaskType] = useState<WorkspaceTaskType>('followup');
   const [newTaskDue, setNewTaskDue] = useState(() => addDays(2));
   const [savingTask, setSavingTask] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<
+    | { kind: 'task'; id: string; label: string }
+    | { kind: 'phone'; id: string; label: string }
+    | null
+  >(null);
 
   const partyDealIds = useMemo(
     () => new Set(state.deals.filter((d) => d.partyId === party.id).map((d) => d.id)),
@@ -285,6 +298,44 @@ export function PartyProfileDrawer({
     () => state.projects.filter((p) => p.partyId === party.id),
     [state.projects, party.id],
   );
+  const contractsQuery = usePaginatedQuery<Contract>({
+    resource: 'contracts',
+    page: 1,
+    pageSize: 100,
+    enabled: hasPermission('contracts:read'),
+  });
+  const linkedContracts = useMemo(
+    () => contractsQuery.items.filter((c) => c.partyId === party.id),
+    [contractsQuery.items, party.id],
+  );
+  const partyFinancialSummary = useMemo(() => {
+    const totalBilledUsd = linkedInvoices.reduce((s, i) => s + i.totalUsd, 0);
+    const totalPaidUsd = linkedInvoices.reduce((s, i) => s + i.paidUsd, 0);
+    const totalCreditedUsd = linkedInvoices.reduce(
+      (s, i) => s + (i.creditedUsd ?? 0),
+      0,
+    );
+    const openBalanceUsd = Math.max(
+      0,
+      Number((totalBilledUsd - totalPaidUsd - totalCreditedUsd).toFixed(2)),
+    );
+    const checkPayments = linkedInvoices.flatMap((inv) =>
+      inv.payments
+        .filter((pm) => pm.method === 'check')
+        .map((pm) => ({ ...pm, invoiceNumber: inv.number })),
+    );
+    const projectIds = new Set(linkedProjects.map((p) => p.id));
+    const loggedMinutes = (state.timeEntries ?? [])
+      .filter((te) => projectIds.has(te.projectId))
+      .reduce((s, te) => s + te.durationMinutes, 0);
+    return {
+      totalBilledUsd,
+      totalPaidUsd,
+      openBalanceUsd,
+      checkPayments,
+      loggedHours: Number((loggedMinutes / 60).toFixed(1)),
+    };
+  }, [linkedInvoices, linkedProjects, state.timeEntries]);
 
   const unifiedTimeline = useMemo(() => {
     const notes = state.partyNotes
@@ -532,8 +583,14 @@ export function PartyProfileDrawer({
                       {partyPhones.length > 1 && (
                         <button
                           type="button"
-                          aria-label={t(locale, 'cancel')}
-                          onClick={() => handleDeletePhone(ph.id)}
+                          aria-label={t(locale, 'delete')}
+                          onClick={() =>
+                            setPendingDelete({
+                              kind: 'phone',
+                              id: ph.id,
+                              label: ph.number,
+                            })
+                          }
                           className="p-1 text-[#86868b] hover:text-rose-600 rounded-full"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -594,17 +651,17 @@ export function PartyProfileDrawer({
         </div>
 
         {/* Quick Actions */}
-        {canWrite && (
-          <div className="flex flex-wrap items-center gap-2.5">
-            {party.roles.includes('lead') && (
-              <button
-                type="button"
-                onClick={() => convertLeadToCustomer(party.id)}
-                className="px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] whitespace-nowrap"
-              >
-                {t(locale, 'convertToCustomer')}
-              </button>
-            )}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {canWrite && party.roles.includes('lead') && (
+            <button
+              type="button"
+              onClick={() => convertLeadToCustomer(party.id)}
+              className="px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] whitespace-nowrap"
+            >
+              {t(locale, 'convertToCustomer')}
+            </button>
+          )}
+          {canWrite && (
             <button
               type="button"
               onClick={() => onCreateDealForParty(party.id)}
@@ -613,8 +670,16 @@ export function PartyProfileDrawer({
               <Plus className="h-3.5 w-3.5" />
               <span>{t(locale, 'newDeal')}</span>
             </button>
-          </div>
-        )}
+          )}
+          <button
+            type="button"
+            onClick={() => setStatementOpen(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:bg-[#f5f5f7] whitespace-nowrap"
+          >
+            <Printer className="h-3.5 w-3.5 text-[#0071e3]" />
+            <span>{locale === 'fa' ? 'صورت‌حساب چاپی' : 'Account Statement'}</span>
+          </button>
+        </div>
 
         {/* 360 Key Metrics + Editable Lead Score, Source, Owner & Preferred Currency */}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 p-4 bg-[#f5f5f7] rounded-[14px]">
@@ -990,7 +1055,7 @@ export function PartyProfileDrawer({
               ['deals', `${t(locale, 'drawerTabDeals')} (${linkedDeals.length})`],
               [
                 'ops',
-                `${t(locale, 'drawerTabOps')} (${linkedOrders.length + linkedInvoices.length + linkedProjects.length})`,
+                `${locale === 'fa' ? 'مسیر و مالی' : 'Lifecycle'} (${linkedOrders.length + linkedContracts.length + linkedProjects.length + linkedInvoices.length})`,
               ],
             ] as const
           ).map(([key, label]) => (
@@ -1189,7 +1254,13 @@ export function PartyProfileDrawer({
                           )}
                           <button
                             type="button"
-                            onClick={() => void deleteWorkspaceTask(wt.id)}
+                            onClick={() =>
+                              setPendingDelete({
+                                kind: 'task',
+                                id: wt.id,
+                                label: wt.title,
+                              })
+                            }
                             className="p-1 text-[#86868b] hover:text-rose-600"
                             aria-label={t(locale, 'delete')}
                           >
@@ -1417,23 +1488,128 @@ export function PartyProfileDrawer({
           </div>
         )}
 
-        {/* Tab 3: Linked Orders, Invoices, and Projects */}
+        {/* Tab 3: Continuous Lifecycle Chain (Sales -> Contract -> Project -> Finance) */}
         {drawerTab === 'ops' && (
           <div className="space-y-5">
-            <div className="space-y-2.5">
-              <h3 className="text-[13px] font-semibold text-[#1d1d1f]">
-                {t(locale, 'linkedOrders')} ({linkedOrders.length})
+            {/* Lifecycle Chain Summary Strip */}
+            <div className="rounded-[16px] bg-[#f5f5f7] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[12px] font-semibold text-[#1d1d1f]">
+                  {locale === 'fa'
+                    ? 'زنجیره پیوسته فروش ← قرارداد ← پروژه ← مالی'
+                    : 'Lifecycle: Sales → Contract → Project → Finance'}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStatementOpen(true)}
+                  className="inline-flex items-center gap-1 text-[12px] font-medium text-[#0066cc] hover:underline whitespace-nowrap"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>
+                    {locale === 'fa' ? 'چاپ صورت‌حساب' : 'Print Statement'}
+                  </span>
+                </button>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="rounded-[12px] bg-white px-3 py-2.5 border border-[#d2d2d7]/50">
+                  <div className="text-[11px] text-[#6e6e73]">
+                    {locale === 'fa' ? '۱. فروش و سفارش' : '1. Sales & Orders'}
+                  </div>
+                  <div className="text-[14px] font-semibold text-[#1d1d1f] tabular-nums mt-0.5">
+                    {linkedDeals.length} · {linkedOrders.length}
+                  </div>
+                </div>
+                <div className="rounded-[12px] bg-white px-3 py-2.5 border border-[#d2d2d7]/50">
+                  <div className="text-[11px] text-[#6e6e73]">
+                    {locale === 'fa' ? '۲. قراردادها' : '2. Contracts'}
+                  </div>
+                  <div className="text-[14px] font-semibold text-[#1d1d1f] tabular-nums mt-0.5">
+                    {linkedContracts.length}
+                  </div>
+                </div>
+                <div className="rounded-[12px] bg-white px-3 py-2.5 border border-[#d2d2d7]/50">
+                  <div className="text-[11px] text-[#6e6e73]">
+                    {locale === 'fa' ? '۳. پروژه و ساعت‌کار' : '3. Projects'}
+                  </div>
+                  <div className="text-[14px] font-semibold text-[#1d1d1f] tabular-nums mt-0.5">
+                    {linkedProjects.length}
+                    {partyFinancialSummary.loggedHours > 0
+                      ? ` · ${partyFinancialSummary.loggedHours}h`
+                      : ''}
+                  </div>
+                </div>
+                <div className="rounded-[12px] bg-white px-3 py-2.5 border border-[#d2d2d7]/50">
+                  <div className="text-[11px] text-[#6e6e73]">
+                    {locale === 'fa' ? '۴. مانده مالی' : '4. Open Balance'}
+                  </div>
+                  <div
+                    className={`text-[13.5px] font-semibold tabular-nums mt-0.5 ${
+                      partyFinancialSummary.openBalanceUsd > 0
+                        ? 'text-rose-700'
+                        : 'text-emerald-700'
+                    }`}
+                  >
+                    {formatMoney(
+                      partyFinancialSummary.openBalanceUsd,
+                      currency,
+                      locale,
+                    )}
+                  </div>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-[#6e6e73] tabular-nums pt-1 border-t border-[#d2d2d7]/40">
+                <span>
+                  {locale === 'fa' ? 'جمع فاکتورها:' : 'Billed:'}{' '}
+                  <strong className="text-[#1d1d1f]">
+                    {formatMoney(
+                      partyFinancialSummary.totalBilledUsd,
+                      currency,
+                      locale,
+                    )}
+                  </strong>
+                </span>
+                <span>
+                  {locale === 'fa' ? 'وصول‌شده:' : 'Paid:'}{' '}
+                  <strong className="text-emerald-700">
+                    {formatMoney(
+                      partyFinancialSummary.totalPaidUsd,
+                      currency,
+                      locale,
+                    )}
+                  </strong>
+                </span>
+                {partyFinancialSummary.checkPayments.length > 0 && (
+                  <span>
+                    {locale === 'fa' ? 'چک‌های ثبت‌شده:' : 'Checks:'}{' '}
+                    <strong className="text-[#1d1d1f]">
+                      {partyFinancialSummary.checkPayments.length}
+                    </strong>
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Stage 1: Sales Orders */}
+            <div className="space-y-2">
+              <h3 className="text-[12.5px] font-semibold text-[#1d1d1f]">
+                {locale === 'fa' ? '۱. سفارش‌های فروش' : '1. Sales Orders'} (
+                {linkedOrders.length})
               </h3>
               <div className="divide-y divide-[#f5f5f7] border border-[#d2d2d7]/70 rounded-[14px]">
                 {linkedOrders.map((o) => (
                   <div
                     key={o.id}
-                    className="px-4 py-3 flex items-center justify-between text-[13px]"
+                    className="px-4 py-3 flex items-center justify-between text-[13px] gap-2"
                   >
-                    <span className="font-mono font-medium text-[#1d1d1f]">
-                      {o.number}
-                    </span>
-                    <span className="text-[#6e6e73]">
+                    <div className="min-w-0">
+                      <span className="font-mono font-medium text-[#1d1d1f]">
+                        {o.number}
+                      </span>
+                      <span className="ms-2 text-[11.5px] text-[#6e6e73] tabular-nums">
+                        {formatDate(o.createdAt, calendar, locale)}
+                      </span>
+                    </div>
+                    <span className="text-[#6e6e73] shrink-0">
                       {t(locale, o.status)} ·{' '}
                       <span className="tabular-nums text-[#1d1d1f] font-semibold">
                         {formatMoney(o.totalUsd, currency, locale)}
@@ -1442,71 +1618,144 @@ export function PartyProfileDrawer({
                   </div>
                 ))}
                 {linkedOrders.length === 0 && (
-                  <div className="px-4 py-4 text-[13px] text-[#6e6e73]">
+                  <div className="px-4 py-3.5 text-[12.5px] text-[#6e6e73]">
                     {t(locale, 'noResults')}
                   </div>
                 )}
               </div>
             </div>
 
-            <div className="space-y-2.5">
-              <h3 className="text-[13px] font-semibold text-[#1d1d1f]">
-                {t(locale, 'linkedInvoices')} ({linkedInvoices.length})
+            {/* Stage 2: Contracts */}
+            <div className="space-y-2">
+              <h3 className="text-[12.5px] font-semibold text-[#1d1d1f]">
+                {locale === 'fa' ? '۲. قراردادها' : '2. Contracts'} (
+                {linkedContracts.length})
               </h3>
               <div className="divide-y divide-[#f5f5f7] border border-[#d2d2d7]/70 rounded-[14px]">
-                {linkedInvoices.map((inv) => (
-                  <div
-                    key={inv.id}
-                    className="px-4 py-3 flex items-center justify-between text-[13px]"
-                  >
-                    <span className="font-mono font-medium text-[#1d1d1f]">
-                      {inv.number}
-                    </span>
-                    <span className="text-[#6e6e73]">
-                      <span
-                        className={
-                          inv.status === 'paid'
-                            ? 'text-emerald-700 font-medium'
-                            : 'text-amber-700 font-medium'
-                        }
-                      >
-                        {t(locale, inv.status === 'paid' ? 'markPaid' : 'unpaid')}
-                      </span>{' '}
-                      ·{' '}
-                      <span className="tabular-nums text-[#1d1d1f] font-semibold">
-                        {formatMoney(inv.totalUsd, currency, locale)}
+                {linkedContracts.map((c) => {
+                  const paidMs = c.milestones.filter((m) => m.status === 'paid').length;
+                  return (
+                    <div
+                      key={c.id}
+                      className="px-4 py-3 flex items-center justify-between text-[13px] gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-medium text-[#1d1d1f] truncate">
+                          <span className="font-mono text-[12px] text-[#6e6e73] me-1.5">
+                            {c.number}
+                          </span>
+                          {c.title}
+                        </div>
+                        <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
+                          {c.status}
+                          {c.milestones.length > 0
+                            ? ` · ${paidMs}/${c.milestones.length} ${locale === 'fa' ? 'قسط/مرحله' : 'milestones'}`
+                            : ''}
+                        </div>
+                      </div>
+                      <span className="tabular-nums text-[#1d1d1f] font-semibold shrink-0">
+                        {formatMoney(c.totalUsd, currency, locale)}
                       </span>
-                    </span>
-                  </div>
-                ))}
-                {linkedInvoices.length === 0 && (
-                  <div className="px-4 py-4 text-[13px] text-[#6e6e73]">
+                    </div>
+                  );
+                })}
+                {linkedContracts.length === 0 && (
+                  <div className="px-4 py-3.5 text-[12.5px] text-[#6e6e73]">
                     {t(locale, 'noResults')}
                   </div>
                 )}
               </div>
             </div>
 
-            <div className="space-y-2.5">
-              <h3 className="text-[13px] font-semibold text-[#1d1d1f]">
-                {t(locale, 'linkedProjects')} ({linkedProjects.length})
+            {/* Stage 3: Projects */}
+            <div className="space-y-2">
+              <h3 className="text-[12.5px] font-semibold text-[#1d1d1f]">
+                {locale === 'fa' ? '۳. پروژه‌ها و اجرا' : '3. Projects & Delivery'} (
+                {linkedProjects.length})
               </h3>
               <div className="divide-y divide-[#f5f5f7] border border-[#d2d2d7]/70 rounded-[14px]">
-                {linkedProjects.map((p) => (
-                  <div
-                    key={p.id}
-                    className="px-4 py-3 flex items-center justify-between text-[13px] gap-3"
-                  >
-                    <span className="text-[#1d1d1f] truncate">
-                      {p.code} · {pickText(p.title, locale)}
-                    </span>
-                    <span className="text-[#6e6e73] shrink-0">
-                      {t(locale, p.status)}
-                    </span>
-                  </div>
-                ))}
+                {linkedProjects.map((p) => {
+                  const doneCount = p.tasks.filter((tk) => tk.status === 'done').length;
+                  return (
+                    <div
+                      key={p.id}
+                      className="px-4 py-3 flex items-center justify-between text-[13px] gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[#1d1d1f] font-medium truncate">
+                          <span className="font-mono text-[12px] text-[#6e6e73] me-1.5">
+                            {p.code}
+                          </span>
+                          {pickText(p.title, locale)}
+                        </div>
+                        <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
+                          {doneCount}/{p.tasks.length}{' '}
+                          {locale === 'fa' ? 'وظیفه تکمیل‌شده' : 'tasks done'}
+                        </div>
+                      </div>
+                      <span className="text-[#6e6e73] shrink-0 text-[12px]">
+                        {t(locale, p.status)}
+                      </span>
+                    </div>
+                  );
+                })}
                 {linkedProjects.length === 0 && (
-                  <div className="px-4 py-4 text-[13px] text-[#6e6e73]">
+                  <div className="px-4 py-3.5 text-[12.5px] text-[#6e6e73]">
+                    {t(locale, 'noResults')}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Stage 4: Invoices, Payments & Checks */}
+            <div className="space-y-2">
+              <h3 className="text-[12.5px] font-semibold text-[#1d1d1f]">
+                {locale === 'fa'
+                  ? '۴. فاکتورها، پرداخت‌ها و چک‌ها'
+                  : '4. Invoices, Payments & Cheques'}{' '}
+                ({linkedInvoices.length})
+              </h3>
+              <div className="divide-y divide-[#f5f5f7] border border-[#d2d2d7]/70 rounded-[14px]">
+                {linkedInvoices.map((inv) => {
+                  const rem = Math.max(
+                    0,
+                    Number((inv.totalUsd - (inv.creditedUsd ?? 0) - inv.paidUsd).toFixed(2)),
+                  );
+                  return (
+                    <div
+                      key={inv.id}
+                      className="px-4 py-3 flex items-center justify-between text-[13px] gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-mono font-medium text-[#1d1d1f]">
+                          {inv.number}
+                        </div>
+                        <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
+                          {formatDate(inv.issuedAt, calendar, locale)}
+                          {inv.payments.length > 0
+                            ? ` · ${inv.payments.length} ${locale === 'fa' ? 'پرداخت' : 'payments'}`
+                            : ''}
+                        </div>
+                      </div>
+                      <div className="text-end shrink-0">
+                        <div className="tabular-nums text-[#1d1d1f] font-semibold">
+                          {formatMoney(inv.totalUsd, currency, locale)}
+                        </div>
+                        <div
+                          className={`text-[11.5px] tabular-nums font-medium ${
+                            rem <= 0 ? 'text-emerald-700' : 'text-amber-700'
+                          }`}
+                        >
+                          {rem <= 0
+                            ? t(locale, 'markPaid')
+                            : `${locale === 'fa' ? 'مانده:' : 'Due:'} ${formatMoney(rem, currency, locale)}`}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+                {linkedInvoices.length === 0 && (
+                  <div className="px-4 py-3.5 text-[12.5px] text-[#6e6e73]">
                     {t(locale, 'noResults')}
                   </div>
                 )}
@@ -1515,6 +1764,41 @@ export function PartyProfileDrawer({
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        locale={locale}
+        title={
+          pendingDelete?.kind === 'phone'
+            ? locale === 'fa'
+              ? 'حذف شماره تماس؟'
+              : 'Delete phone number?'
+            : locale === 'fa'
+              ? 'حذف وظیفه؟'
+              : 'Delete task?'
+        }
+        description={
+          pendingDelete
+            ? locale === 'fa'
+              ? `آیا از حذف «${pendingDelete.label}» مطمئن هستید؟`
+              : `Are you sure you want to remove "${pendingDelete.label}"?`
+            : undefined
+        }
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={async () => {
+          if (!pendingDelete) return;
+          if (pendingDelete.kind === 'phone') {
+            handleDeletePhone(pendingDelete.id);
+          } else {
+            await deleteWorkspaceTask(pendingDelete.id);
+          }
+          setPendingDelete(null);
+        }}
+      />
+      <CustomerStatementModal
+        party={statementOpen ? party : null}
+        onClose={() => setStatementOpen(false)}
+      />
     </div>
   );
 }

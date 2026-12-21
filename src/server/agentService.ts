@@ -11,7 +11,7 @@ import {
   invoices,
   parties,
   projects,
-  projectTasks,
+  workspaceTasks,
   salesOrders,
   workspaceModules,
   workspaces,
@@ -922,12 +922,15 @@ async function executeAgentTool(
         isScoped && visibleProjectIds.length === 0
           ? []
           : await db
-              .select({ id: projectTasks.id, status: projectTasks.status })
-              .from(projectTasks)
+              .select({ id: workspaceTasks.id, status: workspaceTasks.status })
+              .from(workspaceTasks)
               .where(
                 and(
-                  eq(projectTasks.workspaceId, wsId),
-                  ...(isScoped ? [inArray(projectTasks.projectId, visibleProjectIds)] : []),
+                  eq(workspaceTasks.workspaceId, wsId),
+                  eq(workspaceTasks.entityType, 'project'),
+                  ...(isScoped
+                    ? [inArray(workspaceTasks.entityId, visibleProjectIds)]
+                    : []),
                 ),
               );
       overview.projects = {
@@ -1188,19 +1191,22 @@ async function executeAgentTool(
     const requestedOutOfScopeProject =
       Boolean(projectId) && isScoped && !visibleProjectIdSet.has(projectId);
 
-    const taskConditions = [eq(projectTasks.workspaceId, wsId)];
-    if (projectId) taskConditions.push(eq(projectTasks.projectId, projectId));
+    const taskConditions = [
+      eq(workspaceTasks.workspaceId, wsId),
+      eq(workspaceTasks.entityType, 'project'),
+    ];
+    if (projectId) taskConditions.push(eq(workspaceTasks.entityId, projectId));
     if (isScoped && prjRows.length > 0) {
-      taskConditions.push(inArray(projectTasks.projectId, Array.from(visibleProjectIdSet)));
+      taskConditions.push(inArray(workspaceTasks.entityId, Array.from(visibleProjectIdSet)));
     }
     if (taskStatus && ['todo', 'in_progress', 'done'].includes(taskStatus)) {
-      taskConditions.push(eq(projectTasks.status, taskStatus));
+      taskConditions.push(eq(workspaceTasks.status, taskStatus));
     }
 
     const taskRows =
       requestedOutOfScopeProject || (isScoped && prjRows.length === 0)
         ? []
-        : await db.select().from(projectTasks).where(and(...taskConditions)).limit(limit);
+        : await db.select().from(workspaceTasks).where(and(...taskConditions)).limit(limit);
 
     const prjMap = new Map(prjRows.map((p) => [p.id, p]));
     await logAudit('project', wsId, { projects: prjRows.length, tasks: taskRows.length });
@@ -1220,15 +1226,15 @@ async function executeAgentTool(
         })),
         tasks: taskRows.map((tk) => ({
           id: tk.id,
-          projectId: tk.projectId,
-          projectCode: prjMap.get(tk.projectId)?.code ?? null,
-          titleFa: tk.titleFa,
-          titleEn: tk.titleEn,
-          assigneeFa: tk.assigneeFa,
-          assigneeEn: tk.assigneeEn,
+          projectId: tk.entityId,
+          projectCode: tk.entityId ? prjMap.get(tk.entityId)?.code ?? null : null,
+          titleFa: tk.title,
+          titleEn: tk.title,
+          assigneeFa: tk.assigneeName ?? '',
+          assigneeEn: tk.assigneeName ?? '',
           status: tk.status,
           priority: tk.priority,
-          dueDate: tk.dueDate.toISOString(),
+          dueDate: (tk.dueAt ?? tk.createdAt).toISOString(),
         })),
       },
     };

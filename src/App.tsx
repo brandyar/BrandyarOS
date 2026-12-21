@@ -3,6 +3,7 @@ import { CheckCircle2, Clock, CloudDownload, Loader2, Trash2, X } from 'lucide-r
 import { CascadeBanner } from './components/CascadeBanner';
 import {
   CommandPalette,
+  type CommandNavigateTarget,
   type CommandQuickAction,
 } from './components/CommandPalette';
 import { DesktopUpdateBanner } from './components/DesktopUpdateBanner';
@@ -223,6 +224,10 @@ function BrandyarShell() {
   const isFa = activeUiLocale === 'fa';
 
   const [activeSection, setActiveSection] = useState<NavSection>('overview');
+  const [deepLinkEntity, setDeepLinkEntity] = useState<{
+    section: NavSection;
+    entityId: string;
+  } | null>(null);
   const [subTabs, setSubTabs] = useState<SubTabMap>(DEFAULT_SUB_TABS);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
@@ -810,6 +815,62 @@ function BrandyarShell() {
     }
   };
 
+  const handleCommandNavigate = (target: CommandNavigateTarget) => {
+    if (
+      !canAccessNavSection(
+        target.section,
+        hasPermission,
+        isModuleEnabled,
+        effectiveIsPlatformAdmin,
+      )
+    ) {
+      return;
+    }
+    setActiveSection(target.section);
+    if (target.kind === 'party' && (target.entityId || target.partyId)) {
+      setSubTab('crm', 'directory');
+      setSelectedPartyId(target.entityId ?? target.partyId ?? null);
+      return;
+    }
+    if (target.kind === 'deal' && target.entityId) {
+      setSubTab('crm', 'pipeline');
+      setDeepLinkEntity({ section: 'crm', entityId: target.entityId });
+      return;
+    }
+    if (target.kind === 'order' && target.entityId) {
+      setDeepLinkEntity({ section: 'sales', entityId: target.entityId });
+      return;
+    }
+    if (target.kind === 'invoice' && target.entityId) {
+      setSubTab('finance', 'invoices');
+      setDeepLinkEntity({ section: 'finance', entityId: target.entityId });
+      return;
+    }
+    if (target.kind === 'catalog' && target.entityId) {
+      setSubTab('inventory', 'catalog');
+      setDeepLinkEntity({ section: 'inventory', entityId: target.entityId });
+      return;
+    }
+    if (target.kind === 'employee' && target.entityId) {
+      setSubTab('hr', 'employees');
+      setDeepLinkEntity({ section: 'hr', entityId: target.entityId });
+      return;
+    }
+    if (target.kind === 'task' && target.entityId) {
+      setSubTab('tasks', 'list');
+      setDeepLinkEntity({ section: 'tasks', entityId: target.entityId });
+      return;
+    }
+    if (target.kind === 'contract' && target.entityId) {
+      setDeepLinkEntity({ section: 'contracts', entityId: target.entityId });
+      return;
+    }
+    if (target.section === 'crm' && target.partyId) {
+      setSubTab('crm', 'directory');
+      setSelectedPartyId(target.partyId);
+    }
+  };
+
   const openHybridOrder = () => {
     if (isModuleEnabled('sales') && hasPermission('sales:write')) {
       setActiveSection('sales');
@@ -878,6 +939,9 @@ function BrandyarShell() {
         break;
       case 'new_project':
         handleQuickCreate('project');
+        break;
+      case 'new_task':
+        handleQuickCreate('task');
         break;
       case 'open_desktop_settings':
         handleSelectSubTab('settings', 'desktop');
@@ -1097,6 +1161,12 @@ function BrandyarShell() {
                 }}
                 newTaskModalOpen={newTaskModalOpen}
                 onCloseNewTaskModal={() => setNewTaskModalOpen(false)}
+                initialEntityId={
+                  deepLinkEntity?.section === 'tasks'
+                    ? deepLinkEntity.entityId
+                    : null
+                }
+                onClearInitialEntity={() => setDeepLinkEntity(null)}
               />
             )}
             {activeSection === 'crm' &&
@@ -1115,6 +1185,12 @@ function BrandyarShell() {
                 onCloseNewPartyModal={() => setNewPartyModalOpen(false)}
                 newDealModalOpen={newDealModalOpen}
                 onCloseNewDealModal={() => setNewDealModalOpen(false)}
+                initialDealId={
+                  deepLinkEntity?.section === 'crm'
+                    ? deepLinkEntity.entityId
+                    : null
+                }
+                onClearInitialDeal={() => setDeepLinkEntity(null)}
               />
             )}
             {activeSection === 'sales' &&
@@ -1123,6 +1199,12 @@ function BrandyarShell() {
                 newOrderModalOpen={newOrderModalOpen}
                 onOpenNewOrderModal={() => setNewOrderModalOpen(true)}
                 onCloseNewOrderModal={() => setNewOrderModalOpen(false)}
+                initialEntityId={
+                  deepLinkEntity?.section === 'sales'
+                    ? deepLinkEntity.entityId
+                    : null
+                }
+                onClearInitialEntity={() => setDeepLinkEntity(null)}
               />
             )}
             {activeSection === 'inventory' &&
@@ -1130,6 +1212,12 @@ function BrandyarShell() {
               <InventoryView
                 activeTab={subTabs.inventory}
                 onTabChange={(next) => setSubTab('inventory', next)}
+                initialEntityId={
+                  deepLinkEntity?.section === 'inventory'
+                    ? deepLinkEntity.entityId
+                    : null
+                }
+                onClearInitialEntity={() => setDeepLinkEntity(null)}
               />
             )}
             {activeSection === 'projects' &&
@@ -1148,6 +1236,16 @@ function BrandyarShell() {
                 onTabChange={(next) => setSubTab('finance', next)}
                 newQuoteModalOpen={newQuoteModalOpen}
                 onCloseNewQuoteModal={() => setNewQuoteModalOpen(false)}
+                initialEntityId={
+                  deepLinkEntity?.section === 'finance'
+                    ? deepLinkEntity.entityId
+                    : null
+                }
+                onClearInitialEntity={() => setDeepLinkEntity(null)}
+                onOpenParty={(partyId) => {
+                  setSelectedPartyId(partyId);
+                  handleSelectSubTab('crm', 'directory');
+                }}
               />
             )}
             {activeSection === 'automation' &&
@@ -1162,6 +1260,12 @@ function BrandyarShell() {
               <HrView
                 activeTab={subTabs.hr}
                 onTabChange={(next) => setSubTab('hr', next)}
+                initialEntityId={
+                  deepLinkEntity?.section === 'hr'
+                    ? deepLinkEntity.entityId
+                    : null
+                }
+                onClearInitialEntity={() => setDeepLinkEntity(null)}
               />
             )}
             {activeSection === 'marketing' &&
@@ -1185,6 +1289,12 @@ function BrandyarShell() {
               <ContractsView
                 newContractModalOpen={newContractModalOpen}
                 onCloseNewContractModal={() => setNewContractModalOpen(false)}
+                initialEntityId={
+                  deepLinkEntity?.section === 'contracts'
+                    ? deepLinkEntity.entityId
+                    : null
+                }
+                onClearInitialEntity={() => setDeepLinkEntity(null)}
               />
             )}
             {activeSection === 'files' &&
@@ -1228,7 +1338,7 @@ function BrandyarShell() {
       <CommandPalette
         open={commandOpen}
         onClose={() => setCommandOpen(false)}
-        onNavigate={handleNavigate}
+        onNavigate={handleCommandNavigate}
         onQuickAction={handleCommandQuickAction}
       />
     </div>

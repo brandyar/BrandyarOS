@@ -17,6 +17,7 @@ import {
   startTimeEntryRecord,
   stopTimeEntryRecord,
   toggleSubtaskRecord,
+  updateProjectRecord,
   updateProjectTaskRecord,
 } from '../projectsService.ts';
 import type { TaskPriority, TaskStatus } from '../../types/os.ts';
@@ -30,9 +31,21 @@ const createProjectSchema = z.object({
   hourlyRateUsd: z.number().finite().min(0).max(100_000).default(85),
 });
 
+const updateProjectSchema = z.object({
+  partyId: z.string().trim().min(1).max(80).optional(),
+  titleFa: z.string().trim().min(2).max(180).optional(),
+  titleEn: z.string().trim().min(2).max(180).optional(),
+  description: z.string().max(1500).nullable().optional(),
+  hourlyRateUsd: z.number().finite().min(0).max(100_000).optional(),
+  status: z.enum(['active', 'completed']).optional(),
+});
+
 const createTaskSchema = z.object({
   titleFa: z.string().trim().min(2).max(180),
   titleEn: z.string().trim().min(2).max(180),
+  description: z.string().max(2000).optional(),
+  taskType: z.enum(['todo', 'followup', 'call', 'meeting', 'email']).optional(),
+  assigneeUserId: z.string().trim().max(120).nullable().optional(),
   assigneeFa: z.string().trim().max(120).optional(),
   assigneeEn: z.string().trim().max(120).optional(),
   status: z.enum(['todo', 'in_progress', 'done']).default('todo'),
@@ -42,10 +55,15 @@ const createTaskSchema = z.object({
 });
 
 const updateTaskSchema = z.object({
+  titleFa: z.string().trim().min(1).max(180).optional(),
+  titleEn: z.string().trim().min(1).max(180).optional(),
+  description: z.string().max(2000).nullable().optional(),
+  taskType: z.enum(['todo', 'followup', 'call', 'meeting', 'email']).optional(),
   status: z.enum(['todo', 'in_progress', 'done']).optional(),
   priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),
   estimatedMinutes: z.number().int().min(15).max(100000).optional(),
   dueDate: z.string().max(64).optional(),
+  assigneeUserId: z.string().trim().max(120).nullable().optional(),
   assigneeFa: z.string().trim().max(120).optional(),
   assigneeEn: z.string().trim().max(120).optional(),
 });
@@ -100,6 +118,32 @@ export function registerProjectsRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to create project.';
+        res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  app.patch(
+    '/api/workspace/projects/:projectId',
+    requireAuth,
+    requirePermission('projects:write'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = updateProjectSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid project update payload.' });
+        return;
+      }
+      try {
+        const state = await updateProjectRecord(
+          req.auth!,
+          String(req.params.projectId),
+          parsed.data,
+          getClientIp(req),
+        );
+        res.json({ state });
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to update project.';
         res.status(400).json({ error: msg });
       }
     },

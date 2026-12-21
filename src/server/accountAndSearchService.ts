@@ -5,13 +5,14 @@ import {
   catalogItems,
   contracts,
   crmDeals,
+  employees,
   invoices,
   memberships,
   organizations,
   parties,
   passwordResetTokens,
   projects,
-  projectTasks,
+  workspaceTasks,
   salesOrders,
   sessions,
   users,
@@ -259,6 +260,7 @@ export async function changeUserPassword(
 
 export interface GlobalSearchResult {
   id: string;
+  entityId: string;
   kind:
     | 'party'
     | 'deal'
@@ -267,6 +269,7 @@ export interface GlobalSearchResult {
     | 'project'
     | 'task'
     | 'invoice'
+    | 'employee'
     | 'contract'
     | 'file';
   section: NavSection;
@@ -318,6 +321,7 @@ export async function searchWorkspaceGlobal(
   const canInventory = isEnabled('inventory') && canPerm('inventory:read');
   const canProjects = isEnabled('projects') && canPerm('projects:read');
   const canFinance = isEnabled('finance') && canPerm('finance:read');
+  const canHr = isEnabled('hr') && canPerm('hr:read');
   const canFiles = canPerm('files:read');
   const canContracts = canPerm('contracts:read');
 
@@ -355,6 +359,7 @@ export async function searchWorkspaceGlobal(
     prjRows,
     taskRows,
     invRows,
+    empRows,
     fileRows,
     contractRows,
   ] = await Promise.all([
@@ -467,25 +472,36 @@ export async function searchWorkspaceGlobal(
             )
             .limit(5)
         : Promise.resolve([]),
-      canProjects && (!isScoped || ownedProjectIds.length > 0)
+      canProjects
         ? db
             .select()
-            .from(projectTasks)
+            .from(workspaceTasks)
             .where(
               and(
-                eq(projectTasks.workspaceId, auth.workspaceId),
+                eq(workspaceTasks.workspaceId, auth.workspaceId),
                 ...(isScoped
-                  ? [inArray(projectTasks.projectId, ownedProjectIds)]
+                  ? [
+                      or(
+                        inArray(workspaceTasks.assigneeUserId, allowedOwnerIds),
+                        inArray(workspaceTasks.createdByUserId, allowedOwnerIds),
+                        ...(ownedProjectIds.length > 0
+                          ? [
+                              and(
+                                eq(workspaceTasks.entityType, 'project'),
+                                inArray(workspaceTasks.entityId, ownedProjectIds),
+                              ),
+                            ]
+                          : []),
+                      ),
+                    ]
                   : []),
                 or(
-                  ilike(projectTasks.titleFa, pattern),
-                  ilike(projectTasks.titleEn, pattern),
-                  ilike(projectTasks.assigneeFa, pattern),
-                  ilike(projectTasks.assigneeEn, pattern),
+                  ilike(workspaceTasks.title, pattern),
+                  ilike(workspaceTasks.assigneeName, pattern),
                 ),
               ),
             )
-            .limit(5)
+            .limit(6)
         : Promise.resolve([]),
       canFinance
         ? db
@@ -512,6 +528,25 @@ export async function searchWorkspaceGlobal(
             )
             .orderBy(desc(invoices.issuedAt))
             .limit(6)
+        : Promise.resolve([]),
+      canHr
+        ? db
+            .select()
+            .from(employees)
+            .where(
+              and(
+                eq(employees.workspaceId, auth.workspaceId),
+                or(
+                  ilike(employees.employeeCode, pattern),
+                  ilike(employees.nameFa, pattern),
+                  ilike(employees.nameEn, pattern),
+                  ilike(employees.email, pattern),
+                  ilike(employees.roleFa, pattern),
+                  ilike(employees.roleEn, pattern),
+                ),
+              ),
+            )
+            .limit(5)
         : Promise.resolve([]),
       canFiles
         ? db
@@ -551,6 +586,7 @@ export async function searchWorkspaceGlobal(
   for (const p of partyRows) {
     results.push({
       id: `pty_${p.id}`,
+      entityId: p.id,
       kind: 'party',
       section: 'crm',
       titleFa: p.nameFa,
@@ -564,6 +600,7 @@ export async function searchWorkspaceGlobal(
   for (const d of dealRows) {
     results.push({
       id: `dl_${d.id}`,
+      entityId: d.id,
       kind: 'deal',
       section: 'crm',
       titleFa: d.titleFa,
@@ -578,6 +615,7 @@ export async function searchWorkspaceGlobal(
   for (const o of orderRows) {
     results.push({
       id: `ord_${o.id}`,
+      entityId: o.id,
       kind: 'order',
       section: 'sales',
       titleFa: o.number,
@@ -591,6 +629,7 @@ export async function searchWorkspaceGlobal(
   for (const c of catRows) {
     results.push({
       id: `cat_${c.id}`,
+      entityId: c.id,
       kind: 'catalog',
       section: 'inventory',
       titleFa: c.nameFa,
@@ -604,6 +643,7 @@ export async function searchWorkspaceGlobal(
   for (const prj of prjRows) {
     results.push({
       id: `prj_${prj.id}`,
+      entityId: prj.id,
       kind: 'project',
       section: 'projects',
       titleFa: prj.titleFa,
@@ -616,18 +656,20 @@ export async function searchWorkspaceGlobal(
   for (const tk of taskRows) {
     results.push({
       id: `tsk_${tk.id}`,
+      entityId: tk.id,
       kind: 'task',
-      section: 'projects',
-      titleFa: tk.titleFa,
-      titleEn: tk.titleEn,
-      subtitleFa: `وظیفه · ${tk.assigneeFa}`,
-      subtitleEn: `Task · ${tk.assigneeEn}`,
+      section: 'tasks',
+      titleFa: tk.title,
+      titleEn: tk.title,
+      subtitleFa: `وظیفه · ${tk.assigneeName || '—'}`,
+      subtitleEn: `Task · ${tk.assigneeName || '—'}`,
     });
   }
 
   for (const inv of invRows) {
     results.push({
       id: `inv_${inv.id}`,
+      entityId: inv.id,
       kind: 'invoice',
       section: 'finance',
       titleFa: inv.number,
@@ -638,9 +680,23 @@ export async function searchWorkspaceGlobal(
     });
   }
 
+  for (const emp of empRows) {
+    results.push({
+      id: `emp_${emp.id}`,
+      entityId: emp.id,
+      kind: 'employee',
+      section: 'hr',
+      titleFa: emp.nameFa,
+      titleEn: emp.nameEn,
+      subtitleFa: `${emp.employeeCode ? `${emp.employeeCode} · ` : ''}${emp.roleFa} · ${emp.departmentFa}`,
+      subtitleEn: `${emp.employeeCode ? `${emp.employeeCode} · ` : ''}${emp.roleEn} · ${emp.departmentEn}`,
+    });
+  }
+
   for (const fl of fileRows) {
     results.push({
       id: `fil_${fl.id}`,
+      entityId: fl.id,
       kind: 'file',
       section: 'files',
       titleFa: fl.name,
@@ -653,6 +709,7 @@ export async function searchWorkspaceGlobal(
   for (const ctr of contractRows) {
     results.push({
       id: `ctr_${ctr.id}`,
+      entityId: ctr.id,
       kind: 'contract',
       section: 'contracts',
       titleFa: ctr.title,
@@ -663,7 +720,7 @@ export async function searchWorkspaceGlobal(
     });
   }
 
-  return results.slice(0, 24);
+  return results.slice(0, 28);
 }
 
 export async function exportUserGdprData(auth: AuthContext) {

@@ -750,12 +750,12 @@ export const projectSubtasks = pgTable(
     workspaceId: text('workspace_id')
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
-    projectId: text('project_id')
-      .notNull()
-      .references(() => projects.id, { onDelete: 'cascade' }),
+    projectId: text('project_id').references(() => projects.id, {
+      onDelete: 'cascade',
+    }),
     taskId: text('task_id')
       .notNull()
-      .references(() => projectTasks.id, { onDelete: 'cascade' }),
+      .references(() => workspaceTasks.id, { onDelete: 'cascade' }),
     title: text('title').notNull(),
     completed: boolean('completed').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -995,7 +995,7 @@ export const timeEntries = pgTable(
     projectId: text('project_id')
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
-    taskId: text('task_id').references(() => projectTasks.id, {
+    taskId: text('task_id').references(() => workspaceTasks.id, {
       onDelete: 'set null',
     }),
     userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
@@ -1621,12 +1621,12 @@ export const projectTaskComments = pgTable(
     workspaceId: text('workspace_id')
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
-    projectId: text('project_id')
-      .notNull()
-      .references(() => projects.id, { onDelete: 'cascade' }),
+    projectId: text('project_id').references(() => projects.id, {
+      onDelete: 'cascade',
+    }),
     taskId: text('task_id')
       .notNull()
-      .references(() => projectTasks.id, { onDelete: 'cascade' }),
+      .references(() => workspaceTasks.id, { onDelete: 'cascade' }),
     authorUserId: text('author_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),
@@ -2271,6 +2271,7 @@ export const workspaceTasks = pgTable(
     createdByUserId: text('created_by_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),
+    estimatedMinutes: integer('estimated_minutes').notNull().default(120),
     dueAt: timestamp('due_at', { withTimezone: true }),
     completedAt: timestamp('completed_at', { withTimezone: true }),
     outcomeNote: text('outcome_note'),

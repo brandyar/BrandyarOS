@@ -23,6 +23,7 @@ import {
   workflowRuns,
   workspaceModules,
   workspaces,
+  workspaceTasks,
 } from '../db/schema.ts';
 import { getCountryProfile } from '../lib/countries.ts';
 import type { WorkspaceState } from '../data/seed.ts';
@@ -2018,6 +2019,12 @@ export async function updateCampaignRecord(
   auth: AuthContext,
   campaignId: string,
   patch: {
+    nameFa?: string;
+    nameEn?: string;
+    channelFa?: string;
+    channelEn?: string;
+    audienceFa?: string;
+    audienceEn?: string;
     status?: 'active' | 'scheduled' | 'completed';
     sentCount?: number;
     conversionRate?: number;
@@ -2035,6 +2042,12 @@ export async function updateCampaignRecord(
   await db
     .update(campaigns)
     .set({
+      nameFa: patch.nameFa?.trim() || existing.nameFa,
+      nameEn: patch.nameEn?.trim() || existing.nameEn,
+      channelFa: patch.channelFa?.trim() || existing.channelFa,
+      channelEn: patch.channelEn?.trim() || existing.channelEn,
+      audienceFa: patch.audienceFa?.trim() || existing.audienceFa,
+      audienceEn: patch.audienceEn?.trim() || existing.audienceEn,
       status: patch.status ?? existing.status,
       sentCount:
         typeof patch.sentCount === 'number'
@@ -2177,6 +2190,69 @@ export async function toggleLeadFormRecord(
     entityType: 'marketing_lead_form',
     entityId: formId,
     afterJson: { active: !existing.active },
+    ipAddress,
+  });
+
+  return getWorkspaceState(auth.workspaceId);
+}
+
+export async function updateLeadFormRecord(
+  auth: AuthContext,
+  formId: string,
+  patch: {
+    titleFa?: string;
+    titleEn?: string;
+    description?: string | null;
+    defaultSource?: PartySource;
+    campaignId?: string | null;
+  },
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  await assertModuleActive(auth.workspaceId, 'marketing');
+  const [existing] = await db
+    .select()
+    .from(marketingLeadForms)
+    .where(
+      and(
+        eq(marketingLeadForms.workspaceId, auth.workspaceId),
+        eq(marketingLeadForms.id, formId),
+      ),
+    )
+    .limit(1);
+  if (!existing) throw new Error('Lead capture form not found.');
+
+  await db
+    .update(marketingLeadForms)
+    .set({
+      titleFa: patch.titleFa?.trim() || existing.titleFa,
+      titleEn: patch.titleEn?.trim() || existing.titleEn,
+      description:
+        patch.description !== undefined
+          ? patch.description?.trim() || null
+          : existing.description,
+      defaultSource: patch.defaultSource ?? existing.defaultSource,
+      campaignId:
+        patch.campaignId !== undefined
+          ? patch.campaignId || null
+          : existing.campaignId,
+    })
+    .where(
+      and(
+        eq(marketingLeadForms.workspaceId, auth.workspaceId),
+        eq(marketingLeadForms.id, formId),
+      ),
+    );
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'marketing.lead_form.updated',
+    entityType: 'marketing_lead_form',
+    entityId: formId,
+    afterJson: patch as Record<string, unknown>,
     ipAddress,
   });
 
@@ -2374,12 +2450,12 @@ export async function createCustomAutomationRecord(
         }
       : input.actionType === 'create_task'
         ? {
-            fa: `ایجاد وظیفه اجرایی: ${String(input.actionConfig.taskTitle ?? input.nameFa)}`,
-            en: `Create task: ${String(input.actionConfig.taskTitle ?? input.nameEn)}`,
+            fa: `ایجاد وظیفه: ${String(input.actionConfig.taskTitle ?? input.actionConfig.title ?? input.nameFa)}`,
+            en: `Create task: ${String(input.actionConfig.taskTitle ?? input.actionConfig.title ?? input.nameEn)}`,
           }
         : {
-            fa: `ارسال اعلان داخلی: ${String(input.actionConfig.message ?? input.nameFa)}`,
-            en: `Send notification: ${String(input.actionConfig.message ?? input.nameEn)}`,
+            fa: `ارسال اعلان داخلی: ${String(input.actionConfig.body ?? input.actionConfig.message ?? input.nameFa)}`,
+            en: `Send notification: ${String(input.actionConfig.body ?? input.actionConfig.message ?? input.nameEn)}`,
           };
 
   await db.insert(automations).values({
@@ -2414,6 +2490,111 @@ export async function createCustomAutomationRecord(
       triggerEvent: input.triggerEvent,
       actionType: input.actionType,
       nameEn: input.nameEn,
+    },
+    ipAddress,
+  });
+
+  return getWorkspaceState(auth.workspaceId);
+}
+
+export async function updateCustomAutomationRecord(
+  auth: AuthContext,
+  ruleId: string,
+  input: {
+    nameFa?: string;
+    nameEn?: string;
+    triggerEvent?: 'order.confirmed' | 'deal.won' | 'invoice.paid' | 'stock.low' | 'lead.captured';
+    actionType?: Exclude<AutomationActionType, 'builtin'>;
+    targetModule?: ModuleId;
+    conditionLabelFa?: string;
+    conditionLabelEn?: string;
+    actionLabelFa?: string;
+    actionLabelEn?: string;
+    actionConfig?: Record<string, unknown>;
+  },
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  await assertModuleActive(auth.workspaceId, 'automation');
+  const [existing] = await db
+    .select()
+    .from(automations)
+    .where(and(eq(automations.workspaceId, auth.workspaceId), eq(automations.id, ruleId)))
+    .limit(1);
+  if (!existing) throw new Error('Automation rule not found.');
+  if (!existing.isCustom) {
+    throw new Error('Core system automation rules cannot be edited (you may toggle them).');
+  }
+
+  const nextActionType = (input.actionType ?? existing.actionType) as Exclude<
+    AutomationActionType,
+    'builtin'
+  >;
+  const nextConfig = input.actionConfig ?? existing.actionConfig ?? {};
+  if (nextActionType === 'webhook') {
+    const rawUrl = typeof nextConfig.url === 'string' ? nextConfig.url : '';
+    await assertSafeWebhookUrl(rawUrl);
+  }
+
+  const nextNameFa = input.nameFa?.trim() || existing.nameFa;
+  const nextNameEn = input.nameEn?.trim() || existing.nameEn;
+
+  const defaultActionLabel =
+    nextActionType === 'webhook'
+      ? {
+          fa: `ارسال وب‌هوک به ${String(nextConfig.url ?? '')}`,
+          en: `Send webhook to ${String(nextConfig.url ?? '')}`,
+        }
+      : nextActionType === 'create_task'
+        ? {
+            fa: `ایجاد وظیفه: ${String(nextConfig.taskTitle ?? nextConfig.title ?? nextNameFa)}`,
+            en: `Create task: ${String(nextConfig.taskTitle ?? nextConfig.title ?? nextNameEn)}`,
+          }
+        : {
+            fa: `ارسال اعلان داخلی: ${String(nextConfig.body ?? nextConfig.message ?? nextNameFa)}`,
+            en: `Send notification: ${String(nextConfig.body ?? nextConfig.message ?? nextNameEn)}`,
+          };
+
+  await db
+    .update(automations)
+    .set({
+      nameFa: nextNameFa,
+      nameEn: nextNameEn,
+      triggerEvent: input.triggerEvent ?? existing.triggerEvent,
+      actionType: nextActionType,
+      targetModule: input.targetModule ?? existing.targetModule,
+      conditionFa:
+        input.conditionLabelFa !== undefined
+          ? input.conditionLabelFa.trim() || 'همیشه هنگام رخداد رویداد'
+          : existing.conditionFa,
+      conditionEn:
+        input.conditionLabelEn !== undefined
+          ? input.conditionLabelEn.trim() || 'Always when triggered'
+          : existing.conditionEn,
+      actionFa:
+        input.actionLabelFa !== undefined
+          ? input.actionLabelFa.trim() || defaultActionLabel.fa
+          : defaultActionLabel.fa,
+      actionEn:
+        input.actionLabelEn !== undefined
+          ? input.actionLabelEn.trim() || defaultActionLabel.en
+          : defaultActionLabel.en,
+      actionConfig: nextConfig,
+    })
+    .where(and(eq(automations.workspaceId, auth.workspaceId), eq(automations.id, ruleId)));
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'automation.rule.updated',
+    entityType: 'automation',
+    entityId: ruleId,
+    afterJson: {
+      triggerEvent: input.triggerEvent ?? existing.triggerEvent,
+      actionType: nextActionType,
+      nameEn: nextNameEn,
     },
     ipAddress,
   });
@@ -2457,6 +2638,60 @@ export async function deleteAutomationRecord(
   return getWorkspaceState(auth.workspaceId);
 }
 
+function evaluateAutomationCondition(
+  config: Record<string, unknown> | null | undefined,
+  payload: Record<string, unknown>,
+): { matched: boolean; reasonFa?: string; reasonEn?: string } {
+  if (payload.testRun === true) {
+    return { matched: true };
+  }
+  const cond =
+    config && typeof config.condition === 'object' && config.condition !== null
+      ? (config.condition as Record<string, unknown>)
+      : null;
+  if (!cond || !cond.kind || cond.kind === 'always') {
+    return { matched: true };
+  }
+  if (cond.kind === 'min_amount_usd') {
+    const threshold = Number(cond.value ?? 0);
+    if (!Number.isFinite(threshold) || threshold <= 0) {
+      return { matched: true };
+    }
+    const candidates = [
+      payload.totalUsd,
+      payload.amountUsd,
+      payload.valueUsd,
+      payload.amount,
+      payload.total,
+    ]
+      .map((v) => Number(v))
+      .filter((n) => Number.isFinite(n));
+    const observed = candidates[0] ?? 0;
+    if (observed < threshold) {
+      return {
+        matched: false,
+        reasonFa: `شرط حداقل مبلغ ($${threshold}) برقرار نبود (مقدار رویداد: $${observed}).`,
+        reasonEn: `Minimum amount condition ($${threshold}) not met (observed: $${observed}).`,
+      };
+    }
+    return { matched: true };
+  }
+  if (cond.kind === 'text_contains') {
+    const keyword = typeof cond.value === 'string' ? cond.value.trim().toLowerCase() : '';
+    if (!keyword) return { matched: true };
+    const haystack = JSON.stringify(payload).toLowerCase();
+    if (!haystack.includes(keyword)) {
+      return {
+        matched: false,
+        reasonFa: `شرط شامل بودن عبارت «${keyword}» در داده‌های رویداد برقرار نبود.`,
+        reasonEn: `Condition requiring keyword "${keyword}" was not matched in event payload.`,
+      };
+    }
+    return { matched: true };
+  }
+  return { matched: true };
+}
+
 async function executeSingleRule(
   workspaceId: string,
   rule: typeof automations.$inferSelect,
@@ -2465,62 +2700,146 @@ async function executeSingleRule(
 ): Promise<void> {
   const started = Date.now();
   const actionType = (rule.actionType || 'builtin') as AutomationActionType;
+  const cfg = (rule.actionConfig ?? {}) as Record<string, unknown>;
   let status: 'success' | 'failed' | 'skipped' = 'success';
   let errorMessage: string | null = null;
   let summaryFa = `قانون «${rule.nameFa}» با موفقیت اجرا شد.`;
   let summaryEn = `Rule "${rule.nameEn}" executed cleanly.`;
 
   try {
-    if (actionType === 'create_notification') {
+    const condResult = evaluateAutomationCondition(cfg, payload);
+    if (!condResult.matched) {
+      status = 'skipped';
+      summaryFa = condResult.reasonFa ?? `شرط قانون «${rule.nameFa}» برقرار نبود.`;
+      summaryEn = condResult.reasonEn ?? `Condition for "${rule.nameEn}" was not met.`;
+    } else if (actionType === 'create_notification') {
+      const title =
+        (typeof cfg.title === 'string' && cfg.title.trim()) || rule.nameEn;
       const msg =
-        (typeof rule.actionConfig?.message === 'string' && rule.actionConfig.message.trim()) ||
+        (typeof cfg.body === 'string' && cfg.body.trim()) ||
+        (typeof cfg.message === 'string' && cfg.message.trim()) ||
         rule.actionEn;
       await notifyWorkspaceMembers({
         workspaceId,
         actorName,
         category: 'system',
-        titleFa: rule.nameFa,
-        titleEn: rule.nameEn,
+        titleFa: title,
+        titleEn: title,
         bodyFa: msg,
         bodyEn: msg,
         linkSection: 'automation',
       });
-      summaryFa = `اعلان خودکار «${rule.nameFa}» برای اعضای فضای کاری ارسال شد.`;
-      summaryEn = `Dispatched workspace notification for "${rule.nameEn}".`;
+      summaryFa = `اعلان خودکار «${title}» برای اعضای فضای کاری ارسال شد.`;
+      summaryEn = `Dispatched workspace notification "${title}".`;
     } else if (actionType === 'create_task') {
-      const [firstProject] = await db
-        .select()
-        .from(projects)
-        .where(eq(projects.workspaceId, workspaceId))
-        .orderBy(desc(projects.createdAt))
-        .limit(1);
-      if (!firstProject) {
-        status = 'skipped';
-        summaryFa = `پروژه‌ای برای ایجاد تسک خودکار «${rule.nameFa}» یافت نشد.`;
-        summaryEn = `No project available to attach task for "${rule.nameEn}".`;
+      const title =
+        (typeof cfg.taskTitle === 'string' && cfg.taskTitle.trim()) ||
+        (typeof cfg.title === 'string' && cfg.title.trim()) ||
+        rule.nameEn;
+      const taskTarget = cfg.taskTarget === 'project' ? 'project' : 'workspace';
+      const dueInDays = Math.max(
+        0,
+        Math.min(365, Math.round(Number(cfg.dueInDays ?? 2) || 2)),
+      );
+      const dueDate = new Date(Date.now() + dueInDays * 86400_000);
+      const priority =
+        cfg.priority === 'low' ||
+        cfg.priority === 'medium' ||
+        cfg.priority === 'high' ||
+        cfg.priority === 'urgent'
+          ? cfg.priority
+          : 'medium';
+
+      if (taskTarget === 'project') {
+        const requestedProjectId =
+          typeof cfg.projectId === 'string' && cfg.projectId.trim()
+            ? cfg.projectId.trim()
+            : null;
+        const [targetProject] = requestedProjectId
+          ? await db
+              .select()
+              .from(projects)
+              .where(
+                and(
+                  eq(projects.workspaceId, workspaceId),
+                  eq(projects.id, requestedProjectId),
+                ),
+              )
+              .limit(1)
+          : await db
+              .select()
+              .from(projects)
+              .where(eq(projects.workspaceId, workspaceId))
+              .orderBy(desc(projects.createdAt))
+              .limit(1);
+
+        if (!targetProject) {
+          status = 'skipped';
+          summaryFa = `پروژه‌ای برای ایجاد تسک خودکار «${rule.nameFa}» یافت نشد.`;
+          summaryEn = `No project available to attach task for "${rule.nameEn}".`;
+        } else {
+          const taskType =
+            cfg.taskType === 'call' ||
+            cfg.taskType === 'meeting' ||
+            cfg.taskType === 'followup' ||
+            cfg.taskType === 'email'
+              ? cfg.taskType
+              : 'todo';
+          const assigneeUserId =
+            typeof cfg.assigneeUserId === 'string' && cfg.assigneeUserId.trim()
+              ? cfg.assigneeUserId.trim()
+              : null;
+          const assigneeName =
+            (typeof cfg.assigneeName === 'string' && cfg.assigneeName.trim()) ||
+            actorName;
+          await db.insert(workspaceTasks).values({
+            id: uid('wtsk'),
+            workspaceId,
+            title,
+            description: `Auto-created by rule "${rule.nameEn}" (${rule.triggerEvent})`,
+            taskType,
+            status: 'todo',
+            priority,
+            entityType: 'project',
+            entityId: targetProject.id,
+            assigneeUserId,
+            assigneeName,
+            estimatedMinutes: 60,
+            dueAt: dueDate,
+          });
+          summaryFa = `تسک «${title}» در پروژه ${targetProject.code} ساخته شد.`;
+          summaryEn = `Created task "${title}" in project ${targetProject.code}.`;
+        }
       } else {
-        const title =
-          (typeof rule.actionConfig?.taskTitle === 'string' &&
-            rule.actionConfig.taskTitle.trim()) ||
-          rule.nameEn;
-        await db.insert(projectTasks).values({
-          id: uid('tsk'),
+        const taskType =
+          cfg.taskType === 'call' ||
+          cfg.taskType === 'meeting' ||
+          cfg.taskType === 'followup' ||
+          cfg.taskType === 'email'
+            ? cfg.taskType
+            : 'followup';
+        const assigneeUserId =
+          typeof cfg.assigneeUserId === 'string' && cfg.assigneeUserId.trim()
+            ? cfg.assigneeUserId.trim()
+            : null;
+        await db.insert(workspaceTasks).values({
+          id: uid('wtsk'),
           workspaceId,
-          projectId: firstProject.id,
-          titleFa: title,
-          titleEn: title,
-          assigneeFa: actorName,
-          assigneeEn: actorName,
+          title,
+          description: `Auto-created by rule "${rule.nameEn}" (${rule.triggerEvent})`,
+          taskType,
           status: 'todo',
-          priority: 'medium',
+          priority,
+          entityType: 'general',
+          assigneeUserId,
           estimatedMinutes: 60,
-          dueDate: new Date(Date.now() + 3 * 86400_000),
+          dueAt: dueDate,
         });
-        summaryFa = `تسک «${title}» در پروژه ${firstProject.code} ساخته شد.`;
-        summaryEn = `Created task "${title}" in project ${firstProject.code}.`;
+        summaryFa = `وظیفه «${title}» با سررسید +${dueInDays} روز ثبت شد.`;
+        summaryEn = `Created task "${title}" due in +${dueInDays} days.`;
       }
     } else if (actionType === 'webhook') {
-      const rawUrl = typeof rule.actionConfig?.url === 'string' ? rule.actionConfig.url : '';
+      const rawUrl = typeof cfg.url === 'string' ? cfg.url : '';
       const safeUrl = await assertSafeWebhookUrl(rawUrl);
       const response = await fetch(safeUrl.toString(), {
         method: 'POST',

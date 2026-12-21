@@ -274,6 +274,9 @@ export async function seedWorkspaceData(
       }
     } else {
       // Wipe workspace domain tables cleanly in FK-safe order before re-seeding or starting clean
+      await tx.delete(projectTaskComments).where(eq(projectTaskComments.workspaceId, workspaceId));
+      await tx.delete(projectSubtasks).where(eq(projectSubtasks.workspaceId, workspaceId));
+      await tx.delete(timeEntries).where(eq(timeEntries.workspaceId, workspaceId));
       await tx.delete(workspaceTasks).where(eq(workspaceTasks.workspaceId, workspaceId));
       await tx.delete(contractMilestones).where(eq(contractMilestones.workspaceId, workspaceId));
       await tx.delete(contracts).where(eq(contracts.workspaceId, workspaceId));
@@ -284,8 +287,6 @@ export async function seedWorkspaceData(
       await tx.delete(warehouseStocks).where(eq(warehouseStocks.workspaceId, workspaceId));
       await tx.delete(warehouses).where(eq(warehouses.workspaceId, workspaceId));
       await tx.delete(productVariants).where(eq(productVariants.workspaceId, workspaceId));
-      await tx.delete(timeEntries).where(eq(timeEntries.workspaceId, workspaceId));
-      await tx.delete(projectSubtasks).where(eq(projectSubtasks.workspaceId, workspaceId));
       await tx.delete(journalLines).where(eq(journalLines.workspaceId, workspaceId));
       await tx.delete(journalEntries).where(eq(journalEntries.workspaceId, workspaceId));
       await tx.delete(invoicePayments).where(eq(invoicePayments.workspaceId, workspaceId));
@@ -722,18 +723,22 @@ export async function seedWorkspaceData(
       for (const tk of prj.tasks) {
         const newTaskId = uid('tsk');
         taskIdMap.set(tk.id, newTaskId);
-        await tx.insert(projectTasks).values({
+        await tx.insert(workspaceTasks).values({
           id: newTaskId,
           workspaceId,
-          projectId: newPrjId,
-          titleFa: tk.title.fa,
-          titleEn: tk.title.en,
-          assigneeFa: tk.assignee.fa,
-          assigneeEn: tk.assignee.en,
+          title: options.locale === 'en' ? tk.title.en : tk.title.fa,
+          description: null,
+          taskType: 'todo',
           status: tk.status,
           priority: tk.priority || 'medium',
+          entityType: 'project',
+          entityId: newPrjId,
+          assigneeUserId: options.ownerUserId ?? null,
+          assigneeName: options.locale === 'en' ? tk.assignee.en : tk.assignee.fa,
+          createdByUserId: options.ownerUserId ?? null,
           estimatedMinutes: tk.estimatedMinutes ?? 120,
-          dueDate: new Date(tk.dueDate),
+          dueAt: new Date(tk.dueDate),
+          completedAt: tk.status === 'done' ? new Date() : null,
         });
 
         if (tk.subtasks && tk.subtasks.length > 0) {
@@ -1178,7 +1183,6 @@ export async function getWorkspaceState(
     billPaymentRows,
     orderRows,
     projectRows,
-    taskRows,
     subtaskRows,
     taskCommentRows,
     timeEntryRows,
@@ -1328,10 +1332,6 @@ export async function getWorkspaceState(
       .from(projects)
       .where(eq(projects.workspaceId, workspaceId))
       .orderBy(desc(projects.createdAt)),
-    db
-      .select()
-      .from(projectTasks)
-      .where(eq(projectTasks.workspaceId, workspaceId)),
     db
       .select()
       .from(projectSubtasks)
@@ -2111,37 +2111,47 @@ export async function getWorkspaceState(
       hourlyRateUsd: fromCents(p.hourlyRateCents ?? 8500),
       status: p.status as 'active' | 'completed',
       createdAt: p.createdAt.toISOString(),
-      tasks: taskRows
-        .filter((tk) => tk.projectId === p.id)
-        .map((tk) => ({
-          id: tk.id,
-          title: { fa: tk.titleFa, en: tk.titleEn },
-          assignee: { fa: tk.assigneeFa, en: tk.assigneeEn },
-          status: tk.status as TaskStatus,
-          priority: (tk.priority || 'medium') as TaskPriority,
-          estimatedMinutes: tk.estimatedMinutes ?? 120,
-          dueDate: tk.dueDate.toISOString(),
-          subtasks: subtaskRows
-            .filter((sub) => sub.taskId === tk.id)
-            .map((sub) => ({
-              id: sub.id,
-              taskId: sub.taskId,
-              title: sub.title,
-              completed: sub.completed,
-              createdAt: sub.createdAt.toISOString(),
-            })),
-          comments: taskCommentRows
-            .filter((cmt) => cmt.taskId === tk.id)
-            .map((cmt) => ({
-              id: cmt.id,
-              projectId: cmt.projectId,
-              taskId: cmt.taskId,
-              authorUserId: cmt.authorUserId ?? undefined,
-              authorName: cmt.authorName,
-              content: cmt.content,
-              createdAt: cmt.createdAt.toISOString(),
-            })),
-        })),
+      tasks: wsTaskRows
+        .filter((wt) => wt.entityType === 'project' && wt.entityId === p.id)
+        .map((wt) => {
+          const resolvedAssignee =
+            (wt.assigneeUserId ? userNameById.get(wt.assigneeUserId) : undefined) ??
+            wt.assigneeName ??
+            '';
+          return {
+            id: wt.id,
+            title: { fa: wt.title, en: wt.title },
+            description: wt.description ?? undefined,
+            taskType: (wt.taskType || 'todo') as WorkspaceTaskType,
+            assigneeUserId: wt.assigneeUserId ?? undefined,
+            assignee: { fa: resolvedAssignee, en: resolvedAssignee },
+            status: (wt.status || 'todo') as TaskStatus,
+            priority: (wt.priority || 'medium') as TaskPriority,
+            estimatedMinutes: wt.estimatedMinutes ?? 120,
+            dueDate: (wt.dueAt ?? wt.createdAt).toISOString(),
+            outcomeNote: wt.outcomeNote ?? undefined,
+            subtasks: subtaskRows
+              .filter((sub) => sub.taskId === wt.id)
+              .map((sub) => ({
+                id: sub.id,
+                taskId: sub.taskId,
+                title: sub.title,
+                completed: sub.completed,
+                createdAt: sub.createdAt.toISOString(),
+              })),
+            comments: taskCommentRows
+              .filter((cmt) => cmt.taskId === wt.id)
+              .map((cmt) => ({
+                id: cmt.id,
+                projectId: cmt.projectId ?? p.id,
+                taskId: cmt.taskId,
+                authorUserId: cmt.authorUserId ?? undefined,
+                authorName: cmt.authorName,
+                content: cmt.content,
+                createdAt: cmt.createdAt.toISOString(),
+              })),
+          };
+        }),
     })),
     timeEntries: timeEntryRows.map((te) => ({
       id: te.id,
@@ -2543,6 +2553,24 @@ export async function getWorkspaceState(
       );
       const invoiceLabelMap = new Map(invoiceRows.map((i) => [i.id, i.number]));
       const orderLabelMap = new Map(orderRows.map((o) => [o.id, o.number]));
+      const projectLabelMap = new Map(
+        projectRows.map((p) => [
+          p.id,
+          `${p.code} · ${ws.locale === 'en' ? p.titleEn : p.titleFa}`,
+        ]),
+      );
+      const subtasksByTask = new Map<string, typeof subtaskRows>();
+      for (const sub of subtaskRows) {
+        const list = subtasksByTask.get(sub.taskId) ?? [];
+        list.push(sub);
+        subtasksByTask.set(sub.taskId, list);
+      }
+      const commentsByTask = new Map<string, typeof taskCommentRows>();
+      for (const cmt of taskCommentRows) {
+        const list = commentsByTask.get(cmt.taskId) ?? [];
+        list.push(cmt);
+        commentsByTask.set(cmt.taskId, list);
+      }
       return wsTaskRows.map((wt) => {
         let entityLabel: string | undefined;
         if (wt.entityType === 'contract' && wt.entityId) {
@@ -2551,6 +2579,8 @@ export async function getWorkspaceState(
           entityLabel = invoiceLabelMap.get(wt.entityId);
         } else if (wt.entityType === 'order' && wt.entityId) {
           entityLabel = orderLabelMap.get(wt.entityId);
+        } else if (wt.entityType === 'project' && wt.entityId) {
+          entityLabel = projectLabelMap.get(wt.entityId);
         }
         return {
           id: wt.id,
@@ -2568,9 +2598,26 @@ export async function getWorkspaceState(
             wt.assigneeName ??
             undefined,
           createdByUserId: wt.createdByUserId ?? undefined,
+          estimatedMinutes: wt.estimatedMinutes ?? 120,
           dueAt: wt.dueAt ? wt.dueAt.toISOString() : undefined,
           completedAt: wt.completedAt ? wt.completedAt.toISOString() : undefined,
           outcomeNote: wt.outcomeNote ?? undefined,
+          subtasks: (subtasksByTask.get(wt.id) ?? []).map((sub) => ({
+            id: sub.id,
+            taskId: sub.taskId,
+            title: sub.title,
+            completed: sub.completed,
+            createdAt: sub.createdAt.toISOString(),
+          })),
+          comments: (commentsByTask.get(wt.id) ?? []).map((cmt) => ({
+            id: cmt.id,
+            projectId: cmt.projectId ?? undefined,
+            taskId: cmt.taskId,
+            authorUserId: cmt.authorUserId ?? undefined,
+            authorName: cmt.authorName,
+            content: cmt.content,
+            createdAt: cmt.createdAt.toISOString(),
+          })),
           createdAt: wt.createdAt.toISOString(),
           updatedAt: wt.updatedAt.toISOString(),
         };
@@ -3430,17 +3477,28 @@ export async function confirmOrderTransactional(
         const templateTasks = firstService?.projectTemplateTasks ?? [
           { fa: 'شروع اجرای خدمت و تحویل به مشتری', en: 'Kickoff service delivery' },
         ];
-        await tx.insert(projectTasks).values(
+        await tx.insert(workspaceTasks).values(
           templateTasks.map((tk, idx) => ({
             id: uid('tsk'),
             workspaceId,
-            projectId: prjId,
-            titleFa: tk.fa,
-            titleEn: tk.en,
-            assigneeFa: idx % 2 === 0 ? 'امیر حسینی' : 'نیلوفر شریفی',
-            assigneeEn: idx % 2 === 0 ? 'Amir Hosseini' : 'Niloofar Sharifi',
+            title: ws.locale === 'en' ? tk.en : tk.fa,
+            description: null,
+            taskType: 'todo',
             status: 'todo',
-            dueDate: new Date(Date.now() + (idx + 3) * 86400000),
+            priority: 'medium',
+            entityType: 'project',
+            entityId: prjId,
+            assigneeUserId: order.ownerUserId ?? null,
+            assigneeName:
+              ws.locale === 'en'
+                ? idx % 2 === 0
+                  ? 'Amir Hosseini'
+                  : 'Niloofar Sharifi'
+                : idx % 2 === 0
+                  ? 'امیر حسینی'
+                  : 'نیلوفر شریفی',
+            estimatedMinutes: 120,
+            dueAt: new Date(Date.now() + (idx + 3) * 86400000),
           })),
         );
 
@@ -4393,13 +4451,18 @@ export async function updateProjectTaskStatus(
   status: TaskStatus,
 ): Promise<WorkspaceState> {
   await db
-    .update(projectTasks)
-    .set({ status })
+    .update(workspaceTasks)
+    .set({
+      status,
+      completedAt: status === 'done' ? new Date() : null,
+      updatedAt: new Date(),
+    })
     .where(
       and(
-        eq(projectTasks.workspaceId, workspaceId),
-        eq(projectTasks.projectId, projectId),
-        eq(projectTasks.id, taskId),
+        eq(workspaceTasks.workspaceId, workspaceId),
+        eq(workspaceTasks.entityType, 'project'),
+        eq(workspaceTasks.entityId, projectId),
+        eq(workspaceTasks.id, taskId),
       ),
     );
   return getWorkspaceState(workspaceId);
@@ -4427,12 +4490,13 @@ export async function completeProjectRecord(
       );
 
     await tx
-      .update(projectTasks)
-      .set({ status: 'done' })
+      .update(workspaceTasks)
+      .set({ status: 'done', completedAt: new Date(), updatedAt: new Date() })
       .where(
         and(
-          eq(projectTasks.workspaceId, workspaceId),
-          eq(projectTasks.projectId, projectId),
+          eq(workspaceTasks.workspaceId, workspaceId),
+          eq(workspaceTasks.entityType, 'project'),
+          eq(workspaceTasks.entityId, projectId),
         ),
       );
 

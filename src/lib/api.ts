@@ -341,6 +341,7 @@ export interface PaginatedSessionsResponse {
 
 export interface GlobalSearchResult {
   id: string;
+  entityId?: string;
   kind:
     | 'party'
     | 'deal'
@@ -349,6 +350,7 @@ export interface GlobalSearchResult {
     | 'project'
     | 'task'
     | 'invoice'
+    | 'employee'
     | 'contract'
     | 'file';
   section: import('../types/os').NavSection;

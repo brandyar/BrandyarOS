@@ -4,10 +4,16 @@ import { requireAuth, type AuthenticatedRequest } from '../auth.ts';
 import { redactWorkspaceStateForAuth } from '../rbac.ts';
 import {
   completeWorkspaceTaskRecord,
+  createTaskSubtaskRecord,
+  createWorkspaceTaskCommentRecord,
   createWorkspaceTaskRecord,
+  deleteTaskSubtaskRecord,
+  deleteWorkspaceTaskCommentRecord,
   deleteWorkspaceTaskRecord,
+  toggleTaskSubtaskRecord,
   updateWorkspaceTaskRecord,
 } from '../tasksService.ts';
+import { getClientIp } from './shared.ts';
 
 const TASK_TYPE_ENUM = z.enum(['todo', 'followup', 'call', 'meeting', 'email']);
 const TASK_STATUS_ENUM = z.enum(['todo', 'in_progress', 'done']);
@@ -26,10 +32,12 @@ const createTaskSchema = z.object({
   title: z.string().min(1).max(260),
   description: z.string().max(2000).optional(),
   taskType: TASK_TYPE_ENUM.optional(),
+  status: TASK_STATUS_ENUM.optional(),
   priority: TASK_PRIORITY_ENUM.optional(),
   entityType: TASK_ENTITY_ENUM.optional(),
   entityId: z.string().max(120).nullable().optional(),
   assigneeUserId: z.string().max(120).nullable().optional(),
+  estimatedMinutes: z.number().int().min(0).max(100000).optional(),
   dueAt: z.string().max(64).nullable().optional(),
 });
 
@@ -39,7 +47,10 @@ const updateTaskSchema = z.object({
   taskType: TASK_TYPE_ENUM.optional(),
   status: TASK_STATUS_ENUM.optional(),
   priority: TASK_PRIORITY_ENUM.optional(),
+  entityType: TASK_ENTITY_ENUM.optional(),
+  entityId: z.string().max(120).nullable().optional(),
   assigneeUserId: z.string().max(120).nullable().optional(),
+  estimatedMinutes: z.number().int().min(0).max(100000).optional(),
   dueAt: z.string().max(64).nullable().optional(),
   outcomeNote: z.string().max(2000).nullable().optional(),
 });
@@ -192,6 +203,184 @@ export function registerTasksRoutes(app: express.Express): void {
         res.json({ state });
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Failed to delete task.';
+        const status = msg.startsWith('Access denied')
+          ? 403
+          : msg.includes('not found')
+            ? 404
+            : 400;
+        res.status(status).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/tasks/:taskId/subtasks',
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      if (!canWriteTasks(req)) {
+        res.status(403).json({ error: 'Read-only role cannot create subtasks.' });
+        return;
+      }
+      const parsed = z.object({ title: z.string().trim().min(1).max(240) }).safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid subtask title.' });
+        return;
+      }
+      try {
+        const rawState = await createTaskSubtaskRecord(
+          req.auth!,
+          String(req.params.taskId),
+          parsed.data.title,
+        );
+        const state = redactWorkspaceStateForAuth(rawState, req.auth!.permissions, {
+          userId: req.auth!.userId,
+          dataScope: req.auth!.dataScope,
+          departmentUserIds: req.auth!.departmentUserIds,
+        });
+        res.status(201).json({ state });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to create subtask.';
+        const status = msg.startsWith('Access denied')
+          ? 403
+          : msg.includes('not found')
+            ? 404
+            : 400;
+        res.status(status).json({ error: msg });
+      }
+    },
+  );
+
+  app.patch(
+    '/api/workspace/tasks/subtasks/:subtaskId',
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      if (!canWriteTasks(req)) {
+        res.status(403).json({ error: 'Read-only role cannot update subtasks.' });
+        return;
+      }
+      const parsed = z.object({ completed: z.boolean() }).safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid subtask state.' });
+        return;
+      }
+      try {
+        const rawState = await toggleTaskSubtaskRecord(
+          req.auth!,
+          String(req.params.subtaskId),
+          parsed.data.completed,
+        );
+        const state = redactWorkspaceStateForAuth(rawState, req.auth!.permissions, {
+          userId: req.auth!.userId,
+          dataScope: req.auth!.dataScope,
+          departmentUserIds: req.auth!.departmentUserIds,
+        });
+        res.json({ state });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to update subtask.';
+        const status = msg.startsWith('Access denied')
+          ? 403
+          : msg.includes('not found')
+            ? 404
+            : 400;
+        res.status(status).json({ error: msg });
+      }
+    },
+  );
+
+  app.delete(
+    '/api/workspace/tasks/subtasks/:subtaskId',
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      if (!canWriteTasks(req)) {
+        res.status(403).json({ error: 'Read-only role cannot delete subtasks.' });
+        return;
+      }
+      try {
+        const rawState = await deleteTaskSubtaskRecord(
+          req.auth!,
+          String(req.params.subtaskId),
+        );
+        const state = redactWorkspaceStateForAuth(rawState, req.auth!.permissions, {
+          userId: req.auth!.userId,
+          dataScope: req.auth!.dataScope,
+          departmentUserIds: req.auth!.departmentUserIds,
+        });
+        res.json({ state });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to delete subtask.';
+        const status = msg.startsWith('Access denied')
+          ? 403
+          : msg.includes('not found')
+            ? 404
+            : 400;
+        res.status(status).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/tasks/:taskId/comments',
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      if (!canWriteTasks(req)) {
+        res.status(403).json({ error: 'Read-only role cannot add comments.' });
+        return;
+      }
+      const parsed = z
+        .object({ content: z.string().trim().min(1).max(2000) })
+        .safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Comment cannot be empty.' });
+        return;
+      }
+      try {
+        const rawState = await createWorkspaceTaskCommentRecord(
+          req.auth!,
+          String(req.params.taskId),
+          parsed.data.content,
+          getClientIp(req),
+        );
+        const state = redactWorkspaceStateForAuth(rawState, req.auth!.permissions, {
+          userId: req.auth!.userId,
+          dataScope: req.auth!.dataScope,
+          departmentUserIds: req.auth!.departmentUserIds,
+        });
+        res.status(201).json({ state });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to add comment.';
+        const status = msg.startsWith('Access denied')
+          ? 403
+          : msg.includes('not found')
+            ? 404
+            : 400;
+        res.status(status).json({ error: msg });
+      }
+    },
+  );
+
+  app.delete(
+    '/api/workspace/tasks/:taskId/comments/:commentId',
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      if (!canWriteTasks(req)) {
+        res.status(403).json({ error: 'Read-only role cannot delete comments.' });
+        return;
+      }
+      try {
+        const rawState = await deleteWorkspaceTaskCommentRecord(
+          req.auth!,
+          String(req.params.taskId),
+          String(req.params.commentId),
+          getClientIp(req),
+        );
+        const state = redactWorkspaceStateForAuth(rawState, req.auth!.permissions, {
+          userId: req.auth!.userId,
+          dataScope: req.auth!.dataScope,
+          departmentUserIds: req.auth!.departmentUserIds,
+        });
+        res.json({ state });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to delete comment.';
         const status = msg.startsWith('Access denied')
           ? 403
           : msg.includes('not found')

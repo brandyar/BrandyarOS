@@ -9,6 +9,7 @@ import {
   FileSignature,
   FolderKanban,
   GitMerge,
+  GripVertical,
   MoreHorizontal,
   Phone,
   Plus,
@@ -39,11 +40,13 @@ import type {
   PartyRole,
   PartySource,
 } from '../../types/os';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { DatePicker } from '../ui/DatePicker';
 import { PaginationBar } from '../ui/PaginationBar';
 import { SearchableSelect } from '../ui/SearchableSelect';
 import { ViewModeSwitcher } from '../ui/ViewModeSwitcher';
 import type { CrmTab } from '../../lib/navigation';
+import { DealDetailDrawer } from './DealDetailDrawer';
 import { PartyProfileDrawer } from './PartyProfileDrawer';
 
 interface CrmViewProps {
@@ -58,6 +61,8 @@ interface CrmViewProps {
   onCloseNewPartyModal: () => void;
   newDealModalOpen?: boolean;
   onCloseNewDealModal?: () => void;
+  initialDealId?: string | null;
+  onClearInitialDeal?: () => void;
 }
 
 const ACTIVE_STAGES: DealStage[] = [
@@ -116,6 +121,8 @@ export function CrmView({
   onCloseNewPartyModal,
   newDealModalOpen: externalNewDealOpen = false,
   onCloseNewDealModal,
+  initialDealId,
+  onClearInitialDeal,
 }: CrmViewProps) {
   const {
     state,
@@ -178,6 +185,18 @@ export function CrmView({
   const [showLostColumn, setShowLostColumn] = useState(false);
   const [draggedDealId, setDraggedDealId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<DealStage | null>(null);
+  const [selectedDealId, setSelectedDealId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!initialDealId) return;
+    onTabChange?.('pipeline');
+    setSelectedDealId(initialDealId);
+    onClearInitialDeal?.();
+  }, [initialDealId]);
+  const [pendingDeleteDeal, setPendingDeleteDeal] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
   const [expandedDealActionsId, setExpandedDealActionsId] = useState<string | null>(null);
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const [convertingDealId, setConvertingDealId] = useState<string | null>(null);
@@ -414,6 +433,11 @@ export function CrmView({
     partiesQuery.items.find((p) => p.id === selectedPartyId) ??
     null;
 
+  const selectedDeal = useMemo(
+    () => (selectedDealId ? state.deals.find((d) => d.id === selectedDealId) ?? null : null),
+    [selectedDealId, state.deals],
+  );
+
   const visibleStages = showLostColumn ? ALL_STAGES : ACTIVE_STAGES;
 
   useEffect(() => {
@@ -591,11 +615,12 @@ export function CrmView({
     }
   };
 
-  const handleDropOnStage = (stage: DealStage) => {
+  const handleDropOnStage = (stage: DealStage, transferredId?: string) => {
+    const dealId = transferredId || draggedDealId;
     setDragOverStage(null);
-    if (!draggedDealId || !canWriteCrm) return;
-    const targetDeal = state.deals.find((d) => d.id === draggedDealId);
     setDraggedDealId(null);
+    if (!dealId || !canWriteCrm) return;
+    const targetDeal = state.deals.find((d) => d.id === dealId);
     if (targetDeal && targetDeal.stage !== stage) {
       updateDeal(targetDeal.id, { stage });
     }
@@ -976,19 +1001,26 @@ export function CrmView({
                     onDragOver={(e) => {
                       if (!canWriteCrm) return;
                       e.preventDefault();
-                      setDragOverStage(stage);
+                      e.dataTransfer.dropEffect = 'move';
+                      if (dragOverStage !== stage) setDragOverStage(stage);
                     }}
-                    onDragLeave={() => {
-                      if (dragOverStage === stage) setDragOverStage(null);
+                    onDragLeave={(e) => {
+                      if (
+                        !e.currentTarget.contains(e.relatedTarget as Node | null) &&
+                        dragOverStage === stage
+                      ) {
+                        setDragOverStage(null);
+                      }
                     }}
                     onDrop={(e) => {
                       e.preventDefault();
-                      handleDropOnStage(stage);
+                      const transferred = e.dataTransfer.getData('text/plain');
+                      handleDropOnStage(stage, transferred);
                     }}
-                    className={`rounded-[18px] p-3.5 transition-colors flex flex-col gap-3 min-h-[380px] ${
+                    className={`rounded-[18px] p-3.5 transition-all flex flex-col gap-3 min-h-[380px] border-2 ${
                       isDropTarget
-                        ? 'bg-[#0071e3]/8 ring-1 ring-[#0071e3]'
-                        : 'bg-[#ebebef]/70'
+                        ? 'bg-[#0071e3]/8 border-dashed border-[#0071e3]'
+                        : 'bg-[#ebebef]/70 border-transparent'
                     }`}
                   >
                     {/* Column Header */}
@@ -1035,26 +1067,42 @@ export function CrmView({
                           <div
                             key={deal.id}
                             draggable={canWriteCrm}
-                            onDragStart={() => setDraggedDealId(deal.id)}
+                            onDragStart={(e) => {
+                              e.dataTransfer.setData('text/plain', deal.id);
+                              e.dataTransfer.effectAllowed = 'move';
+                              setDraggedDealId(deal.id);
+                            }}
                             onDragEnd={() => {
                               setDraggedDealId(null);
                               setDragOverStage(null);
                             }}
-                            className={`bg-white border border-[#d2d2d7]/70 rounded-[14px] p-2.5 space-y-1.5 transition-all ${
-                              canWriteCrm
-                                ? 'cursor-grab active:cursor-grabbing hover:border-[#86868b]'
+                            onClick={() => setSelectedDealId(deal.id)}
+                            className={`bg-white border border-[#d2d2d7]/70 rounded-[14px] p-2.5 space-y-1.5 transition-all cursor-pointer hover:border-[#0071e3]/60 hover:shadow-xs ${
+                              draggedDealId === deal.id
+                                ? 'opacity-45 scale-[0.98] ring-2 ring-[#0071e3]/40'
                                 : ''
-                            } ${draggedDealId === deal.id ? 'opacity-50' : ''}`}
+                            }`}
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <div className="text-[11px] font-mono text-[#6e6e73] tabular-nums whitespace-nowrap">
-                                {deal.code} · {deal.probability}%
+                              <div className="inline-flex items-center gap-1 text-[11px] font-mono text-[#6e6e73] tabular-nums whitespace-nowrap">
+                                {canWriteCrm && (
+                                  <GripVertical className="h-3 w-3 text-[#a1a1a6] shrink-0 cursor-grab active:cursor-grabbing" />
+                                )}
+                                <span>
+                                  {deal.code} · {deal.probability}%
+                                </span>
                               </div>
                               {canWriteCrm && (
                                 <button
                                   type="button"
                                   aria-label="Delete deal"
-                                  onClick={() => deleteDeal(deal.id)}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setPendingDeleteDeal({
+                                      id: deal.id,
+                                      title: pickText(deal.title, locale),
+                                    });
+                                  }}
                                   className="text-[#86868b] hover:text-rose-600 p-0.5 shrink-0"
                                 >
                                   <Trash2 className="h-3 w-3" />
@@ -1069,7 +1117,10 @@ export function CrmView({
                             {party && (
                               <button
                                 type="button"
-                                onClick={() => onSelectParty(party.id)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onSelectParty(party.id);
+                                }}
                                 className="text-[11.5px] text-[#0066cc] hover:underline text-start block truncate max-w-full"
                               >
                                 {pickText(party.name, locale)}
@@ -1106,7 +1157,10 @@ export function CrmView({
                               const isEditingThis = followUpDealId === deal.id;
 
                               return (
-                                <div className="pt-1 border-t border-[#f5f5f7] space-y-1.5">
+                                <div
+                                  className="pt-1 border-t border-[#f5f5f7] space-y-1.5"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
                                   <div className="flex items-center justify-between gap-1.5">
                                     {nextFu ? (
                                       <button
@@ -1210,7 +1264,10 @@ export function CrmView({
                               deal.linkedProjectId ||
                               deal.linkedQuoteId ||
                               deal.linkedContractId) && (
-                              <div className="text-[11px] font-mono pt-1 border-t border-[#f5f5f7] flex flex-wrap gap-1.5">
+                              <div
+                                className="text-[11px] font-mono pt-1 border-t border-[#f5f5f7] flex flex-wrap gap-1.5"
+                                onClick={(e) => e.stopPropagation()}
+                              >
                                 {linkedOrder && (
                                   <button
                                     type="button"
@@ -1269,7 +1326,10 @@ export function CrmView({
 
                             {/* Compact Stage Selector + Collapsible Deal Conversion Actions */}
                             {canWriteCrm && (
-                              <div className="pt-1.5 border-t border-[#f5f5f7] space-y-1.5">
+                              <div
+                                className="pt-1.5 border-t border-[#f5f5f7] space-y-1.5"
+                                onClick={(e) => e.stopPropagation()}
+                              >
                                 <div className="flex items-center gap-1.5">
                                   <select
                                     aria-label={t(locale, 'moveStageLabel')}
@@ -2572,6 +2632,52 @@ export function CrmView({
           </form>
         </div>
       )}
+      {/* Slide-Over Deal Detail Drawer (Opposite Main Sidebar) */}
+      {selectedDeal && (
+        <DealDetailDrawer
+          deal={selectedDeal}
+          canWrite={canWriteCrm}
+          canManageOwners={canManageOwners}
+          canConvertQuote={canConvertQuote}
+          canConvertOrder={canConvertOrder}
+          canConvertContract={canConvertContract}
+          canConvertProject={canConvertProject}
+          converting={convertingDealId === selectedDeal.id}
+          onClose={() => setSelectedDealId(null)}
+          onOpenParty={(pid) => onSelectParty(pid)}
+          onConvert={(kind) =>
+            void handleDealConversion(
+              selectedDeal.id,
+              pickText(selectedDeal.title, locale),
+              kind,
+            )
+          }
+          onOpenLinkedTarget={openLinkedTarget}
+          onDelete={(id) => deleteDeal(id)}
+        />
+      )}
+
+      {/* Safe Delete Confirmation Dialog */}
+      <ConfirmDialog
+        open={Boolean(pendingDeleteDeal)}
+        locale={locale}
+        title={locale === 'fa' ? 'حذف فرصت فروش؟' : 'Delete this deal?'}
+        description={
+          pendingDeleteDeal
+            ? locale === 'fa'
+              ? `فرصت «${pendingDeleteDeal.title}» به‌صورت دائمی حذف می‌شود.`
+              : `"${pendingDeleteDeal.title}" will be permanently removed from the pipeline.`
+            : undefined
+        }
+        onCancel={() => setPendingDeleteDeal(null)}
+        onConfirm={() => {
+          if (pendingDeleteDeal) {
+            deleteDeal(pendingDeleteDeal.id);
+            if (selectedDealId === pendingDeleteDeal.id) setSelectedDealId(null);
+          }
+          setPendingDeleteDeal(null);
+        }}
+      />
     </div>
   );
 }

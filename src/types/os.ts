@@ -124,9 +124,12 @@ export interface WorkspaceTask {
   assigneeUserId?: string;
   assigneeName?: string;
   createdByUserId?: string;
+  estimatedMinutes?: number;
   dueAt?: string;
   completedAt?: string;
   outcomeNote?: string;
+  subtasks?: ProjectSubtask[];
+  comments?: ProjectTaskComment[];
   createdAt: string;
   updatedAt: string;
 }
@@ -503,7 +506,7 @@ export interface ProjectSubtask {
 
 export interface ProjectTaskComment {
   id: string;
-  projectId: string;
+  projectId?: string;
   taskId: string;
   authorUserId?: string;
   authorName: string;
@@ -514,11 +517,15 @@ export interface ProjectTaskComment {
 export interface ProjectTask {
   id: string;
   title: BilingualText;
+  description?: string;
+  taskType?: WorkspaceTaskType;
+  assigneeUserId?: string;
   assignee: BilingualText;
   status: TaskStatus;
   priority: TaskPriority;
   estimatedMinutes: number;
   dueDate: string;
+  outcomeNote?: string;
   subtasks: ProjectSubtask[];
   comments?: ProjectTaskComment[];
 }
