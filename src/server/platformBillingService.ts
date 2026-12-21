@@ -1114,27 +1114,53 @@ export async function testPlatformStripeGateway(
         : 'unknown';
 
   try {
-    const [checkoutRes, custRes] = await Promise.all([
-      fetch('https://api.stripe.com/v1/checkout/sessions?limit=1', {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${stripeKey}` },
-        signal: AbortSignal.timeout(10_000),
-      }),
-      fetch('https://api.stripe.com/v1/customers?limit=1', {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${stripeKey}` },
-        signal: AbortSignal.timeout(10_000),
-      }),
-    ]);
+    const [checkoutReadRes, checkoutWriteRes, custRes, invRes, portalWriteRes] =
+      await Promise.all([
+        fetch('https://api.stripe.com/v1/checkout/sessions?limit=1', {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${stripeKey}` },
+          signal: AbortSignal.timeout(10_000),
+        }),
+        // Stripe checks API key Write permissions (403) before validating required parameters (400),
+        // so an empty POST safely confirms Checkout Sessions: Write without creating any session.
+        fetch('https://api.stripe.com/v1/checkout/sessions', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${stripeKey}`,
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: '',
+          signal: AbortSignal.timeout(10_000),
+        }),
+        fetch('https://api.stripe.com/v1/customers?limit=1', {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${stripeKey}` },
+          signal: AbortSignal.timeout(10_000),
+        }),
+        fetch('https://api.stripe.com/v1/invoices?limit=1', {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${stripeKey}` },
+          signal: AbortSignal.timeout(10_000),
+        }),
+        fetch('https://api.stripe.com/v1/billing_portal/sessions', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${stripeKey}`,
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: '',
+          signal: AbortSignal.timeout(10_000),
+        }),
+      ]);
 
-    const checkoutJson = (await checkoutRes.json().catch(() => ({}))) as {
+    const checkoutJson = (await checkoutReadRes.json().catch(() => ({}))) as {
       error?: { message?: string };
     };
-    const custJson = (await custRes.json().catch(() => ({}))) as {
+    const checkoutWriteJson = (await checkoutWriteRes.json().catch(() => ({}))) as {
       error?: { message?: string };
     };
 
-    if (checkoutRes.status === 401) {
+    if (checkoutReadRes.status === 401 || checkoutWriteRes.status === 401) {
       return {
         ok: false,
         mode,
@@ -1147,19 +1173,20 @@ export async function testPlatformStripeGateway(
       };
     }
 
-    if (checkoutRes.status === 403) {
+    if (checkoutReadRes.status === 403 || checkoutWriteRes.status === 403) {
       return {
         ok: false,
         mode,
         keyType,
-        checkoutReadable: false,
+        checkoutReadable: checkoutReadRes.ok,
         customersReadable: custRes.ok,
         message:
-          'This Restricted Key (rk_...) does not have Checkout Sessions permission. In Stripe Dashboard → Developers → API keys → edit this key and enable Write access for: Checkout Sessions, Customers, Invoices, and Customer Portal.',
+          checkoutWriteJson.error?.message ||
+          'This Restricted Key (rk_...) does not have Checkout Sessions: Write permission. In Stripe Dashboard → Developers → API keys → edit this key and set Checkout Sessions to Write.',
       };
     }
 
-    if (!checkoutRes.ok) {
+    if (!checkoutReadRes.ok) {
       return {
         ok: false,
         mode,
@@ -1168,18 +1195,19 @@ export async function testPlatformStripeGateway(
         customersReadable: custRes.ok,
         message:
           checkoutJson.error?.message ||
-          `Stripe API returned HTTP ${checkoutRes.status}.`,
+          `Stripe API returned HTTP ${checkoutReadRes.status}.`,
       };
     }
 
     const warnings: string[] = [];
-    if (keyType === 'restricted') {
-      warnings.push(
-        'Restricted Key (rk_...) detected: make sure Checkout Sessions is set to Write (not Read-only), and enable Write on Customers, Invoices, and Customer Portal.',
-      );
-    }
-    if (!custRes.ok && custJson.error?.message) {
+    if (custRes.status === 403) {
       warnings.push('Customers permission is disabled on this key (recommended: Customers Write).');
+    }
+    if (invRes.status === 403) {
+      warnings.push('Invoices permission is disabled on this key (recommended: Invoices Write for PDF receipts).');
+    }
+    if (portalWriteRes.status === 403) {
+      warnings.push('Customer Portal Write permission is disabled (optional, needed for Manage Billing button).');
     }
     if (gateway && gateway.sandbox && mode === 'live') {
       warnings.push(
@@ -1197,7 +1225,7 @@ export async function testPlatformStripeGateway(
       keyType,
       checkoutReadable: true,
       customersReadable: custRes.ok,
-      message: `Connected to Stripe (${mode.toUpperCase()} · ${keyType === 'restricted' ? 'Restricted Key' : 'Standard Secret Key'}).`,
+      message: `Connected to Stripe (${mode.toUpperCase()} · ${keyType === 'restricted' ? 'Restricted Key · Write Verified' : 'Standard Secret Key'}).`,
       warning: warnings.length > 0 ? warnings.join(' ') : undefined,
     };
   } catch (err) {
@@ -2330,11 +2358,11 @@ export async function initiateSubscriptionCheckout(
           enableCustomerCreation,
         });
 
-        // Retry without Stripe Tax when account hasn't enabled Stripe Tax or restricted key lacks tax permissions
+        // Retry without Stripe Tax when account hasn't configured Stripe Tax (e.g. missing head office address) or restricted key lacks tax permissions
         if (
           !resp.ok &&
           json.error?.message &&
-          /automatic_tax|tax registration|stripe tax|tax_behavior|rak_tax|tax_calculation|tax_settings/i.test(
+          /automatic[_\s]tax|head office address|origin address|settings\/tax|tax registration|stripe tax|tax_behavior|rak_tax|tax[_\s]calculation|tax[_\s]settings/i.test(
             json.error.message,
           )
         ) {
@@ -2346,11 +2374,11 @@ export async function initiateSubscriptionCheckout(
           }));
         }
 
-        // Retry without invoice_creation when a restricted key (rk_...) lacks Invoices: Write permission
+        // Retry without invoice_creation / tax_id_collection when a restricted key (rk_...) lacks Invoices: Write permission
         if (
           !resp.ok &&
           json.error?.message &&
-          /invoice_creation|rak_invoice|invoice/i.test(json.error.message)
+          /invoice_creation|tax_id_collection|rak_invoice|invoice/i.test(json.error.message)
         ) {
           enableInvoiceCreation = false;
           ({ resp, json } = await callStripeCheckout({

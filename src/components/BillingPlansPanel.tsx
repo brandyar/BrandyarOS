@@ -189,7 +189,9 @@ export function BillingPlansPanel({
   const [enterpriseMode, setEnterpriseMode] = useState<'pro_lan' | 'cloud'>('cloud');
   const [currency, setCurrency] = useState<BillingCurrency>(defaultCurrency);
   const [selectedSeats, setSelectedSeats] = useState<number>(10);
-  const [seatsInitialized, setSeatsInitialized] = useState(false);
+  const seatsInitializedRef = useRef(false);
+  const userSubRef = useRef(user?.subscription);
+  userSubRef.current = user?.subscription;
   const [checkoutKey, setCheckoutKey] = useState<string | null>(null);
   const [portalBusy, setPortalBusy] = useState(false);
   const [desktopLicenses, setDesktopLicenses] = useState<IssuedDesktopLicenseItem[]>([]);
@@ -232,15 +234,15 @@ export function BillingPlansPanel({
       ]);
       setCatalog(data);
       setDesktopLicenses(licRes.licenses ?? []);
-      if (!seatsInitialized) {
+      if (!seatsInitializedRef.current) {
         const activeCount = Math.max(10, data.seatUsage?.activeMembers ?? 1);
         const purchased = Math.max(activeCount, data.seatUsage?.purchasedSeats ?? 10);
         setSelectedSeats(Math.max(10, purchased));
-        setSeatsInitialized(true);
+        seatsInitializedRef.current = true;
       }
       if (data.subscription) {
-        const wasLocked =
-          user?.subscription && !user.subscription.hasCloudPanelAccess;
+        const prevSub = userSubRef.current;
+        const wasLocked = prevSub && !prevSub.hasCloudPanelAccess;
         updateCurrentUserSubscription(data.subscription);
         if (wasLocked && data.subscription.hasCloudPanelAccess) {
           void refreshWorkspaceSession();
@@ -262,9 +264,7 @@ export function BillingPlansPanel({
     isFa,
     locale,
     refreshWorkspaceSession,
-    seatsInitialized,
     updateCurrentUserSubscription,
-    user?.subscription,
   ]);
 
   useEffect(() => {
