@@ -515,12 +515,23 @@ interface WorkspaceContextValue {
     governance: WorkspaceGovernance;
   }>;
   revokeInvitation: (invitationId: string) => Promise<WorkspaceGovernance>;
+  updateInvitation: (
+    invitationId: string,
+    patch: {
+      role?: WorkspaceRole;
+      dataScope?: DataVisibilityScope;
+    },
+  ) => Promise<WorkspaceGovernance>;
   updateMember: (
     membershipId: string,
     patch: {
+      fullName?: string;
       role?: WorkspaceRole;
       status?: 'active' | 'suspended';
       dataScope?: DataVisibilityScope;
+      employeeRoleTitle?: string;
+      departmentId?: string | null;
+      customRoleId?: string | null;
     },
   ) => Promise<WorkspaceGovernance>;
   removeMember: (membershipId: string) => Promise<WorkspaceGovernance>;
@@ -1814,12 +1825,36 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     return res.governance;
   };
 
+  const updateInvitation = async (
+    invitationId: string,
+    patch: {
+      role?: WorkspaceRole;
+      dataScope?: DataVisibilityScope;
+    },
+  ) => {
+    if (!token) throw new Error('Not authenticated.');
+    const res = await apiRequest<{
+      governance: WorkspaceGovernance;
+      state?: WorkspaceState;
+    }>(`/api/workspace/invitations/${invitationId}`, {
+      method: 'PATCH',
+      token,
+      body: patch,
+    });
+    if (res.state) applyValidState(res.state);
+    return res.governance;
+  };
+
   const updateMember = async (
     membershipId: string,
     patch: {
+      fullName?: string;
       role?: WorkspaceRole;
       status?: 'active' | 'suspended';
       dataScope?: DataVisibilityScope;
+      employeeRoleTitle?: string;
+      departmentId?: string | null;
+      customRoleId?: string | null;
     },
   ) => {
     if (!token) throw new Error('Not authenticated.');
@@ -3729,6 +3764,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         createInvitation,
         createDirectMember,
         revokeInvitation,
+        updateInvitation,
         updateMember,
         removeMember,
         syncMemberToHr,

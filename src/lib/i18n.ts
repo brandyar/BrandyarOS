@@ -4577,7 +4577,13 @@ export function translateError(locale: Locale, rawMessage: string | null | undef
   if (lower.includes('insufficient permissions') || lower.includes('forbidden') || lower.includes('admin required')) {
     return t(locale, 'errPermissionDenied');
   }
-  if (lower.includes('unauthorized') || lower.includes('not authenticated') || lower.includes('session')) {
+  if (
+    lower.includes('unauthorized') ||
+    lower.includes('not authenticated') ||
+    lower.includes('session expired') ||
+    lower.includes('invalid session') ||
+    lower.includes('session not found')
+  ) {
     return t(locale, 'errUnauthorized');
   }
   if (lower.includes('postgresql') || lower.includes('database')) {

@@ -749,6 +749,7 @@ export async function getWorkspaceGovernance(workspaceId: string) {
           email: employees.email,
           roleFa: employees.roleFa,
           roleEn: employees.roleEn,
+          departmentId: employees.departmentId,
           departmentFa: employees.departmentFa,
           departmentEn: employees.departmentEn,
           status: employees.status,
@@ -827,6 +828,7 @@ export async function getWorkspaceGovernance(workspaceId: string) {
               id: emp.id,
               employeeCode: emp.employeeCode ?? undefined,
               role: { fa: emp.roleFa, en: emp.roleEn },
+              departmentId: emp.departmentId ?? null,
               department: { fa: emp.departmentFa, en: emp.departmentEn },
               status: emp.status as 'active' | 'on_leave' | 'inactive',
               customRoleId: emp.customRoleId ?? undefined,
@@ -1758,19 +1760,99 @@ export async function revokeWorkspaceInvitation(
   return getWorkspaceGovernance(auth.workspaceId);
 }
 
-export async function updateWorkspaceMember(
+export async function updateWorkspaceInvitation(
   auth: AuthContext,
-  membershipId: string,
+  invitationId: string,
   patch: {
     role?: WorkspaceRole;
-    status?: 'active' | 'suspended';
     dataScope?: DataVisibilityScope;
   },
   ipAddress?: string | null,
 ) {
-  const [target] = await db
+  const [inv] = await db
     .select()
+    .from(invitations)
+    .where(
+      and(
+        eq(invitations.id, invitationId),
+        eq(invitations.workspaceId, auth.workspaceId),
+      ),
+    )
+    .limit(1);
+
+  if (!inv) {
+    throw new Error('Invitation not found.');
+  }
+  if (inv.status !== 'pending') {
+    throw new Error('Only pending invitations can be modified.');
+  }
+  if (patch.role && !canAssignRole(auth.role, patch.role)) {
+    throw new Error('You do not have permission to assign this role.');
+  }
+
+  const nextRole = patch.role ?? (inv.role as WorkspaceRole);
+  const nextDataScope: DataVisibilityScope =
+    nextRole === 'owner' || nextRole === 'admin'
+      ? 'all'
+      : patch.dataScope !== undefined
+        ? normalizeDataScope(patch.dataScope)
+        : normalizeDataScope(inv.dataScope);
+
+  await db
+    .update(invitations)
+    .set({ role: nextRole, dataScope: nextDataScope })
+    .where(eq(invitations.id, invitationId));
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId: auth.workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'invitation.updated',
+    entityType: 'invitation',
+    entityId: invitationId,
+    beforeJson: {
+      role: inv.role,
+      dataScope: normalizeDataScope(inv.dataScope),
+    },
+    afterJson: {
+      role: nextRole,
+      dataScope: nextDataScope,
+    },
+    ipAddress,
+  });
+
+  return getWorkspaceGovernance(auth.workspaceId);
+}
+
+export async function updateWorkspaceMember(
+  auth: AuthContext,
+  membershipId: string,
+  patch: {
+    fullName?: string;
+    role?: WorkspaceRole;
+    status?: 'active' | 'suspended';
+    dataScope?: DataVisibilityScope;
+    employeeRoleTitle?: string;
+    departmentId?: string | null;
+    customRoleId?: string | null;
+  },
+  ipAddress?: string | null,
+) {
+  const [target] = await db
+    .select({
+      id: memberships.id,
+      workspaceId: memberships.workspaceId,
+      userId: memberships.userId,
+      role: memberships.role,
+      status: memberships.status,
+      dataScope: memberships.dataScope,
+      email: users.email,
+      fullName: users.fullName,
+    })
     .from(memberships)
+    .innerJoin(users, eq(memberships.userId, users.id))
     .where(
       and(
         eq(memberships.id, membershipId),
@@ -1829,6 +1911,117 @@ export async function updateWorkspaceMember(
     .set({ role: nextRole, status: nextStatus, dataScope: nextDataScope })
     .where(eq(memberships.id, membershipId));
 
+  const trimmedName = patch.fullName?.trim();
+  const nextFullName =
+    trimmedName && trimmedName.length >= 2 ? trimmedName : target.fullName;
+  if (trimmedName && trimmedName.length >= 2 && trimmedName !== target.fullName) {
+    await db
+      .update(users)
+      .set({ fullName: trimmedName })
+      .where(eq(users.id, target.userId));
+  }
+
+  const hasHrUpdates =
+    patch.employeeRoleTitle !== undefined ||
+    patch.departmentId !== undefined ||
+    patch.customRoleId !== undefined ||
+    (trimmedName && trimmedName.length >= 2 && trimmedName !== target.fullName);
+
+  if (hasHrUpdates && auth.permissions.includes('hr:write')) {
+    const hrEnabled = await isHrModuleEnabled(auth.workspaceId);
+    if (hrEnabled) {
+      const normalizedEmail = target.email.trim().toLowerCase();
+      const [existingEmp] = await db
+        .select()
+        .from(employees)
+        .where(
+          and(
+            eq(employees.workspaceId, auth.workspaceId),
+            sql`lower(trim(${employees.email})) = ${normalizedEmail}`,
+          ),
+        )
+        .limit(1);
+
+      if (existingEmp) {
+        const empUpdates: Partial<typeof employees.$inferInsert> = {};
+        if (trimmedName && trimmedName.length >= 2) {
+          empUpdates.nameFa = trimmedName;
+          empUpdates.nameEn = trimmedName;
+        }
+        if (patch.employeeRoleTitle !== undefined) {
+          const cleanTitle = patch.employeeRoleTitle.trim();
+          if (cleanTitle) {
+            empUpdates.roleFa = cleanTitle;
+            empUpdates.roleEn = cleanTitle;
+          }
+        }
+        if (patch.departmentId !== undefined) {
+          const nextDeptId = patch.departmentId?.trim() || null;
+          if (nextDeptId) {
+            const [dept] = await db
+              .select()
+              .from(hrDepartments)
+              .where(
+                and(
+                  eq(hrDepartments.workspaceId, auth.workspaceId),
+                  eq(hrDepartments.id, nextDeptId),
+                ),
+              )
+              .limit(1);
+            if (dept) {
+              empUpdates.departmentId = dept.id;
+              empUpdates.departmentFa = dept.nameFa;
+              empUpdates.departmentEn = dept.nameEn;
+            }
+          } else {
+            empUpdates.departmentId = null;
+          }
+        }
+        if (patch.customRoleId !== undefined) {
+          const nextCrId = patch.customRoleId?.trim() || null;
+          if (nextCrId) {
+            const [cr] = await db
+              .select({ id: hrCustomRoles.id })
+              .from(hrCustomRoles)
+              .where(
+                and(
+                  eq(hrCustomRoles.workspaceId, auth.workspaceId),
+                  eq(hrCustomRoles.id, nextCrId),
+                ),
+              )
+              .limit(1);
+            empUpdates.customRoleId = cr ? cr.id : null;
+          } else {
+            empUpdates.customRoleId = null;
+          }
+        }
+        if (Object.keys(empUpdates).length > 0) {
+          await db
+            .update(employees)
+            .set(empUpdates)
+            .where(eq(employees.id, existingEmp.id));
+        }
+      } else if (
+        patch.employeeRoleTitle?.trim() ||
+        patch.departmentId ||
+        patch.customRoleId
+      ) {
+        await ensureHrEmployeeForTeamMember(
+          auth,
+          {
+            email: target.email,
+            fullName: nextFullName,
+            workspaceRole: nextRole,
+            roleTitle: patch.employeeRoleTitle,
+            departmentId: patch.departmentId,
+            customRoleId: patch.customRoleId,
+          },
+          ipAddress,
+        );
+      }
+    }
+  }
+
   await recordAuditLog({
     organizationId: auth.organizationId,
     workspaceId: auth.workspaceId,
@@ -1839,14 +2032,18 @@ export async function updateWorkspaceMember(
     entityType: 'membership',
     entityId: membershipId,
     beforeJson: {
+      fullName: target.fullName,
       role: target.role,
       status: target.status,
       dataScope: normalizeDataScope(target.dataScope),
     },
     afterJson: {
+      fullName: nextFullName,
       role: nextRole,
       status: nextStatus,
       dataScope: nextDataScope,
+      ...(patch.departmentId !== undefined ? { departmentId: patch.departmentId } : {}),
+      ...(patch.customRoleId !== undefined ? { customRoleId: patch.customRoleId } : {}),
     },
     ipAddress,
   });

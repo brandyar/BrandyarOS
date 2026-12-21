@@ -13,3 +13,16 @@ commands.allow = [
   "download_and_install_update",
   "restart_desktop_app",
 ]
+
+[[permission]]
+identifier = "allow-desktop-connection-commands"
+description = "Allows Brandyar Desktop connection-mode inspection, LAN probing, and mode switching from any LAN host or Cloud origin without exposing shell or updater commands."
+commands.allow = [
+  "get_desktop_boot_status",
+  "get_desktop_info",
+  "probe_lan_host",
+  "set_desktop_connection_mode",
+  "stage_cloud_migration_and_switch_offline",
+  "restart_desktop_app",
+]
+

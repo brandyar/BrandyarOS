@@ -65,6 +65,7 @@ import {
 } from './shared.ts';
 import {
   getDesktopCloudServerUrl,
+  getDesktopConnectionMode,
   getDesktopMaxSeats,
   isDesktopEdition,
   setDesktopCloudServerUrl,
@@ -436,7 +437,7 @@ export function registerAuthRoutes(app: express.Express): void {
         ipAddress: getClientIp(req),
       });
 
-      if (isDesktopEdition()) {
+      if (isDesktopEdition() && getDesktopConnectionMode() !== 'lan_client') {
         setDesktopConnectionMode('offline', true);
       }
 

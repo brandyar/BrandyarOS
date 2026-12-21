@@ -1049,6 +1049,172 @@ export async function updatePlatformPaymentGateway(
   return listPlatformPaymentGateways();
 }
 
+export interface StripeGatewayTestResult {
+  ok: boolean;
+  mode: 'live' | 'test' | 'unknown';
+  keyType: 'standard' | 'restricted' | 'invalid';
+  checkoutReadable: boolean;
+  customersReadable: boolean;
+  message: string;
+  warning?: string;
+}
+
+export async function testPlatformStripeGateway(
+  secretKeyOverride?: string | null,
+): Promise<StripeGatewayTestResult> {
+  await ensureDefaultPlatformGateways();
+  const [gateway] = await db
+    .select()
+    .from(platformPaymentGateways)
+    .where(eq(platformPaymentGateways.provider, 'stripe'))
+    .limit(1);
+
+  const storedSecret = gateway?.secretKeyEnc
+    ? decryptGatewaySecret(gateway.secretKeyEnc)
+    : null;
+  const stripeKey =
+    secretKeyOverride?.trim() ||
+    storedSecret ||
+    process.env.STRIPE_SECRET_KEY?.trim() ||
+    null;
+
+  if (!stripeKey) {
+    return {
+      ok: false,
+      mode: 'unknown',
+      keyType: 'invalid',
+      checkoutReadable: false,
+      customersReadable: false,
+      message: 'No Stripe Secret Key is configured yet. Paste your sk_live_... or rk_live_... key and try again.',
+    };
+  }
+
+  if (stripeKey.startsWith('pk_')) {
+    return {
+      ok: false,
+      mode: stripeKey.startsWith('pk_live_') ? 'live' : 'test',
+      keyType: 'invalid',
+      checkoutReadable: false,
+      customersReadable: false,
+      message:
+        'You entered a Publishable Key (pk_...). Stripe Checkout requires a Secret Key (sk_live_...) or a Restricted Key (rk_live_...) with Checkout Sessions Write permission.',
+    };
+  }
+
+  const keyType: 'standard' | 'restricted' | 'invalid' = stripeKey.startsWith('rk_')
+    ? 'restricted'
+    : stripeKey.startsWith('sk_')
+      ? 'standard'
+      : 'invalid';
+  const mode: 'live' | 'test' | 'unknown' =
+    stripeKey.startsWith('sk_live_') || stripeKey.startsWith('rk_live_')
+      ? 'live'
+      : stripeKey.startsWith('sk_test_') || stripeKey.startsWith('rk_test_')
+        ? 'test'
+        : 'unknown';
+
+  try {
+    const [checkoutRes, custRes] = await Promise.all([
+      fetch('https://api.stripe.com/v1/checkout/sessions?limit=1', {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${stripeKey}` },
+        signal: AbortSignal.timeout(10_000),
+      }),
+      fetch('https://api.stripe.com/v1/customers?limit=1', {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${stripeKey}` },
+        signal: AbortSignal.timeout(10_000),
+      }),
+    ]);
+
+    const checkoutJson = (await checkoutRes.json().catch(() => ({}))) as {
+      error?: { message?: string };
+    };
+    const custJson = (await custRes.json().catch(() => ({}))) as {
+      error?: { message?: string };
+    };
+
+    if (checkoutRes.status === 401) {
+      return {
+        ok: false,
+        mode,
+        keyType,
+        checkoutReadable: false,
+        customersReadable: false,
+        message:
+          checkoutJson.error?.message ||
+          'Stripe rejected this API key (401 Unauthorized). Check that the key is complete and not revoked.',
+      };
+    }
+
+    if (checkoutRes.status === 403) {
+      return {
+        ok: false,
+        mode,
+        keyType,
+        checkoutReadable: false,
+        customersReadable: custRes.ok,
+        message:
+          'This Restricted Key (rk_...) does not have Checkout Sessions permission. In Stripe Dashboard → Developers → API keys → edit this key and enable Write access for: Checkout Sessions, Customers, Invoices, and Customer Portal.',
+      };
+    }
+
+    if (!checkoutRes.ok) {
+      return {
+        ok: false,
+        mode,
+        keyType,
+        checkoutReadable: false,
+        customersReadable: custRes.ok,
+        message:
+          checkoutJson.error?.message ||
+          `Stripe API returned HTTP ${checkoutRes.status}.`,
+      };
+    }
+
+    const warnings: string[] = [];
+    if (keyType === 'restricted') {
+      warnings.push(
+        'Restricted Key (rk_...) detected: make sure Checkout Sessions is set to Write (not Read-only), and enable Write on Customers, Invoices, and Customer Portal.',
+      );
+    }
+    if (!custRes.ok && custJson.error?.message) {
+      warnings.push('Customers permission is disabled on this key (recommended: Customers Write).');
+    }
+    if (gateway && gateway.sandbox && mode === 'live') {
+      warnings.push(
+        'Gateway is currently set to Sandbox Test mode while using a Live key. Switch the card toggle to "Live Production" and save.',
+      );
+    } else if (gateway && !gateway.sandbox && mode === 'test') {
+      warnings.push(
+        'Gateway is currently set to Live Production mode while using a Test key.',
+      );
+    }
+
+    return {
+      ok: true,
+      mode,
+      keyType,
+      checkoutReadable: true,
+      customersReadable: custRes.ok,
+      message: `Connected to Stripe (${mode.toUpperCase()} · ${keyType === 'restricted' ? 'Restricted Key' : 'Standard Secret Key'}).`,
+      warning: warnings.length > 0 ? warnings.join(' ') : undefined,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      mode,
+      keyType,
+      checkoutReadable: false,
+      customersReadable: false,
+      message:
+        err instanceof Error
+          ? `Could not reach Stripe API: ${err.message}`
+          : 'Could not reach Stripe API.',
+    };
+  }
+}
+
 export async function listPlatformBillingPayments(
   limit = 60,
 ): Promise<SubscriptionPaymentDTO[]> {
@@ -2053,6 +2219,11 @@ export async function initiateSubscriptionCheckout(
       if (!stripeKey) {
         throw new Error('Stripe Secret Key is not configured in Platform Admin.');
       }
+      if (stripeKey.startsWith('pk_')) {
+        throw new Error(
+          'You entered a Stripe Publishable Key (pk_...) in the Secret Key field. Please enter a Secret Key (sk_live_...) or Restricted Key (rk_live_...) instead.',
+        );
+      }
 
       const [existingUserRow] = await db
         .select({ stripeCustomerId: users.stripeCustomerId })
@@ -2071,7 +2242,11 @@ export async function initiateSubscriptionCheckout(
         existingOrgRow?.stripeCustomerId || existingUserRow?.stripeCustomerId || null;
 
       const stripeCurrency = input.currency.toLowerCase();
-      const buildStripeParams = (enableAutoTax: boolean) => {
+      const buildStripeParams = (opts: {
+        enableAutoTax: boolean;
+        enableInvoiceCreation: boolean;
+        enableCustomerCreation: boolean;
+      }) => {
         const params = new URLSearchParams();
         params.set('mode', 'payment');
         params.set(
@@ -2085,20 +2260,26 @@ export async function initiateSubscriptionCheckout(
           String(Math.max(50, Math.round(amountMinor))),
         );
         params.set('line_items[0][price_data][product_data][name]', `Brandyar ${planTitle}`);
-        params.set('line_items[0][price_data][tax_behavior]', 'exclusive');
+        if (opts.enableAutoTax) {
+          params.set('line_items[0][price_data][tax_behavior]', 'exclusive');
+        }
         params.set('line_items[0][quantity]', '1');
-        if (existingStripeCustomerId) {
+        if (existingStripeCustomerId && opts.enableCustomerCreation) {
           params.set('customer', existingStripeCustomerId);
           params.set('customer_update[address]', 'auto');
           params.set('customer_update[name]', 'auto');
         } else {
           params.set('customer_email', auth.email);
-          params.set('customer_creation', 'always');
+          if (opts.enableCustomerCreation) {
+            params.set('customer_creation', 'always');
+          }
         }
         params.set('billing_address_collection', 'auto');
-        params.set('tax_id_collection[enabled]', 'true');
-        params.set('invoice_creation[enabled]', 'true');
-        if (enableAutoTax) {
+        if (opts.enableInvoiceCreation) {
+          params.set('tax_id_collection[enabled]', 'true');
+          params.set('invoice_creation[enabled]', 'true');
+        }
+        if (opts.enableAutoTax) {
           params.set('automatic_tax[enabled]', 'true');
         }
         params.set('client_reference_id', paymentId);
@@ -2113,50 +2294,108 @@ export async function initiateSubscriptionCheckout(
         return params;
       };
 
-      try {
-        let resp = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+      const callStripeCheckout = async (opts: {
+        enableAutoTax: boolean;
+        enableInvoiceCreation: boolean;
+        enableCustomerCreation: boolean;
+      }) => {
+        const resp = await fetch('https://api.stripe.com/v1/checkout/sessions', {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${stripeKey}`,
             'Content-Type': 'application/x-www-form-urlencoded',
           },
-          body: buildStripeParams(true).toString(),
-          signal: AbortSignal.timeout(10_000),
+          body: buildStripeParams(opts).toString(),
+          signal: AbortSignal.timeout(12_000),
         });
-        let json = (await resp.json().catch(() => ({}))) as {
+        const json = (await resp.json().catch(() => ({}))) as {
           id?: string;
           url?: string;
-          error?: { message?: string };
+          error?: { message?: string; code?: string; type?: string };
         };
+        return { resp, json };
+      };
+
+      const isLiveKey =
+        stripeKey.startsWith('sk_live_') || stripeKey.startsWith('rk_live_');
+
+      try {
+        let enableAutoTax = true;
+        let enableInvoiceCreation = true;
+        let enableCustomerCreation = true;
+
+        let { resp, json } = await callStripeCheckout({
+          enableAutoTax,
+          enableInvoiceCreation,
+          enableCustomerCreation,
+        });
+
+        // Retry without Stripe Tax when account hasn't enabled Stripe Tax or restricted key lacks tax permissions
         if (
           !resp.ok &&
           json.error?.message &&
-          /automatic_tax|tax registration|stripe tax/i.test(json.error.message)
+          /automatic_tax|tax registration|stripe tax|tax_behavior|rak_tax|tax_calculation|tax_settings/i.test(
+            json.error.message,
+          )
         ) {
-          resp = await fetch('https://api.stripe.com/v1/checkout/sessions', {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${stripeKey}`,
-              'Content-Type': 'application/x-www-form-urlencoded',
-            },
-            body: buildStripeParams(false).toString(),
-            signal: AbortSignal.timeout(10_000),
-          });
-          json = (await resp.json().catch(() => ({}))) as typeof json;
+          enableAutoTax = false;
+          ({ resp, json } = await callStripeCheckout({
+            enableAutoTax,
+            enableInvoiceCreation,
+            enableCustomerCreation,
+          }));
         }
+
+        // Retry without invoice_creation when a restricted key (rk_...) lacks Invoices: Write permission
+        if (
+          !resp.ok &&
+          json.error?.message &&
+          /invoice_creation|rak_invoice|invoice/i.test(json.error.message)
+        ) {
+          enableInvoiceCreation = false;
+          ({ resp, json } = await callStripeCheckout({
+            enableAutoTax,
+            enableInvoiceCreation,
+            enableCustomerCreation,
+          }));
+        }
+
+        // Retry without customer_creation when a restricted key (rk_...) lacks Customers: Write permission
+        if (
+          !resp.ok &&
+          json.error?.message &&
+          /customer_creation|rak_customer|no such customer/i.test(json.error.message)
+        ) {
+          enableCustomerCreation = false;
+          ({ resp, json } = await callStripeCheckout({
+            enableAutoTax,
+            enableInvoiceCreation,
+            enableCustomerCreation,
+          }));
+        }
+
         if (resp.ok && json.id && json.url) {
           initResult = {
             authority: json.id,
             paymentUrl: json.url,
             isLocalSandbox: false,
           };
-        } else if (gateway.sandbox) {
+        } else if (gateway.sandbox && !isLiveKey) {
           initResult = buildLocalSandboxCheckout(paymentId, cleanBase);
         } else {
-          throw new Error(json.error?.message || 'Stripe Checkout session could not be created.');
+          const rawErr = json.error?.message || '';
+          console.error('[Stripe Checkout Error]', resp.status, rawErr);
+          if (/does not have the required permissions|rak_/i.test(rawErr)) {
+            throw new Error(
+              `Stripe Restricted Key (rk_...) is missing required API permissions. In Stripe Dashboard → Developers → API keys → edit your Restricted Key and grant Write access to: Checkout Sessions (required), Customers, Invoices, and Customer Portal — or use a Standard Secret Key (sk_live_...). Stripe message: ${rawErr}`,
+            );
+          }
+          throw new Error(
+            rawErr || `Stripe Checkout could not be created (HTTP ${resp.status}).`,
+          );
         }
       } catch (err) {
-        if (gateway.sandbox) {
+        if (gateway.sandbox && !isLiveKey) {
           initResult = buildLocalSandboxCheckout(paymentId, cleanBase);
         } else {
           throw err instanceof Error ? err : new Error('Unable to reach Stripe API.');

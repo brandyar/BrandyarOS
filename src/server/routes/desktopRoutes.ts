@@ -353,7 +353,7 @@ export function registerDesktopRoutes(app: express.Express): void {
       const parsed = z
         .object({
           cloudServerUrl: z.string().trim().min(8).max(240).optional(),
-          connectionMode: z.enum(['offline', 'online']).optional(),
+          connectionMode: z.enum(['offline', 'online', 'lan_client']).optional(),
           offlineOptIn: z.boolean().optional(),
         })
         .safeParse(req.body);
@@ -385,7 +385,7 @@ export function registerDesktopRoutes(app: express.Express): void {
           }
           nextMode = setDesktopConnectionMode(
             parsed.data.connectionMode,
-            parsed.data.offlineOptIn ?? parsed.data.connectionMode === 'offline',
+            parsed.data.offlineOptIn ?? parsed.data.connectionMode !== 'online',
           );
         }
 

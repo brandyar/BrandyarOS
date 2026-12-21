@@ -63,14 +63,14 @@ export function getActiveDbDriver(): DatabaseDriver {
   return 'postgres';
 }
 
-export type DesktopConnectionMode = 'offline' | 'online';
+export type DesktopConnectionMode = 'offline' | 'online' | 'lan_client';
 
 export interface DesktopConfigFile {
   port?: number;
   lanEnabled?: boolean;
   maxSeats?: number;
   autoCheckUpdates?: boolean;
-  connectionMode?: DesktopConnectionMode | 'lan_client';
+  connectionMode?: DesktopConnectionMode;
   cloudServerUrl?: string;
   lanHostUrl?: string;
   offlineOptIn?: boolean;
@@ -419,7 +419,9 @@ export function getDesktopConnectionMode(): DesktopConnectionMode {
   if (!isDesktopEdition()) return 'online';
   if (runtimeConnectionModeOverride) return runtimeConnectionModeOverride;
   const cfg = readDesktopConfigFile();
-  return cfg.connectionMode === 'online' ? 'online' : 'offline';
+  if (cfg.connectionMode === 'online') return 'online';
+  if (cfg.connectionMode === 'lan_client') return 'lan_client';
+  return 'offline';
 }
 
 export function setDesktopConnectionMode(
@@ -433,7 +435,7 @@ export function setDesktopConnectionMode(
       offlineOptIn:
         typeof offlineOptIn === 'boolean'
           ? offlineOptIn
-          : mode === 'offline',
+          : mode !== 'online',
     });
   } catch (err) {
     console.warn('[desktop-mode] Failed to write desktop-config.json:', err);

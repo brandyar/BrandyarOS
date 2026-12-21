@@ -12,6 +12,7 @@ import {
   removeWorkspaceMember,
   revokeWorkspaceInvitation,
   syncWorkspaceMemberToHr,
+  updateWorkspaceInvitation,
   updateWorkspaceMember,
 } from '../platformService.ts';
 import { searchWorkspaceGlobal } from '../accountAndSearchService.ts';
@@ -90,10 +91,19 @@ const createDirectMemberSchema = z.object({
   customRoleId: z.string().trim().max(80).nullable().optional(),
 });
 
+const updateInvitationSchema = z.object({
+  role: z.enum(['owner', 'admin', 'manager', 'member', 'viewer']).optional(),
+  dataScope: z.enum(['all', 'department', 'own']).optional(),
+});
+
 const updateMemberSchema = z.object({
+  fullName: z.string().trim().min(2).max(120).optional(),
   role: z.enum(['owner', 'admin', 'manager', 'member', 'viewer']).optional(),
   status: z.enum(['active', 'suspended']).optional(),
   dataScope: z.enum(['all', 'department', 'own']).optional(),
+  employeeRoleTitle: z.string().trim().max(120).optional(),
+  departmentId: z.string().trim().max(80).nullable().optional(),
+  customRoleId: z.string().trim().max(80).nullable().optional(),
 });
 
 const settingsSchema = z.object({
@@ -907,6 +917,33 @@ export function registerCrmSalesRoutes(app: express.Express) {
           err instanceof Error ? err.message : 'Failed to create team member account.';
         const status = msg.includes('already exists') ? 409 : 400;
         res.status(status).json({ error: msg });
+      }
+    },
+  );
+
+  app.patch(
+    '/api/workspace/invitations/:invitationId',
+    requireAuth,
+    requirePermission('members:manage'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = updateInvitationSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid invitation update fields.' });
+        return;
+      }
+      try {
+        const governance = await updateWorkspaceInvitation(
+          req.auth!,
+          String(req.params.invitationId),
+          parsed.data,
+          getClientIp(req),
+        );
+        const state = await getWorkspaceState(req.auth!.workspaceId);
+        res.json({ governance, state });
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to update invitation.';
+        res.status(400).json({ error: msg });
       }
     },
   );

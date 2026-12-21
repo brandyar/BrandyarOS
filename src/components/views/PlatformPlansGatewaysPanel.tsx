@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  AlertCircle,
   Check,
   CheckCircle2,
   Cloud,
@@ -24,6 +25,7 @@ import {
   apiGetPlatformBilling,
   apiGetPlatformDesktopLicenses,
   apiIssuePlatformDesktopLicense,
+  apiTestPlatformStripeGateway,
   apiUpdatePlatformGateway,
   apiUpdatePlatformPlan,
   type BillingCurrency,
@@ -31,6 +33,7 @@ import {
   type PlatformBillingOverview,
   type PlatformPaymentGatewayItem,
   type PlatformPaymentProvider,
+  type StripeGatewayTestResult,
   type SubscriptionPlan,
   type SubscriptionPlanItem,
 } from '../../lib/api';
@@ -158,6 +161,9 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
       webhookSecret: '',
     },
   });
+  const [testingStripe, setTestingStripe] = useState(false);
+  const [stripeTestResult, setStripeTestResult] =
+    useState<StripeGatewayTestResult | null>(null);
   const [savingGw, setSavingGw] = useState<PlatformPaymentProvider | null>(null);
 
   // Offline Desktop License (Pro LAN) Issuer State
@@ -476,12 +482,42 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
           ? `تنظیمات درگاه ${provider.toUpperCase()} با موفقیت ذخیره و رمزنگاری شد.`
           : `${provider.toUpperCase()} gateway settings saved and encrypted.`,
       );
+      if (provider === 'stripe') {
+        setStripeTestResult(null);
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Failed to save payment gateway.',
       );
     } finally {
       setSavingGw(null);
+    }
+  };
+
+  const handleTestStripe = async () => {
+    if (!authToken || testingStripe) return;
+    setTestingStripe(true);
+    setStripeTestResult(null);
+    try {
+      const draftKey = gwDrafts.stripe?.secretKey?.trim() || undefined;
+      const result = await apiTestPlatformStripeGateway(authToken, draftKey);
+      setStripeTestResult(result);
+    } catch (err) {
+      setStripeTestResult({
+        ok: false,
+        mode: 'unknown',
+        keyType: 'invalid',
+        checkoutReadable: false,
+        customersReadable: false,
+        message:
+          err instanceof Error
+            ? err.message
+            : isFa
+              ? 'تست اتصال به Stripe ناموفق بود.'
+              : 'Failed to test Stripe connection.',
+      });
+    } finally {
+      setTestingStripe(false);
     }
   };
 
@@ -1078,6 +1114,12 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                           {isFa ? 'کلید محرمانه رمزنگاری‌شده' : 'Secret Encrypted'}
                         </span>
                       )}
+                      {isStripe && gw.hasWebhookSecret && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
+                          <ShieldCheck className="w-3 h-3" />
+                          {isFa ? 'وب‌هوک تنظیم شده' : 'Webhook Set'}
+                        </span>
+                      )}
                       {gw.envConfigured && (
                         <span className="px-2.5 py-0.5 rounded-full bg-[#0071e3]/10 text-[#0071e3] font-medium">
                           ENV Active
@@ -1137,8 +1179,8 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                           <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
                             {isStripe
                               ? isFa
-                                ? 'کلید محرمانه استرایپ (Stripe Secret Key)'
-                                : 'Stripe Secret Key'
+                                ? 'کلید محرمانه استرایپ (Secret یا Restricted Key)'
+                                : 'Stripe Secret or Restricted Key'
                               : isFa
                                 ? 'کلید محرمانه پی‌پال (PayPal Client Secret)'
                                 : 'PayPal Client Secret'}
@@ -1160,22 +1202,87 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                               gw.hasSecretKey
                                 ? '•••••••••••••••• (stored)'
                                 : isStripe
-                                  ? 'sk_live_... or sk_test_...'
+                                  ? 'sk_live_... or rk_live_...'
                                   : 'PayPal Secret'
+                            }
+                            className="w-full px-3.5 py-2 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                          />
+                          {isStripe && (
+                            <p className="text-[11px] text-[#6e6e73] mt-1 leading-relaxed">
+                              {isFa
+                                ? 'برای کلید محدود (rk_live_...) حتماً دسترسی Write را برای Checkout Sessions، Customers، Invoices و Customer Portal فعال کنید.'
+                                : 'If using a Restricted Key (rk_live_...), grant Write access to Checkout Sessions, Customers, Invoices, and Customer Portal.'}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {isStripe && (
+                        <div>
+                          <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                            {isFa
+                              ? 'کلید امضای وب‌هوک استرایپ (Webhook Secret · اختیاری)'
+                              : 'Stripe Webhook Signing Secret (Optional)'}
+                          </label>
+                          <input
+                            type="password"
+                            dir="ltr"
+                            value={draft.webhookSecret}
+                            onChange={(e) =>
+                              setGwDrafts((prev) => ({
+                                ...prev,
+                                [gw.provider]: {
+                                  ...prev[gw.provider],
+                                  webhookSecret: e.target.value,
+                                },
+                              }))
+                            }
+                            placeholder={
+                              gw.hasWebhookSecret
+                                ? '•••••••••••••••• (stored)'
+                                : 'whsec_...'
                             }
                             className="w-full px-3.5 py-2 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
                           />
                         </div>
                       )}
+
+                      {isStripe && stripeTestResult && (
+                        <div
+                          className={`p-3 rounded-[12px] text-[11.5px] leading-relaxed flex items-start gap-2 ${
+                            stripeTestResult.ok
+                              ? stripeTestResult.warning
+                                ? 'bg-amber-50 border border-amber-200 text-amber-900'
+                                : 'bg-emerald-50 border border-emerald-200 text-emerald-900'
+                              : 'bg-rose-50 border border-rose-200 text-rose-800'
+                          }`}
+                        >
+                          {stripeTestResult.ok ? (
+                            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                          ) : (
+                            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                          )}
+                          <div className="space-y-1 min-w-0">
+                            <div className="font-medium break-words">
+                              {stripeTestResult.message}
+                            </div>
+                            {stripeTestResult.warning && (
+                              <div className="opacity-90 break-words">
+                                {stripeTestResult.warning}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 pt-2 border-t border-[#f5f5f7]">
+                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#f5f5f7]">
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => void handleSaveGateway(gw.provider, false)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-[12.5px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 text-[12.5px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60 whitespace-nowrap"
                     >
                       {busy ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1184,12 +1291,27 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       )}
                       <span>{isFa ? 'ذخیره درگاه' : 'Save Gateway'}</span>
                     </button>
+                    {isStripe && (
+                      <button
+                        type="button"
+                        disabled={busy || testingStripe}
+                        onClick={() => void handleTestStripe()}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-50 whitespace-nowrap"
+                      >
+                        {testingStripe ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <ShieldCheck className="w-3.5 h-3.5 text-[#0071e3]" />
+                        )}
+                        <span>{isFa ? 'تست اتصال' : 'Test Key'}</span>
+                      </button>
+                    )}
                     {(gw.hasMerchantId || gw.hasSecretKey) && (
                       <button
                         type="button"
                         disabled={busy}
                         onClick={() => void handleSaveGateway(gw.provider, true)}
-                        className="px-3 py-2 text-[12px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full hover:bg-rose-100 disabled:opacity-50"
+                        className="px-3 py-2 text-[12px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full hover:bg-rose-100 disabled:opacity-50 whitespace-nowrap"
                       >
                         {isFa ? 'پاک‌سازی کلید' : 'Clear'}
                       </button>

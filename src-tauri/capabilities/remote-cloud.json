@@ -7,6 +7,7 @@
     "urls": ["https://*/*"]
   },
   "permissions": [
-    "core:default"
+    "core:default",
+    "allow-desktop-connection-commands"
   ]
 }

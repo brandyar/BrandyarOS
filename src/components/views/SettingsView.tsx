@@ -29,6 +29,7 @@ import {
   apiDownloadGdprExport,
   type ActiveSessionSummary,
   type WorkspaceGovernance,
+  type WorkspaceMemberRecord,
 } from '../../lib/api';
 import { formatDate, formatNumber, pickText } from '../../lib/format';
 import {
@@ -51,6 +52,7 @@ import { BillingPlansPanel } from '../BillingPlansPanel';
 import { DesktopEditionPanel } from '../DesktopEditionPanel';
 import { GeneralSettingsPanel } from '../GeneralSettingsPanel';
 import { AuditLogPanel } from '../AuditLogPanel';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import type {
   ApiKeySummary,
   BusinessMode,
@@ -114,6 +116,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
     createInvitation,
     createDirectMember,
     revokeInvitation,
+    updateInvitation,
     updateMember,
     removeMember,
     syncMemberToHr,
@@ -155,6 +158,26 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
   const [governance, setGovernance] = useState<WorkspaceGovernance | null>(null);
   const [govLoading, setGovLoading] = useState(false);
   const [govError, setGovError] = useState<string | null>(null);
+  const [savingMemberId, setSavingMemberId] = useState<string | null>(null);
+  const [savedMemberId, setSavedMemberId] = useState<string | null>(null);
+  const [pendingRemoveMember, setPendingRemoveMember] =
+    useState<WorkspaceMemberRecord | null>(null);
+
+  // Edit Team Member Modal State
+  const [editingMember, setEditingMember] = useState<WorkspaceMemberRecord | null>(
+    null,
+  );
+  const [editMemberName, setEditMemberName] = useState('');
+  const [editMemberRole, setEditMemberRole] = useState<WorkspaceRole>('member');
+  const [editMemberDataScope, setEditMemberDataScope] =
+    useState<DataVisibilityScope>('all');
+  const [editMemberStatus, setEditMemberStatus] = useState<'active' | 'suspended'>(
+    'active',
+  );
+  const [editMemberJobTitle, setEditMemberJobTitle] = useState('');
+  const [editMemberDeptId, setEditMemberDeptId] = useState('');
+  const [editMemberCustomRoleId, setEditMemberCustomRoleId] = useState('');
+  const [savingEditMember, setSavingEditMember] = useState(false);
 
   // Custom Access Role Modal State (Unified in Settings → Roles & Access)
   const [roleModalOpen, setRoleModalOpen] = useState(false);
@@ -655,13 +678,80 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
     }
   };
 
+  const markMemberSaved = (membershipId: string) => {
+    setSavedMemberId(membershipId);
+    window.setTimeout(() => {
+      setSavedMemberId((prev) => (prev === membershipId ? null : prev));
+    }, 2000);
+  };
+
+  const openEditMemberModal = (member: WorkspaceMemberRecord) => {
+    setGovError(null);
+    setEditingMember(member);
+    setEditMemberName(member.fullName);
+    setEditMemberRole(member.role);
+    setEditMemberDataScope(
+      member.role === 'owner' || member.role === 'admin'
+        ? 'all'
+        : member.dataScope === 'own'
+          ? 'own'
+          : member.dataScope === 'department'
+            ? 'department'
+            : 'all',
+    );
+    setEditMemberStatus(member.status);
+    setEditMemberJobTitle(
+      member.hrEmployee ? pickText(member.hrEmployee.role, locale) : '',
+    );
+    setEditMemberDeptId(member.hrEmployee?.departmentId ?? '');
+    setEditMemberCustomRoleId(member.hrEmployee?.customRoleId ?? '');
+  };
+
+  const handleSaveEditMember = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editingMember) return;
+    setSavingEditMember(true);
+    setGovError(null);
+    try {
+      const isSelfRow = editingMember.userId === user?.id;
+      const isPrivileged =
+        editMemberRole === 'owner' || editMemberRole === 'admin';
+      const next = await updateMember(editingMember.membershipId, {
+        fullName: editMemberName.trim() || undefined,
+        role: editMemberRole,
+        dataScope: isPrivileged ? 'all' : editMemberDataScope,
+        status: isSelfRow ? editingMember.status : editMemberStatus,
+        ...(canWriteHr
+          ? {
+              employeeRoleTitle: editMemberJobTitle.trim() || undefined,
+              departmentId: editMemberDeptId || null,
+              customRoleId: editMemberCustomRoleId || null,
+            }
+          : {}),
+      });
+      setGovernance(next);
+      markMemberSaved(editingMember.membershipId);
+      setEditingMember(null);
+    } catch (err) {
+      setGovError(
+        err instanceof Error ? err.message : 'Failed to update team member.',
+      );
+    } finally {
+      setSavingEditMember(false);
+    }
+  };
+
   const handleRoleChange = async (membershipId: string, role: WorkspaceRole) => {
     setGovError(null);
+    setSavingMemberId(membershipId);
     try {
       const next = await updateMember(membershipId, { role });
       setGovernance(next);
+      markMemberSaved(membershipId);
     } catch (err) {
       setGovError(err instanceof Error ? err.message : 'Failed to update role.');
+    } finally {
+      setSavingMemberId(null);
     }
   };
 
@@ -670,12 +760,33 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
     dataScope: DataVisibilityScope,
   ) => {
     setGovError(null);
+    setSavingMemberId(membershipId);
     try {
       const next = await updateMember(membershipId, { dataScope });
       setGovernance(next);
+      markMemberSaved(membershipId);
     } catch (err) {
       setGovError(
         err instanceof Error ? err.message : 'Failed to update data scope.',
+      );
+    } finally {
+      setSavingMemberId(null);
+    }
+  };
+
+  const handleInvitationDataScopeChange = async (
+    invitationId: string,
+    dataScope: DataVisibilityScope,
+  ) => {
+    setGovError(null);
+    try {
+      const next = await updateInvitation(invitationId, { dataScope });
+      setGovernance(next);
+    } catch (err) {
+      setGovError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to update invitation data scope.',
       );
     }
   };
@@ -685,13 +796,17 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
     currentStatus: 'active' | 'suspended',
   ) => {
     setGovError(null);
+    setSavingMemberId(membershipId);
     try {
       const next = await updateMember(membershipId, {
         status: currentStatus === 'active' ? 'suspended' : 'active',
       });
       setGovernance(next);
+      markMemberSaved(membershipId);
     } catch (err) {
       setGovError(err instanceof Error ? err.message : 'Failed to update status.');
+    } finally {
+      setSavingMemberId(null);
     }
   };
 
@@ -702,6 +817,8 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
       setGovernance(next);
     } catch (err) {
       setGovError(err instanceof Error ? err.message : 'Failed to remove member.');
+    } finally {
+      setPendingRemoveMember(null);
     }
   };
 
@@ -1520,43 +1637,58 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                           </td>
                           <td className="px-4 py-3.5">
                             {isPrivilegedRole ? (
-                              <span className="text-[12px] text-[#6e6e73]">
-                                {locale === 'fa' ? 'کل سازمان' : 'All workspace'}
-                              </span>
+                              <div className="space-y-0.5">
+                                <span className="text-[12px] font-medium text-[#1d1d1f]">
+                                  {locale === 'fa' ? 'کل سازمان' : 'All workspace'}
+                                </span>
+                                {canEditRow && (
+                                  <div className="text-[11px] text-[#86868b]">
+                                    {locale === 'fa'
+                                      ? 'مدیر سیستم دسترسی کامل دارد'
+                                      : 'Admins always have full access'}
+                                  </div>
+                                )}
+                              </div>
                             ) : canEditRow ? (
                               <div className="space-y-1">
-                                <select
-                                  value={
-                                    m.dataScope === 'own'
-                                      ? 'own'
-                                      : m.dataScope === 'department'
-                                        ? 'department'
-                                        : 'all'
-                                  }
-                                  onChange={(e) =>
-                                    void handleDataScopeChange(
-                                      m.membershipId,
-                                      e.target.value as DataVisibilityScope,
-                                    )
-                                  }
-                                  className="px-3 py-1 text-[12px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors"
-                                >
-                                  <option value="all">
-                                    {locale === 'fa'
-                                      ? 'کل سازمان'
-                                      : 'All workspace'}
-                                  </option>
-                                  <option value="department">
-                                    {locale === 'fa'
-                                      ? 'دپارتمان خودش'
-                                      : 'Own department'}
-                                  </option>
-                                  <option value="own">
-                                    {locale === 'fa'
-                                      ? 'فقط اطلاعات خودش'
-                                      : 'Own records only'}
-                                  </option>
-                                </select>
+                                <div className="flex items-center gap-1.5">
+                                  <select
+                                    disabled={savingMemberId === m.membershipId}
+                                    value={
+                                      m.dataScope === 'own'
+                                        ? 'own'
+                                        : m.dataScope === 'department'
+                                          ? 'department'
+                                          : 'all'
+                                    }
+                                    onChange={(e) =>
+                                      void handleDataScopeChange(
+                                        m.membershipId,
+                                        e.target.value as DataVisibilityScope,
+                                      )
+                                    }
+                                    className="px-3 py-1 text-[12px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors disabled:opacity-50"
+                                  >
+                                    <option value="all">
+                                      {locale === 'fa'
+                                        ? 'کل سازمان'
+                                        : 'All workspace'}
+                                    </option>
+                                    <option value="department">
+                                      {locale === 'fa'
+                                        ? 'دپارتمان خودش'
+                                        : 'Own department'}
+                                    </option>
+                                    <option value="own">
+                                      {locale === 'fa'
+                                        ? 'فقط اطلاعات خودش'
+                                        : 'Own records only'}
+                                    </option>
+                                  </select>
+                                  {savedMemberId === m.membershipId && (
+                                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                  )}
+                                </div>
                                 {restrictedByCustomRole && (
                                   <div className="text-[11px] text-amber-700">
                                     {m.hrEmployee?.customRoleDataScope === 'department'
@@ -1663,61 +1795,71 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                           </td>
                           {canManageMembers && (
                             <td className="px-6 py-3.5 text-end whitespace-nowrap">
-                              {!isSelf && canEditRow && (
+                              {canEditRow && (
                                 <div className="inline-flex items-center gap-2">
                                   <button
                                     type="button"
-                                    disabled={issuingResetId === m.membershipId}
-                                    onClick={async () => {
-                                      setIssuingResetId(m.membershipId);
-                                      setGovError(null);
-                                      try {
-                                        const res = await issueMemberResetLink(m.membershipId);
-                                        const { origin } = await resolveShareableAppOrigin();
-                                        setGeneratedReset({
-                                          email: res.email,
-                                          fullName: res.fullName,
-                                          url: `${origin}/?reset=${encodeURIComponent(res.resetToken)}`,
-                                          expiresAt: res.expiresAt,
-                                        });
-                                      } catch (err) {
-                                        setGovError(
-                                          err instanceof Error
-                                            ? err.message
-                                            : 'Failed to issue password reset link.',
-                                        );
-                                      } finally {
-                                        setIssuingResetId(null);
-                                      }
-                                    }}
-                                    className="text-[12px] font-medium text-[#424245] hover:text-[#0066cc] hover:underline disabled:opacity-50"
+                                    onClick={() => openEditMemberModal(m)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full transition-colors"
                                   >
-                                    {t(locale, 'resetLinkBtn')}
+                                    <Edit3 className="h-3 w-3" />
+                                    <span>{locale === 'fa' ? 'ویرایش' : 'Edit'}</span>
                                   </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void handleStatusToggle(
-                                        m.membershipId,
-                                        m.status,
-                                      )
-                                    }
-                                    className="text-[12px] font-medium text-[#0066cc] hover:underline"
-                                  >
-                                    {m.status === 'active'
-                                      ? t(locale, 'suspendBtn')
-                                      : t(locale, 'activateBtn')}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    aria-label={t(locale, 'remove')}
-                                    onClick={() =>
-                                      void handleRemoveMember(m.membershipId)
-                                    }
-                                    className="text-[#6e6e73] hover:text-rose-600 p-1"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </button>
+                                  {!isSelf && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={issuingResetId === m.membershipId}
+                                        onClick={async () => {
+                                          setIssuingResetId(m.membershipId);
+                                          setGovError(null);
+                                          try {
+                                            const res = await issueMemberResetLink(m.membershipId);
+                                            const { origin } = await resolveShareableAppOrigin();
+                                            setGeneratedReset({
+                                              email: res.email,
+                                              fullName: res.fullName,
+                                              url: `${origin}/?reset=${encodeURIComponent(res.resetToken)}`,
+                                              expiresAt: res.expiresAt,
+                                            });
+                                          } catch (err) {
+                                            setGovError(
+                                              err instanceof Error
+                                                ? err.message
+                                                : 'Failed to issue password reset link.',
+                                            );
+                                          } finally {
+                                            setIssuingResetId(null);
+                                          }
+                                        }}
+                                        className="text-[12px] font-medium text-[#424245] hover:text-[#0066cc] hover:underline disabled:opacity-50"
+                                      >
+                                        {t(locale, 'resetLinkBtn')}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          void handleStatusToggle(
+                                            m.membershipId,
+                                            m.status,
+                                          )
+                                        }
+                                        className="text-[12px] font-medium text-[#0066cc] hover:underline"
+                                      >
+                                        {m.status === 'active'
+                                          ? t(locale, 'suspendBtn')
+                                          : t(locale, 'activateBtn')}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        aria-label={t(locale, 'remove')}
+                                        onClick={() => setPendingRemoveMember(m)}
+                                        className="text-[#6e6e73] hover:text-rose-600 p-1"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </button>
+                                    </>
+                                  )}
                                 </div>
                               )}
                             </td>
@@ -1798,7 +1940,41 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      {canManageMembers &&
+                        inv.status === 'pending' &&
+                        inv.role !== 'owner' &&
+                        inv.role !== 'admin' && (
+                          <select
+                            aria-label={
+                              locale === 'fa' ? 'محدوده داده دعوت‌نامه' : 'Invitation data scope'
+                            }
+                            value={
+                              inv.dataScope === 'own'
+                                ? 'own'
+                                : inv.dataScope === 'department'
+                                  ? 'department'
+                                  : 'all'
+                            }
+                            onChange={(e) =>
+                              void handleInvitationDataScopeChange(
+                                inv.id,
+                                e.target.value as DataVisibilityScope,
+                              )
+                            }
+                            className="px-3 py-1 text-[12px] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                          >
+                            <option value="all">
+                              {locale === 'fa' ? 'کل سازمان' : 'All workspace'}
+                            </option>
+                            <option value="department">
+                              {locale === 'fa' ? 'دپارتمان خودش' : 'Own department'}
+                            </option>
+                            <option value="own">
+                              {locale === 'fa' ? 'فقط اطلاعات خودش' : 'Own records only'}
+                            </option>
+                          </select>
+                        )}
                       <span className="text-[12px] text-[#6e6e73] tabular-nums">
                         {formatDate(inv.createdAt, calendar, locale)}
                       </span>
@@ -3489,6 +3665,237 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
           </form>
         </div>
       )}
+
+      {/* Edit Team Member Modal */}
+      {editingMember && (
+        <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveEditMember}
+            className="bg-white border border-[#d2d2d7]/70 rounded-[22px] max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 shadow-xl"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f]">
+                  {locale === 'fa' ? 'ویرایش عضو تیم' : 'Edit Team Member'}
+                </h3>
+                <p className="text-[12px] text-[#6e6e73] font-mono mt-0.5">
+                  {editingMember.email}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingMember(null)}
+                aria-label={t(locale, 'close')}
+                className="p-1.5 text-[#6e6e73] hover:text-[#1d1d1f]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="block text-[12px] font-medium text-[#1d1d1f]">
+                  {locale === 'fa' ? 'نام و نام خانوادگی' : 'Full Name'}
+                </label>
+                <input
+                  required
+                  minLength={2}
+                  type="text"
+                  value={editMemberName}
+                  onChange={(e) => setEditMemberName(e.target.value)}
+                  className="w-full px-4 py-2.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f]">
+                    {t(locale, 'rbacRoleColHeader')}
+                  </label>
+                  <select
+                    value={editMemberRole}
+                    onChange={(e) => {
+                      const nextRole = e.target.value as WorkspaceRole;
+                      setEditMemberRole(nextRole);
+                      if (nextRole === 'owner' || nextRole === 'admin') {
+                        setEditMemberDataScope('all');
+                      }
+                    }}
+                    className="w-full px-4 py-2.5 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  >
+                    {ALL_ROLES.filter(
+                      (r) => user?.role === 'owner' || r !== 'owner',
+                    ).map((r) => (
+                      <option key={r} value={r}>
+                        {tRoleName(locale, r)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f]">
+                    {locale === 'fa' ? 'محدوده مشاهده داده' : 'Data Scope'}
+                  </label>
+                  <select
+                    disabled={
+                      editMemberRole === 'owner' || editMemberRole === 'admin'
+                    }
+                    value={
+                      editMemberRole === 'owner' || editMemberRole === 'admin'
+                        ? 'all'
+                        : editMemberDataScope
+                    }
+                    onChange={(e) =>
+                      setEditMemberDataScope(
+                        e.target.value as DataVisibilityScope,
+                      )
+                    }
+                    className="w-full px-4 py-2.5 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+                  >
+                    <option value="all">
+                      {locale === 'fa' ? 'کل سازمان' : 'All workspace'}
+                    </option>
+                    <option value="department">
+                      {locale === 'fa' ? 'دپارتمان خودش' : 'Own department'}
+                    </option>
+                    <option value="own">
+                      {locale === 'fa' ? 'فقط اطلاعات خودش' : 'Own records only'}
+                    </option>
+                  </select>
+                </div>
+              </div>
+
+              {(editMemberRole === 'owner' || editMemberRole === 'admin') && (
+                <p className="text-[12px] text-[#6e6e73] bg-[#f5f5f7] px-3.5 py-2 rounded-[12px]">
+                  {locale === 'fa'
+                    ? 'نقش‌های مالک و مدیر سیستم همیشه به کل داده‌های سازمان دسترسی دارند. برای محدودسازی به دپارتمان یا رکوردهای شخصی، نقش را به «مدیر بخش»، «عضو» یا «بیننده» تغییر دهید.'
+                    : 'Owner and Admin roles always retain full workspace visibility. Switch role to Manager, Member, or Viewer to restrict data scope.'}
+                </p>
+              )}
+
+              {editingMember.userId !== user?.id && (
+                <div className="space-y-1.5">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f]">
+                    {t(locale, 'status')}
+                  </label>
+                  <select
+                    value={editMemberStatus}
+                    onChange={(e) =>
+                      setEditMemberStatus(
+                        e.target.value as 'active' | 'suspended',
+                      )
+                    }
+                    className="w-full px-4 py-2.5 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  >
+                    <option value="active">{t(locale, 'active')}</option>
+                    <option value="suspended">{t(locale, 'suspended')}</option>
+                  </select>
+                </div>
+              )}
+
+              {canWriteHr && (
+                <div className="p-4 rounded-[16px] bg-[#f5f5f7]/70 border border-[#d2d2d7]/70 space-y-3">
+                  <div className="text-[12.5px] font-semibold text-[#1d1d1f]">
+                    {locale === 'fa'
+                      ? 'پروفایل سازمانی و نقش سفارشی'
+                      : 'HR Profile & Custom Access Role'}
+                  </div>
+                  <div className="space-y-2.5">
+                    <input
+                      type="text"
+                      value={editMemberJobTitle}
+                      onChange={(e) => setEditMemberJobTitle(e.target.value)}
+                      placeholder={t(locale, 'teamInviteJobTitlePh')}
+                      className="w-full px-3.5 py-2 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                    />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <select
+                        value={editMemberDeptId}
+                        onChange={(e) => setEditMemberDeptId(e.target.value)}
+                        className="w-full px-3.5 py-2 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                      >
+                        <option value="">
+                          {t(locale, 'hrSelectDepartmentLabel')}
+                        </option>
+                        {(state.hrDepartments ?? []).map((dept) => (
+                          <option key={dept.id} value={dept.id}>
+                            {pickText(dept.name, locale)} ({dept.code})
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={editMemberCustomRoleId}
+                        onChange={(e) =>
+                          setEditMemberCustomRoleId(e.target.value)
+                        }
+                        className="w-full px-3.5 py-2 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                      >
+                        <option value="">
+                          {t(locale, 'hrNoCustomRoleOption')}
+                        </option>
+                        {(state.hrCustomRoles ?? []).map((cr) => (
+                          <option key={cr.id} value={cr.id}>
+                            {pickText(cr.name, locale)}
+                            {cr.dataScope === 'own'
+                              ? locale === 'fa'
+                                ? ' (فقط خودش)'
+                                : ' (Own)'
+                              : cr.dataScope === 'department'
+                                ? locale === 'fa'
+                                  ? ' (دپارتمان)'
+                                  : ' (Dept)'
+                                : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingMember(null)}
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73]"
+              >
+                {t(locale, 'cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={savingEditMember || editMemberName.trim().length < 2}
+                className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60"
+              >
+                {savingEditMember ? t(locale, 'savingEllipsis') : t(locale, 'save')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(pendingRemoveMember)}
+        locale={locale}
+        title={locale === 'fa' ? 'حذف عضو از تیم' : 'Remove Team Member'}
+        description={
+          pendingRemoveMember
+            ? locale === 'fa'
+              ? `آیا از حذف «${pendingRemoveMember.fullName}» (${pendingRemoveMember.email}) از این فضای کاری اطمینان دارید؟`
+              : `Remove "${pendingRemoveMember.fullName}" (${pendingRemoveMember.email}) from this workspace?`
+            : ''
+        }
+        confirmLabel={t(locale, 'remove')}
+        cancelLabel={t(locale, 'cancel')}
+        tone="danger"
+        onCancel={() => setPendingRemoveMember(null)}
+        onConfirm={() => {
+          if (pendingRemoveMember) {
+            void handleRemoveMember(pendingRemoveMember.membershipId);
+          }
+        }}
+      />
     </div>
   );
 }

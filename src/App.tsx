@@ -1349,6 +1349,7 @@ interface DesktopBootStatusPayload {
   port: number;
   ready: boolean;
   url: string;
+  connectionMode?: 'offline' | 'online' | 'lan_client';
   dataDir: string;
   logTail: string;
 }
@@ -1467,9 +1468,17 @@ function DesktopBootScreen() {
                   : 'Starting Brandyar Desktop...'}
               </h1>
               <p className="text-[13px] text-[#6e6e73]">
-                {isFa
-                  ? 'پایگاه داده محلی و سرویس داخلی در حال آماده‌سازی است.'
-                  : 'Preparing your local database and application engine.'}
+                {status?.connectionMode === 'lan_client'
+                  ? isFa
+                    ? 'در حال اتصال به سرور شبکه داخلی (Office LAN)...'
+                    : 'Connecting to your Office LAN host...'
+                  : status?.connectionMode === 'online'
+                    ? isFa
+                      ? 'در حال اتصال به سرور ابری برندیار...'
+                      : 'Connecting to Brandyar Cloud...'
+                    : isFa
+                      ? 'پایگاه داده محلی و سرویس داخلی در حال آماده‌سازی است.'
+                      : 'Preparing your local database and application engine.'}
               </p>
             </div>
             <div className="flex items-center justify-center gap-2.5 text-[12px] text-[#6e6e73]">

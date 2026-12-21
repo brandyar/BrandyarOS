@@ -12,8 +12,20 @@ use tauri_plugin_shell::ShellExt;
 use tauri_plugin_updater::UpdaterExt;
 
 const DEFAULT_DESKTOP_PORT: u16 = 38420;
-const DEFAULT_MAX_SEATS: u8 = 3;
+const DEFAULT_MAX_SEATS: u16 = 3;
 const DEFAULT_CLOUD_SERVER_URL: &str = "https://my.brandyar.com";
+
+fn default_port() -> u16 {
+    DEFAULT_DESKTOP_PORT
+}
+
+fn default_max_seats() -> u16 {
+    DEFAULT_MAX_SEATS
+}
+
+fn default_true() -> bool {
+    true
+}
 
 fn default_connection_mode() -> String {
     "offline".to_string()
@@ -26,9 +38,13 @@ fn default_cloud_server_url() -> String {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopConfig {
+    #[serde(default = "default_port")]
     pub port: u16,
+    #[serde(default)]
     pub lan_enabled: bool,
-    pub max_seats: u8,
+    #[serde(default = "default_max_seats")]
+    pub max_seats: u16,
+    #[serde(default = "default_true")]
     pub auto_check_updates: bool,
     #[serde(default = "default_connection_mode")]
     pub connection_mode: String,
@@ -36,8 +52,10 @@ pub struct DesktopConfig {
     pub cloud_server_url: String,
     #[serde(default)]
     pub lan_host_url: String,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub offline_opt_in: bool,
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 impl Default for DesktopConfig {
@@ -51,6 +69,7 @@ impl Default for DesktopConfig {
             cloud_server_url: default_cloud_server_url(),
             lan_host_url: String::new(),
             offline_opt_in: true,
+            extra: serde_json::Map::new(),
         }
     }
 }
@@ -61,7 +80,7 @@ pub struct DesktopRuntimeInfo {
     pub version: String,
     pub port: u16,
     pub lan_enabled: bool,
-    pub max_seats: u8,
+    pub max_seats: u16,
     pub auto_check_updates: bool,
     pub connection_mode: String,
     pub cloud_server_url: String,
@@ -102,6 +121,7 @@ pub struct DesktopBootStatus {
     pub port: u16,
     pub ready: bool,
     pub url: String,
+    pub connection_mode: String,
     pub data_dir: String,
     pub log_tail: String,
 }
@@ -109,6 +129,7 @@ pub struct DesktopBootStatus {
 struct SidecarState {
     child: Mutex<Option<CommandChild>>,
     config: Mutex<DesktopConfig>,
+    lan_host_unreachable: Mutex<bool>,
     data_dir: PathBuf,
 }
 
@@ -298,16 +319,72 @@ fn append_log(data_dir: &Path, line: &str) {
 fn load_or_create_config(data_dir: &Path) -> DesktopConfig {
     let config_path = data_dir.join("desktop-config.json");
     if let Ok(raw) = fs::read_to_string(&config_path) {
-        if let Ok(parsed) = serde_json::from_str::<DesktopConfig>(&raw) {
-            return parsed;
+        match serde_json::from_str::<DesktopConfig>(&raw) {
+            Ok(parsed) => return parsed,
+            Err(err) => {
+                append_log(
+                    data_dir,
+                    &format!("[config] deserialize warning (recovering fields): {}", err),
+                );
+                if let Ok(serde_json::Value::Object(mut obj)) =
+                    serde_json::from_str::<serde_json::Value>(&raw)
+                {
+                    let mut recovered = DesktopConfig::default();
+                    if let Some(p) = obj.remove("port").and_then(|v| v.as_u64()) {
+                        if p > 0 && p <= u16::MAX as u64 {
+                            recovered.port = p as u16;
+                        }
+                    }
+                    if let Some(v) = obj.remove("lanEnabled").and_then(|v| v.as_bool()) {
+                        recovered.lan_enabled = v;
+                    }
+                    if let Some(v) = obj.remove("maxSeats").and_then(|v| v.as_u64()) {
+                        if v > 0 && v <= u16::MAX as u64 {
+                            recovered.max_seats = v as u16;
+                        }
+                    }
+                    if let Some(v) = obj.remove("autoCheckUpdates").and_then(|v| v.as_bool()) {
+                        recovered.auto_check_updates = v;
+                    }
+                    if let Some(v) = obj.remove("connectionMode").and_then(|v| v.as_str().map(String::from)) {
+                        let norm = v.trim().to_lowercase();
+                        if norm == "offline" || norm == "online" || norm == "lan_client" {
+                            recovered.connection_mode = norm;
+                        }
+                    }
+                    if let Some(v) = obj.remove("cloudServerUrl").and_then(|v| v.as_str().map(String::from)) {
+                        if !v.trim().is_empty() {
+                            recovered.cloud_server_url = v;
+                        }
+                    }
+                    if let Some(v) = obj.remove("lanHostUrl").and_then(|v| v.as_str().map(String::from)) {
+                        recovered.lan_host_url = v;
+                    }
+                    if let Some(v) = obj.remove("offlineOptIn").and_then(|v| v.as_bool()) {
+                        recovered.offline_opt_in = v;
+                    }
+                    recovered.extra = obj;
+                    return recovered;
+                }
+                // Never overwrite an existing unreadable config file with offline defaults
+                return DesktopConfig::default();
+            }
         }
     }
     let cfg = DesktopConfig::default();
     let _ = fs::create_dir_all(data_dir);
-    if let Ok(serialized) = serde_json::to_string_pretty(&cfg) {
-        let _ = fs::write(&config_path, serialized);
+    if !config_path.exists() {
+        if let Ok(serialized) = serde_json::to_string_pretty(&cfg) {
+            let _ = fs::write(&config_path, serialized);
+        }
     }
     cfg
+}
+
+fn write_and_sync(path: &Path, content: &[u8]) -> std::io::Result<()> {
+    let mut file = fs::File::create(path)?;
+    file.write_all(content)?;
+    file.sync_all()
 }
 
 fn save_config(data_dir: &Path, cfg: &DesktopConfig) -> Result<(), String> {
@@ -315,13 +392,13 @@ fn save_config(data_dir: &Path, cfg: &DesktopConfig) -> Result<(), String> {
     let config_path = data_dir.join("desktop-config.json");
     let serialized = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
     let tmp_path = data_dir.join("desktop-config.json.tmp");
-    if fs::write(&tmp_path, &serialized).is_ok() {
+    if write_and_sync(&tmp_path, serialized.as_bytes()).is_ok() {
         if fs::rename(&tmp_path, &config_path).is_ok() {
             return Ok(());
         }
         let _ = fs::remove_file(&tmp_path);
     }
-    fs::write(config_path, serialized).map_err(|e| e.to_string())
+    write_and_sync(&config_path, serialized.as_bytes()).map_err(|e| e.to_string())
 }
 
 fn load_or_create_session_secret(data_dir: &Path) -> String {
@@ -388,12 +465,45 @@ fn wait_for_local_server(port: u16, timeout_secs: u64) -> bool {
 fn get_desktop_boot_status(
     state: tauri::State<'_, SidecarState>,
 ) -> Result<DesktopBootStatus, String> {
-    let cfg = state.config.lock().map_err(|e| e.to_string())?.clone();
-    let ready = probe_local_server_once(cfg.port);
+    let cfg = load_or_create_config(&state.data_dir);
+    let lan_unreachable = state
+        .lan_host_unreachable
+        .lock()
+        .map(|g| *g)
+        .unwrap_or(false);
+
+    let (ready, url) = if cfg.connection_mode == "online" {
+        let cloud_url = validate_safe_cloud_url(&cfg.cloud_server_url)
+            .unwrap_or_else(|_| DEFAULT_CLOUD_SERVER_URL.to_string());
+        (true, cloud_url)
+    } else if cfg.connection_mode == "lan_client" {
+        if !lan_unreachable {
+            if let Ok(lan_url) = validate_safe_lan_url(&cfg.lan_host_url) {
+                (true, lan_url)
+            } else {
+                (
+                    probe_local_server_once(cfg.port),
+                    format!("http://127.0.0.1:{}/?lanHostUnreachable=1", cfg.port),
+                )
+            }
+        } else {
+            (
+                probe_local_server_once(cfg.port),
+                format!("http://127.0.0.1:{}/?lanHostUnreachable=1", cfg.port),
+            )
+        }
+    } else {
+        (
+            probe_local_server_once(cfg.port),
+            format!("http://127.0.0.1:{}", cfg.port),
+        )
+    };
+
     Ok(DesktopBootStatus {
         port: cfg.port,
         ready,
-        url: format!("http://127.0.0.1:{}", cfg.port),
+        url,
+        connection_mode: cfg.connection_mode,
         data_dir: state.data_dir.to_string_lossy().to_string(),
         log_tail: read_log_tail(&state.data_dir, 25),
     })
@@ -494,8 +604,19 @@ fn set_desktop_connection_mode(
         cfg.offline_opt_in = offline_opt_in.unwrap_or(normalized_mode != "online");
         save_config(&state.data_dir, &cfg)?;
         *guard = cfg.clone();
+        append_log(
+            &state.data_dir,
+            &format!(
+                "[mode] saved connection_mode={} lan_host={} cloud_url={}",
+                cfg.connection_mode, cfg.lan_host_url, cfg.cloud_server_url
+            ),
+        );
         cfg
     };
+
+    if let Ok(mut unreachable_guard) = state.lan_host_unreachable.lock() {
+        *unreachable_guard = false;
+    }
 
     if normalized_mode == "lan_client" {
         // Free local sidecar resources when operating as a pure LAN client
@@ -786,7 +907,12 @@ pub fn run() {
 
             if cfg.connection_mode == "lan_client" {
                 if let Ok(valid_lan) = validate_safe_lan_url(&cfg.lan_host_url) {
-                    if probe_http_health(&valid_lan, 2500) {
+                    let mut lan_ok = probe_http_health(&valid_lan, 2500);
+                    if !lan_ok {
+                        std::thread::sleep(Duration::from_millis(450));
+                        lan_ok = probe_http_health(&valid_lan, 2500);
+                    }
+                    if lan_ok {
                         append_log(
                             &data_dir,
                             &format!(
@@ -799,7 +925,7 @@ pub fn run() {
                         append_log(
                             &data_dir,
                             &format!(
-                                "[startup] LAN host unreachable at {}; falling back to local sidecar for recovery UI",
+                                "[startup] LAN host unreachable at {}; falling back to local sidecar for recovery UI (keeping saved lan_client mode)",
                                 valid_lan
                             ),
                         );
@@ -810,8 +936,11 @@ pub fn run() {
                 }
             }
 
+            let skip_local_sidecar =
+                active_lan_client_url.is_some() || cfg.connection_mode == "online";
+
             #[cfg(not(debug_assertions))]
-            if active_lan_client_url.is_none() {
+            if !skip_local_sidecar {
                 // Reclaim port if a previous sidecar survived a forced close or installer update
                 kill_orphan_sidecars();
                 wait_for_port_release(cfg.port, 3000);
@@ -944,6 +1073,7 @@ pub fn run() {
             #[cfg(debug_assertions)]
             {
                 let _ = session_secret;
+                let _ = skip_local_sidecar;
             }
 
             let log_dir_thread = data_dir.clone();
@@ -952,13 +1082,14 @@ pub fn run() {
             app.manage(SidecarState {
                 child: Mutex::new(spawned_child),
                 config: Mutex::new(cfg.clone()),
+                lan_host_unreachable: Mutex::new(lan_host_unreachable),
                 data_dir,
             });
 
             let app_handle = app.handle().clone();
             let port = cfg.port;
             std::thread::spawn(move || {
-                let ready = if active_lan_client_url.is_some() {
+                let ready = if active_lan_client_url.is_some() || startup_mode == "online" {
                     true
                 } else {
                     let r = wait_for_local_server(port, 30);
@@ -975,7 +1106,7 @@ pub fn run() {
                             lan_target
                         } else if startup_mode == "online" {
                             validate_safe_cloud_url(&startup_cloud_url)
-                                .unwrap_or_else(|_| format!("http://127.0.0.1:{}", port))
+                                .unwrap_or_else(|_| DEFAULT_CLOUD_SERVER_URL.to_string())
                         } else if lan_host_unreachable {
                             format!("http://127.0.0.1:{}/?lanHostUnreachable=1", port)
                         } else {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -177,6 +177,13 @@ export function BillingPlansPanel({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [pendingCheckoutUrl, setPendingCheckoutUrl] = useState<{
+    url: string;
+    provider: PlatformPaymentProvider;
+  } | null>(null);
+
+  const errorRef = useRef<HTMLDivElement | null>(null);
+  const pendingCheckoutRef = useRef<HTMLDivElement | null>(null);
 
   const [cycle, setCycle] = useState<BillingCycle>('monthly');
   const [enterpriseMode, setEnterpriseMode] = useState<'pro_lan' | 'cloud'>('cloud');
@@ -187,6 +194,18 @@ export function BillingPlansPanel({
   const [portalBusy, setPortalBusy] = useState(false);
   const [desktopLicenses, setDesktopLicenses] = useState<IssuedDesktopLicenseItem[]>([]);
   const [copiedLicenseId, setCopiedLicenseId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (error) {
+      errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [error]);
+
+  useEffect(() => {
+    if (pendingCheckoutUrl) {
+      pendingCheckoutRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [pendingCheckoutUrl]);
 
   useEffect(() => {
     if (isFa) {
@@ -309,18 +328,56 @@ export function BillingPlansPanel({
     return Math.max(effectiveEnterpriseMin, Math.min(enterpriseMaxSeats, Math.floor(val)));
   };
 
+  const navigateToExternalCheckout = (
+    url: string,
+    provider: PlatformPaymentProvider,
+  ) => {
+    let isExternalOrigin = false;
+    try {
+      const parsed = new URL(url, window.location.origin);
+      isExternalOrigin = parsed.origin !== window.location.origin;
+    } catch {
+      isExternalOrigin = /^https?:\/\//i.test(url);
+    }
+
+    let isEmbeddedIframe = false;
+    try {
+      isEmbeddedIframe = window.self !== window.top;
+    } catch {
+      isEmbeddedIframe = true;
+    }
+
+    setPendingCheckoutUrl({ url, provider });
+
+    // External gateways like Stripe send X-Frame-Options: DENY / frame-ancestors 'none',
+    // so navigating an embedded iframe directly fails silently. Show a direct new-tab link instead.
+    if (isExternalOrigin && isEmbeddedIframe) {
+      return;
+    }
+
+    window.location.assign(url);
+  };
+
   const handleCheckout = async (
     plan: SubscriptionPlanItem,
     provider: PlatformPaymentProvider,
     checkoutMode: CheckoutMode = 'plan',
     seatCountOverride?: number,
   ) => {
-    if (!authToken) return;
+    if (!authToken) {
+      setError(
+        isFa
+          ? 'نشست کاربری شما یافت نشد. لطفاً یک‌بار صفحه را رفرش کرده و دوباره وارد شوید.'
+          : 'Your session token is missing. Please refresh the page and sign in again.',
+      );
+      return;
+    }
     const targetSeats = seatCountOverride ?? selectedSeats;
     const key = `${plan.id}:${provider}:${checkoutMode}`;
     setCheckoutKey(key);
     setError(null);
     setNotice(null);
+    setPendingCheckoutUrl(null);
     const effectivePlanCycle: BillingCycle =
       plan.tier !== 'free' &&
       plan.priceMonthlyIrt === 0 &&
@@ -353,7 +410,7 @@ export function BillingPlansPanel({
       }
 
       if (res.paymentUrl) {
-        window.location.assign(res.paymentUrl);
+        navigateToExternalCheckout(res.paymentUrl, provider);
         return;
       }
 
@@ -380,10 +437,11 @@ export function BillingPlansPanel({
     setPortalBusy(true);
     setError(null);
     setNotice(null);
+    setPendingCheckoutUrl(null);
     try {
       const res = await apiCreateBillingPortalSession(authToken);
       if (res.url) {
-        window.location.assign(res.url);
+        navigateToExternalCheckout(res.url, 'stripe');
         return;
       }
       if (res.notice) {
@@ -675,9 +733,49 @@ export function BillingPlansPanel({
       </div>
 
       {error && (
-        <div className="p-3.5 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-800 text-[13px] flex items-start gap-2">
+        <div
+          ref={errorRef}
+          role="alert"
+          className="p-4 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-800 text-[13px] flex items-start gap-2.5 leading-relaxed"
+        >
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>{error}</span>
+          <span className="break-words">{error}</span>
+        </div>
+      )}
+
+      {pendingCheckoutUrl && (
+        <div
+          ref={pendingCheckoutRef}
+          className="p-4 rounded-[16px] bg-[#0071e3]/6 border border-[#0071e3]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5 text-[13px] text-[#1d1d1f]">
+            <ShieldCheck className="w-4 h-4 text-[#0071e3] shrink-0 mt-0.5" />
+            <div>
+              <div className="font-semibold">
+                {isFa
+                  ? 'صفحه پرداخت امن آماده است'
+                  : 'Secure checkout page is ready'}
+              </div>
+              <div className="text-[12px] text-[#6e6e73] mt-0.5">
+                {isFa
+                  ? 'اگر به‌صورت خودکار به صفحه درگاه هدایت نشدید، روی دکمه زیر کلیک کنید تا در تب جدید باز شود.'
+                  : 'If you were not redirected automatically (for example inside an embedded preview), click below to open checkout in a new tab.'}
+              </div>
+            </div>
+          </div>
+          <a
+            href={pendingCheckoutUrl.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full text-[12.5px] font-medium bg-[#0071e3] text-white hover:bg-[#0077ed] shrink-0 whitespace-nowrap"
+          >
+            <span>
+              {isFa
+                ? `ورود به درگاه ${pendingCheckoutUrl.provider.toUpperCase()}`
+                : `Open ${pendingCheckoutUrl.provider.toUpperCase()} Checkout`}
+            </span>
+            <ExternalLink className="w-3.5 h-3.5" />
+          </a>
         </div>
       )}
 

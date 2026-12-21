@@ -72,7 +72,7 @@ export interface PublicPlatformConfig {
   cloudOnlyModules?: string[];
   proLanLockedModules?: string[];
   cloudServerUrl?: string;
-  connectionMode?: 'offline' | 'online';
+  connectionMode?: 'offline' | 'online' | 'lan_client';
 }
 
 export interface AuthResponse {
@@ -122,6 +122,7 @@ export interface WorkspaceMemberHrSummary {
   id: string;
   employeeCode?: string;
   role: BilingualText;
+  departmentId?: string | null;
   department: BilingualText;
   status: 'active' | 'on_leave' | 'inactive';
   customRoleId?: string;
@@ -976,7 +977,7 @@ export interface SystemRuntimeInfo {
   desktopEntitlement?: DesktopEntitlementInfo | null;
   cloudOnlyModules: string[];
   proLanLockedModules?: string[];
-  connectionMode?: 'offline' | 'online';
+  connectionMode?: 'offline' | 'online' | 'lan_client';
   cloudServerUrl?: string;
   offlineOptIn?: boolean;
   hasPendingMigration?: boolean;
@@ -997,7 +998,7 @@ export interface DesktopLanToggleResponse {
 
 export interface DesktopCloudConfigResponse {
   cloudServerUrl: string;
-  connectionMode: 'offline' | 'online';
+  connectionMode: 'offline' | 'online' | 'lan_client';
   offlineOptIn?: boolean;
 }
 
@@ -1102,7 +1103,7 @@ export function apiUpdateDesktopCloudConfig(
   token: string,
   payload: {
     cloudServerUrl?: string;
-    connectionMode?: 'offline' | 'online';
+    connectionMode?: 'offline' | 'online' | 'lan_client';
     offlineOptIn?: boolean;
   },
 ) {
@@ -1832,6 +1833,30 @@ export function apiUpdatePlatformGateway(
       method: 'PATCH',
       token,
       body: payload,
+    },
+  );
+}
+
+export interface StripeGatewayTestResult {
+  ok: boolean;
+  mode: 'live' | 'test' | 'unknown';
+  keyType: 'standard' | 'restricted' | 'invalid';
+  checkoutReadable: boolean;
+  customersReadable: boolean;
+  message: string;
+  warning?: string;
+}
+
+export function apiTestPlatformStripeGateway(
+  token: string,
+  secretKey?: string | null,
+) {
+  return apiRequest<StripeGatewayTestResult>(
+    '/api/platform/gateways/stripe/test',
+    {
+      method: 'POST',
+      token,
+      body: { secretKey: secretKey?.trim() || undefined },
     },
   );
 }

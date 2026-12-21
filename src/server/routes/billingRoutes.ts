@@ -23,6 +23,7 @@ import {
   listPlatformBillingPayments,
   listPlatformPaymentGateways,
   listSubscriptionPlans,
+  testPlatformStripeGateway,
   updatePlatformPaymentGateway,
   updateSubscriptionPlan,
   verifySubscriptionGatewayCallback,
@@ -221,6 +222,39 @@ export function registerBillingRoutes(app: express.Express): void {
             err instanceof Error
               ? err.message
               : 'Failed to update payment gateway configuration.',
+        });
+      }
+    },
+  );
+
+  app.post(
+    '/api/platform/gateways/stripe/test',
+    requireAuth,
+    requirePlatformAdmin,
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = z
+        .object({
+          secretKey: z.string().max(400).nullable().optional(),
+        })
+        .safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid test parameters.' });
+        return;
+      }
+      try {
+        const result = await testPlatformStripeGateway(parsed.data.secretKey);
+        res.json(result);
+      } catch (err) {
+        res.status(500).json({
+          ok: false,
+          mode: 'unknown',
+          keyType: 'invalid',
+          checkoutReadable: false,
+          customersReadable: false,
+          message:
+            err instanceof Error
+              ? err.message
+              : 'Failed to test Stripe connection.',
         });
       }
     },
