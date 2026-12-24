@@ -21,6 +21,10 @@ import {
   workspaces,
   workspaceTasks,
 } from '../db/schema.ts';
+import {
+  computeTaxBreakdownCents,
+  resolveInternationalTax,
+} from '../lib/internationalTax.ts';
 import type { AuthContext } from './auth.ts';
 import {
   assertDealAccess,
@@ -697,7 +701,6 @@ export async function convertDealToQuote(
 ): Promise<{ state: WorkspaceState; cascade: CascadeNotice }> {
   const workspaceId = auth.workspaceId;
   await assertDealAccess(workspaceId, auth, dealId);
-  await assertWorkspaceModuleEnabled(workspaceId, 'finance');
 
   let cascade: CascadeNotice | null = null;
   let quoteId = '';
@@ -716,13 +719,24 @@ export async function convertDealToQuote(
 
     const [ws] = await tx
       .select({
+        countryCode: workspaces.countryCode,
         countryPack: workspaces.countryPack,
         defaultTaxRateBps: workspaces.defaultTaxRateBps,
+        taxInclusive: workspaces.taxInclusive,
       })
       .from(workspaces)
       .where(eq(workspaces.id, workspaceId))
       .limit(1);
-    const taxRateBps =
+    const [party] = await tx
+      .select({
+        taxId: parties.taxId,
+        taxCountryCode: parties.taxCountryCode,
+        taxExemptReason: parties.taxExemptReason,
+      })
+      .from(parties)
+      .where(and(eq(parties.workspaceId, workspaceId), eq(parties.id, deal.partyId)))
+      .limit(1);
+    const baseTaxRateBps =
       typeof ws?.defaultTaxRateBps === 'number' &&
       ws.defaultTaxRateBps >= 0 &&
       ws.defaultTaxRateBps <= 5000
@@ -730,9 +744,20 @@ export async function convertDealToQuote(
         : (ws?.countryPack ?? 'pack-ir-essentials') === 'pack-ir-essentials'
           ? 1000
           : 0;
-    const subtotalCents = Math.max(0, deal.valueCents);
-    const taxCents = Math.round((subtotalCents * taxRateBps) / 10000);
-    const totalCents = subtotalCents + taxCents;
+    const taxResolution = resolveInternationalTax({
+      workspaceCountryCode: ws?.countryCode,
+      workspaceDefaultTaxRateBps: baseTaxRateBps,
+      partyTaxId: party?.taxId,
+      partyCountryCode: party?.taxCountryCode,
+      partyTaxExemptReason: party?.taxExemptReason,
+    });
+    const taxRateBps = taxResolution.effectiveTaxRateBps;
+    const enteredCents = Math.max(0, deal.valueCents);
+    const { subtotalCents, taxCents, totalCents } = computeTaxBreakdownCents(
+      enteredCents,
+      taxRateBps,
+      Boolean(ws?.taxInclusive),
+    );
 
     quoteId = uid('qt');
     quoteNumber = `QT-2026-${crypto.randomInt(1000, 9999)}`;
@@ -748,13 +773,17 @@ export async function convertDealToQuote(
         {
           description: deal.titleFa || deal.titleEn,
           quantity: 1,
-          unitPriceCents: subtotalCents,
+          unitPriceCents: enteredCents,
         },
       ],
       subtotalCents,
       taxRateBps,
       taxCents,
       totalCents,
+      taxTreatment: taxResolution.treatment,
+      taxExemptNote: taxResolution.legalNoteEn,
+      customerTaxId: party?.taxId ?? null,
+      customerCountryCode: party?.taxCountryCode ?? null,
       validUntil,
       notes: deal.notes ?? null,
       ownerUserId: deal.ownerUserId ?? auth.userId,
@@ -993,8 +1022,8 @@ export async function convertDealToDraftOrder(
       throw new Error('Deal party not found.');
     }
 
-    const subtotalCents = Math.max(0, deal.valueCents);
-    const taxRateBps =
+    const enteredCents = Math.max(0, deal.valueCents);
+    const baseTaxRateBps =
       typeof ws.defaultTaxRateBps === 'number' &&
       ws.defaultTaxRateBps >= 0 &&
       ws.defaultTaxRateBps <= 5000
@@ -1002,8 +1031,19 @@ export async function convertDealToDraftOrder(
         : ws.countryPack === 'pack-ir-essentials'
           ? 1000
           : 850;
-    const taxCents = Math.round((subtotalCents * taxRateBps) / 10000);
-    const totalCents = subtotalCents + taxCents;
+    const taxResolution = resolveInternationalTax({
+      workspaceCountryCode: ws.countryCode,
+      workspaceDefaultTaxRateBps: baseTaxRateBps,
+      partyTaxId: party.taxId,
+      partyCountryCode: party.taxCountryCode,
+      partyTaxExemptReason: party.taxExemptReason,
+    });
+    const taxRateBps = taxResolution.effectiveTaxRateBps;
+    const { subtotalCents, taxCents, totalCents } = computeTaxBreakdownCents(
+      enteredCents,
+      taxRateBps,
+      Boolean(ws.taxInclusive),
+    );
 
     const existingOrders = await tx
       .select({ id: salesOrders.id })
@@ -1022,7 +1062,7 @@ export async function convertDealToDraftOrder(
         {
           description: deal.titleFa || deal.titleEn,
           quantity: 1,
-          unitPriceCents: subtotalCents,
+          unitPriceCents: enteredCents,
         },
       ],
       subtotalCents,
@@ -1213,6 +1253,12 @@ export async function updatePartyProfileRecord(
   auth: AuthContext,
   partyId: string,
   patch: {
+    nameFa?: string;
+    nameEn?: string;
+    contactFa?: string;
+    contactEn?: string;
+    cityFa?: string;
+    cityEn?: string;
     source?: PartySource;
     leadScore?: number;
     nextFollowUpAt?: string | null;
@@ -1247,6 +1293,24 @@ export async function updatePartyProfileRecord(
   }
 
   const updates: Record<string, unknown> = {};
+  if (patch.nameFa !== undefined && patch.nameFa.trim()) {
+    updates.nameFa = patch.nameFa.trim();
+  }
+  if (patch.nameEn !== undefined && patch.nameEn.trim()) {
+    updates.nameEn = patch.nameEn.trim();
+  }
+  if (patch.contactFa !== undefined) {
+    updates.contactFa = patch.contactFa.trim() || '—';
+  }
+  if (patch.contactEn !== undefined) {
+    updates.contactEn = patch.contactEn.trim() || '—';
+  }
+  if (patch.cityFa !== undefined) {
+    updates.cityFa = patch.cityFa.trim() || '—';
+  }
+  if (patch.cityEn !== undefined) {
+    updates.cityEn = patch.cityEn.trim() || '—';
+  }
   if (patch.source !== undefined) updates.source = patch.source;
   if (typeof patch.leadScore === 'number') {
     updates.leadScore = Math.min(100, Math.max(0, Math.round(patch.leadScore)));
@@ -1271,7 +1335,7 @@ export async function updatePartyProfileRecord(
     updates.phones = cleanedPhones;
     updates.phone = cleanedPhones[0]?.number ?? (patch.phone?.trim() || '—');
   }
-  if (patch.email !== undefined) updates.email = patch.email;
+  if (patch.email !== undefined) updates.email = patch.email.trim() || '—';
   if (patch.preferredCurrency === null || patch.preferredCurrency === '') {
     updates.preferredCurrency = null;
   } else if (patch.preferredCurrency !== undefined) {

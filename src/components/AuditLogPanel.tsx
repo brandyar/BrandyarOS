@@ -139,11 +139,11 @@ export function AuditLogPanel({
   }
 
   return (
-    <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+    <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
       {/* Header */}
-      <div className="px-6 py-4 border-b border-[#f5f5f7] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="px-6 py-4 border-b border-[#f5f5f7] flex flex-col sm:flex-row sm:items-center justify-between gap-3 dark:border-[#2c2c2e]">
         <div>
-          <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f]">
+          <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
             {title ||
               (mode === 'platform'
                 ? isFa
@@ -152,12 +152,12 @@ export function AuditLogPanel({
                 : t(locale, 'auditTrailTitle'))}
           </h3>
           {subtitle && (
-            <p className="text-[12px] text-[#6e6e73] mt-0.5">{subtitle}</p>
+            <p className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">{subtitle}</p>
           )}
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
-          <span className="text-[12px] text-[#6e6e73] tabular-nums">
+          <span className="text-[12px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
             {isFa
               ? `${total.toLocaleString('fa-IR')} رویداد`
               : `${total.toLocaleString('en-US')} events`}
@@ -166,7 +166,7 @@ export function AuditLogPanel({
             type="button"
             disabled={loading}
             onClick={() => void loadLogs()}
-            className="h-8 px-3 rounded-lg bg-[#f5f5f7] hover:bg-[#e8e8ed] border border-[#d2d2d7] text-[12px] font-medium text-[#1d1d1f] inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+            className="h-8 px-3 rounded-lg bg-[#f5f5f7] hover:bg-[#e8e8ed] border border-[#d2d2d7] text-[12px] font-medium text-[#1d1d1f] inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:border-[#38383a] dark:text-[#f5f5f7]"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>{isFa ? 'بروزرسانی' : 'Refresh'}</span>
@@ -175,10 +175,10 @@ export function AuditLogPanel({
       </div>
 
       {/* Filter & Search Toolbar */}
-      <div className="px-6 py-3 bg-[#fbfbfd] border-b border-[#f5f5f7] flex flex-wrap items-center gap-2.5">
+      <div className="px-6 py-3 bg-[#fbfbfd] border-b border-[#f5f5f7] flex flex-wrap items-center gap-2.5 dark:bg-[#161618] dark:border-[#2c2c2e]">
         <div className="relative flex-1 min-w-[200px]">
           <Search
-            className={`w-3.5 h-3.5 text-[#86868b] absolute top-1/2 -translate-y-1/2 ${
+            className={`w-3.5 h-3.5 text-[#86868b] absolute top-1/2 -translate-y-1/2 dark:text-[#8e8e93] ${
               isFa ? 'right-3' : 'left-3'
             }`}
           />
@@ -191,7 +191,7 @@ export function AuditLogPanel({
                 ? 'جستجو در اکشن، نام کاربر، ایمیل یا شناسه...'
                 : 'Search action, actor, email, or entity ID...'
             }
-            className={`w-full h-9 rounded-lg bg-white border border-[#d2d2d7] text-[12.5px] text-[#1d1d1f] placeholder:text-[#86868b] focus:outline-none focus:border-[#0071e3] ${
+            className={`w-full h-9 rounded-lg bg-white border border-[#d2d2d7] text-[12.5px] text-[#1d1d1f] placeholder:text-[#86868b] focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93] ${
               isFa ? 'pr-9 pl-3' : 'pl-9 pr-3'
             }`}
           />
@@ -204,7 +204,7 @@ export function AuditLogPanel({
             setActorType(e.target.value as 'all' | 'USER' | 'MCP_AGENT');
             setPage(1);
           }}
-          className="h-9 px-3 rounded-lg bg-white border border-[#d2d2d7] text-[12.5px] text-[#1d1d1f] focus:outline-none focus:border-[#0071e3]"
+          className="h-9 px-3 rounded-lg bg-white border border-[#d2d2d7] text-[12.5px] text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
         >
           <option value="all">{isFa ? 'همه عامل‌ها' : 'All Actors'}</option>
           <option value="USER">{isFa ? 'کاربران انسانی' : 'Human Users'}</option>
@@ -218,7 +218,7 @@ export function AuditLogPanel({
             setEntityType(e.target.value);
             setPage(1);
           }}
-          className="h-9 px-3 rounded-lg bg-white border border-[#d2d2d7] text-[12.5px] text-[#1d1d1f] focus:outline-none focus:border-[#0071e3]"
+          className="h-9 px-3 rounded-lg bg-white border border-[#d2d2d7] text-[12.5px] text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
         >
           {ENTITY_FILTER_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>
@@ -237,7 +237,7 @@ export function AuditLogPanel({
                 setWorkspaceFilter(e.target.value);
                 setPage(1);
               }}
-              className="h-9 px-3 rounded-lg bg-white border border-[#d2d2d7] text-[12.5px] text-[#1d1d1f] max-w-[200px] focus:outline-none focus:border-[#0071e3]"
+              className="h-9 px-3 rounded-lg bg-white border border-[#d2d2d7] text-[12.5px] text-[#1d1d1f] max-w-[200px] focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
             >
               <option value="">
                 {isFa ? 'همه فضاهای کاری' : 'All Workspaces'}
@@ -257,7 +257,7 @@ export function AuditLogPanel({
             setPageSize(Number(e.target.value) || 20);
             setPage(1);
           }}
-          className="h-9 px-2.5 rounded-lg bg-white border border-[#d2d2d7] text-[12.5px] text-[#1d1d1f] tabular-nums focus:outline-none focus:border-[#0071e3]"
+          className="h-9 px-2.5 rounded-lg bg-white border border-[#d2d2d7] text-[12.5px] text-[#1d1d1f] tabular-nums focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
         >
           {[15, 25, 50, 100].map((sz) => (
             <option key={sz} value={sz}>
@@ -269,54 +269,54 @@ export function AuditLogPanel({
 
       {/* Error State */}
       {error && (
-        <div className="px-6 py-3 bg-rose-50 border-b border-rose-200 text-rose-800 text-[12.5px]">
+        <div className="px-6 py-3 bg-rose-50 border-b border-rose-200 text-rose-800 text-[12.5px] dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-300">
           {error}
         </div>
       )}
 
       {/* List Content */}
       {loading && items.length === 0 ? (
-        <div className="p-10 flex items-center justify-center gap-2 text-[13px] text-[#6e6e73]">
+        <div className="p-10 flex items-center justify-center gap-2 text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
           <Loader2 className="w-4 h-4 animate-spin" />
           <span>{isFa ? 'در حال بارگذاری رویدادها...' : 'Loading audit logs...'}</span>
         </div>
       ) : items.length === 0 ? (
-        <div className="p-8 text-center text-[13px] text-[#6e6e73]">
+        <div className="p-8 text-center text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
           {mode === 'platform'
             ? t(locale, 'noPlatformAudit')
             : t(locale, 'noAuditEntries')}
         </div>
       ) : (
-        <div className="divide-y divide-[#f5f5f7]">
+        <div className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
           {items.map((log) => {
             const isExpanded = expandedId === log.id;
             const hasDetails = Boolean(
               log.ipAddress || log.afterJson || log.beforeJson,
             );
             return (
-              <div key={log.id} className="px-6 py-3.5 hover:bg-[#fbfbfd] transition-colors">
+              <div key={log.id} className="px-6 py-3.5 hover:bg-[#fbfbfd] transition-colors dark:hover:bg-[#242426]">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="space-y-0.5 min-w-0">
                     <div className="text-[13px] flex flex-wrap items-center gap-2">
-                      <span className="font-mono font-medium text-[#0066cc]">
+                      <span className="font-mono font-medium text-[#0066cc] dark:text-[#2997ff]">
                         {log.action}
                       </span>
                       {log.actorType === 'MCP_AGENT' ? (
-                        <span className="inline-flex items-center gap-1 font-mono text-[11.5px] font-semibold text-amber-700">
+                        <span className="inline-flex items-center gap-1 font-mono text-[11.5px] font-semibold text-amber-700 dark:text-amber-400">
                           <Bot className="h-3.5 w-3.5" />
                           <span>{t(locale, 'auditActorMcpAgent')}</span>
                         </span>
                       ) : (
-                        <User className="h-3.5 w-3.5 text-[#86868b]" />
+                        <User className="h-3.5 w-3.5 text-[#86868b] dark:text-[#8e8e93]" />
                       )}
-                      <span className="text-[#1d1d1f] font-medium">
+                      <span className="text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
                         {log.actorName}
                       </span>
-                      <span className="text-[12px] font-mono text-[#6e6e73]">
+                      <span className="text-[12px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
                         ({log.actorEmail})
                       </span>
                     </div>
-                    <div className="text-[12px] text-[#6e6e73] font-mono flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <div className="text-[12px] text-[#6e6e73] font-mono flex flex-wrap items-center gap-x-2 gap-y-0.5 dark:text-[#a1a1a6]">
                       <span>
                         {log.entityType} / {log.entityId}
                       </span>
@@ -328,7 +328,7 @@ export function AuditLogPanel({
                   </div>
 
                   <div className="flex items-center gap-3 shrink-0 self-start sm:self-center">
-                    <div className="text-[12px] text-[#6e6e73] tabular-nums whitespace-nowrap">
+                    <div className="text-[12px] text-[#6e6e73] tabular-nums whitespace-nowrap dark:text-[#a1a1a6]">
                       {formatDate(log.createdAt, calendar, locale, true)}
                     </div>
                     {hasDetails && (
@@ -337,7 +337,7 @@ export function AuditLogPanel({
                         onClick={() =>
                           setExpandedId(isExpanded ? null : log.id)
                         }
-                        className="p-1 rounded-md text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-[#f5f5f7]"
+                        className="p-1 rounded-md text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-[#f5f5f7] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
                         aria-label={isFa ? 'جزئیات رویداد' : 'Event details'}
                       >
                         {isExpanded ? (
@@ -351,10 +351,10 @@ export function AuditLogPanel({
                 </div>
 
                 {isExpanded && hasDetails && (
-                  <div className="mt-3 p-3 rounded-xl bg-[#f5f5f7] border border-[#d2d2d7]/60 text-[11.5px] font-mono text-[#424245] space-y-2 overflow-x-auto">
+                  <div className="mt-3 p-3 rounded-xl bg-[#f5f5f7] border border-[#d2d2d7]/60 text-[11.5px] font-mono text-[#424245] space-y-2 overflow-x-auto dark:bg-[#2c2c2e] dark:border-[#38383a]/60 dark:text-[#d1d1d6]">
                     {log.beforeJson && (
                       <div>
-                        <div className="text-[10.5px] uppercase tracking-wider text-[#6e6e73] mb-1">
+                        <div className="text-[10.5px] uppercase tracking-wider text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                           Before
                         </div>
                         <pre className="whitespace-pre-wrap break-all">
@@ -364,7 +364,7 @@ export function AuditLogPanel({
                     )}
                     {log.afterJson && (
                       <div>
-                        <div className="text-[10.5px] uppercase tracking-wider text-[#6e6e73] mb-1">
+                        <div className="text-[10.5px] uppercase tracking-wider text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                           After
                         </div>
                         <pre className="whitespace-pre-wrap break-all">
@@ -382,8 +382,8 @@ export function AuditLogPanel({
 
       {/* Server-Side Pagination Footer */}
       {total > 0 && (
-        <div className="px-6 py-3.5 bg-[#fbfbfd] border-t border-[#f5f5f7] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="text-[12px] text-[#6e6e73] tabular-nums">
+        <div className="px-6 py-3.5 bg-[#fbfbfd] border-t border-[#f5f5f7] flex flex-col sm:flex-row sm:items-center justify-between gap-3 dark:bg-[#161618] dark:border-[#2c2c2e]">
+          <div className="text-[12px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
             {isFa
               ? `نمایش ${rangeStart.toLocaleString('fa-IR')} تا ${rangeEnd.toLocaleString('fa-IR')} از ${total.toLocaleString('fa-IR')} رویداد (صفحه ${page.toLocaleString('fa-IR')} از ${totalPages.toLocaleString('fa-IR')})`
               : `Showing ${rangeStart}–${rangeEnd} of ${total} events (Page ${page} of ${totalPages})`}
@@ -394,7 +394,7 @@ export function AuditLogPanel({
               type="button"
               disabled={page <= 1 || loading}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="h-8 px-2.5 rounded-lg bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] inline-flex items-center gap-1 disabled:opacity-45"
+              className="h-8 px-2.5 rounded-lg bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] inline-flex items-center gap-1 disabled:opacity-45 dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
             >
               {isFa ? (
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -410,12 +410,12 @@ export function AuditLogPanel({
                   type="button"
                   disabled={loading}
                   onClick={() => setPage(1)}
-                  className="h-8 min-w-[32px] px-2 rounded-lg bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] tabular-nums"
+                  className="h-8 min-w-[32px] px-2 rounded-lg bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] tabular-nums dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
                 >
                   {isFa ? (1).toLocaleString('fa-IR') : '1'}
                 </button>
                 {startP > 2 && (
-                  <span className="px-1 text-[12px] text-[#86868b]">…</span>
+                  <span className="px-1 text-[12px] text-[#86868b] dark:text-[#8e8e93]">…</span>
                 )}
               </>
             )}
@@ -428,8 +428,8 @@ export function AuditLogPanel({
                 onClick={() => setPage(p)}
                 className={`h-8 min-w-[32px] px-2 rounded-lg text-[12px] font-medium tabular-nums transition-colors ${
                   p === page
-                    ? 'bg-[#1d1d1f] text-white border border-[#1d1d1f]'
-                    : 'bg-white text-[#1d1d1f] border border-[#d2d2d7] hover:border-[#86868b]'
+                    ? 'bg-[#1d1d1f] text-white border border-[#1d1d1f] dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:border-[#f5f5f7]'
+                    : 'bg-white text-[#1d1d1f] border border-[#d2d2d7] hover:border-[#86868b] dark:bg-[#1c1c1e] dark:text-[#f5f5f7] dark:border-[#38383a] dark:hover:border-[#636366]'
                 }`}
               >
                 {isFa ? p.toLocaleString('fa-IR') : p}
@@ -439,13 +439,13 @@ export function AuditLogPanel({
             {endP < totalPages && (
               <>
                 {endP < totalPages - 1 && (
-                  <span className="px-1 text-[12px] text-[#86868b]">…</span>
+                  <span className="px-1 text-[12px] text-[#86868b] dark:text-[#8e8e93]">…</span>
                 )}
                 <button
                   type="button"
                   disabled={loading}
                   onClick={() => setPage(totalPages)}
-                  className="h-8 min-w-[32px] px-2 rounded-lg bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] tabular-nums"
+                  className="h-8 min-w-[32px] px-2 rounded-lg bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] tabular-nums dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
                 >
                   {isFa ? totalPages.toLocaleString('fa-IR') : totalPages}
                 </button>
@@ -456,7 +456,7 @@ export function AuditLogPanel({
               type="button"
               disabled={page >= totalPages || loading}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="h-8 px-2.5 rounded-lg bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] inline-flex items-center gap-1 disabled:opacity-45"
+              className="h-8 px-2.5 rounded-lg bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] inline-flex items-center gap-1 disabled:opacity-45 dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
             >
               <span>{isFa ? 'بعدی' : 'Next'}</span>
               {isFa ? (

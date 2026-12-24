@@ -980,7 +980,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
 
   return (
     <div className="space-y-6">
-      <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f] tracking-tight">
+      <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f] tracking-tight dark:text-[#f5f5f7]">
         {t(
           locale,
           (
@@ -999,7 +999,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
       </h2>
 
       {govError && (
-        <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px]">
+        <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px] dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
           {translateError(locale, govError)}
         </div>
       )}
@@ -1017,11 +1017,11 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
         <div className="space-y-6">
           {/* Zero-SMTP Invite Link & Direct Member Provisioning */}
           {canManageMembers && (
-            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2">
-                    <UserPlus className="h-4.5 w-4.5 text-[#0071e3]" />
+                  <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2 dark:text-[#f5f5f7]">
+                    <UserPlus className="h-4.5 w-4.5 text-[#0071e3] dark:text-[#2997ff]" />
                     <span>
                       {teamOnboardingMode === 'invite'
                         ? t(locale, 'inviteComposerTitle')
@@ -1030,7 +1030,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                           : 'Create Team Member Directly'}
                     </span>
                   </h3>
-                  <p className="text-[13px] text-[#6e6e73] mt-1">
+                  <p className="text-[13px] text-[#6e6e73] mt-1 dark:text-[#a1a1a6]">
                     {teamOnboardingMode === 'invite'
                       ? t(locale, 'inviteComposerDesc')
                       : locale === 'fa'
@@ -1039,7 +1039,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                   </p>
                 </div>
 
-                <div className="inline-flex p-1 bg-[#f5f5f7] rounded-full self-start shrink-0">
+                <div className="inline-flex p-1 bg-[#f5f5f7] rounded-full self-start shrink-0 dark:bg-[#2c2c2e]">
                   <button
                     type="button"
                     onClick={() => {
@@ -1048,8 +1048,8 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                     }}
                     className={`px-3.5 py-1.5 text-[12px] font-medium rounded-full transition-all whitespace-nowrap shrink-0 ${
                       teamOnboardingMode === 'invite'
-                        ? 'bg-white text-[#1d1d1f] shadow-xs'
-                        : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                        ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                        : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                     }`}
                   >
                     {locale === 'fa' ? 'لینک دعوت' : 'Invite Link'}
@@ -1062,8 +1062,8 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                     }}
                     className={`px-3.5 py-1.5 text-[12px] font-medium rounded-full transition-all whitespace-nowrap shrink-0 ${
                       teamOnboardingMode === 'direct'
-                        ? 'bg-white text-[#1d1d1f] shadow-xs'
-                        : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                        ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                        : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                     }`}
                   >
                     {locale === 'fa' ? 'ساخت مستقیم با رمز' : 'Direct Account'}
@@ -1088,7 +1088,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       onChange={(e) => setInviteEmail(e.target.value)}
                       placeholder="teammate@company.com"
                       dir="ltr"
-                      className="sm:col-span-4 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                      className="sm:col-span-4 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                     />
                     <select
                       value={inviteRole}
@@ -1099,7 +1099,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                           setInviteDataScope('all');
                         }
                       }}
-                      className="sm:col-span-2 px-3.5 py-2.5 text-[13px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                      className="sm:col-span-2 px-3.5 py-2.5 text-[13px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                     >
                       {ALL_ROLES.filter(
                         (r) => user?.role === 'owner' || r !== 'owner',
@@ -1122,7 +1122,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       aria-label={
                         locale === 'fa' ? 'محدوده مشاهده داده' : 'Data visibility scope'
                       }
-                      className="sm:col-span-3 px-3.5 py-2.5 text-[13px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors disabled:opacity-60"
+                      className="sm:col-span-3 px-3.5 py-2.5 text-[13px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors disabled:opacity-60 dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                     >
                       <option value="all">
                         {locale === 'fa' ? 'کل سازمان' : 'All workspace'}
@@ -1154,7 +1154,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       placeholder={
                         locale === 'fa' ? 'نام و نام خانوادگی' : 'Full name'
                       }
-                      className="sm:col-span-3 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                      className="sm:col-span-3 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                     />
                     <input
                       required
@@ -1163,7 +1163,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       onChange={(e) => setInviteEmail(e.target.value)}
                       placeholder="teammate@company.com"
                       dir="ltr"
-                      className="sm:col-span-3 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                      className="sm:col-span-3 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                     />
                     <div className="sm:col-span-3 relative flex items-center">
                       <input
@@ -1176,13 +1176,13 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                           locale === 'fa' ? 'رمز عبور (حداقل ۸)' : 'Password (min 8)'
                         }
                         dir="ltr"
-                        className="w-full ps-4 pe-24 py-2.5 text-[13px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                        className="w-full ps-4 pe-24 py-2.5 text-[13px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                       />
                       <div className="absolute right-2 flex items-center gap-1">
                         <button
                           type="button"
                           onClick={handleGenerateDirectPassword}
-                          className="px-2 py-1 text-[11px] font-medium text-[#0066cc] hover:bg-[#0071e3]/10 rounded-full whitespace-nowrap"
+                          className="px-2 py-1 text-[11px] font-medium text-[#0066cc] hover:bg-[#0071e3]/10 rounded-full whitespace-nowrap dark:text-[#2997ff]"
                         >
                           {locale === 'fa' ? 'تولید' : 'Gen'}
                         </button>
@@ -1192,7 +1192,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                           aria-label={
                             showDirectPassword ? 'Hide password' : 'Show password'
                           }
-                          className="p-1 text-[#6e6e73] hover:text-[#1d1d1f]"
+                          className="p-1 text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                         >
                           {showDirectPassword ? (
                             <EyeOff className="h-3.5 w-3.5" />
@@ -1211,7 +1211,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                           setInviteDataScope('all');
                         }
                       }}
-                      className="sm:col-span-3 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                      className="sm:col-span-3 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                     >
                       {ALL_ROLES.filter(
                         (r) => user?.role === 'owner' || r !== 'owner',
@@ -1223,7 +1223,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                     </select>
                     <div className="sm:col-span-12 flex flex-wrap items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5">
-                        <span className="text-[12.5px] text-[#6e6e73]">
+                        <span className="text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                           {locale === 'fa' ? 'محدوده مشاهده داده:' : 'Data visibility:'}
                         </span>
                         <select
@@ -1236,7 +1236,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                           onChange={(e) =>
                             setInviteDataScope(e.target.value as DataVisibilityScope)
                           }
-                          className="px-3.5 py-1.5 text-[12.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+                          className="px-3.5 py-1.5 text-[12.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                         >
                           <option value="all">
                             {locale === 'fa' ? 'کل سازمان' : 'All workspace'}
@@ -1256,18 +1256,18 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       >
                         {creatingDirectMember
                           ? locale === 'fa'
-                            ? 'در حال ساخت حساب...'
-                            : 'Creating account...'
+                            ? 'در حال ساخت...'
+                            : 'Creating...'
                           : locale === 'fa'
-                            ? 'ساخت حساب و عضویت در تیم'
-                            : 'Create Account & Add Member'}
+                            ? 'ساخت و افزودن'
+                            : 'Create & Add'}
                       </button>
                     </div>
                   </div>
                 )}
 
                 {canWriteHr && (
-                  <div className="p-3.5 bg-[#f5f5f7]/70 border border-[#d2d2d7]/70 rounded-[16px] space-y-3">
+                  <div className="p-3.5 bg-[#f5f5f7]/70 border border-[#d2d2d7]/70 rounded-[16px] space-y-3 dark:bg-[#2c2c2e]/70 dark:border-[#38383a]/70">
                     <label className="flex items-start gap-2.5 cursor-pointer">
                       <input
                         type="checkbox"
@@ -1276,10 +1276,10 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                         className="mt-0.5 h-4 w-4 rounded accent-[#0071e3]"
                       />
                       <div className="space-y-0.5">
-                        <div className="text-[13px] font-medium text-[#1d1d1f]">
+                        <div className="text-[13px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {t(locale, 'teamInviteSyncHrLabel')}
                         </div>
-                        <div className="text-[12px] text-[#6e6e73]">
+                        <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                           {t(locale, 'teamInviteSyncHrHint')}
                         </div>
                       </div>
@@ -1299,7 +1299,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                             value={inviteEmpName}
                             onChange={(e) => setInviteEmpName(e.target.value)}
                             placeholder={t(locale, 'teamInviteFullNamePh')}
-                            className="px-3.5 py-2 text-[12.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                            className="px-3.5 py-2 text-[12.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                           />
                         )}
                         <input
@@ -1307,12 +1307,12 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                           value={inviteEmpJobTitle}
                           onChange={(e) => setInviteEmpJobTitle(e.target.value)}
                           placeholder={t(locale, 'teamInviteJobTitlePh')}
-                          className="px-3.5 py-2 text-[12.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                          className="px-3.5 py-2 text-[12.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                         />
                         <select
                           value={inviteEmpDeptId}
                           onChange={(e) => setInviteEmpDeptId(e.target.value)}
-                          className="px-3.5 py-2 text-[12.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                          className="px-3.5 py-2 text-[12.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                         >
                           <option value="">
                             {t(locale, 'hrSelectDepartmentLabel')}
@@ -1326,7 +1326,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                         <select
                           value={inviteEmpCustomRoleId}
                           onChange={(e) => setInviteEmpCustomRoleId(e.target.value)}
-                          className="px-3.5 py-2 text-[12.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                          className="px-3.5 py-2 text-[12.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                         >
                           <option value="">
                             {t(locale, 'hrNoCustomRoleOption')}
@@ -1344,10 +1344,10 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
               </form>
 
               {createdDirectSummary && (
-                <div className="p-4 bg-[#f5f5f7] border border-[#d2d2d7] rounded-[14px] space-y-2.5">
+                <div className="p-4 bg-[#f5f5f7] border border-[#d2d2d7] rounded-[14px] space-y-2.5 dark:bg-[#2c2c2e] dark:border-[#38383a]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-[13px] font-medium text-[#1d1d1f] flex flex-wrap items-center gap-2">
-                      <Check className="h-4 w-4 text-emerald-600" />
+                    <div className="text-[13px] font-medium text-[#1d1d1f] flex flex-wrap items-center gap-2 dark:text-[#f5f5f7]">
+                      <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                       <span>
                         {locale === 'fa'
                           ? `حساب ${createdDirectSummary.fullName} (${createdDirectSummary.email}) آماده ورود است.`
@@ -1357,7 +1357,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                     <button
                       type="button"
                       onClick={() => setCreatedDirectSummary(null)}
-                      className="text-[12px] text-[#6e6e73] hover:text-[#1d1d1f]"
+                      className="text-[12px] text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                     >
                       {t(locale, 'close')}
                     </button>
@@ -1368,14 +1368,14 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                         readOnly
                         value={createdDirectSummary.connectUrl}
                         dir="ltr"
-                        className="flex-1 px-4 py-1.5 text-[12px] font-mono bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none"
+                        className="flex-1 px-4 py-1.5 text-[12px] font-mono bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                       />
                       <button
                         type="button"
                         onClick={() =>
                           void handleCopy(createdDirectSummary.connectUrl, 'directUrl')
                         }
-                        className="inline-flex items-center justify-center gap-1.5 px-4 py-1.5 text-[12px] font-medium text-white bg-[#1d1d1f] rounded-full hover:bg-black whitespace-nowrap"
+                        className="inline-flex items-center justify-center gap-1.5 px-4 py-1.5 text-[12px] font-medium text-white bg-[#1d1d1f] rounded-full hover:bg-black whitespace-nowrap dark:text-[#1d1d1f] dark:bg-[#f5f5f7] dark:hover:bg-white"
                       >
                         {copiedField === 'directUrl' ? (
                           <Check className="h-3.5 w-3.5" />
@@ -1393,7 +1393,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                     </div>
                   )}
                   {createdDirectSummary.isDesktopLoopbackOnly && (
-                    <p className="text-[12px] text-amber-800">
+                    <p className="text-[12px] text-amber-800 dark:text-amber-300">
                       {locale === 'fa'
                         ? 'برای ورود همکار از سیستم دیگر، حالت «شبکه داخلی (LAN)» را در تنظیمات عمومی ← نسخه دسکتاپ روشن کنید.'
                         : 'Enable Office Network (LAN) under General Settings → Desktop Edition so this teammate can connect from another computer.'}
@@ -1403,15 +1403,15 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
               )}
 
               {generatedInvite && (
-                <div className="p-4 bg-[#f5f5f7] border border-[#d2d2d7] rounded-[14px] space-y-3">
+                <div className="p-4 bg-[#f5f5f7] border border-[#d2d2d7] rounded-[14px] space-y-3 dark:bg-[#2c2c2e] dark:border-[#38383a]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-[13px] font-medium text-[#1d1d1f] flex flex-wrap items-center gap-2">
-                      <Link2 className="h-4 w-4 text-[#0071e3]" />
+                    <div className="text-[13px] font-medium text-[#1d1d1f] flex flex-wrap items-center gap-2 dark:text-[#f5f5f7]">
+                      <Link2 className="h-4 w-4 text-[#0071e3] dark:text-[#2997ff]" />
                       <span>
                         {t(locale, 'inviteReadyPrefix')} ({generatedInvite.email})
                       </span>
                       {generatedInvite.emailDelivered && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full dark:text-emerald-400 dark:bg-emerald-500/15 dark:border-emerald-500/30">
                           <MailCheck className="h-3 w-3" />
                           <span>{t(locale, 'hrInviteEmailSentTag')}</span>
                         </span>
@@ -1420,7 +1420,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                     <button
                       type="button"
                       onClick={() => setGeneratedInvite(null)}
-                      className="text-[12px] text-[#6e6e73] hover:text-[#1d1d1f]"
+                      className="text-[12px] text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                     >
                       {t(locale, 'close')}
                     </button>
@@ -1431,12 +1431,12 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       readOnly
                       value={generatedInvite.url}
                       dir="ltr"
-                      className="flex-1 px-4 py-2 text-[12px] font-mono bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3]"
+                      className="flex-1 px-4 py-2 text-[12px] font-mono bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                     />
                     <button
                       type="button"
                       onClick={() => void handleCopy(generatedInvite.url, 'url')}
-                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] rounded-full hover:bg-black whitespace-nowrap"
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] rounded-full hover:bg-black whitespace-nowrap dark:text-[#1d1d1f] dark:bg-[#f5f5f7] dark:hover:bg-white"
                     >
                       {copiedField === 'url' ? (
                         <Check className="h-3.5 w-3.5" />
@@ -1452,7 +1452,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                     <button
                       type="button"
                       onClick={() => void handleCopy(generatedInvite.token, 'code')}
-                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] whitespace-nowrap"
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] whitespace-nowrap dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
                     >
                       {copiedField === 'code'
                         ? t(locale, 'codeCopied')
@@ -1461,7 +1461,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                   </div>
 
                   {generatedInvite.isDesktopLoopbackOnly && (
-                    <p className="text-[12px] text-amber-800">
+                    <p className="text-[12px] text-amber-800 dark:text-amber-300">
                       {locale === 'fa'
                         ? 'حالت شبکه داخلی (LAN) روی این دستگاه خاموش است و لینک با 127.0.0.1 ساخته شد. برای دعوت همکار از کامپیوتر دیگر، ابتدا شبکه داخلی را در تنظیمات عمومی ← نسخه دسکتاپ فعال کنید.'
                         : 'LAN sharing is currently off, so this link uses 127.0.0.1. Enable Office Network (LAN) in General Settings → Desktop Edition first to invite teammates on other PCs.'}
@@ -1474,10 +1474,10 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
 
           {/* Issued One-Time Password Reset Link Banner */}
           {generatedReset && (
-            <div className="p-4 bg-[#f5f5f7] border border-[#d2d2d7] rounded-[18px] space-y-2.5">
+            <div className="p-4 bg-[#f5f5f7] border border-[#d2d2d7] rounded-[18px] space-y-2.5 dark:bg-[#2c2c2e] dark:border-[#38383a]">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-[13px] font-medium text-[#1d1d1f] flex items-center gap-2">
-                  <KeyRound className="h-4 w-4 text-[#0071e3]" />
+                <div className="text-[13px] font-medium text-[#1d1d1f] flex items-center gap-2 dark:text-[#f5f5f7]">
+                  <KeyRound className="h-4 w-4 text-[#0071e3] dark:text-[#2997ff]" />
                   <span>
                     {t(locale, 'resetLinkReadyPrefix')} ({generatedReset.fullName} · {generatedReset.email})
                   </span>
@@ -1485,7 +1485,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                 <button
                   type="button"
                   onClick={() => setGeneratedReset(null)}
-                  className="text-[12px] text-[#6e6e73] hover:text-[#1d1d1f]"
+                  className="text-[12px] text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                 >
                   {t(locale, 'close')}
                 </button>
@@ -1495,12 +1495,12 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                   readOnly
                   value={generatedReset.url}
                   dir="ltr"
-                  className="flex-1 px-4 py-2 text-[12px] font-mono bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3]"
+                  className="flex-1 px-4 py-2 text-[12px] font-mono bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                 />
                 <button
                   type="button"
                   onClick={() => void handleCopy(generatedReset.url, 'resetUrl')}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] rounded-full hover:bg-black whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] rounded-full hover:bg-black whitespace-nowrap dark:text-[#1d1d1f] dark:bg-[#f5f5f7] dark:hover:bg-white"
                 >
                   {copiedField === 'resetUrl' ? (
                     <Check className="h-3.5 w-3.5" />
@@ -1516,34 +1516,34 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
           )}
 
           {/* Workspace Members Table */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between dark:border-[#2c2c2e]">
               <div>
-                <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f]">
+                <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'workspaceMembersTitle')}
                 </h3>
                 {governance?.organization && (
-                  <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                  <p className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                     {t(locale, 'organizationPrefix')}{' '}
                     {pickText(governance.organization.name, locale)}
                   </p>
                 )}
               </div>
-              <span className="text-[12px] text-[#6e6e73] tabular-nums">
+              <span className="text-[12px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                 {governance?.members.length ?? 0}{' '}
                 {t(locale, 'membersCountLabel')}
               </span>
             </div>
 
             {govLoading && !governance ? (
-              <div className="p-6 text-[13px] text-[#6e6e73]">
+              <div className="p-6 text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {t(locale, 'loadingMembers')}
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-[13px]">
                   <thead>
-                    <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                    <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                       <th className="text-start font-medium px-6 py-3">
                         {t(locale, 'memberColHeader')}
                       </th>
@@ -1569,7 +1569,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       )}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#f5f5f7]">
+                  <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                     {(governance?.members ?? []).map((m) => {
                       const isSelf = m.userId === user?.id;
                       const canEditRow =
@@ -1595,17 +1595,17 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                           (m.dataScope === 'all' &&
                             m.hrEmployee?.customRoleDataScope === 'department'));
                       return (
-                        <tr key={m.membershipId} className="hover:bg-[#f5f5f7]/60">
+                        <tr key={m.membershipId} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
                           <td className="px-6 py-3.5">
-                            <div className="font-medium text-[#1d1d1f]">
+                            <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                               {m.fullName}
                               {isSelf && (
-                                <span className="text-[11.5px] text-[#0066cc] ms-2">
+                                <span className="text-[11.5px] text-[#0066cc] ms-2 dark:text-[#2997ff]">
                                   ({t(locale, 'youLabel')})
                                 </span>
                               )}
                             </div>
-                            <div className="text-[12px] text-[#6e6e73] font-mono">
+                            <div className="text-[12px] text-[#6e6e73] font-mono dark:text-[#a1a1a6]">
                               {m.email}
                             </div>
                           </td>
@@ -1619,7 +1619,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                                     e.target.value as WorkspaceRole,
                                   )
                                 }
-                                className="px-3 py-1 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors"
+                                className="px-3 py-1 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
                               >
                                 {ALL_ROLES.filter(
                                   (r) => user?.role === 'owner' || r !== 'owner',
@@ -1630,7 +1630,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                                 ))}
                               </select>
                             ) : (
-                              <span className="text-[#1d1d1f]">
+                              <span className="text-[#1d1d1f] dark:text-[#f5f5f7]">
                                 {tRoleName(locale, m.role)}
                               </span>
                             )}
@@ -1638,11 +1638,11 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                           <td className="px-4 py-3.5">
                             {isPrivilegedRole ? (
                               <div className="space-y-0.5">
-                                <span className="text-[12px] font-medium text-[#1d1d1f]">
+                                <span className="text-[12px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                                   {locale === 'fa' ? 'کل سازمان' : 'All workspace'}
                                 </span>
                                 {canEditRow && (
-                                  <div className="text-[11px] text-[#86868b]">
+                                  <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
                                     {locale === 'fa'
                                       ? 'مدیر سیستم دسترسی کامل دارد'
                                       : 'Admins always have full access'}
@@ -1667,7 +1667,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                                         e.target.value as DataVisibilityScope,
                                       )
                                     }
-                                    className="px-3 py-1 text-[12px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors disabled:opacity-50"
+                                    className="px-3 py-1 text-[12px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors disabled:opacity-50 dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
                                   >
                                     <option value="all">
                                       {locale === 'fa'
@@ -1686,11 +1686,11 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                                     </option>
                                   </select>
                                   {savedMemberId === m.membershipId && (
-                                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 dark:text-emerald-400" />
                                   )}
                                 </div>
                                 {restrictedByCustomRole && (
-                                  <div className="text-[11px] text-amber-700">
+                                  <div className="text-[11px] text-amber-700 dark:text-amber-400">
                                     {m.hrEmployee?.customRoleDataScope === 'department'
                                       ? locale === 'fa'
                                         ? 'محدود به دپارتمان (از نقش سفارشی)'
@@ -1705,10 +1705,10 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                               <span
                                 className={`text-[12px] ${
                                   effectiveScope === 'own'
-                                    ? 'text-amber-700 font-medium'
+                                    ? 'text-amber-700 font-medium dark:text-amber-400'
                                     : effectiveScope === 'department'
-                                      ? 'text-[#0066cc] font-medium'
-                                      : 'text-[#6e6e73]'
+                                      ? 'text-[#0066cc] font-medium dark:text-[#2997ff]'
+                                      : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                                 }`}
                               >
                                 {effectiveScope === 'own'
@@ -1728,24 +1728,24 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                           <td className="px-4 py-3.5">
                             {m.hrEmployee ? (
                               <div className="space-y-0.5">
-                                <div className="text-[12.5px] font-medium text-[#1d1d1f] flex items-center gap-1.5">
+                                <div className="text-[12.5px] font-medium text-[#1d1d1f] flex items-center gap-1.5 dark:text-[#f5f5f7]">
                                   <span>{pickText(m.hrEmployee.role, locale)}</span>
                                   {m.hrEmployee.employeeCode && (
-                                    <span className="text-[10.5px] font-mono text-[#6e6e73] bg-[#f5f5f7] px-1.5 py-0.5 rounded">
+                                    <span className="text-[10.5px] font-mono text-[#6e6e73] bg-[#f5f5f7] px-1.5 py-0.5 rounded dark:text-[#a1a1a6] dark:bg-[#2c2c2e]">
                                       {m.hrEmployee.employeeCode}
                                     </span>
                                   )}
                                 </div>
-                                <div className="text-[11.5px] text-[#6e6e73] flex flex-wrap items-center gap-1.5">
+                                <div className="text-[11.5px] text-[#6e6e73] flex flex-wrap items-center gap-1.5 dark:text-[#a1a1a6]">
                                   <span>
                                     {pickText(m.hrEmployee.department, locale)}
                                   </span>
                                   {m.hrEmployee.customRoleName ? (
-                                    <span className="text-[#0071e3] font-medium">
+                                    <span className="text-[#0071e3] font-medium dark:text-[#2997ff]">
                                       · {pickText(m.hrEmployee.customRoleName, locale)}
                                     </span>
                                   ) : m.hrEmployee.customPermissionsCount > 0 ? (
-                                    <span className="text-indigo-700 font-medium">
+                                    <span className="text-indigo-700 font-medium dark:text-indigo-400">
                                       · {m.hrEmployee.customPermissionsCount}{' '}
                                       {t(locale, 'hrPermissionsCountSuffix')}
                                     </span>
@@ -1754,7 +1754,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                               </div>
                             ) : (
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-[12px] text-[#86868b]">
+                                <span className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
                                   {t(locale, 'teamNoHrProfileLabel')}
                                 </span>
                                 {canWriteHr && (
@@ -1764,7 +1764,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                                     onClick={() =>
                                       void handleSyncMemberToHr(m.membershipId)
                                     }
-                                    className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11.5px] font-medium text-[#0071e3] bg-[#0071e3]/10 rounded-full hover:bg-[#0071e3]/15 disabled:opacity-50"
+                                    className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11.5px] font-medium text-[#0071e3] bg-[#0071e3]/10 rounded-full hover:bg-[#0071e3]/15 disabled:opacity-50 dark:text-[#2997ff]"
                                   >
                                     <UserPlus className="w-3 h-3" />
                                     <span>
@@ -1781,8 +1781,8 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                             <span
                               className={
                                 m.status === 'active'
-                                  ? 'text-emerald-700 font-medium'
-                                  : 'text-rose-700 font-medium'
+                                  ? 'text-emerald-700 font-medium dark:text-emerald-400'
+                                  : 'text-rose-700 font-medium dark:text-rose-400'
                               }
                             >
                               {m.status === 'active'
@@ -1790,7 +1790,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                                 : t(locale, 'suspended')}
                             </span>
                           </td>
-                          <td className="px-4 py-3.5 text-[#6e6e73] tabular-nums whitespace-nowrap">
+                          <td className="px-4 py-3.5 text-[#6e6e73] tabular-nums whitespace-nowrap dark:text-[#a1a1a6]">
                             {formatDate(m.joinedAt, calendar, locale)}
                           </td>
                           {canManageMembers && (
@@ -1800,7 +1800,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                                   <button
                                     type="button"
                                     onClick={() => openEditMemberModal(m)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full transition-colors"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
                                   >
                                     <Edit3 className="h-3 w-3" />
                                     <span>{locale === 'fa' ? 'ویرایش' : 'Edit'}</span>
@@ -1832,7 +1832,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                                             setIssuingResetId(null);
                                           }
                                         }}
-                                        className="text-[12px] font-medium text-[#424245] hover:text-[#0066cc] hover:underline disabled:opacity-50"
+                                        className="text-[12px] font-medium text-[#424245] hover:text-[#0066cc] hover:underline disabled:opacity-50 dark:text-[#d1d1d6] dark:hover:text-[#2997ff]"
                                       >
                                         {t(locale, 'resetLinkBtn')}
                                       </button>
@@ -1844,7 +1844,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                                             m.status,
                                           )
                                         }
-                                        className="text-[12px] font-medium text-[#0066cc] hover:underline"
+                                        className="text-[12px] font-medium text-[#0066cc] hover:underline dark:text-[#2997ff]"
                                       >
                                         {m.status === 'active'
                                           ? t(locale, 'suspendBtn')
@@ -1854,7 +1854,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                                         type="button"
                                         aria-label={t(locale, 'remove')}
                                         onClick={() => setPendingRemoveMember(m)}
-                                        className="text-[#6e6e73] hover:text-rose-600 p-1"
+                                        className="text-[#6e6e73] hover:text-rose-600 p-1 dark:text-[#a1a1a6] dark:hover:text-rose-300"
                                       >
                                         <Trash2 className="h-3.5 w-3.5" />
                                       </button>
@@ -1874,36 +1874,36 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
           </div>
 
           {/* Pending & Past Invitations */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
-              <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f]">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between dark:border-[#2c2c2e]">
+              <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'invitationsLogTitle')}
               </h3>
-              <span className="text-[12px] text-[#6e6e73] tabular-nums">
+              <span className="text-[12px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                 {governance?.invitations.length ?? 0}
               </span>
             </div>
             {(governance?.invitations.length ?? 0) === 0 ? (
-              <div className="p-6 text-[13px] text-[#6e6e73]">
+              <div className="p-6 text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {t(locale, 'noInvitationsYet')}
               </div>
             ) : (
-              <div className="divide-y divide-[#f5f5f7]">
+              <div className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                 {governance!.invitations.map((inv) => (
                   <div
                     key={inv.id}
                     className="px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 text-[13px]"
                   >
                     <div className="space-y-0.5">
-                      <div className="font-mono text-[#1d1d1f] flex items-center gap-2">
+                      <div className="font-mono text-[#1d1d1f] flex items-center gap-2 dark:text-[#f5f5f7]">
                         <span>{inv.email}</span>
                         {inv.linkedEmployeeId && (
-                          <span className="font-sans text-[11px] font-medium text-[#0071e3] bg-[#0071e3]/10 px-2 py-0.5 rounded-full">
+                          <span className="font-sans text-[11px] font-medium text-[#0071e3] bg-[#0071e3]/10 px-2 py-0.5 rounded-full dark:text-[#2997ff]">
                             {t(locale, 'teamLinkedToHrBadge')}
                           </span>
                         )}
                       </div>
-                      <div className="text-[12px] text-[#6e6e73] flex flex-wrap items-center gap-2">
+                      <div className="text-[12px] text-[#6e6e73] flex flex-wrap items-center gap-2 dark:text-[#a1a1a6]">
                         <span>{tRoleName(locale, inv.role)}</span>
                         {(inv.dataScope === 'own' || inv.dataScope === 'department') && (
                           <>
@@ -1911,8 +1911,8 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                             <span
                               className={`font-medium ${
                                 inv.dataScope === 'department'
-                                  ? 'text-[#0066cc]'
-                                  : 'text-amber-700'
+                                  ? 'text-[#0066cc] dark:text-[#2997ff]'
+                                  : 'text-amber-700 dark:text-amber-400'
                               }`}
                             >
                               {inv.dataScope === 'department'
@@ -1962,7 +1962,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                                 e.target.value as DataVisibilityScope,
                               )
                             }
-                            className="px-3 py-1 text-[12px] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                            className="px-3 py-1 text-[12px] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
                           >
                             <option value="all">
                               {locale === 'fa' ? 'کل سازمان' : 'All workspace'}
@@ -1975,14 +1975,14 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                             </option>
                           </select>
                         )}
-                      <span className="text-[12px] text-[#6e6e73] tabular-nums">
+                      <span className="text-[12px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                         {formatDate(inv.createdAt, calendar, locale)}
                       </span>
                       {canManageMembers && inv.status === 'pending' && (
                         <button
                           type="button"
                           onClick={() => void handleRevokeInvite(inv.id)}
-                          className="px-3 py-1 text-[12px] font-medium text-rose-700 bg-[#f5f5f7] rounded-full hover:bg-rose-50"
+                          className="px-3 py-1 text-[12px] font-medium text-rose-700 bg-[#f5f5f7] rounded-full hover:bg-rose-50 dark:text-rose-400 dark:bg-[#2c2c2e] dark:hover:bg-rose-500/15"
                         >
                           {t(locale, 'revokeLinkBtn')}
                         </button>
@@ -1999,13 +1999,13 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
       {tab === 'rbac' && (
         <div className="space-y-6">
           {/* Custom Access Roles (Full CRUD Management) */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f]">
+                <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'rbacCustomHrRolesTitle')}
                 </h3>
-                <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                <p className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {t(locale, 'rbacManageInHrNotice')}
                 </p>
               </div>
@@ -2022,7 +2022,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
             </div>
 
             {(state.hrCustomRoles ?? []).length === 0 ? (
-              <div className="py-6 text-center text-[13px] text-[#86868b]">
+              <div className="py-6 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]">
                 {t(locale, 'hrNoCustomRolesYet')}
               </div>
             ) : (
@@ -2034,15 +2034,15 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                   return (
                     <div
                       key={customRole.id}
-                      className="p-4 rounded-[16px] bg-[#f5f5f7]/40 border border-[#d2d2d7]/70 space-y-3"
+                      className="p-4 rounded-[16px] bg-[#f5f5f7]/40 border border-[#d2d2d7]/70 space-y-3 dark:bg-[#2c2c2e]/40 dark:border-[#38383a]/70"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="font-semibold text-[15px] text-[#1d1d1f]">
+                          <div className="font-semibold text-[15px] text-[#1d1d1f] dark:text-[#f5f5f7]">
                             {pickText(customRole.name, locale)}
                           </div>
                           {customRole.description && (
-                            <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                            <div className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                               {customRole.description}
                             </div>
                           )}
@@ -2052,7 +2052,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                             <button
                               type="button"
                               onClick={() => openEditRoleModal(customRole)}
-                              className="p-1.5 text-[#6e6e73] hover:text-[#0071e3] transition-colors"
+                              className="p-1.5 text-[#6e6e73] hover:text-[#0071e3] transition-colors dark:text-[#a1a1a6] dark:hover:text-[#2997ff]"
                               aria-label={t(locale, 'hrEditCustomRoleTitle')}
                             >
                               <Edit3 className="w-4 h-4" />
@@ -2060,7 +2060,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                             <button
                               type="button"
                               onClick={() => void deleteCustomRole(customRole.id)}
-                              className="p-1.5 text-[#6e6e73] hover:text-rose-600 transition-colors"
+                              className="p-1.5 text-[#6e6e73] hover:text-rose-600 transition-colors dark:text-[#a1a1a6] dark:hover:text-rose-300"
                               aria-label={t(locale, 'remove')}
                             >
                               <Trash2 className="w-4 h-4" />
@@ -2073,14 +2073,14 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                         {customRole.permissions.map((perm) => (
                           <span
                             key={perm}
-                            className="text-[11px] font-mono text-[#1d1d1f] bg-white border border-[#d2d2d7]/70 px-2 py-0.5 rounded-md"
+                            className="text-[11px] font-mono text-[#1d1d1f] bg-white border border-[#d2d2d7]/70 px-2 py-0.5 rounded-md dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]/70"
                           >
                             {perm}
                           </span>
                         ))}
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6e6e73] pt-1 border-t border-[#d2d2d7]/40">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6e6e73] pt-1 border-t border-[#d2d2d7]/40 dark:text-[#a1a1a6] dark:border-[#38383a]/40">
                         <div className="flex items-center gap-2">
                           <span className="tabular-nums">
                             {formatNumber(assignedCount, locale)}{' '}
@@ -2090,10 +2090,10 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                           <span
                             className={
                               customRole.dataScope === 'own'
-                                ? 'text-amber-700 font-medium'
+                                ? 'text-amber-700 font-medium dark:text-amber-400'
                                 : customRole.dataScope === 'department'
-                                  ? 'text-[#0066cc] font-medium'
-                                  : 'text-[#6e6e73]'
+                                  ? 'text-[#0066cc] font-medium dark:text-[#2997ff]'
+                                  : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                             }
                           >
                             {customRole.dataScope === 'own'
@@ -2109,7 +2109,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                                   : 'All workspace'}
                           </span>
                         </div>
-                        <span className="text-[#0066cc] font-medium tabular-nums">
+                        <span className="text-[#0066cc] font-medium tabular-nums dark:text-[#2997ff]">
                           {formatNumber(customRole.permissions.length, locale)}{' '}
                           {t(locale, 'permissionKey')}
                         </span>
@@ -2122,13 +2122,13 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
           </div>
 
           {/* Core 5-Role System RBAC Matrix */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex flex-wrap items-center justify-between gap-2">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex flex-wrap items-center justify-between gap-2 dark:border-[#2c2c2e]">
               <div>
-                <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f]">
+                <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'rbacMatrixTitle')}
                 </h3>
-                <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                <p className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {t(locale, 'activeRolePrefix')}{' '}
                   {user ? tRoleName(locale, user.role) : '—'}
                 </p>
@@ -2138,7 +2138,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
             <div className="overflow-x-auto">
               <table className="w-full text-[13px]">
                 <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                     <th className="text-start font-medium px-6 py-3.5">
                       {t(locale, 'permissionKey')}
                     </th>
@@ -2146,7 +2146,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       <th
                         key={role}
                         className={`text-center font-medium px-3 py-3.5 whitespace-nowrap ${
-                          user?.role === role ? 'text-[#0066cc]' : ''
+                          user?.role === role ? 'text-[#0066cc] dark:text-[#2997ff]' : ''
                         }`}
                       >
                         {tRoleName(locale, role)}
@@ -2154,7 +2154,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f5f5f7]">
+                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                   {(
                     governance?.rbacMatrix ??
                     ALL_PERMISSIONS.map((perm) => ({
@@ -2167,18 +2167,18 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       ) as Record<WorkspaceRole, boolean>,
                     }))
                   ).map((row) => (
-                    <tr key={row.permission} className="hover:bg-[#f5f5f7]/60">
-                      <td className="px-6 py-3 font-mono text-[#1d1d1f]">
+                    <tr key={row.permission} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
+                      <td className="px-6 py-3 font-mono text-[#1d1d1f] dark:text-[#f5f5f7]">
                         {row.permission}
                       </td>
                       {ALL_ROLES.map((role) => (
                         <td key={role} className="px-3 py-3 text-center">
                           {row.roles[role] ? (
-                            <span className="text-[#0066cc] font-semibold">
+                            <span className="text-[#0066cc] font-semibold dark:text-[#2997ff]">
                               {t(locale, 'allowLabel')}
                             </span>
                           ) : (
-                            <span className="text-[#86868b]">—</span>
+                            <span className="text-[#86868b] dark:text-[#8e8e93]">—</span>
                           )}
                         </td>
                       ))}
@@ -2207,7 +2207,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
         return (
           <div className="space-y-6">
             {!canReadAudit ? (
-              <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 text-[13px] text-[#6e6e73]">
+              <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 text-[13px] text-[#6e6e73] dark:bg-[#1c1c1e] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                 {t(locale, 'noAuditPermission')}
               </div>
             ) : (
@@ -2222,44 +2222,44 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
               />
             )}
 
-            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-              <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between gap-3">
-                <h3 className="font-display text-[15px] font-semibold text-[#1d1d1f]">
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+              <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between gap-3 dark:border-[#2c2c2e]">
+                <h3 className="font-display text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'operationalEventStreamTitle')}
                 </h3>
-                <span className="text-[12px] text-[#6e6e73] tabular-nums">
+                <span className="text-[12px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                   {formatNumber(totalActivities, locale)}
                 </span>
               </div>
 
               {pagedActivities.length === 0 ? (
-                <div className="p-6 text-[13px] text-[#6e6e73]">
+                <div className="p-6 text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
                   {isFaLocale ? 'رویدادی ثبت نشده است.' : 'No operational events recorded yet.'}
                 </div>
               ) : (
-                <div className="divide-y divide-[#f5f5f7]">
+                <div className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                   {pagedActivities.map((act) => (
                     <div
                       key={act.id}
                       className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                     >
                       <div className="space-y-1">
-                        <div className="text-[12.5px] text-[#6e6e73] flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-[#0066cc] font-medium">
+                        <div className="text-[12.5px] text-[#6e6e73] flex flex-wrap items-center gap-2 dark:text-[#a1a1a6]">
+                          <span className="font-mono text-[#0066cc] font-medium dark:text-[#2997ff]">
                             {act.eventName}
                           </span>
                           <span aria-hidden="true">·</span>
                           <span>{pickText(act.actorName, locale)}</span>
                           <span aria-hidden="true">·</span>
-                          <span className="font-mono text-[#86868b]">
+                          <span className="font-mono text-[#86868b] dark:text-[#8e8e93]">
                             {act.actorType}
                           </span>
                         </div>
-                        <div className="text-[14px] text-[#1d1d1f]">
+                        <div className="text-[14px] text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {pickText(act.summary, locale)}
                         </div>
                       </div>
-                      <div className="text-[12px] text-[#6e6e73] tabular-nums whitespace-nowrap shrink-0">
+                      <div className="text-[12px] text-[#6e6e73] tabular-nums whitespace-nowrap shrink-0 dark:text-[#a1a1a6]">
                         {formatDate(act.createdAt, calendar, locale, true)}
                       </div>
                     </div>
@@ -2268,8 +2268,8 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
               )}
 
               {totalActivityPages > 1 && (
-                <div className="px-6 py-3 border-t border-[#f5f5f7] bg-[#fafafa] flex flex-wrap items-center justify-between gap-3">
-                  <span className="text-[12px] text-[#6e6e73] tabular-nums">
+                <div className="px-6 py-3 border-t border-[#f5f5f7] bg-[#fafafa] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
+                  <span className="text-[12px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                     {isFaLocale
                       ? `نمایش ${formatNumber(activityStart + 1, locale)} تا ${formatNumber(Math.min(activityStart + ACTIVITIES_PAGE_SIZE, totalActivities), locale)} از ${formatNumber(totalActivities, locale)}`
                       : `Showing ${activityStart + 1}–${Math.min(activityStart + ACTIVITIES_PAGE_SIZE, totalActivities)} of ${totalActivities}`}
@@ -2279,7 +2279,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       type="button"
                       disabled={safeActivityPage <= 1}
                       onClick={() => setActivityPage((p) => Math.max(1, p - 1))}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-40"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-40 dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
                     >
                       {isFaLocale ? (
                         <ChevronRight className="h-3.5 w-3.5" />
@@ -2288,7 +2288,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       )}
                       <span>{isFaLocale ? 'قبلی' : 'Prev'}</span>
                     </button>
-                    <span className="text-[12px] text-[#6e6e73] tabular-nums px-2">
+                    <span className="text-[12px] text-[#6e6e73] tabular-nums px-2 dark:text-[#a1a1a6]">
                       {formatNumber(safeActivityPage, locale)} / {formatNumber(totalActivityPages, locale)}
                     </span>
                     <button
@@ -2297,7 +2297,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       onClick={() =>
                         setActivityPage((p) => Math.min(totalActivityPages, p + 1))
                       }
-                      className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-40"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-40 dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
                     >
                       <span>{isFaLocale ? 'بعدی' : 'Next'}</span>
                       {isFaLocale ? (
@@ -2317,24 +2317,24 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
       {tab === 'security' && (
         <div className="space-y-6 max-w-3xl">
           {/* Change Password Card */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             <div>
-              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2">
-                <KeyRound className="h-4.5 w-4.5 text-[#0071e3]" />
+              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2 dark:text-[#f5f5f7]">
+                <KeyRound className="h-4.5 w-4.5 text-[#0071e3] dark:text-[#2997ff]" />
                 <span>{t(locale, 'changePasswordTitle')}</span>
               </h3>
-              <p className="text-[13px] text-[#6e6e73] mt-1">
+              <p className="text-[13px] text-[#6e6e73] mt-1 dark:text-[#a1a1a6]">
                 {t(locale, 'changePasswordDesc')}
               </p>
             </div>
 
             {pwError && (
-              <div className="p-3 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[12px]">
+              <div className="p-3 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[12px] dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
                 {translateError(locale, pwError)}
               </div>
             )}
             {pwSuccess && (
-              <div className="p-3 text-[13px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-[12px]">
+              <div className="p-3 text-[13px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-[12px] dark:text-emerald-400 dark:bg-emerald-500/15 dark:border-emerald-500/30">
                 {pwSuccess}
               </div>
             )}
@@ -2342,7 +2342,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
             <form onSubmit={handleChangePassword} className="space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <label className="block space-y-1">
-                  <span className="text-[12px] font-medium text-[#6e6e73]">
+                  <span className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'currentPasswordLabel')}
                   </span>
                   <input
@@ -2352,12 +2352,12 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
                     dir="ltr"
-                    className="w-full px-4 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                    className="w-full px-4 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </label>
 
                 <label className="block space-y-1">
-                  <span className="text-[12px] font-medium text-[#6e6e73]">
+                  <span className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'newPasswordLabel')}
                   </span>
                   <input
@@ -2368,12 +2368,12 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     dir="ltr"
-                    className="w-full px-4 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                    className="w-full px-4 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </label>
 
                 <label className="block space-y-1">
-                  <span className="text-[12px] font-medium text-[#6e6e73]">
+                  <span className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'confirmNewPasswordLabel')}
                   </span>
                   <input
@@ -2384,13 +2384,13 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     dir="ltr"
-                    className="w-full px-4 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                    className="w-full px-4 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </label>
               </div>
 
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                <label className="inline-flex items-center gap-2 text-[13px] text-[#1d1d1f] cursor-pointer select-none">
+                <label className="inline-flex items-center gap-2 text-[13px] text-[#1d1d1f] cursor-pointer select-none dark:text-[#f5f5f7]">
                   <input
                     type="checkbox"
                     checked={revokeOthersOnPwChange}
@@ -2414,14 +2414,14 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
           </div>
 
           {/* Active Sessions & Devices Card */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e]">
               <div>
-                <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2">
-                  <Laptop className="h-4.5 w-4.5 text-[#0071e3]" />
+                <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2 dark:text-[#f5f5f7]">
+                  <Laptop className="h-4.5 w-4.5 text-[#0071e3] dark:text-[#2997ff]" />
                   <span>{t(locale, 'activeSessionsTitle')}</span>
                 </h3>
-                <p className="text-[12.5px] text-[#6e6e73] mt-0.5 tabular-nums">
+                <p className="text-[12.5px] text-[#6e6e73] mt-0.5 tabular-nums dark:text-[#a1a1a6]">
                   {formatNumber(sessionsTotal || activeSessions.length, locale)}{' '}
                   {t(locale, 'activeSessionsCountLabel')} ({user?.email ?? ''})
                 </p>
@@ -2432,7 +2432,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                   type="button"
                   disabled={revokingOthers}
                   onClick={() => void handleRevokeOtherSessions()}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 text-[12.5px] font-medium text-rose-700 bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-rose-400 disabled:opacity-60 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 text-[12.5px] font-medium text-rose-700 bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-rose-400 disabled:opacity-60 whitespace-nowrap dark:text-rose-400 dark:bg-[#2c2c2e] dark:border-[#38383a]"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span>
@@ -2445,42 +2445,42 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
             </div>
 
             {sessionsError && (
-              <div className="mx-6 mt-4 p-3 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[12px]">
+              <div className="mx-6 mt-4 p-3 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[12px] dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
                 {translateError(locale, sessionsError)}
               </div>
             )}
 
             {sessionsLoading && activeSessions.length === 0 ? (
-              <div className="p-6 text-[13px] text-[#6e6e73]">
+              <div className="p-6 text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {t(locale, 'loadingSessions')}
               </div>
             ) : activeSessions.length === 0 ? (
-              <div className="p-6 text-[13px] text-[#6e6e73]">
+              <div className="p-6 text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {t(locale, 'noSessionsFound')}
               </div>
             ) : (
               <>
-                <div className="divide-y divide-[#f5f5f7]">
+                <div className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                   {activeSessions.map((s) => (
                     <div
                       key={s.id}
                       className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div className="space-y-1 min-w-0">
-                        <div className="text-[14px] font-medium text-[#1d1d1f] flex flex-wrap items-center gap-2">
+                        <div className="text-[14px] font-medium text-[#1d1d1f] flex flex-wrap items-center gap-2 dark:text-[#f5f5f7]">
                           <span>{s.deviceLabel}</span>
                           {s.isCurrent && (
                             <>
-                              <span aria-hidden="true" className="text-[#86868b]">
+                              <span aria-hidden="true" className="text-[#86868b] dark:text-[#8e8e93]">
                                 ·
                               </span>
-                              <span className="text-[12.5px] font-semibold text-[#0066cc]">
+                              <span className="text-[12.5px] font-semibold text-[#0066cc] dark:text-[#2997ff]">
                                 {t(locale, 'currentDeviceLabel')}
                               </span>
                             </>
                           )}
                         </div>
-                        <div className="text-[12px] text-[#6e6e73] flex flex-wrap items-center gap-2 tabular-nums">
+                        <div className="text-[12px] text-[#6e6e73] flex flex-wrap items-center gap-2 tabular-nums dark:text-[#a1a1a6]">
                           <span className="font-mono" dir="ltr">
                             IP: {s.ipAddress}
                           </span>
@@ -2501,7 +2501,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                         type="button"
                         disabled={sessionBusyId === s.id}
                         onClick={() => void handleRevokeSession(s.id)}
-                        className="px-3.5 py-1.5 text-[12px] font-medium text-rose-700 bg-[#f5f5f7] rounded-full hover:bg-rose-50 disabled:opacity-60 whitespace-nowrap self-start sm:self-auto"
+                        className="px-3.5 py-1.5 text-[12px] font-medium text-rose-700 bg-[#f5f5f7] rounded-full hover:bg-rose-50 disabled:opacity-60 whitespace-nowrap self-start sm:self-auto dark:text-rose-400 dark:bg-[#2c2c2e] dark:hover:bg-rose-500/15"
                       >
                         {sessionBusyId === s.id
                           ? t(locale, 'revokingEllipsis')
@@ -2514,7 +2514,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                 </div>
 
                 {sessionsTotalPages > 1 && (
-                  <div className="px-6 py-3.5 border-t border-[#f5f5f7] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-[#6e6e73]">
+                  <div className="px-6 py-3.5 border-t border-[#f5f5f7] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-[#6e6e73] dark:border-[#2c2c2e] dark:bg-[#161618] dark:text-[#a1a1a6]">
                     <span className="tabular-nums">
                       {t(locale, 'pageLabel')} {formatNumber(sessionsPage, locale)}{' '}
                       {t(locale, 'ofLabel')} {formatNumber(sessionsTotalPages, locale)} ·{' '}
@@ -2526,7 +2526,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                         type="button"
                         disabled={sessionsLoading || sessionsPage <= 1}
                         onClick={() => setSessionsPage((p) => Math.max(1, p - 1))}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#d2d2d7] bg-white text-[#1d1d1f] font-medium hover:bg-[#f5f5f7] disabled:opacity-45"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#d2d2d7] bg-white text-[#1d1d1f] font-medium hover:bg-[#f5f5f7] disabled:opacity-45 dark:border-[#38383a] dark:bg-[#1c1c1e] dark:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
                       >
                         <ChevronRight className="w-3.5 h-3.5 ltr:rotate-180" />
                         <span>{t(locale, 'prevPage')}</span>
@@ -2537,7 +2537,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                         onClick={() =>
                           setSessionsPage((p) => Math.min(sessionsTotalPages, p + 1))
                         }
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#d2d2d7] bg-white text-[#1d1d1f] font-medium hover:bg-[#f5f5f7] disabled:opacity-45"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#d2d2d7] bg-white text-[#1d1d1f] font-medium hover:bg-[#f5f5f7] disabled:opacity-45 dark:border-[#38383a] dark:bg-[#1c1c1e] dark:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
                       >
                         <span>{t(locale, 'nextPage')}</span>
                         <ChevronLeft className="w-3.5 h-3.5 ltr:rotate-180" />
@@ -2550,18 +2550,18 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
           </div>
 
           {/* GDPR Data Privacy, Legal Documents & Self-Service Account Erasure */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
               <div>
-                <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2">
-                  <ShieldCheck className="h-4.5 w-4.5 text-[#0071e3]" />
+                <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2 dark:text-[#f5f5f7]">
+                  <ShieldCheck className="h-4.5 w-4.5 text-[#0071e3] dark:text-[#2997ff]" />
                   <span>
                     {locale === 'fa'
                       ? 'حریم خصوصی GDPR و کنترل داده‌های شخصی'
                       : 'GDPR Data Privacy & Account Erasure'}
                   </span>
                 </h3>
-                <p className="text-[13px] text-[#6e6e73] mt-1">
+                <p className="text-[13px] text-[#6e6e73] mt-1 dark:text-[#a1a1a6]">
                   {locale === 'fa'
                     ? 'مطابق مقررات حفاظت از داده (GDPR)، می‌توانید یک نسخه کامل از داده‌های شخصی خود دریافت کنید یا حساب کاربری خود را برای همیشه حذف نمایید.'
                     : 'Download a portable JSON archive of your personal data or permanently erase your account under GDPR.'}
@@ -2571,7 +2571,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                 type="button"
                 disabled={gdprExporting}
                 onClick={() => void handleGdprExport()}
-                className="inline-flex items-center gap-2 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-60 whitespace-nowrap self-start"
+                className="inline-flex items-center gap-2 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-60 whitespace-nowrap self-start dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:hover:border-[#636366]"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>
@@ -2580,19 +2580,19 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       ? 'در حال آماده‌سازی...'
                       : 'Preparing...'
                     : locale === 'fa'
-                      ? 'دانلود آرشیو داده‌ها (JSON)'
-                      : 'Download GDPR Data Archive'}
+                      ? 'دانلود آرشیو'
+                      : 'Download Archive'}
                 </span>
               </button>
             </div>
 
             {gdprNotice && (
-              <div className="p-3 text-[13px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-[12px]">
+              <div className="p-3 text-[13px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-[12px] dark:text-emerald-400 dark:bg-emerald-500/15 dark:border-emerald-500/30">
                 {gdprNotice}
               </div>
             )}
             {gdprError && (
-              <div className="p-3 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[12px]">
+              <div className="p-3 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[12px] dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
                 {translateError(locale, gdprError)}
               </div>
             )}
@@ -2600,40 +2600,40 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
             <div className="flex flex-wrap items-center gap-2 pt-1 text-[12px]">
               <a
                 href="/terms"
-                className="px-3.5 py-1.5 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors"
+                className="px-3.5 py-1.5 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:text-[#d1d1d6]"
               >
                 {locale === 'fa' ? 'شرایط استفاده' : 'Terms'}
               </a>
               <a
                 href="/privacy"
-                className="px-3.5 py-1.5 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors"
+                className="px-3.5 py-1.5 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:text-[#d1d1d6]"
               >
                 {locale === 'fa' ? 'حریم خصوصی' : 'Privacy'}
               </a>
               <a
                 href="/dpa"
-                className="px-3.5 py-1.5 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors"
+                className="px-3.5 py-1.5 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:text-[#d1d1d6]"
               >
                 {locale === 'fa' ? 'قرارداد GDPR (DPA)' : 'GDPR DPA'}
               </a>
               <a
                 href="/cookies"
-                className="px-3.5 py-1.5 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors"
+                className="px-3.5 py-1.5 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:text-[#d1d1d6]"
               >
                 {locale === 'fa' ? 'سیاست کوکی‌ها' : 'Cookie Policy'}
               </a>
             </div>
 
-            <div className="pt-4 border-t border-[#f5f5f7]">
+            <div className="pt-4 border-t border-[#f5f5f7] dark:border-[#2c2c2e]">
               {!deleteAccountOpen ? (
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <div className="text-[13.5px] font-semibold text-[#1d1d1f]">
+                    <div className="text-[13.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {locale === 'fa'
                         ? 'حذف دائمی حساب کاربری'
                         : 'Permanently Delete Account'}
                     </div>
-                    <div className="text-[12px] text-[#6e6e73] mt-0.5">
+                    <div className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                       {locale === 'fa'
                         ? 'تمامی نشست‌ها، دسترسی‌ها و اطلاعات حساب شما به صورت غیرقابل بازگشت پاک می‌شود.'
                         : 'Permanently erases your credentials, active sessions, and personal account record.'}
@@ -2645,21 +2645,21 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       setDeleteError(null);
                       setDeleteAccountOpen(true);
                     }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-rose-700 bg-rose-50/70 border border-rose-200 rounded-full hover:bg-rose-100 whitespace-nowrap self-start sm:self-auto"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-rose-700 bg-rose-50/70 border border-rose-200 rounded-full hover:bg-rose-100 whitespace-nowrap self-start sm:self-auto dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30 dark:hover:bg-rose-500/25"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     <span>
-                      {locale === 'fa' ? 'حذف حساب کاربری' : 'Delete My Account'}
+                      {locale === 'fa' ? 'حذف حساب' : 'Delete Account'}
                     </span>
                   </button>
                 </div>
               ) : (
                 <form
                   onSubmit={(e) => void handleGdprDeleteAccount(e)}
-                  className="p-4 bg-rose-50/70 border border-rose-200 rounded-[16px] space-y-3"
+                  className="p-4 bg-rose-50/70 border border-rose-200 rounded-[16px] space-y-3 dark:bg-rose-500/15 dark:border-rose-500/30"
                 >
-                  <div className="flex items-start gap-2.5 text-rose-900">
-                    <ShieldAlert className="h-4.5 w-4.5 text-rose-700 shrink-0 mt-0.5" />
+                  <div className="flex items-start gap-2.5 text-rose-900 dark:text-rose-300">
+                    <ShieldAlert className="h-4.5 w-4.5 text-rose-700 shrink-0 mt-0.5 dark:text-rose-400" />
                     <div className="text-[12.5px] leading-relaxed">
                       {locale === 'fa'
                         ? 'این عملیات غیرقابل بازگشت است. اگر مالک سازمانی هستید که اعضای فعال دیگری دارد، ابتدا مالکیت سازمان را به عضو دیگری منتقل یا اعضا را حذف کنید.'
@@ -2668,14 +2668,14 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                   </div>
 
                   {deleteError && (
-                    <div className="p-2.5 text-[12.5px] text-rose-800 bg-white/80 border border-rose-300 rounded-[10px]">
+                    <div className="p-2.5 text-[12.5px] text-rose-800 bg-white/80 border border-rose-300 rounded-[10px] dark:text-rose-300 dark:bg-[#1c1c1e]/80 dark:border-rose-500/30">
                       {translateError(locale, deleteError)}
                     </div>
                   )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <label className="block space-y-1">
-                      <span className="text-[12px] font-medium text-rose-950">
+                      <span className="text-[12px] font-medium text-rose-950 dark:text-rose-300">
                         {t(locale, 'currentPasswordLabel')}
                       </span>
                       <input
@@ -2685,11 +2685,11 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                         dir="ltr"
                         value={deletePassword}
                         onChange={(e) => setDeletePassword(e.target.value)}
-                        className="w-full px-3.5 py-2 text-[13px] text-[#1d1d1f] bg-white border border-rose-300 rounded-full focus:outline-none focus:border-rose-600"
+                        className="w-full px-3.5 py-2 text-[13px] text-[#1d1d1f] bg-white border border-rose-300 rounded-full focus:outline-none focus:border-rose-600 dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-rose-500/30"
                       />
                     </label>
                     <label className="block space-y-1">
-                      <span className="text-[12px] font-medium text-rose-950">
+                      <span className="text-[12px] font-medium text-rose-950 dark:text-rose-300">
                         {locale === 'fa'
                           ? 'عبارت DELETE را تایپ کنید'
                           : 'Type DELETE to confirm'}
@@ -2701,7 +2701,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                         placeholder="DELETE"
                         value={deleteConfirmation}
                         onChange={(e) => setDeleteConfirmation(e.target.value)}
-                        className="w-full px-3.5 py-2 text-[13px] font-mono text-[#1d1d1f] bg-white border border-rose-300 rounded-full focus:outline-none focus:border-rose-600"
+                        className="w-full px-3.5 py-2 text-[13px] font-mono text-[#1d1d1f] bg-white border border-rose-300 rounded-full focus:outline-none focus:border-rose-600 dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-rose-500/30"
                       />
                     </label>
                   </div>
@@ -2716,7 +2716,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                         setDeleteConfirmation('');
                         setDeleteError(null);
                       }}
-                      className="px-4 py-1.5 text-[12.5px] font-medium text-[#424245] bg-white border border-[#d2d2d7] rounded-full"
+                      className="px-4 py-1.5 text-[12.5px] font-medium text-[#424245] bg-white border border-[#d2d2d7] rounded-full dark:text-[#d1d1d6] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                     >
                       {t(locale, 'cancel')}
                     </button>
@@ -2730,8 +2730,8 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                           ? 'در حال حذف...'
                           : 'Deleting...'
                         : locale === 'fa'
-                          ? 'تایید و حذف دائمی حساب'
-                          : 'Confirm Permanent Deletion'}
+                          ? 'حذف دائمی'
+                          : 'Delete Forever'}
                     </button>
                   </div>
                 </form>
@@ -2744,21 +2744,21 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
       {tab === 'apiKeys' && canManageSettings && (
         <div className="space-y-6 max-w-4xl">
           {/* MCP Endpoint Banner */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
               <div>
-                <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2">
-                  <Terminal className="h-4.5 w-4.5 text-[#0071e3]" />
+                <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2 dark:text-[#f5f5f7]">
+                  <Terminal className="h-4.5 w-4.5 text-[#0071e3] dark:text-[#2997ff]" />
                   <span>{t(locale, 'mcpEndpointTitle')}</span>
                 </h3>
-                <p className="text-[13px] text-[#6e6e73] mt-1">
+                <p className="text-[13px] text-[#6e6e73] mt-1 dark:text-[#a1a1a6]">
                   {t(locale, 'mcpEndpointDesc')}
                 </p>
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <div className="text-[12px] font-medium text-[#6e6e73]">
+              <div className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                 {t(locale, 'mcpEndpointUrlLabel')}
               </div>
               <div className="flex flex-col sm:flex-row gap-2">
@@ -2766,7 +2766,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                   readOnly
                   dir="ltr"
                   value={`${typeof window !== 'undefined' ? window.location.origin : ''}/api/mcp`}
-                  className="flex-1 px-4 py-2 text-[12.5px] font-mono bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none"
+                  className="flex-1 px-4 py-2 text-[12.5px] font-mono bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none dark:bg-[#2c2c2e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                 />
                 <button
                   type="button"
@@ -2776,10 +2776,10 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       'mcpEndpoint',
                     )
                   }
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] whitespace-nowrap dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:hover:border-[#636366]"
                 >
                   {copiedField === 'mcpEndpoint' ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-700" />
+                    <Check className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                   ) : (
                     <Copy className="h-3.5 w-3.5" />
                   )}
@@ -2792,22 +2792,22 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
               </div>
             </div>
 
-            <div className="pt-2 border-t border-[#f5f5f7] grid grid-cols-1 sm:grid-cols-2 gap-4 text-[12.5px]">
+            <div className="pt-2 border-t border-[#f5f5f7] grid grid-cols-1 sm:grid-cols-2 gap-4 text-[12.5px] dark:border-[#2c2c2e]">
               <div>
-                <div className="font-medium text-[#1d1d1f] mb-1.5">
+                <div className="font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                   {t(locale, 'mcpToolsLabel')}
                 </div>
-                <div className="font-mono text-[12px] text-[#424245] space-y-1" dir="ltr">
+                <div className="font-mono text-[12px] text-[#424245] space-y-1 dark:text-[#d1d1d6]" dir="ltr">
                   <div>crm_list_deals · crm_create_party</div>
                   <div>sales_create_order · projects_list_tasks</div>
                   <div>finance_summary · workspace_search</div>
                 </div>
               </div>
               <div>
-                <div className="font-medium text-[#1d1d1f] mb-1.5">
+                <div className="font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                   {t(locale, 'mcpResourcesLabel')}
                 </div>
-                <div className="font-mono text-[12px] text-[#424245] space-y-1" dir="ltr">
+                <div className="font-mono text-[12px] text-[#424245] space-y-1 dark:text-[#d1d1d6]" dir="ltr">
                   <div>brandyar://workspace/overview</div>
                   <div>brandyar://crm/pipeline</div>
                   <div>brandyar://finance/ledger</div>
@@ -2817,27 +2817,27 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
           </div>
 
           {apiKeysError && (
-            <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px]">
+            <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px] dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
               {translateError(locale, apiKeysError)}
             </div>
           )}
 
           {/* One-Time Revealed Secret + Copyable MCP Client Config */}
           {revealedKey && (
-            <div className="bg-white border border-emerald-300 rounded-[18px] p-6 space-y-4">
+            <div className="bg-white border border-emerald-300 rounded-[18px] p-6 space-y-4 dark:bg-[#1c1c1e] dark:border-emerald-500/30">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h4 className="font-display text-[15.5px] font-semibold text-emerald-900">
+                  <h4 className="font-display text-[15.5px] font-semibold text-emerald-900 dark:text-emerald-300">
                     {t(locale, 'mcpSecretRevealTitle')} ({revealedKey.name})
                   </h4>
-                  <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                  <p className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                     {t(locale, 'mcpSecretRevealDesc')}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setRevealedKey(null)}
-                  className="text-[12px] text-[#6e6e73] hover:text-[#1d1d1f]"
+                  className="text-[12px] text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                 >
                   {t(locale, 'close')}
                 </button>
@@ -2848,12 +2848,12 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                   readOnly
                   dir="ltr"
                   value={revealedKey.rawSecret}
-                  className="flex-1 px-4 py-2 text-[12.5px] font-mono bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none"
+                  className="flex-1 px-4 py-2 text-[12.5px] font-mono bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none dark:bg-[#2c2c2e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                 />
                 <button
                   type="button"
                   onClick={() => void handleCopy(revealedKey.rawSecret, 'apiSecret')}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] rounded-full hover:bg-black whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] rounded-full hover:bg-black whitespace-nowrap dark:text-[#1d1d1f] dark:bg-[#f5f5f7] dark:hover:bg-white"
                 >
                   {copiedField === 'apiSecret' ? (
                     <Check className="h-3.5 w-3.5" />
@@ -2868,9 +2868,9 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                 </button>
               </div>
 
-              <div className="space-y-2 pt-2 border-t border-[#f5f5f7]">
+              <div className="space-y-2 pt-2 border-t border-[#f5f5f7] dark:border-[#2c2c2e]">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[12px] font-medium text-[#6e6e73]">
+                  <span className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'mcpSnippetLabel')}
                   </span>
                   <button
@@ -2893,10 +2893,10 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       );
                       void handleCopy(snippet, 'mcpSnippet');
                     }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b]"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:hover:border-[#636366]"
                   >
                     {copiedField === 'mcpSnippet' ? (
-                      <Check className="h-3.5 w-3.5 text-emerald-700" />
+                      <Check className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                     ) : (
                       <Copy className="h-3.5 w-3.5" />
                     )}
@@ -2909,7 +2909,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                 </div>
                 <pre
                   dir="ltr"
-                  className="p-4 text-[11.5px] font-mono bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-[14px] text-[#1d1d1f] overflow-x-auto"
+                  className="p-4 text-[11.5px] font-mono bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-[14px] text-[#1d1d1f] overflow-x-auto dark:bg-[#2c2c2e] dark:border-[#38383a]/70 dark:text-[#f5f5f7]"
                 >
                   {JSON.stringify(
                     {
@@ -2934,21 +2934,21 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
           {/* Create Scoped API Key Form */}
           <form
             onSubmit={handleIssueApiKey}
-            className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5"
+            className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60"
           >
             <div>
-              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2">
-                <KeyRound className="h-4.5 w-4.5 text-[#0071e3]" />
+              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2 dark:text-[#f5f5f7]">
+                <KeyRound className="h-4.5 w-4.5 text-[#0071e3] dark:text-[#2997ff]" />
                 <span>{t(locale, 'mcpCreateKeyTitle')}</span>
               </h3>
-              <p className="text-[13px] text-[#6e6e73] mt-1">
+              <p className="text-[13px] text-[#6e6e73] mt-1 dark:text-[#a1a1a6]">
                 {t(locale, 'mcpCreateKeyDesc')}
               </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
               <label className="sm:col-span-6 block space-y-1">
-                <span className="text-[12px] font-medium text-[#6e6e73]">
+                <span className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                   {t(locale, 'mcpKeyNameLabel')}
                 </span>
                 <input
@@ -2958,18 +2958,18 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                   value={keyName}
                   onChange={(e) => setKeyName(e.target.value)}
                   placeholder={t(locale, 'mcpKeyNamePh')}
-                  className="w-full px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  className="w-full px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 />
               </label>
 
               <label className="sm:col-span-3 block space-y-1">
-                <span className="text-[12px] font-medium text-[#6e6e73]">
+                <span className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                   {t(locale, 'mcpKeyExpiryLabel')}
                 </span>
                 <select
                   value={keyExpiryDays}
                   onChange={(e) => setKeyExpiryDays(e.target.value)}
-                  className="w-full px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 >
                   <option value="30">{t(locale, 'mcpExpiry30d')}</option>
                   <option value="90">{t(locale, 'mcpExpiry90d')}</option>
@@ -2979,7 +2979,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
               </label>
 
               <label className="sm:col-span-3 block space-y-1">
-                <span className="text-[12px] font-medium text-[#6e6e73]">
+                <span className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                   {t(locale, 'mcpKeyRateLimitLabel')}
                 </span>
                 <input
@@ -2989,13 +2989,13 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                   value={keyRateLimit}
                   onChange={(e) => setKeyRateLimit(e.target.value)}
                   dir="ltr"
-                  className="w-full px-4 py-2.5 text-[13.5px] tabular-nums text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-4 py-2.5 text-[13.5px] tabular-nums text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 />
               </label>
             </div>
 
             <div className="space-y-2">
-              <div className="text-[12px] font-medium text-[#6e6e73]">
+              <div className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                 {t(locale, 'mcpScopesLabel')}
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -3006,8 +3006,8 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       key={scope}
                       className={`flex items-center gap-2 px-3.5 py-2 rounded-full border cursor-pointer transition-colors text-[12.5px] ${
                         checked
-                          ? 'border-[#0071e3] bg-[#0071e3]/5 text-[#1d1d1f]'
-                          : 'border-[#d2d2d7]/70 text-[#6e6e73] hover:border-[#86868b]'
+                          ? 'border-[#0071e3] bg-[#0071e3]/5 text-[#1d1d1f] dark:text-[#f5f5f7]'
+                          : 'border-[#d2d2d7]/70 text-[#6e6e73] hover:border-[#86868b] dark:border-[#38383a]/70 dark:text-[#a1a1a6] dark:hover:border-[#636366]'
                       }`}
                     >
                       <input
@@ -3031,7 +3031,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
               </div>
             </div>
 
-            <div className="pt-2 border-t border-[#f5f5f7] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="pt-2 border-t border-[#f5f5f7] flex flex-col sm:flex-row sm:items-center justify-between gap-4 dark:border-[#2c2c2e]">
               <label className="flex items-start gap-2.5 cursor-pointer select-none max-w-xl">
                 <input
                   type="checkbox"
@@ -3040,10 +3040,10 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                   className="mt-0.5 h-4 w-4 accent-[#0071e3] rounded"
                 />
                 <span className="space-y-0.5">
-                  <span className="block text-[13px] font-medium text-[#1d1d1f]">
+                  <span className="block text-[13px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {t(locale, 'mcpSensitiveGuardrailLabel')}
                   </span>
-                  <span className="block text-[12px] text-[#6e6e73]">
+                  <span className="block text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'mcpSensitiveGuardrailHint')}
                   </span>
                 </span>
@@ -3062,26 +3062,26 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
           </form>
 
           {/* Issued API Keys List */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
-              <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f]">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between dark:border-[#2c2c2e]">
+              <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'mcpIssuedKeysTitle')}
               </h3>
-              <span className="text-[12px] text-[#6e6e73] tabular-nums">
+              <span className="text-[12px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                 {apiKeys.length}
               </span>
             </div>
 
             {apiKeysLoading && apiKeys.length === 0 ? (
-              <div className="p-6 text-[13px] text-[#6e6e73]">
+              <div className="p-6 text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {t(locale, 'loadingMembers')}
               </div>
             ) : apiKeys.length === 0 ? (
-              <div className="p-6 text-[13px] text-[#6e6e73]">
+              <div className="p-6 text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {t(locale, 'mcpNoKeysYet')}
               </div>
             ) : (
-              <div className="divide-y divide-[#f5f5f7]">
+              <div className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                 {apiKeys.map((k) => {
                   const isPendingRevoke = pendingRevokeKeyId === k.id;
                   return (
@@ -3089,23 +3089,23 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="space-y-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2 text-[14px]">
-                            <span className="font-semibold text-[#1d1d1f]">
+                            <span className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                               {k.name}
                             </span>
-                            <span aria-hidden="true" className="text-[#86868b]">
+                            <span aria-hidden="true" className="text-[#86868b] dark:text-[#8e8e93]">
                               ·
                             </span>
-                            <span className="font-mono text-[12px] text-[#424245]" dir="ltr">
+                            <span className="font-mono text-[12px] text-[#424245] dark:text-[#d1d1d6]" dir="ltr">
                               {k.keyPrefix}
                             </span>
-                            <span aria-hidden="true" className="text-[#86868b]">
+                            <span aria-hidden="true" className="text-[#86868b] dark:text-[#8e8e93]">
                               ·
                             </span>
                             <span
                               className={
                                 k.status === 'active'
-                                  ? 'text-[12.5px] font-medium text-emerald-700'
-                                  : 'text-[12.5px] font-medium text-rose-700'
+                                  ? 'text-[12.5px] font-medium text-emerald-700 dark:text-emerald-400'
+                                  : 'text-[12.5px] font-medium text-rose-700 dark:text-rose-400'
                               }
                             >
                               {k.status === 'active'
@@ -3114,7 +3114,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                             </span>
                           </div>
 
-                          <div className="text-[12px] text-[#6e6e73] flex flex-wrap items-center gap-2 tabular-nums">
+                          <div className="text-[12px] text-[#6e6e73] flex flex-wrap items-center gap-2 tabular-nums dark:text-[#a1a1a6]">
                             <span>
                               {k.scopes.length} {t(locale, 'mcpKeyScopesCountLabel')}
                             </span>
@@ -3149,7 +3149,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                             )}
                           </div>
 
-                          <div className="text-[11.5px] font-mono text-[#86868b]" dir="ltr">
+                          <div className="text-[11.5px] font-mono text-[#86868b] dark:text-[#8e8e93]" dir="ltr">
                             {k.scopes.join(', ')}
                           </div>
                         </div>
@@ -3158,7 +3158,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                           <button
                             type="button"
                             onClick={() => setPendingRevokeKeyId(k.id)}
-                            className="px-3.5 py-1.5 text-[12px] font-medium text-rose-700 bg-[#f5f5f7] rounded-full hover:bg-rose-50 whitespace-nowrap self-start sm:self-auto"
+                            className="px-3.5 py-1.5 text-[12px] font-medium text-rose-700 bg-[#f5f5f7] rounded-full hover:bg-rose-50 whitespace-nowrap self-start sm:self-auto dark:text-rose-400 dark:bg-[#2c2c2e] dark:hover:bg-rose-500/15"
                           >
                             {t(locale, 'mcpRevokeKeyBtn')}
                           </button>
@@ -3166,8 +3166,8 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       </div>
 
                       {isPendingRevoke && (
-                        <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-[14px] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          <span className="text-[12.5px] text-rose-800">
+                        <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-[14px] flex flex-col sm:flex-row sm:items-center justify-between gap-3 dark:bg-rose-500/15 dark:border-rose-500/30">
+                          <span className="text-[12.5px] text-rose-800 dark:text-rose-300">
                             {t(locale, 'mcpConfirmRevokeMsg')}
                           </span>
                           <div className="flex items-center gap-2 shrink-0">
@@ -3175,7 +3175,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                               type="button"
                               disabled={revokingKeyId === k.id}
                               onClick={() => setPendingRevokeKeyId(null)}
-                              className="px-3 py-1 text-[12px] font-medium text-[#424245] bg-white border border-[#d2d2d7] rounded-full"
+                              className="px-3 py-1 text-[12px] font-medium text-[#424245] bg-white border border-[#d2d2d7] rounded-full dark:text-[#d1d1d6] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                             >
                               {t(locale, 'cancel')}
                             </button>
@@ -3204,28 +3204,28 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
       {tab === 'customization' && canManageSettings && (
         <div className="space-y-6 max-w-4xl">
           <div>
-            <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f]">
+            <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {t(locale, 'custTitle')}
             </h2>
-            <p className="text-[13.5px] text-[#6e6e73] mt-1">
+            <p className="text-[13.5px] text-[#6e6e73] mt-1 dark:text-[#a1a1a6]">
               {t(locale, 'custSubtitle')}
             </p>
           </div>
 
           {custSaved && (
-            <div className="p-3.5 text-[13px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-[14px] flex items-center gap-2">
+            <div className="p-3.5 text-[13px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-[14px] flex items-center gap-2 dark:text-emerald-300 dark:bg-emerald-500/15 dark:border-emerald-500/30">
               <Check className="h-4 w-4 shrink-0" />
               <span>{t(locale, 'custSavedNotice')}</span>
             </div>
           )}
 
           {/* 1. Business Mode Presets */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             <div>
-              <div className="text-[15px] font-semibold text-[#1d1d1f]">
+              <div className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'custBusinessModeHeading')}
               </div>
-              <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+              <div className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                 {t(locale, 'custBusinessModeDesc')}
               </div>
             </div>
@@ -3247,18 +3247,18 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                     className={`p-4 rounded-[16px] border text-start transition-all ${
                       active
                         ? 'border-[#0071e3] bg-[#0071e3]/5'
-                        : 'border-[#d2d2d7]/70 hover:border-[#86868b] bg-white'
+                        : 'border-[#d2d2d7]/70 hover:border-[#86868b] bg-white dark:border-[#38383a]/70 dark:hover:border-[#636366] dark:bg-[#1c1c1e]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[14px] font-semibold text-[#1d1d1f]">
+                      <span className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                         {t(locale, `bizMode_${mode}` as const)}
                       </span>
                       {active && (
-                        <Check className="h-4 w-4 text-[#0071e3] shrink-0" />
+                        <Check className="h-4 w-4 text-[#0071e3] shrink-0 dark:text-[#2997ff]" />
                       )}
                     </div>
-                    <p className="text-[12px] text-[#6e6e73] mt-1.5 leading-relaxed">
+                    <p className="text-[12px] text-[#6e6e73] mt-1.5 leading-relaxed dark:text-[#a1a1a6]">
                       {t(locale, `bizModeDesc_${mode}` as const)}
                     </p>
                   </button>
@@ -3268,13 +3268,13 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
           </div>
 
           {/* 2. TopBar Primary Action & CRM Deal Conversion Targets */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7]">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]/60 dark:divide-[#2c2c2e]">
             <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="max-w-md">
-                <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                <div className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'custPrimaryActionHeading')}
                 </div>
-                <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                <div className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {t(locale, 'custPrimaryActionDesc')}
                 </div>
               </div>
@@ -3283,7 +3283,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                 onChange={(e) =>
                   setCustPrimaryAction(e.target.value as PrimaryActionMode)
                 }
-                className="px-4 py-2 text-[13px] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                className="px-4 py-2 text-[13px] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
               >
                 {PRIMARY_ACTION_MODES.map((m) => (
                   <option key={m} value={m}>
@@ -3295,10 +3295,10 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
 
             <div className="p-6 space-y-3">
               <div>
-                <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                <div className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'custDealTargetsHeading')}
                 </div>
-                <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                <div className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {t(locale, 'custDealTargetsDesc')}
                 </div>
               </div>
@@ -3310,8 +3310,8 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       key={target}
                       className={`flex items-center gap-3 px-4 py-2.5 rounded-full border cursor-pointer transition-colors ${
                         checked
-                          ? 'border-[#0071e3] bg-[#0071e3]/5 text-[#1d1d1f]'
-                          : 'border-[#d2d2d7]/70 text-[#6e6e73] hover:border-[#86868b]'
+                          ? 'border-[#0071e3] bg-[#0071e3]/5 text-[#1d1d1f] dark:text-[#f5f5f7]'
+                          : 'border-[#d2d2d7]/70 text-[#6e6e73] hover:border-[#86868b] dark:border-[#38383a]/70 dark:text-[#a1a1a6] dark:hover:border-[#636366]'
                       }`}
                     >
                       <input
@@ -3337,17 +3337,17 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
           </div>
 
           {/* 3. Sidebar Navigation Visibility & Order */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             <div>
-              <div className="text-[15px] font-semibold text-[#1d1d1f]">
+              <div className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'custSidebarHeading')}
               </div>
-              <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+              <div className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                 {t(locale, 'custSidebarDesc')}
               </div>
             </div>
 
-            <div className="divide-y divide-[#f5f5f7] border border-[#d2d2d7]/60 rounded-[16px] overflow-hidden">
+            <div className="divide-y divide-[#f5f5f7] border border-[#d2d2d7]/60 rounded-[16px] overflow-hidden dark:divide-[#2c2c2e] dark:border-[#38383a]/60">
               {custSidebarOrder.map((sec, idx) => {
                 const isHidden = custHiddenSections.includes(sec);
                 const label =
@@ -3361,11 +3361,11 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                 return (
                   <div
                     key={sec}
-                    className="px-4 py-2.5 flex items-center justify-between gap-3 bg-white"
+                    className="px-4 py-2.5 flex items-center justify-between gap-3 bg-white dark:bg-[#1c1c1e]"
                   >
                     <span
                       className={`text-[13.5px] font-medium ${
-                        isHidden ? 'text-[#86868b] line-through' : 'text-[#1d1d1f]'
+                        isHidden ? 'text-[#86868b] line-through dark:text-[#8e8e93]' : 'text-[#1d1d1f] dark:text-[#f5f5f7]'
                       }`}
                     >
                       {label}
@@ -3383,7 +3383,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                             return next;
                           })
                         }
-                        className="h-7 w-7 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#424245] hover:bg-[#e8e8ed] disabled:opacity-35"
+                        className="h-7 w-7 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#424245] hover:bg-[#e8e8ed] disabled:opacity-35 dark:bg-[#2c2c2e] dark:text-[#d1d1d6] dark:hover:bg-[#3a3a3c]"
                       >
                         <ArrowUp className="h-3.5 w-3.5" />
                       </button>
@@ -3399,7 +3399,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                             return next;
                           })
                         }
-                        className="h-7 w-7 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#424245] hover:bg-[#e8e8ed] disabled:opacity-35"
+                        className="h-7 w-7 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#424245] hover:bg-[#e8e8ed] disabled:opacity-35 dark:bg-[#2c2c2e] dark:text-[#d1d1d6] dark:hover:bg-[#3a3a3c]"
                       >
                         <ArrowDown className="h-3.5 w-3.5" />
                       </button>
@@ -3414,8 +3414,8 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                         }
                         className={`inline-flex items-center gap-1.5 px-3 py-1 text-[12px] font-medium rounded-full transition-colors ${
                           isHidden
-                            ? 'bg-[#f5f5f7] text-[#6e6e73]'
-                            : 'bg-[#0071e3]/10 text-[#0066cc]'
+                            ? 'bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]'
+                            : 'bg-[#0071e3]/10 text-[#0066cc] dark:text-[#2997ff]'
                         }`}
                       >
                         {isHidden ? (
@@ -3437,20 +3437,20 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
           </div>
 
           {/* 4. Workspace Terminology & Label Overrides */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                <div className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'custLabelsHeading')}
                 </div>
-                <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                <div className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {t(locale, 'custLabelsDesc')}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setCustLabels({})}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full self-start sm:self-auto whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full self-start sm:self-auto whitespace-nowrap dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>{t(locale, 'custLabelsResetBtn')}</span>
@@ -3462,7 +3462,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                 const defaultText = tDefault(locale, key);
                 return (
                   <div key={key} className="space-y-1">
-                    <label className="block text-[11.5px] text-[#6e6e73] px-1">
+                    <label className="block text-[11.5px] text-[#6e6e73] px-1 dark:text-[#a1a1a6]">
                       {t(locale, 'custDefaultLabelHint')} {defaultText}
                     </label>
                     <input
@@ -3480,7 +3480,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                         });
                       }}
                       placeholder={defaultText}
-                      className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] placeholder:text-[#86868b] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                      className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] placeholder:text-[#86868b] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93] dark:focus:bg-[#1c1c1e]"
                     />
                   </div>
                 );
@@ -3522,10 +3522,10 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
           <form
             onSubmit={handleSaveCustomRole}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-2xl bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 max-h-[90vh] overflow-y-auto dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
+              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {editingRoleId
                   ? t(locale, 'hrEditCustomRoleTitle')
                   : t(locale, 'hrNewCustomRoleBtn')}
@@ -3533,14 +3533,14 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
               <button
                 type="button"
                 onClick={() => setRoleModalOpen(false)}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f] dark:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div>
-              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                 {t(locale, 'hrCustomRoleNameLabel')}
               </label>
               <input
@@ -3548,41 +3548,41 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                 value={customRoleName}
                 onChange={(e) => setCustomRoleName(e.target.value)}
                 placeholder={t(locale, 'hrCustomRoleNamePh')}
-                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
               />
             </div>
 
             <div>
-              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                 {t(locale, 'hrCustomRoleDescLabel')}
               </label>
               <input
                 value={customRoleDesc}
                 onChange={(e) => setCustomRoleDesc(e.target.value)}
                 placeholder={t(locale, 'hrCustomRoleDescPh')}
-                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
               />
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3.5 bg-[#f5f5f7]/60 border border-[#d2d2d7]/60 rounded-[16px]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3.5 bg-[#f5f5f7]/60 border border-[#d2d2d7]/60 rounded-[16px] dark:bg-[#2c2c2e]/60 dark:border-[#38383a]/60">
               <div>
-                <div className="text-[12.5px] font-medium text-[#1d1d1f]">
+                <div className="text-[12.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {locale === 'fa' ? 'محدوده مشاهده داده' : 'Data Visibility Scope'}
                 </div>
-                <div className="text-[11.5px] text-[#6e6e73] mt-0.5">
+                <div className="text-[11.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {locale === 'fa'
                     ? 'مشخص کنید اعضای این نقش همه مشتریان و سفارش‌ها را ببینند یا فقط رکوردهای خودشان را.'
                     : 'Choose whether members with this role see all workspace records or only their own.'}
                 </div>
               </div>
-              <div className="inline-flex items-center gap-1 p-1 bg-[#e8e8ed]/80 rounded-full shrink-0 self-start sm:self-center">
+              <div className="inline-flex items-center gap-1 p-1 bg-[#e8e8ed]/80 rounded-full shrink-0 self-start sm:self-center dark:bg-[#3a3a3c]/80">
                 <button
                   type="button"
                   onClick={() => setCustomRoleDataScope('all')}
                   className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-all whitespace-nowrap ${
                     customRoleDataScope === 'all'
-                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                      : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                   }`}
                 >
                   {locale === 'fa' ? 'کل سازمان' : 'All Workspace'}
@@ -3592,8 +3592,8 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                   onClick={() => setCustomRoleDataScope('department')}
                   className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-all whitespace-nowrap ${
                     customRoleDataScope === 'department'
-                      ? 'bg-white text-[#0066cc] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                      ? 'bg-white text-[#0066cc] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#2997ff]'
+                      : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                   }`}
                 >
                   {locale === 'fa' ? 'دپارتمان خودش' : 'Own Department'}
@@ -3603,8 +3603,8 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                   onClick={() => setCustomRoleDataScope('own')}
                   className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-all whitespace-nowrap ${
                     customRoleDataScope === 'own'
-                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                      : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                   }`}
                 >
                   {locale === 'fa' ? 'فقط خودش' : 'Own Only'}
@@ -3613,13 +3613,13 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
             </div>
 
             <div className="space-y-2">
-              <label className="block text-[12px] font-medium text-[#1d1d1f]">
+              <label className="block text-[12px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'hrSelectPermissionsLabel')} ({customRolePerms.length})
               </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#f5f5f7]/60 border border-[#d2d2d7]/60 rounded-[16px] p-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#f5f5f7]/60 border border-[#d2d2d7]/60 rounded-[16px] p-4 dark:bg-[#2c2c2e]/60 dark:border-[#38383a]/60">
                 {PERMISSION_GROUPS.map((group) => (
                   <div key={group.groupLabelEn} className="space-y-1.5">
-                    <div className="text-[11.5px] font-semibold text-[#1d1d1f]">
+                    <div className="text-[11.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {locale === 'fa' ? group.groupLabelFa : group.groupLabelEn}
                     </div>
                     <div className="flex flex-wrap gap-1.5">
@@ -3633,7 +3633,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                             className={`px-2.5 py-1 text-[11.5px] font-mono rounded-full border transition-all ${
                               checked
                                 ? 'bg-[#0071e3] text-white border-[#0071e3]'
-                                : 'bg-white text-[#424245] border-[#d2d2d7] hover:bg-[#f5f5f7]'
+                                : 'bg-white text-[#424245] border-[#d2d2d7] hover:bg-[#f5f5f7] dark:bg-[#1c1c1e] dark:text-[#d1d1d6] dark:border-[#38383a] dark:hover:bg-[#2c2c2e]'
                             }`}
                           >
                             {perm}
@@ -3650,7 +3650,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
               <button
                 type="button"
                 onClick={() => setRoleModalOpen(false)}
-                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73]"
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]"
               >
                 {t(locale, 'cancel')}
               </button>
@@ -3671,14 +3671,14 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
         <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={handleSaveEditMember}
-            className="bg-white border border-[#d2d2d7]/70 rounded-[22px] max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 shadow-xl"
+            className="bg-white border border-[#d2d2d7]/70 rounded-[22px] max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 shadow-xl dark:bg-[#1c1c1e] dark:border-[#38383a]/70"
           >
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f]">
+                <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {locale === 'fa' ? 'ویرایش عضو تیم' : 'Edit Team Member'}
                 </h3>
-                <p className="text-[12px] text-[#6e6e73] font-mono mt-0.5">
+                <p className="text-[12px] text-[#6e6e73] font-mono mt-0.5 dark:text-[#a1a1a6]">
                   {editingMember.email}
                 </p>
               </div>
@@ -3686,7 +3686,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                 type="button"
                 onClick={() => setEditingMember(null)}
                 aria-label={t(locale, 'close')}
-                className="p-1.5 text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="p-1.5 text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -3694,7 +3694,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
 
             <div className="space-y-4">
               <div className="space-y-1.5">
-                <label className="block text-[12px] font-medium text-[#1d1d1f]">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {locale === 'fa' ? 'نام و نام خانوادگی' : 'Full Name'}
                 </label>
                 <input
@@ -3703,13 +3703,13 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                   type="text"
                   value={editMemberName}
                   onChange={(e) => setEditMemberName(e.target.value)}
-                  className="w-full px-4 py-2.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-4 py-2.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <label className="block text-[12px] font-medium text-[#1d1d1f]">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {t(locale, 'rbacRoleColHeader')}
                   </label>
                   <select
@@ -3721,7 +3721,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                         setEditMemberDataScope('all');
                       }
                     }}
-                    className="w-full px-4 py-2.5 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2.5 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   >
                     {ALL_ROLES.filter(
                       (r) => user?.role === 'owner' || r !== 'owner',
@@ -3734,7 +3734,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-[12px] font-medium text-[#1d1d1f]">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {locale === 'fa' ? 'محدوده مشاهده داده' : 'Data Scope'}
                   </label>
                   <select
@@ -3751,7 +3751,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                         e.target.value as DataVisibilityScope,
                       )
                     }
-                    className="w-full px-4 py-2.5 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+                    className="w-full px-4 py-2.5 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   >
                     <option value="all">
                       {locale === 'fa' ? 'کل سازمان' : 'All workspace'}
@@ -3767,7 +3767,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
               </div>
 
               {(editMemberRole === 'owner' || editMemberRole === 'admin') && (
-                <p className="text-[12px] text-[#6e6e73] bg-[#f5f5f7] px-3.5 py-2 rounded-[12px]">
+                <p className="text-[12px] text-[#6e6e73] bg-[#f5f5f7] px-3.5 py-2 rounded-[12px] dark:text-[#a1a1a6] dark:bg-[#2c2c2e]">
                   {locale === 'fa'
                     ? 'نقش‌های مالک و مدیر سیستم همیشه به کل داده‌های سازمان دسترسی دارند. برای محدودسازی به دپارتمان یا رکوردهای شخصی، نقش را به «مدیر بخش»، «عضو» یا «بیننده» تغییر دهید.'
                     : 'Owner and Admin roles always retain full workspace visibility. Switch role to Manager, Member, or Viewer to restrict data scope.'}
@@ -3776,7 +3776,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
 
               {editingMember.userId !== user?.id && (
                 <div className="space-y-1.5">
-                  <label className="block text-[12px] font-medium text-[#1d1d1f]">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {t(locale, 'status')}
                   </label>
                   <select
@@ -3786,7 +3786,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                         e.target.value as 'active' | 'suspended',
                       )
                     }
-                    className="w-full px-4 py-2.5 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2.5 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   >
                     <option value="active">{t(locale, 'active')}</option>
                     <option value="suspended">{t(locale, 'suspended')}</option>
@@ -3795,8 +3795,8 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
               )}
 
               {canWriteHr && (
-                <div className="p-4 rounded-[16px] bg-[#f5f5f7]/70 border border-[#d2d2d7]/70 space-y-3">
-                  <div className="text-[12.5px] font-semibold text-[#1d1d1f]">
+                <div className="p-4 rounded-[16px] bg-[#f5f5f7]/70 border border-[#d2d2d7]/70 space-y-3 dark:bg-[#2c2c2e]/70 dark:border-[#38383a]/70">
+                  <div className="text-[12.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {locale === 'fa'
                       ? 'پروفایل سازمانی و نقش سفارشی'
                       : 'HR Profile & Custom Access Role'}
@@ -3807,13 +3807,13 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                       value={editMemberJobTitle}
                       onChange={(e) => setEditMemberJobTitle(e.target.value)}
                       placeholder={t(locale, 'teamInviteJobTitlePh')}
-                      className="w-full px-3.5 py-2 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                      className="w-full px-3.5 py-2 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                     />
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <select
                         value={editMemberDeptId}
                         onChange={(e) => setEditMemberDeptId(e.target.value)}
-                        className="w-full px-3.5 py-2 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                        className="w-full px-3.5 py-2 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                       >
                         <option value="">
                           {t(locale, 'hrSelectDepartmentLabel')}
@@ -3829,7 +3829,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                         onChange={(e) =>
                           setEditMemberCustomRoleId(e.target.value)
                         }
-                        className="w-full px-3.5 py-2 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                        className="w-full px-3.5 py-2 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                       >
                         <option value="">
                           {t(locale, 'hrNoCustomRoleOption')}
@@ -3859,7 +3859,7 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
               <button
                 type="button"
                 onClick={() => setEditingMember(null)}
-                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73]"
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]"
               >
                 {t(locale, 'cancel')}
               </button>

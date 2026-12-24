@@ -1121,7 +1121,7 @@ export function DesktopEditionPanel() {
   };
 
   const showDesktopControls = Boolean(isLocalDesktopSidecar || insideTauri);
-  const currentVersion = desktopInfo?.version || runtime?.appVersion || '1.0.11';
+  const currentVersion = desktopInfo?.version || runtime?.appVersion || '1.0.12';
 
   const subscription = user?.subscription;
   const plan = subscription?.plan ?? 'free';
@@ -1182,19 +1182,19 @@ export function DesktopEditionPanel() {
 
   return (
     <>
-      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7] max-w-3xl">
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7] max-w-3xl dark:bg-[#1c1c1e] dark:border-[#38383a]/60 dark:divide-[#2c2c2e]">
         {/* Runtime & Version Header */}
         <div className="p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-[#f5f5f7] flex items-center justify-center shrink-0">
-                <Laptop className="w-5 h-5 text-[#1d1d1f]" />
+              <div className="w-10 h-10 rounded-2xl bg-[#f5f5f7] flex items-center justify-center shrink-0 dark:bg-[#2c2c2e]">
+                <Laptop className="w-5 h-5 text-[#1d1d1f] dark:text-[#f5f5f7]" />
               </div>
               <div>
-                <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                <div className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {isFa ? 'نسخه برنامه و بروزرسانی خودکار' : 'App Edition & Auto-Updates'}
                 </div>
-                <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                <div className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {editionLabel} · <span className="font-mono">v{currentVersion}</span>
                 </div>
               </div>
@@ -1204,7 +1204,7 @@ export function DesktopEditionPanel() {
               type="button"
               disabled={updateState.status === 'checking' || installing}
               onClick={() => void handleCheckUpdate()}
-              className="inline-flex items-center gap-2 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-60 shrink-0 self-start"
+              className="inline-flex items-center gap-2 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-60 shrink-0 self-start dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:hover:border-[#636366]"
             >
               {updateState.status === 'checking' ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1224,13 +1224,13 @@ export function DesktopEditionPanel() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12.5px]">
-            <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-[12px] bg-[#f5f5f7]/70 text-[#424245]">
-              <Database className="w-4 h-4 text-[#6e6e73] shrink-0" />
+            <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-[12px] bg-[#f5f5f7]/70 text-[#424245] dark:bg-[#2c2c2e]/70 dark:text-[#d1d1d6]">
+              <Database className="w-4 h-4 text-[#6e6e73] shrink-0 dark:text-[#a1a1a6]" />
               <span className="truncate">{dbLabel}</span>
             </div>
             {isLocalDesktopSidecar && (
-              <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-[12px] bg-[#f5f5f7]/70 text-[#424245]">
-                <Users className="w-4 h-4 text-[#6e6e73] shrink-0" />
+              <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-[12px] bg-[#f5f5f7]/70 text-[#424245] dark:bg-[#2c2c2e]/70 dark:text-[#d1d1d6]">
+                <Users className="w-4 h-4 text-[#6e6e73] shrink-0 dark:text-[#a1a1a6]" />
                 <span>
                   {isFa
                     ? `ظرفیت کاربران فعال: ${runtime?.activeUsers ?? 1} از ${maxSeats} کاربر`
@@ -1242,7 +1242,7 @@ export function DesktopEditionPanel() {
 
           {/* Update check feedback */}
           {updateState.status === 'up_to_date' && (
-            <div className="p-3.5 rounded-[14px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-[12.5px] flex items-center gap-2">
+            <div className="p-3.5 rounded-[14px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-[12.5px] flex items-center gap-2 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-300">
               <Check className="w-4 h-4 shrink-0" />
               <span>
                 {isFa
@@ -1253,16 +1253,16 @@ export function DesktopEditionPanel() {
           )}
 
           {updateState.status === 'available' && (
-            <div className="p-4 rounded-[14px] bg-[#f5f5f7] border border-[#d2d2d7] space-y-3">
+            <div className="p-4 rounded-[14px] bg-[#f5f5f7] border border-[#d2d2d7] space-y-3 dark:bg-[#2c2c2e] dark:border-[#38383a]">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <div className="text-[13.5px] font-semibold text-[#1d1d1f]">
+                  <div className="text-[13.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {isFa
                       ? `نسخه جدید v${updateState.latestVersion} منتشر شده است`
                       : `Version v${updateState.latestVersion} is available`}
                   </div>
                   {updateState.notes && (
-                    <p className="text-[12.5px] text-[#424245] mt-1 leading-relaxed">
+                    <p className="text-[12.5px] text-[#424245] mt-1 leading-relaxed dark:text-[#d1d1d6]">
                       {updateState.notes}
                     </p>
                   )}
@@ -1294,13 +1294,13 @@ export function DesktopEditionPanel() {
 
               {installing && progress && (
                 <div className="space-y-1">
-                  <div className="h-1.5 w-full bg-[#d2d2d7] rounded-full overflow-hidden">
+                  <div className="h-1.5 w-full bg-[#d2d2d7] dark:bg-[#38383a] rounded-full overflow-hidden">
                     <div
                       className="h-full bg-[#0071e3] transition-all duration-200"
                       style={{ width: `${Math.max(4, progress.percent)}%` }}
                     />
                   </div>
-                  <div className="text-[11.5px] text-[#6e6e73]">
+                  <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                     {isFa
                       ? `در حال دانلود و تأیید امضای دیجیتال: ${progress.percent}%`
                       : `Downloading & verifying signature: ${progress.percent}%`}
@@ -1308,7 +1308,7 @@ export function DesktopEditionPanel() {
                 </div>
               )}
               {updateState.fallbackOnly && updateState.latestVersion && (
-                <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-[12px] text-amber-900 bg-amber-50 border border-amber-200 rounded-[12px] px-3 py-2">
+                <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-[12px] text-amber-900 bg-amber-50 border border-amber-200 rounded-[12px] px-3 py-2 dark:text-amber-300 dark:bg-amber-500/15 dark:border-amber-500/30">
                   <span>
                     {isFa
                       ? 'نسخه جدید شناسایی شد. در صورت بروز خطا در نصب خودکار، می‌توانید فایل نصبی را مستقیم دانلود کنید.'
@@ -1318,7 +1318,7 @@ export function DesktopEditionPanel() {
                     href={`https://dl.brandyar.com/${updateState.latestVersion}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-[#0071e3] hover:underline shrink-0"
+                    className="inline-flex items-center gap-1 font-medium text-[#0071e3] hover:underline shrink-0 dark:text-[#2997ff]"
                   >
                     <span>{isFa ? 'دانلود مستقیم' : 'Direct Download'}</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -1329,7 +1329,7 @@ export function DesktopEditionPanel() {
           )}
 
           {(updateState.status === 'offline' || updateState.status === 'error') && (
-            <div className="p-3.5 rounded-[14px] bg-amber-50 border border-amber-200 text-amber-900 text-[12.5px] space-y-1.5">
+            <div className="p-3.5 rounded-[14px] bg-amber-50 border border-amber-200 text-amber-900 text-[12.5px] space-y-1.5 dark:bg-amber-500/15 dark:border-amber-500/30 dark:text-amber-300">
               <div>
                 {updateState.status === 'error'
                   ? isFa
@@ -1350,12 +1350,12 @@ export function DesktopEditionPanel() {
           {insideTauri && desktopInfo && (
             <div className="pt-2 flex items-center justify-between gap-4">
               <div>
-                <div className="text-[13.5px] font-medium text-[#1d1d1f]">
+                <div className="text-[13.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {isFa
                     ? 'بررسی خودکار آپدیت هنگام اجرا'
                     : 'Check for updates automatically on launch'}
                 </div>
-                <div className="text-[12px] text-[#6e6e73]">
+                <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                   {isFa
                     ? 'فقط زمانی که به اینترنت متصل باشید و با امضای دیجیتال امن بررسی می‌شود.'
                     : 'Checks signed release manifests silently when internet is available.'}
@@ -1367,8 +1367,8 @@ export function DesktopEditionPanel() {
                 onClick={() => void handleToggleAutoCheck()}
                 className={`px-3.5 py-1.5 text-[12px] font-medium rounded-full transition-colors shrink-0 ${
                   desktopInfo.autoCheckUpdates
-                    ? 'bg-[#1d1d1f] text-white'
-                    : 'bg-[#f5f5f7] text-[#6e6e73] border border-[#d2d2d7]'
+                    ? 'bg-[#1d1d1f] text-white dark:bg-[#f5f5f7] dark:text-[#1d1d1f]'
+                    : 'bg-[#f5f5f7] text-[#6e6e73] border border-[#d2d2d7] dark:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:border-[#38383a]'
                 }`}
               >
                 {desktopInfo.autoCheckUpdates
@@ -1388,11 +1388,11 @@ export function DesktopEditionPanel() {
           <div className="p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
               <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-[#f5f5f7] flex items-center justify-center shrink-0">
-                  <Cloud className="w-5 h-5 text-[#0071e3]" />
+                <div className="w-10 h-10 rounded-2xl bg-[#f5f5f7] flex items-center justify-center shrink-0 dark:bg-[#2c2c2e]">
+                  <Cloud className="w-5 h-5 text-[#0071e3] dark:text-[#2997ff]" />
                 </div>
                 <div>
-                  <div className="text-[15px] font-semibold text-[#1d1d1f] flex flex-wrap items-center gap-2">
+                  <div className="text-[15px] font-semibold text-[#1d1d1f] flex flex-wrap items-center gap-2 dark:text-[#f5f5f7]">
                     <span>
                       {isFa
                         ? 'حالت ذخیره‌سازی و اتصال (کلود آنلاین / آفلاین محلی)'
@@ -1401,14 +1401,14 @@ export function DesktopEditionPanel() {
                     <span
                       className={`px-2.5 py-0.5 text-[11px] font-semibold rounded-full ${
                         canUseOnline
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                          : 'bg-[#f5f5f7] text-[#6e6e73] border border-[#d2d2d7]'
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30'
+                          : 'bg-[#f5f5f7] text-[#6e6e73] border border-[#d2d2d7] dark:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:border-[#38383a]'
                       }`}
                     >
                       {planLabel}
                     </span>
                   </div>
-                  <div className="text-[12.5px] text-[#6e6e73] mt-0.5 leading-relaxed">
+                  <div className="text-[12.5px] text-[#6e6e73] mt-0.5 leading-relaxed dark:text-[#a1a1a6]">
                     {canUseOnline
                       ? isFa
                         ? 'اشتراک پرو برای شما فعال است. برنامه در حالت انتخابی شما (آفلاین/شبکه داخلی یا کلود آنلاین) باقی می‌ماند و هر زمان بخواهید می‌توانید بین آن‌ها جابه‌جا شوید.'
@@ -1418,9 +1418,9 @@ export function DesktopEditionPanel() {
                         : 'On the Free plan you work locally offline and on your office LAN. Upgrading to Pro also unlocks Online Cloud mode.'}
                   </div>
                   {subscription?.expiresAt && (
-                    <div className="text-[11.5px] text-[#6e6e73] mt-1">
+                    <div className="text-[11.5px] text-[#6e6e73] mt-1 dark:text-[#a1a1a6]">
                       {isFa ? 'اعتبار اشتراک تا: ' : 'Subscription valid until: '}
-                      <span className="font-medium text-[#1d1d1f]">
+                      <span className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                         {formatDate(subscription.expiresAt, calendar, locale)}
                       </span>
                     </div>
@@ -1432,7 +1432,7 @@ export function DesktopEditionPanel() {
             {/* Pro user manually in Offline Mode notice */}
             {isLocalDesktopSidecar && canUseOnline && (
               <div className="p-4 rounded-[14px] bg-[#0071e3]/8 border border-[#0071e3]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="text-[12.5px] text-[#1d1d1f] leading-relaxed">
+                <div className="text-[12.5px] text-[#1d1d1f] leading-relaxed dark:text-[#f5f5f7]">
                   <span className="font-semibold">
                     {isFa
                       ? 'دسترسی به کلود آنلاین پرو فعال است.'
@@ -1458,16 +1458,16 @@ export function DesktopEditionPanel() {
 
             {/* Pending Staged Cloud Migration Banner inside Panel */}
             {isLocalDesktopSidecar && pendingMigration?.hasPending && (
-              <div className="p-4 rounded-[16px] bg-emerald-50 border border-emerald-200 space-y-3">
+              <div className="p-4 rounded-[16px] bg-emerald-50 border border-emerald-200 space-y-3 dark:bg-emerald-500/15 dark:border-emerald-500/30">
                 <div className="flex items-start gap-2.5">
-                  <CloudDownload className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
-                  <div className="text-[12.5px] text-emerald-950 leading-relaxed">
+                  <CloudDownload className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5 dark:text-emerald-400" />
+                  <div className="text-[12.5px] text-emerald-950 leading-relaxed dark:text-emerald-300">
                     <div className="font-semibold">
                       {isFa
                         ? 'بسته اطلاعات ابری شما آماده انتقال به دیتابیس محلی است'
                         : 'Your Cloud workspace data is ready to import locally'}
                     </div>
-                    <div className="mt-0.5 text-emerald-800">
+                    <div className="mt-0.5 text-emerald-800 dark:text-emerald-300">
                       {isFa
                         ? `فضای کاری «${pendingMigration.workspaceNameFa || pendingMigration.workspaceNameEn || ''}» شامل ${(pendingMigration.totalRecords ?? 0).toLocaleString('fa-IR')} رکورد.`
                         : `Workspace "${pendingMigration.workspaceNameEn || pendingMigration.workspaceNameFa || ''}" (${pendingMigration.totalRecords ?? 0} records).`}
@@ -1496,7 +1496,7 @@ export function DesktopEditionPanel() {
                     type="button"
                     disabled={applyingMigration}
                     onClick={() => void handleDiscardPendingMigration()}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[12px] font-medium text-emerald-900 bg-white border border-emerald-300 rounded-full hover:bg-emerald-100/50"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[12px] font-medium text-emerald-900 bg-white border border-emerald-300 rounded-full hover:bg-emerald-100/50 dark:text-emerald-300 dark:bg-[#1c1c1e] dark:border-emerald-500/30 dark:hover:bg-emerald-500/25"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>{isFa ? 'انصراف و حذف بسته' : 'Discard'}</span>
@@ -1517,8 +1517,8 @@ export function DesktopEditionPanel() {
                   currentConnectionMode === 'online'
                     ? 'bg-[#0071e3] text-white border-[#0071e3]'
                     : canUseOnline
-                      ? 'bg-[#f5f5f7]/60 text-[#1d1d1f] border-[#d2d2d7] hover:border-[#0071e3]'
-                      : 'bg-[#f5f5f7]/40 text-[#6e6e73] border-[#d2d2d7]/70'
+                      ? 'bg-[#f5f5f7]/60 text-[#1d1d1f] border-[#d2d2d7] hover:border-[#0071e3] dark:bg-[#2c2c2e]/60 dark:text-[#f5f5f7] dark:border-[#38383a]'
+                      : 'bg-[#f5f5f7]/40 text-[#6e6e73] border-[#d2d2d7]/70 dark:bg-[#2c2c2e]/40 dark:text-[#a1a1a6] dark:border-[#38383a]/70'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -1543,7 +1543,7 @@ export function DesktopEditionPanel() {
                   className={`text-[11.5px] mt-1.5 leading-relaxed ${
                     currentConnectionMode === 'online'
                       ? 'text-white/85'
-                      : 'text-[#6e6e73]'
+                      : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                   }`}
                 >
                   {canUseOnline
@@ -1562,8 +1562,8 @@ export function DesktopEditionPanel() {
                 onClick={() => void handleSwitchConnectionMode('offline')}
                 className={`text-start p-4 rounded-[14px] border transition-all ${
                   currentConnectionMode === 'offline'
-                    ? 'bg-[#1d1d1f] text-white border-[#1d1d1f]'
-                    : 'bg-[#f5f5f7]/60 text-[#1d1d1f] border-[#d2d2d7] hover:border-[#86868b]'
+                    ? 'bg-[#1d1d1f] text-white border-[#1d1d1f] dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:border-[#f5f5f7]'
+                    : 'bg-[#f5f5f7]/60 text-[#1d1d1f] border-[#d2d2d7] hover:border-[#86868b] dark:bg-[#2c2c2e]/60 dark:text-[#f5f5f7] dark:border-[#38383a] dark:hover:border-[#636366]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -1583,8 +1583,8 @@ export function DesktopEditionPanel() {
                 <p
                   className={`text-[11.5px] mt-1.5 leading-relaxed ${
                     currentConnectionMode === 'offline'
-                      ? 'text-[#a1a1a6]'
-                      : 'text-[#6e6e73]'
+                      ? 'text-[#a1a1a6] dark:text-[#8e8e93]'
+                      : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                   }`}
                 >
                   {isFa
@@ -1601,7 +1601,7 @@ export function DesktopEditionPanel() {
                   className={`text-start p-4 rounded-[14px] border transition-all ${
                     currentConnectionMode === 'lan_client'
                       ? 'bg-emerald-700 text-white border-emerald-700'
-                      : 'bg-[#f5f5f7]/60 text-[#1d1d1f] border-[#d2d2d7] hover:border-emerald-600'
+                      : 'bg-[#f5f5f7]/60 text-[#1d1d1f] border-[#d2d2d7] hover:border-emerald-600 dark:bg-[#2c2c2e]/60 dark:text-[#f5f5f7] dark:border-[#38383a]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -1622,7 +1622,7 @@ export function DesktopEditionPanel() {
                     className={`text-[11.5px] mt-1.5 leading-relaxed ${
                       currentConnectionMode === 'lan_client'
                         ? 'text-white/85'
-                        : 'text-[#6e6e73]'
+                        : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                     }`}
                   >
                     {isFa
@@ -1635,10 +1635,10 @@ export function DesktopEditionPanel() {
 
             {/* Office LAN Client Host Address Form */}
             {insideTauri && (showLanClientBox || isLanClientActive) && (
-              <div className="p-4 rounded-[14px] bg-emerald-50/60 border border-emerald-200/80 space-y-3">
+              <div className="p-4 rounded-[14px] bg-emerald-50/60 border border-emerald-200/80 space-y-3 dark:bg-emerald-500/15 dark:border-emerald-500/30">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-[12.5px] font-semibold text-emerald-950 flex items-center gap-1.5">
-                    <Wifi className="w-4 h-4 text-emerald-700" />
+                  <div className="text-[12.5px] font-semibold text-emerald-950 flex items-center gap-1.5 dark:text-emerald-300">
+                    <Wifi className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
                     <span>
                       {isLanClientActive
                         ? isFa
@@ -1653,7 +1653,7 @@ export function DesktopEditionPanel() {
                     <button
                       type="button"
                       onClick={() => setShowLanClientBox(false)}
-                      className="text-[11.5px] text-emerald-800 hover:underline"
+                      className="text-[11.5px] text-emerald-800 hover:underline dark:text-emerald-300"
                     >
                       {isFa ? 'بستن' : 'Close'}
                     </button>
@@ -1676,14 +1676,14 @@ export function DesktopEditionPanel() {
                       setLanProbeMsg(null);
                     }}
                     placeholder="http://192.168.1.42:38420"
-                    className="flex-1 px-3.5 py-2 text-[12.5px] font-mono bg-white border border-emerald-300 rounded-full focus:outline-none focus:border-emerald-700"
+                    className="flex-1 px-3.5 py-2 text-[12.5px] font-mono bg-white border border-emerald-300 rounded-full focus:outline-none focus:border-emerald-700 dark:bg-[#1c1c1e] dark:border-emerald-500/30"
                   />
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
                       disabled={probingLanHost || switchingMode !== null || !lanHostInput.trim()}
                       onClick={() => void handleProbeLanHost()}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[12px] font-medium bg-white text-emerald-900 border border-emerald-300 rounded-full hover:bg-emerald-50 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[12px] font-medium bg-white text-emerald-900 border border-emerald-300 rounded-full hover:bg-emerald-50 disabled:opacity-50 dark:bg-[#1c1c1e] dark:text-emerald-300 dark:border-emerald-500/30 dark:hover:bg-emerald-500/15"
                     >
                       {probingLanHost && (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1716,14 +1716,14 @@ export function DesktopEditionPanel() {
                   <div
                     className={`p-2.5 rounded-[12px] text-[12px] flex items-start gap-2 ${
                       lanProbeMsg.ok
-                        ? 'bg-emerald-100/80 text-emerald-900'
-                        : 'bg-rose-50 border border-rose-200 text-rose-800'
+                        ? 'bg-emerald-100/80 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-300'
+                        : 'bg-rose-50 border border-rose-200 text-rose-800 dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-300'
                     }`}
                   >
                     {lanProbeMsg.ok ? (
-                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700" />
+                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700 dark:text-emerald-400" />
                     ) : (
-                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
                     )}
                     <span>{lanProbeMsg.text}</span>
                   </div>
@@ -1733,9 +1733,9 @@ export function DesktopEditionPanel() {
 
             {/* Central Cloud Server URL + Sync Entitlement + Pull Cloud Data (Local Sidecar) */}
             {isLocalDesktopSidecar && (
-              <div className="p-4 rounded-[14px] bg-[#f5f5f7]/70 border border-[#d2d2d7]/60 space-y-3">
+              <div className="p-4 rounded-[14px] bg-[#f5f5f7]/70 border border-[#d2d2d7]/60 space-y-3 dark:bg-[#2c2c2e]/70 dark:border-[#38383a]/60">
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                  <label className="text-[12px] font-medium text-[#424245] shrink-0">
+                  <label className="text-[12px] font-medium text-[#424245] shrink-0 dark:text-[#d1d1d6]">
                     {isFa ? 'آدرس سرور مرکزی:' : 'Central Server URL:'}
                   </label>
                   <div className="flex-1 flex items-center gap-2">
@@ -1745,13 +1745,13 @@ export function DesktopEditionPanel() {
                       value={cloudUrlInput}
                       onChange={(e) => setCloudUrlInput(e.target.value)}
                       placeholder="https://my.brandyar.com"
-                      className="flex-1 px-3.5 py-1.5 text-[12.5px] font-mono bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                      className="flex-1 px-3.5 py-1.5 text-[12.5px] font-mono bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                     />
                     <button
                       type="button"
                       disabled={savingCloudUrl}
                       onClick={() => void handleSaveCloudUrl()}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-medium bg-white text-[#1d1d1f] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-60 shrink-0"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-medium bg-white text-[#1d1d1f] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-60 shrink-0 dark:bg-[#1c1c1e] dark:text-[#f5f5f7] dark:border-[#38383a] dark:hover:border-[#636366]"
                     >
                       {savingCloudUrl ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1763,8 +1763,8 @@ export function DesktopEditionPanel() {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#d2d2d7]/50">
-                  <span className="text-[12px] text-[#6e6e73]">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#d2d2d7]/50 dark:border-[#38383a]/50">
+                  <span className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                     {isFa
                       ? 'اگر اشتراک شما ارتقا یافته، وضعیت را با سرور همگام‌سازی کنید:'
                       : 'Upgraded to Pro? Refresh your entitlement from the central server:'}
@@ -1772,7 +1772,7 @@ export function DesktopEditionPanel() {
                   <button
                     type="button"
                     onClick={() => setShowSyncForm((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 text-[12px] font-medium text-[#0071e3] hover:underline"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 text-[12px] font-medium text-[#0071e3] hover:underline dark:text-[#2997ff]"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     <span>
@@ -1796,7 +1796,7 @@ export function DesktopEditionPanel() {
                           ? 'رمز عبور حساب کاربری جهت تأیید با سرور'
                           : 'Enter account password to verify with server'
                       }
-                      className="flex-1 px-3.5 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                      className="flex-1 px-3.5 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                     />
                     <button
                       type="submit"
@@ -1815,9 +1815,9 @@ export function DesktopEditionPanel() {
 
                 {/* Direct Cloud -> Local Pull for Pro users already on Local Sidecar */}
                 {canUseOnline && (
-                  <div className="pt-2 border-t border-[#d2d2d7]/50 space-y-2.5">
+                  <div className="pt-2 border-t border-[#d2d2d7]/50 space-y-2.5 dark:border-[#38383a]/50">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[12px] text-[#6e6e73]">
+                      <span className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                         {isFa
                           ? 'دریافت آخرین نسخه اطلاعات فضای کاری از سرور ابری به دیتابیس محلی:'
                           : 'Pull the latest snapshot of your Cloud workspace into local storage:'}
@@ -1825,9 +1825,9 @@ export function DesktopEditionPanel() {
                       <button
                         type="button"
                         onClick={() => setShowPullForm((prev) => !prev)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1 text-[12px] font-medium text-[#1d1d1f] hover:underline"
+                        className="inline-flex items-center gap-1.5 px-3 py-1 text-[12px] font-medium text-[#1d1d1f] hover:underline dark:text-[#f5f5f7]"
                       >
-                        <CloudDownload className="w-3.5 h-3.5 text-[#0071e3]" />
+                        <CloudDownload className="w-3.5 h-3.5 text-[#0071e3] dark:text-[#2997ff]" />
                         <span>
                           {isFa ? 'دریافت دیتا از کلود' : 'Pull Data from Cloud'}
                         </span>
@@ -1846,16 +1846,16 @@ export function DesktopEditionPanel() {
                               ? 'رمز عبور حساب ابری شما برای احراز هویت'
                               : 'Your Cloud account password to authorize transfer'
                           }
-                          className="w-full px-3.5 py-2 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                          className="w-full px-3.5 py-2 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                         />
-                        <label className="flex items-start gap-2 text-[12px] text-[#424245] cursor-pointer">
+                        <label className="flex items-start gap-2 text-[12px] text-[#424245] cursor-pointer dark:text-[#d1d1d6]">
                           <input
                             type="checkbox"
                             checked={pullConfirmOverwrite}
                             onChange={(e) =>
                               setPullConfirmOverwrite(e.target.checked)
                             }
-                            className="mt-0.5 rounded border-[#d2d2d7]"
+                            className="mt-0.5 rounded border-[#d2d2d7] dark:border-[#38383a]"
                           />
                           <span>
                             {isFa
@@ -1866,7 +1866,7 @@ export function DesktopEditionPanel() {
                         <button
                           type="submit"
                           disabled={pullingCloud || !pullConfirmOverwrite}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 text-[12px] font-medium bg-[#1d1d1f] text-white rounded-full hover:bg-[#333336] disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 px-4 py-2 text-[12px] font-medium bg-[#1d1d1f] text-white rounded-full hover:bg-[#333336] disabled:opacity-50 dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:hover:bg-white"
                         >
                           {pullingCloud ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1887,14 +1887,14 @@ export function DesktopEditionPanel() {
             )}
 
             {modeError && (
-              <div className="p-3.5 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-800 text-[12.5px] flex items-start gap-2">
+              <div className="p-3.5 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-800 text-[12.5px] flex items-start gap-2 dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-300">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{modeError}</span>
               </div>
             )}
 
             {modeSuccess && (
-              <div className="p-3.5 rounded-[14px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-[12.5px] flex items-start gap-2">
+              <div className="p-3.5 rounded-[14px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-[12.5px] flex items-start gap-2 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-300">
                 <Check className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{modeSuccess}</span>
               </div>
@@ -1907,11 +1907,11 @@ export function DesktopEditionPanel() {
           <div className="p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
               <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-[#f5f5f7] flex items-center justify-center shrink-0">
-                  <KeyRound className="w-5 h-5 text-[#1d1d1f]" />
+                <div className="w-10 h-10 rounded-2xl bg-[#f5f5f7] flex items-center justify-center shrink-0 dark:bg-[#2c2c2e]">
+                  <KeyRound className="w-5 h-5 text-[#1d1d1f] dark:text-[#f5f5f7]" />
                 </div>
                 <div>
-                  <div className="text-[15px] font-semibold text-[#1d1d1f] flex flex-wrap items-center gap-2">
+                  <div className="text-[15px] font-semibold text-[#1d1d1f] flex flex-wrap items-center gap-2 dark:text-[#f5f5f7]">
                     <span>
                       {isFa
                         ? 'لایسنس آفلاین و اشتراک شبکه داخلی (Pro LAN)'
@@ -1920,15 +1920,15 @@ export function DesktopEditionPanel() {
                     <span
                       className={`px-2.5 py-0.5 text-[11px] font-semibold rounded-full ${
                         desktopEntitlement.licenseStatus === 'active'
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30'
                           : desktopEntitlement.licenseStatus === 'grace'
-                            ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                            ? 'bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30'
                             : desktopEntitlement.isGrandfathered
-                              ? 'bg-[#0071e3]/10 text-[#0071e3] border border-[#0071e3]/20'
+                              ? 'bg-[#0071e3]/10 text-[#0071e3] border border-[#0071e3]/20 dark:text-[#2997ff]'
                               : desktopEntitlement.licenseStatus === 'expired' ||
                                   desktopEntitlement.licenseStatus === 'invalid'
-                                ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                : 'bg-[#f5f5f7] text-[#6e6e73] border border-[#d2d2d7]'
+                                ? 'bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/30'
+                                : 'bg-[#f5f5f7] text-[#6e6e73] border border-[#d2d2d7] dark:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:border-[#38383a]'
                       }`}
                     >
                       {desktopEntitlement.licenseStatus === 'active'
@@ -1956,7 +1956,7 @@ export function DesktopEditionPanel() {
                                   : 'Free Solo (1 seat)'}
                     </span>
                   </div>
-                  <div className="text-[12.5px] text-[#6e6e73] mt-0.5 leading-relaxed">
+                  <div className="text-[12.5px] text-[#6e6e73] mt-0.5 leading-relaxed dark:text-[#a1a1a6]">
                     {desktopEntitlement.licenseStatus === 'active' &&
                     desktopEntitlement.expiresAt
                       ? isFa
@@ -1979,13 +1979,13 @@ export function DesktopEditionPanel() {
             </div>
 
             {/* Machine ID box */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-[12px] bg-[#f5f5f7] border border-[#d2d2d7]/70">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-[12px] bg-[#f5f5f7] border border-[#d2d2d7]/70 dark:bg-[#2c2c2e] dark:border-[#38383a]/70">
               <div className="flex items-center gap-2 min-w-0 text-[12px]">
-                <ShieldCheck className="w-4 h-4 text-[#6e6e73] shrink-0" />
-                <span className="text-[#6e6e73] shrink-0">
+                <ShieldCheck className="w-4 h-4 text-[#6e6e73] shrink-0 dark:text-[#a1a1a6]" />
+                <span className="text-[#6e6e73] shrink-0 dark:text-[#a1a1a6]">
                   {isFa ? 'شناسه دستگاه (Machine ID):' : 'Machine ID:'}
                 </span>
-                <code className="font-mono font-semibold text-[#1d1d1f] dir-ltr truncate select-all">
+                <code className="font-mono font-semibold text-[#1d1d1f] dir-ltr truncate select-all dark:text-[#f5f5f7]">
                   {desktopEntitlement.machineId}
                 </code>
               </div>
@@ -1994,11 +1994,11 @@ export function DesktopEditionPanel() {
                 onClick={() =>
                   void handleCopyMachineId(desktopEntitlement.machineId)
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] shrink-0 self-start sm:self-center"
+                className="inline-flex items-center gap-1.5 px-3 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] shrink-0 self-start sm:self-center dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
               >
                 {copiedMachineId ? (
                   <>
-                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     <span>{isFa ? 'کپی شد' : 'Copied'}</span>
                   </>
                 ) : (
@@ -2012,13 +2012,13 @@ export function DesktopEditionPanel() {
 
             {/* Active license details */}
             {desktopEntitlement.license && (
-              <div className="p-3.5 rounded-[12px] bg-[#f5f5f7]/60 border border-[#e5e5ea] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[12px]">
+              <div className="p-3.5 rounded-[12px] bg-[#f5f5f7]/60 border border-[#e5e5ea] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[12px] dark:bg-[#2c2c2e]/60 dark:border-[#2c2c2e]">
                 <div className="space-y-0.5 min-w-0">
-                  <div className="font-semibold text-[#1d1d1f] truncate">
+                  <div className="font-semibold text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
                     {desktopEntitlement.license.orgName} ·{' '}
                     {desktopEntitlement.license.licenseeEmail}
                   </div>
-                  <div className="text-[#6e6e73] tabular-nums">
+                  <div className="text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                     {isFa ? 'طرح:' : 'Plan:'}{' '}
                     <span className="uppercase font-mono">
                       {desktopEntitlement.license.plan}
@@ -2037,7 +2037,7 @@ export function DesktopEditionPanel() {
                   type="button"
                   disabled={removingLicense}
                   onClick={() => void handleRemoveLicense()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full hover:bg-rose-100 disabled:opacity-60 shrink-0 self-start sm:self-center"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11.5px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full hover:bg-rose-100 disabled:opacity-60 shrink-0 self-start sm:self-center dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30 dark:hover:bg-rose-500/25"
                 >
                   {removingLicense ? (
                     <Loader2 className="w-3 h-3 animate-spin" />
@@ -2063,12 +2063,12 @@ export function DesktopEditionPanel() {
                   setLicenseError(null);
                 }}
                 placeholder="BYL1.xxxxxxxx..."
-                className="flex-1 px-3.5 py-2 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                className="flex-1 px-3.5 py-2 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
               />
               <button
                 type="submit"
                 disabled={activatingLicense || !licenseInput.trim()}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium bg-[#1d1d1f] text-white rounded-full hover:bg-[#333336] disabled:opacity-50 shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium bg-[#1d1d1f] text-white rounded-full hover:bg-[#333336] disabled:opacity-50 shrink-0 dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:hover:bg-white"
               >
                 {activatingLicense ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2082,21 +2082,21 @@ export function DesktopEditionPanel() {
             </form>
 
             {desktopEntitlement.licenseError && !licenseError && (
-              <div className="p-3 rounded-[12px] bg-amber-50 border border-amber-200 text-amber-900 text-[12px] flex items-start gap-2">
+              <div className="p-3 rounded-[12px] bg-amber-50 border border-amber-200 text-amber-900 text-[12px] flex items-start gap-2 dark:bg-amber-500/15 dark:border-amber-500/30 dark:text-amber-300">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{desktopEntitlement.licenseError}</span>
               </div>
             )}
 
             {licenseError && (
-              <div className="p-3 rounded-[12px] bg-rose-50 border border-rose-200 text-rose-800 text-[12px] flex items-start gap-2">
+              <div className="p-3 rounded-[12px] bg-rose-50 border border-rose-200 text-rose-800 text-[12px] flex items-start gap-2 dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-300">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{licenseError}</span>
               </div>
             )}
 
             {licenseSuccess && (
-              <div className="p-3 rounded-[12px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-[12px] flex items-start gap-2">
+              <div className="p-3 rounded-[12px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-[12px] flex items-start gap-2 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-300">
                 <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{licenseSuccess}</span>
               </div>
@@ -2109,11 +2109,11 @@ export function DesktopEditionPanel() {
           <div className="p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-[#f5f5f7] flex items-center justify-center shrink-0">
-                  <Wifi className="w-5 h-5 text-[#1d1d1f]" />
+                <div className="w-10 h-10 rounded-2xl bg-[#f5f5f7] flex items-center justify-center shrink-0 dark:bg-[#2c2c2e]">
+                  <Wifi className="w-5 h-5 text-[#1d1d1f] dark:text-[#f5f5f7]" />
                 </div>
                 <div>
-                  <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                  <div className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {lanAllowed
                       ? isFa
                         ? `حالت تحت شبکه داخلی (تا ${maxSeats} کاربر)`
@@ -2122,7 +2122,7 @@ export function DesktopEditionPanel() {
                         ? 'حالت تحت شبکه داخلی (نیازمند لایسنس Pro LAN)'
                         : 'Local Office Network Mode (Requires Pro LAN License)'}
                   </div>
-                  <div className="text-[12.5px] text-[#6e6e73] mt-0.5 leading-relaxed">
+                  <div className="text-[12.5px] text-[#6e6e73] mt-0.5 leading-relaxed dark:text-[#a1a1a6]">
                     {lanAllowed
                       ? isFa
                         ? 'با فعال‌سازی این گزینه، همکاران شما روی همان مودم یا شبکه شرکت می‌توانند بدون اینترنت از مرورگر یا کلاینت دسکتاپ متصل شوند.'
@@ -2140,9 +2140,9 @@ export function DesktopEditionPanel() {
                 onClick={() => void handleToggleLan()}
                 className={`inline-flex items-center gap-2 px-4 py-2 text-[12.5px] font-medium rounded-full transition-colors shrink-0 self-start disabled:opacity-50 ${
                   lanEnabled
-                    ? 'bg-[#1d1d1f] text-white hover:bg-[#333336]'
+                    ? 'bg-[#1d1d1f] text-white hover:bg-[#333336] dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:hover:bg-white'
                     : lanToggleLocked
-                      ? 'bg-[#f5f5f7] text-[#6e6e73] border border-[#d2d2d7] cursor-not-allowed'
+                      ? 'bg-[#f5f5f7] text-[#6e6e73] border border-[#d2d2d7] cursor-not-allowed dark:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:border-[#38383a]'
                       : 'bg-[#0071e3] text-white hover:bg-[#0077ed]'
                 }`}
               >
@@ -2168,22 +2168,22 @@ export function DesktopEditionPanel() {
             </div>
 
             {lanError && (
-              <div className="p-3.5 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-800 text-[12.5px] flex items-start gap-2">
+              <div className="p-3.5 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-800 text-[12.5px] flex items-start gap-2 dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-300">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{lanError}</span>
               </div>
             )}
 
             {lanSuccess && (
-              <div className="p-3.5 rounded-[14px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-[12.5px] flex items-start gap-2">
+              <div className="p-3.5 rounded-[14px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-[12.5px] flex items-start gap-2 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-300">
                 <Check className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{lanSuccess}</span>
               </div>
             )}
 
             {restartNeeded && insideTauri && (
-              <div className="p-3.5 rounded-[14px] bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <span className="text-[12.5px] text-amber-900">
+              <div className="p-3.5 rounded-[14px] bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 dark:bg-amber-500/15 dark:border-amber-500/30">
+                <span className="text-[12.5px] text-amber-900 dark:text-amber-300">
                   {isFa
                     ? 'برای اعمال تغییر شبکه داخلی روی تمام کارت‌های شبکه، برنامه را یک‌بار مجدد راه‌اندازی کنید.'
                     : 'Restart Brandyar Desktop to apply the LAN network binding.'}
@@ -2191,7 +2191,7 @@ export function DesktopEditionPanel() {
                 <button
                   type="button"
                   onClick={() => void restartDesktopApp()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-medium bg-[#1d1d1f] text-white rounded-full shrink-0 self-start"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-medium bg-[#1d1d1f] text-white rounded-full shrink-0 self-start dark:bg-[#f5f5f7] dark:text-[#1d1d1f]"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>{isFa ? 'راه‌اندازی مجدد' : 'Restart Now'}</span>
@@ -2201,7 +2201,7 @@ export function DesktopEditionPanel() {
 
             {lanEnabled && runtime?.lanUrls && runtime.lanUrls.length > 0 && (
               <div className="space-y-2">
-                <div className="text-[12px] font-medium text-[#6e6e73]">
+                <div className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                   {isFa
                     ? 'آدرس اتصال سایر سیستم‌ها در شبکه شرکت (از طریق اپلیکیشن دسکتاپ برندیار در حالت کلاینت شبکه یا مرورگر):'
                     : 'Office LAN URLs for teammates (enter in Brandyar Desktop LAN Client mode or open in browser):'}
@@ -2210,14 +2210,14 @@ export function DesktopEditionPanel() {
                   {runtime.lanUrls.map((url, idx) => (
                     <div
                       key={url}
-                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-[12px] bg-[#f5f5f7] border border-[#d2d2d7]/70"
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-[12px] bg-[#f5f5f7] border border-[#d2d2d7]/70 dark:bg-[#2c2c2e] dark:border-[#38383a]/70"
                     >
                       <div className="min-w-0 flex items-center gap-2">
-                        <code className="text-[13px] font-mono text-[#1d1d1f] dir-ltr select-all truncate">
+                        <code className="text-[13px] font-mono text-[#1d1d1f] dir-ltr select-all truncate dark:text-[#f5f5f7]">
                           {url}
                         </code>
                         {idx === 0 && (
-                          <span className="text-[11px] font-medium text-[#0071e3] shrink-0">
+                          <span className="text-[11px] font-medium text-[#0071e3] shrink-0 dark:text-[#2997ff]">
                             · {isFa ? 'اصلی' : 'Primary'}
                           </span>
                         )}
@@ -2225,11 +2225,11 @@ export function DesktopEditionPanel() {
                       <button
                         type="button"
                         onClick={() => void handleCopyUrl(url)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1 text-[12px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] shrink-0"
+                        className="inline-flex items-center gap-1.5 px-3 py-1 text-[12px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] shrink-0 dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
                       >
                         {copiedUrl === url ? (
                           <>
-                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                             <span>{isFa ? 'کپی شد' : 'Copied'}</span>
                           </>
                         ) : (
@@ -2246,7 +2246,7 @@ export function DesktopEditionPanel() {
             )}
 
             {(desktopInfo?.dataDir || runtime?.dataDir) && (
-              <div className="text-[11.5px] text-[#86868b] font-mono truncate">
+              <div className="text-[11.5px] text-[#86868b] font-mono truncate dark:text-[#8e8e93]">
                 {isFa ? 'مسیر دیتابیس محلی: ' : 'Local data folder: '}
                 {desktopInfo?.dataDir || runtime?.dataDir}
               </div>
@@ -2259,16 +2259,16 @@ export function DesktopEditionPanel() {
           <div className="p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
               <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-[#f5f5f7] flex items-center justify-center shrink-0">
-                  <Archive className="w-5 h-5 text-[#1d1d1f]" />
+                <div className="w-10 h-10 rounded-2xl bg-[#f5f5f7] flex items-center justify-center shrink-0 dark:bg-[#2c2c2e]">
+                  <Archive className="w-5 h-5 text-[#1d1d1f] dark:text-[#f5f5f7]" />
                 </div>
                 <div>
-                  <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                  <div className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {isFa
                       ? 'پشتیبان‌گیری و بازیابی دیتابیس محلی'
                       : 'Local Database Backup & Restore'}
                   </div>
-                  <div className="text-[12.5px] text-[#6e6e73] mt-0.5 leading-relaxed">
+                  <div className="text-[12.5px] text-[#6e6e73] mt-0.5 leading-relaxed dark:text-[#a1a1a6]">
                     {isFa
                       ? 'با یک کلیک از کل اطلاعات فضای کاری (مشتریان، فاکتورها، انبار، خزانه‌داری و پروژه‌ها) فایل بکاپ JSON تهیه کنید یا نسخه قبلی را بازیابی نمایید.'
                       : 'Create a complete JSON backup of your local workspace (customers, invoices, inventory, treasury, projects) or restore a previous snapshot.'}
@@ -2311,7 +2311,7 @@ export function DesktopEditionPanel() {
                 type="button"
                 disabled={exportingBackup || restoringBackup}
                 onClick={() => backupFileInputRef.current?.click()}
-                className="inline-flex items-center gap-2 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-60 transition-colors"
+                className="inline-flex items-center gap-2 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-60 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:hover:border-[#636366]"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>
@@ -2323,14 +2323,14 @@ export function DesktopEditionPanel() {
             </div>
 
             {stagedBackup && (
-              <div className="p-4 rounded-[14px] bg-[#f5f5f7] border border-[#d2d2d7] space-y-3">
+              <div className="p-4 rounded-[14px] bg-[#f5f5f7] border border-[#d2d2d7] space-y-3 dark:bg-[#2c2c2e] dark:border-[#38383a]">
                 <div className="flex items-start justify-between gap-3">
                   <div className="space-y-1 min-w-0">
-                    <div className="text-[13px] font-semibold text-[#1d1d1f] truncate">
+                    <div className="text-[13px] font-semibold text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
                       {stagedBackup.workspaceName}
                     </div>
-                    <div className="text-[12px] text-[#6e6e73] flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
-                      <span className="font-mono text-[#424245]">
+                    <div className="text-[12px] text-[#6e6e73] flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums dark:text-[#a1a1a6]">
+                      <span className="font-mono text-[#424245] dark:text-[#d1d1d6]">
                         {stagedBackup.fileName}
                       </span>
                       <span>
@@ -2353,14 +2353,14 @@ export function DesktopEditionPanel() {
                       setStagedBackup(null);
                       setRestoreConfirmOverwrite(false);
                     }}
-                    className="p-1 rounded-full text-[#6e6e73] hover:bg-white"
+                    className="p-1 rounded-full text-[#6e6e73] hover:bg-white dark:text-[#a1a1a6] dark:hover:bg-[#1c1c1e]"
                     aria-label={isFa ? 'بستن' : 'Dismiss'}
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                <label className="flex items-start gap-2.5 text-[12px] text-[#424245] cursor-pointer">
+                <label className="flex items-start gap-2.5 text-[12px] text-[#424245] cursor-pointer dark:text-[#d1d1d6]">
                   <input
                     type="checkbox"
                     checked={restoreConfirmOverwrite}
@@ -2381,7 +2381,7 @@ export function DesktopEditionPanel() {
                     type="button"
                     disabled={restoringBackup || !restoreConfirmOverwrite}
                     onClick={() => void handleConfirmRestoreBackup()}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-[12px] font-medium bg-[#1d1d1f] text-white rounded-full hover:bg-[#333336] disabled:opacity-50 transition-colors"
+                    className="inline-flex items-center gap-2 px-4 py-2 text-[12px] font-medium bg-[#1d1d1f] text-white rounded-full hover:bg-[#333336] disabled:opacity-50 transition-colors dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:hover:bg-white"
                   >
                     {restoringBackup ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2405,7 +2405,7 @@ export function DesktopEditionPanel() {
                       setStagedBackup(null);
                       setRestoreConfirmOverwrite(false);
                     }}
-                    className="px-3.5 py-2 text-[12px] font-medium text-[#424245] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b]"
+                    className="px-3.5 py-2 text-[12px] font-medium text-[#424245] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] dark:text-[#d1d1d6] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
                   >
                     {isFa ? 'انصراف' : 'Cancel'}
                   </button>
@@ -2414,14 +2414,14 @@ export function DesktopEditionPanel() {
             )}
 
             {backupError && (
-              <div className="p-3.5 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-800 text-[12.5px] flex items-start gap-2">
+              <div className="p-3.5 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-800 text-[12.5px] flex items-start gap-2 dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-300">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{backupError}</span>
               </div>
             )}
 
             {backupSuccess && (
-              <div className="p-3.5 rounded-[14px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-[12.5px] flex items-start gap-2">
+              <div className="p-3.5 rounded-[14px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-[12.5px] flex items-start gap-2 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-300">
                 <Check className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{backupSuccess}</span>
               </div>
@@ -2431,19 +2431,19 @@ export function DesktopEditionPanel() {
 
         {/* Desktop Installer Downloads (shown when using Web / Cloud) */}
         {!insideTauri && !isLocalDesktopSidecar && downloadLinks && (
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-[#f5f5f7] flex items-center justify-center shrink-0">
-                  <Download className="w-5 h-5 text-[#1d1d1f]" />
+                <div className="w-10 h-10 rounded-2xl bg-[#f5f5f7] flex items-center justify-center shrink-0 dark:bg-[#2c2c2e]">
+                  <Download className="w-5 h-5 text-[#1d1d1f] dark:text-[#f5f5f7]" />
                 </div>
                 <div>
-                  <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                  <div className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {isFa
                       ? `دانلود نسخه دسکتاپ برندیار (نسخه ${downloadLinks.version})`
                       : `Download Brandyar Desktop (v${downloadLinks.version})`}
                   </div>
-                  <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                  <div className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                     {isFa
                       ? 'نسخه نصب‌شونده با دیتابیس آفلاین داخلی و امکان کار در حالت کلود یا آفلاین.'
                       : 'Native desktop app with embedded offline database and seamless Cloud/Offline switching.'}
@@ -2455,7 +2455,7 @@ export function DesktopEditionPanel() {
                   href={downloadLinks.releasesUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#0071e3] hover:underline shrink-0"
+                  className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#0071e3] hover:underline shrink-0 dark:text-[#2997ff]"
                 >
                   <span>{isFa ? 'همه نسخه‌ها' : 'All releases'}</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -2491,17 +2491,17 @@ export function DesktopEditionPanel() {
                   href={item.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="p-3.5 rounded-[14px] border border-[#d2d2d7]/80 hover:border-[#0071e3] bg-[#f5f5f7]/60 hover:bg-white transition-colors flex items-center justify-between gap-2.5"
+                  className="p-3.5 rounded-[14px] border border-[#d2d2d7]/80 hover:border-[#0071e3] bg-[#f5f5f7]/60 hover:bg-white transition-colors flex items-center justify-between gap-2.5 dark:border-[#38383a]/80 dark:bg-[#2c2c2e]/60 dark:hover:bg-[#1c1c1e]"
                 >
                   <div className="min-w-0">
-                    <div className="text-[13.5px] font-semibold text-[#1d1d1f] truncate">
+                    <div className="text-[13.5px] font-semibold text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
                       {item.label}
                     </div>
-                    <div className="text-[11.5px] text-[#6e6e73] truncate mt-0.5">
+                    <div className="text-[11.5px] text-[#6e6e73] truncate mt-0.5 dark:text-[#a1a1a6]">
                       {item.sub}
                     </div>
                   </div>
-                  <Download className="w-4 h-4 text-[#0071e3] shrink-0" />
+                  <Download className="w-4 h-4 text-[#0071e3] shrink-0 dark:text-[#2997ff]" />
                 </a>
               ))}
             </div>
@@ -2512,13 +2512,13 @@ export function DesktopEditionPanel() {
       {/* Confirmation Modal: Pro Cloud -> Offline Mode + Optional Cloud-to-Local Data Transfer */}
       {offlineConfirmOpen && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-white rounded-[22px] border border-[#d2d2d7] shadow-2xl overflow-hidden">
-            <div className="px-6 py-5 border-b border-[#f5f5f7] flex items-center justify-between gap-3">
+          <div className="w-full max-w-lg bg-white rounded-[22px] border border-[#d2d2d7] shadow-2xl overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]">
+            <div className="px-6 py-5 border-b border-[#f5f5f7] flex items-center justify-between gap-3 dark:border-[#2c2c2e]">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0 dark:bg-amber-500/15 dark:text-amber-400">
                   <AlertTriangle className="w-5 h-5" />
                 </div>
-                <h3 className="text-[16px] font-semibold text-[#1d1d1f]">
+                <h3 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {isFa
                     ? 'تأیید انتقال به حالت آفلاین (دیتابیس محلی)'
                     : 'Confirm Switch to Offline Mode'}
@@ -2528,20 +2528,20 @@ export function DesktopEditionPanel() {
                 type="button"
                 disabled={migratingOffline}
                 onClick={() => setOfflineConfirmOpen(false)}
-                className="p-1.5 rounded-full text-[#6e6e73] hover:bg-[#f5f5f7]"
+                className="p-1.5 rounded-full text-[#6e6e73] hover:bg-[#f5f5f7] dark:text-[#a1a1a6] dark:hover:bg-[#2c2c2e]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="p-6 space-y-4">
-              <p className="text-[13px] text-[#424245] leading-relaxed">
+              <p className="text-[13px] text-[#424245] leading-relaxed dark:text-[#d1d1d6]">
                 {isFa
                   ? 'حساب کاربری شما دارای اشتراک پرو است و به‌صورت پیش‌فرض تمام اطلاعات به‌طور مستقیم روی سرور ابری ذخیره می‌شود. با ورود به حالت آفلاین، تغییرات جدید فقط روی دیتابیس محلی همین کامپیوتر ذخیره می‌شوند و به‌صورت خودکار به سرور کلود ارسال نخواهند شد.'
                   : 'Your Pro account saves all changes directly to the Cloud by default. If you switch to Offline mode, new changes stay on this computer’s local database and will not auto-sync back to the Cloud.'}
               </p>
 
-              <label className="flex items-start gap-3 p-4 rounded-[16px] bg-[#f5f5f7] border border-[#d2d2d7]/70 cursor-pointer">
+              <label className="flex items-start gap-3 p-4 rounded-[16px] bg-[#f5f5f7] border border-[#d2d2d7]/70 cursor-pointer dark:bg-[#2c2c2e] dark:border-[#38383a]/70">
                 <input
                   type="checkbox"
                   checked={transferCloudData}
@@ -2549,12 +2549,12 @@ export function DesktopEditionPanel() {
                   className="mt-1 rounded border-[#86868b]"
                 />
                 <div className="space-y-1">
-                  <div className="text-[13.5px] font-semibold text-[#1d1d1f]">
+                  <div className="text-[13.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {isFa
                       ? 'انتقال و کپی اطلاعات فعلی کلود به دیتابیس محلی (پیشنهادی)'
                       : 'Transfer & copy my current Cloud data to local database (Recommended)'}
                   </div>
-                  <div className="text-[12px] text-[#6e6e73] leading-relaxed">
+                  <div className="text-[12px] text-[#6e6e73] leading-relaxed dark:text-[#a1a1a6]">
                     {insideTauri
                       ? isFa
                         ? 'یک نسخه کامل از مشتریان، محصولات، فاکتورها، پروژه‌ها، خزانه‌داری و تنظیمات شما به‌صورت خودکار به دیتابیس محلی دسکتاپ منتقل می‌شود.'
@@ -2571,7 +2571,7 @@ export function DesktopEditionPanel() {
                   type="button"
                   disabled={migratingOffline}
                   onClick={() => setOfflineConfirmOpen(false)}
-                  className="px-4 py-2.5 rounded-full text-[13px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e5e5ea] transition-colors"
+                  className="px-4 py-2.5 rounded-full text-[13px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e5e5ea] dark:hover:bg-[#3a3a3c] transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]"
                 >
                   {isFa ? 'ماندن در حالت کلود آنلاین' : 'Stay in Online Cloud'}
                 </button>
@@ -2579,7 +2579,7 @@ export function DesktopEditionPanel() {
                   type="button"
                   disabled={migratingOffline}
                   onClick={() => void handleConfirmSwitchToOffline()}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full text-[13px] font-medium bg-[#1d1d1f] text-white hover:bg-[#333336] disabled:opacity-60 transition-colors"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full text-[13px] font-medium bg-[#1d1d1f] text-white hover:bg-[#333336] disabled:opacity-60 transition-colors dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:hover:bg-white"
                 >
                   {migratingOffline ? (
                     <Loader2 className="w-4 h-4 animate-spin" />

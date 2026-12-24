@@ -219,18 +219,18 @@ export function GlobalOnboardingWizard({
       dir={isFa ? 'rtl' : 'ltr'}
       className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto"
     >
-      <div className="w-full max-w-2xl bg-white border border-[#d2d2d7]/70 rounded-[24px] shadow-xl overflow-hidden my-6">
+      <div className="w-full max-w-2xl bg-white border border-[#d2d2d7]/70 rounded-[24px] shadow-xl overflow-hidden my-6 dark:bg-[#1c1c1e] dark:border-[#38383a]/70">
         {/* Header */}
-        <div className="px-6 py-5 border-b border-[#f0f0f3] flex items-center justify-between gap-4">
+        <div className="px-6 py-5 border-b border-[#f0f0f3] flex items-center justify-between gap-4 dark:border-[#2c2c2e]">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#0071e3]/10 text-[#0071e3] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-[#0071e3]/10 text-[#0071e3] flex items-center justify-center shrink-0 dark:text-[#2997ff]">
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+              <h2 className="font-display text-[17px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {isFa ? 'ویزارد پیکربندی سریع ۶۰ ثانیه‌ای' : '60-Second Global Setup Wizard'}
               </h2>
-              <p className="text-[12px] text-[#6e6e73]">
+              <p className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {isFa
                   ? `مرحله ${step} از ۳ · منطقه، مشخصات مالیاتی و ماژول‌های کاری`
                   : `Step ${step} of 3 · Region, tax profile, and team modules`}
@@ -240,7 +240,7 @@ export function GlobalOnboardingWizard({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] flex items-center justify-center transition-colors"
+            className="w-8 h-8 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] flex items-center justify-center transition-colors dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:text-[#d1d1d6]"
             aria-label={isFa ? 'بستن' : 'Close'}
           >
             <X className="w-4 h-4" />
@@ -265,10 +265,10 @@ export function GlobalOnboardingWizard({
                   onClick={() => setStep(item.id)}
                   className={`flex items-center gap-2 px-3 py-2 rounded-[12px] border text-[12px] font-medium transition-colors ${
                     active
-                      ? 'border-[#0071e3] bg-[#0071e3]/[0.06] text-[#0071e3]'
+                      ? 'border-[#0071e3] bg-[#0071e3]/[0.06] text-[#0071e3] dark:text-[#2997ff]'
                       : done
-                        ? 'border-emerald-200 bg-emerald-50/70 text-emerald-700'
-                        : 'border-[#e5e5ea] bg-[#f5f5f7]/60 text-[#6e6e73]'
+                        ? 'border-emerald-200 bg-emerald-50/70 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400'
+                        : 'border-[#e5e5ea] bg-[#f5f5f7]/60 text-[#6e6e73] dark:border-[#2c2c2e] dark:bg-[#2c2c2e]/60 dark:text-[#a1a1a6]'
                   }`}
                 >
                   {done ? (
@@ -288,13 +288,13 @@ export function GlobalOnboardingWizard({
           {step === 1 && (
             <div className="space-y-4">
               <div className="space-y-1.5">
-                <label className="block text-[12.5px] font-medium text-[#1d1d1f]">
+                <label className="block text-[12.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {isFa ? 'کشور یا حوزه مالیاتی سازمان' : 'Country / Tax Jurisdiction'}
                 </label>
                 <select
                   value={selectedProfile.code}
                   onChange={(e) => handleCountrySelect(e.target.value)}
-                  className="w-full h-10 px-3.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  className="w-full h-10 px-3.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 >
                   {COUNTRY_PROFILES.map((c) => (
                     <option key={c.code} value={c.code}>
@@ -306,13 +306,13 @@ export function GlobalOnboardingWizard({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1.5">
-                  <label className="block text-[12.5px] font-medium text-[#1d1d1f]">
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {isFa ? 'زبان پیش‌فرض فضای کاری' : 'Workspace Language'}
                   </label>
                   <select
                     value={locale}
                     onChange={(e) => setLocale(e.target.value as Locale)}
-                    className="w-full h-10 px-3.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full h-10 px-3.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   >
                     {(enabledLanguages.length > 0
                       ? enabledLanguages
@@ -329,13 +329,13 @@ export function GlobalOnboardingWizard({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-[12.5px] font-medium text-[#1d1d1f]">
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {isFa ? 'ارز نمایش و صدور فاکتور' : 'Default Display & Billing Currency'}
                   </label>
                   <select
                     value={currency}
                     onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                    className="w-full h-10 px-3.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full h-10 px-3.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   >
                     {SUPPORTED_CURRENCIES.map((cur) => (
                       <option key={cur.code} value={cur.code}>
@@ -346,7 +346,7 @@ export function GlobalOnboardingWizard({
                 </div>
               </div>
 
-              <div className="rounded-[14px] bg-[#f5f5f7] px-4 py-3 text-[12px] text-[#424245] flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+              <div className="rounded-[14px] bg-[#f5f5f7] px-4 py-3 text-[12px] text-[#424245] flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums dark:bg-[#2c2c2e] dark:text-[#d1d1d6]">
                 <span>
                   {isFa ? 'تقویم:' : 'Calendar:'}{' '}
                   <strong>
@@ -387,7 +387,7 @@ export function GlobalOnboardingWizard({
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1.5">
-                  <label className="block text-[12.5px] font-medium text-[#1d1d1f]">
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {isFa ? 'نام حقوقی شرکت (روی فاکتور)' : 'Legal Business Name (Invoices)'}
                   </label>
                   <input
@@ -395,12 +395,12 @@ export function GlobalOnboardingWizard({
                     value={businessLegalName}
                     onChange={(e) => setBusinessLegalName(e.target.value)}
                     placeholder={isFa ? 'مثلاً شرکت توسعه نوین اطلس' : 'e.g. Acme Studio Ltd.'}
-                    className="w-full h-10 px-3.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full h-10 px-3.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-[12.5px] font-medium text-[#1d1d1f]">
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {isFa ? selectedProfile.taxIdLabelFa : selectedProfile.taxIdLabelEn}
                   </label>
                   <input
@@ -415,14 +415,14 @@ export function GlobalOnboardingWizard({
                           ? '100000000000003'
                           : 'TAX / VAT ID'
                     }
-                    className="w-full h-10 px-3.5 text-[13.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full h-10 px-3.5 text-[13.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1.5">
-                  <label className="block text-[12.5px] font-medium text-[#1d1d1f]">
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {isFa
                       ? `نرخ مالیات پیش‌فرض (${selectedProfile.taxLabelFa} ٪)`
                       : `Default ${selectedProfile.taxLabelEn} Rate (%)`}
@@ -435,12 +435,12 @@ export function GlobalOnboardingWizard({
                     max="50"
                     value={taxRatePercentStr}
                     onChange={(e) => setTaxRatePercentStr(e.target.value)}
-                    className="w-full h-10 px-3.5 text-[13.5px] font-mono tabular-nums bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full h-10 px-3.5 text-[13.5px] font-mono tabular-nums bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-[12.5px] font-medium text-[#1d1d1f]">
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {isFa ? 'ایمیل رسمی صورت‌حساب' : 'Billing Contact Email'}
                   </label>
                   <input
@@ -449,13 +449,13 @@ export function GlobalOnboardingWizard({
                     value={businessEmail}
                     onChange={(e) => setBusinessEmail(e.target.value)}
                     placeholder="billing@company.com"
-                    className="w-full h-10 px-3.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full h-10 px-3.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-[12.5px] font-medium text-[#1d1d1f]">
+                <label className="block text-[12.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {isFa ? 'نشانی رسمی سازمان' : 'Registered Business Address'}
                 </label>
                 <input
@@ -467,7 +467,7 @@ export function GlobalOnboardingWizard({
                       ? 'خیابان، پلاک، شهر، کدپستی'
                       : 'Street address, city, postal code, country'
                   }
-                  className="w-full h-10 px-3.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  className="w-full h-10 px-3.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 />
               </div>
             </div>
@@ -486,16 +486,16 @@ export function GlobalOnboardingWizard({
                       className={`px-3.5 py-2.5 rounded-[14px] border text-start transition-colors ${
                         active
                           ? 'border-[#0071e3] bg-[#0071e3]/[0.06]'
-                          : 'border-[#d2d2d7] bg-white hover:border-[#86868b]'
+                          : 'border-[#d2d2d7] bg-white hover:border-[#86868b] dark:border-[#38383a] dark:bg-[#1c1c1e] dark:hover:border-[#636366]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[13px] font-semibold text-[#1d1d1f]">
+                        <span className="text-[13px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {isFa ? tpl.titleFa : tpl.titleEn}
                         </span>
-                        {active && <Check className="w-4 h-4 text-[#0071e3]" />}
+                        {active && <Check className="w-4 h-4 text-[#0071e3] dark:text-[#2997ff]" />}
                       </div>
-                      <p className="text-[11.5px] text-[#6e6e73] mt-0.5">
+                      <p className="text-[11.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                         {isFa ? tpl.descFa : tpl.descEn}
                       </p>
                     </button>
@@ -503,8 +503,8 @@ export function GlobalOnboardingWizard({
                 })}
               </div>
 
-              <div className="p-3.5 rounded-[14px] bg-[#f5f5f7]/80 border border-[#e5e5ea] space-y-2.5">
-                <div className="text-[12px] font-medium text-[#424245]">
+              <div className="p-3.5 rounded-[14px] bg-[#f5f5f7]/80 border border-[#e5e5ea] space-y-2.5 dark:bg-[#2c2c2e]/80 dark:border-[#2c2c2e]">
+                <div className="text-[12px] font-medium text-[#424245] dark:text-[#d1d1d6]">
                   {isFa
                     ? 'ماژول‌های فعال فضای کاری:'
                     : 'Active workspace modules:'}
@@ -520,15 +520,15 @@ export function GlobalOnboardingWizard({
                         onClick={() => handleToggleWizardModule(mod.id)}
                         className={`px-2.5 py-1.5 rounded-[10px] border text-[12px] font-medium flex items-center gap-1.5 text-start transition-colors ${
                           checked
-                            ? 'bg-white border-[#0071e3] text-[#1d1d1f]'
-                            : 'bg-transparent border-[#d2d2d7] text-[#6e6e73]'
+                            ? 'bg-white border-[#0071e3] text-[#1d1d1f] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                            : 'bg-transparent border-[#d2d2d7] text-[#6e6e73] dark:border-[#38383a] dark:text-[#a1a1a6]'
                         }`}
                       >
                         <span
                           className={`h-3.5 w-3.5 rounded-[4px] border flex items-center justify-center shrink-0 ${
                             checked
                               ? 'bg-[#0071e3] border-[#0071e3] text-white'
-                              : 'border-[#c7c7cc] bg-white'
+                              : 'border-[#c7c7cc] bg-white dark:bg-[#1c1c1e]'
                           }`}
                         >
                           {checked && <Check className="h-2.5 w-2.5" />}
@@ -545,20 +545,20 @@ export function GlobalOnboardingWizard({
           )}
 
           {error && (
-            <div className="p-3 rounded-[12px] bg-rose-50 border border-rose-200 text-[12.5px] text-rose-700">
+            <div className="p-3 rounded-[12px] bg-rose-50 border border-rose-200 text-[12.5px] text-rose-700 dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-400">
               {error}
             </div>
           )}
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-[#f0f0f3] bg-[#fbfbfd] flex items-center justify-between gap-3">
+        <div className="px-6 py-4 border-t border-[#f0f0f3] bg-[#fbfbfd] flex items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
           <div>
             {step > 1 ? (
               <button
                 type="button"
                 onClick={() => setStep((s) => (s === 3 ? 2 : 1))}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[#d2d2d7] bg-white text-[13px] font-medium text-[#1d1d1f] hover:bg-[#f5f5f7] transition-colors"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[#d2d2d7] bg-white text-[13px] font-medium text-[#1d1d1f] hover:bg-[#f5f5f7] transition-colors dark:border-[#38383a] dark:bg-[#1c1c1e] dark:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
               >
                 {isFa ? (
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -571,7 +571,7 @@ export function GlobalOnboardingWizard({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-full text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] transition-colors"
+                className="px-4 py-2 rounded-full text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] transition-colors dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 {isFa ? 'انصراف' : 'Skip for now'}
               </button>

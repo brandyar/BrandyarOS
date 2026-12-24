@@ -22,6 +22,7 @@ import type {
 } from '../types/os.ts';
 import type { WorkspaceState } from '../data/seed.ts';
 import type { AuthContext } from './auth.ts';
+import { computeTaxBreakdownCents } from '../lib/internationalTax.ts';
 import { assertDealAccess, assertPartyAccess } from './dataScope.ts';
 import { recordAuditLog } from './platformService.ts';
 import { getWorkspaceState } from './workspaceService.ts';
@@ -431,7 +432,6 @@ export async function convertMilestoneToInvoiceTransactional(
   ipAddress: string,
 ): Promise<{ state: WorkspaceState; invoiceId: string; cascade: CascadeNotice }> {
   const workspaceId = auth.workspaceId;
-  await assertModuleEnabled(workspaceId, 'finance');
 
   let invoiceId = '';
   let cascade: CascadeNotice | null = null;
@@ -473,11 +473,23 @@ export async function convertMilestoneToInvoiceTransactional(
       .select({
         countryPack: workspaces.countryPack,
         defaultTaxRateBps: workspaces.defaultTaxRateBps,
+        taxInclusive: workspaces.taxInclusive,
         invoicePrefix: workspaces.invoicePrefix,
       })
       .from(workspaces)
       .where(eq(workspaces.id, workspaceId))
       .limit(1);
+    const [finMod] = await tx
+      .select({ enabled: workspaceModules.enabled })
+      .from(workspaceModules)
+      .where(
+        and(
+          eq(workspaceModules.workspaceId, workspaceId),
+          eq(workspaceModules.moduleId, 'finance'),
+        ),
+      )
+      .limit(1);
+    const financeEnabled = !finMod || finMod.enabled;
     const countryPack = ws?.countryPack ?? 'pack-ir-essentials';
     const taxRateBps =
       typeof ws?.defaultTaxRateBps === 'number' &&
@@ -487,9 +499,11 @@ export async function convertMilestoneToInvoiceTransactional(
         : countryPack === 'pack-ir-essentials'
           ? 1000
           : 0;
-    const subtotalCents = milestone.amountCents;
-    const taxCents = Math.round((subtotalCents * taxRateBps) / 10000);
-    const totalCents = subtotalCents + taxCents;
+    const { subtotalCents, taxCents, totalCents } = computeTaxBreakdownCents(
+      milestone.amountCents,
+      taxRateBps,
+      Boolean(ws?.taxInclusive),
+    );
 
     invoiceId = uid('inv');
     const invNumber = generateDocNumber(ws?.invoicePrefix || 'INV');
@@ -511,51 +525,54 @@ export async function convertMilestoneToInvoiceTransactional(
       dueDate: milestone.dueDate,
     });
 
-    const entryId = uid('jrn');
-    const jrnRef = generateDocNumber('JRN');
-    await tx.insert(journalEntries).values({
-      id: entryId,
-      workspaceId,
-      reference: jrnRef,
-      descriptionFa: `صدور فاکتور ${invNumber} از مرحله پرداخت قرارداد ${contract.number} (${milestone.title})`,
-      descriptionEn: `Invoice ${invNumber} issued from contract ${contract.number} milestone (${milestone.title})`,
-    });
-
-    const linesToInsert = [
-      {
-        id: uid('jln'),
+    let jrnRef: string | null = null;
+    if (financeEnabled) {
+      const entryId = uid('jrn');
+      jrnRef = generateDocNumber('JRN');
+      await tx.insert(journalEntries).values({
+        id: entryId,
         workspaceId,
-        entryId,
-        accountCode: '1100',
-        accountNameFa: 'حساب‌های دریافتنی تجاری',
-        accountNameEn: 'Accounts Receivable',
-        debitCents: totalCents,
-        creditCents: 0,
-      },
-      {
-        id: uid('jln'),
-        workspaceId,
-        entryId,
-        accountCode: '4000',
-        accountNameFa: 'درآمد فروش و خدمات',
-        accountNameEn: 'Sales & Service Revenue',
-        debitCents: 0,
-        creditCents: subtotalCents,
-      },
-    ];
-    if (taxCents > 0) {
-      linesToInsert.push({
-        id: uid('jln'),
-        workspaceId,
-        entryId,
-        accountCode: '2150',
-        accountNameFa: 'مالیات بر ارزش افزوده پرداختنی',
-        accountNameEn: 'VAT / Tax Payable',
-        debitCents: 0,
-        creditCents: taxCents,
+        reference: jrnRef,
+        descriptionFa: `صدور فاکتور ${invNumber} از مرحله پرداخت قرارداد ${contract.number} (${milestone.title})`,
+        descriptionEn: `Invoice ${invNumber} issued from contract ${contract.number} milestone (${milestone.title})`,
       });
+
+      const linesToInsert = [
+        {
+          id: uid('jln'),
+          workspaceId,
+          entryId,
+          accountCode: '1100',
+          accountNameFa: 'حساب‌های دریافتنی تجاری',
+          accountNameEn: 'Accounts Receivable',
+          debitCents: totalCents,
+          creditCents: 0,
+        },
+        {
+          id: uid('jln'),
+          workspaceId,
+          entryId,
+          accountCode: '4000',
+          accountNameFa: 'درآمد فروش و خدمات',
+          accountNameEn: 'Sales & Service Revenue',
+          debitCents: 0,
+          creditCents: subtotalCents,
+        },
+      ];
+      if (taxCents > 0) {
+        linesToInsert.push({
+          id: uid('jln'),
+          workspaceId,
+          entryId,
+          accountCode: '2150',
+          accountNameFa: 'مالیات بر ارزش افزوده پرداختنی',
+          accountNameEn: 'VAT / Tax Payable',
+          debitCents: 0,
+          creditCents: taxCents,
+        });
+      }
+      await tx.insert(journalLines).values(linesToInsert);
     }
-    await tx.insert(journalLines).values(linesToInsert);
 
     await tx
       .update(contractMilestones)
@@ -581,8 +598,12 @@ export async function convertMilestoneToInvoiceTransactional(
       actorNameFa: 'گذرگاه رویداد هسته',
       actorNameEn: 'Core Event Bus',
       eventName: 'contracts.milestone.invoiced',
-      summaryFa: `مرحله «${milestone.title}» از قرارداد ${contract.number} به فاکتور ${invNumber} و سند ${jrnRef} تبدیل شد.`,
-      summaryEn: `Milestone "${milestone.title}" on contract ${contract.number} converted to invoice ${invNumber} & journal ${jrnRef}.`,
+      summaryFa: jrnRef
+        ? `مرحله «${milestone.title}» از قرارداد ${contract.number} به فاکتور ${invNumber} و سند ${jrnRef} تبدیل شد.`
+        : `مرحله «${milestone.title}» از قرارداد ${contract.number} به فاکتور ${invNumber} تبدیل شد.`,
+      summaryEn: jrnRef
+        ? `Milestone "${milestone.title}" on contract ${contract.number} converted to invoice ${invNumber} & journal ${jrnRef}.`
+        : `Milestone "${milestone.title}" on contract ${contract.number} converted to invoice ${invNumber}.`,
     });
 
     cascade = {
@@ -593,8 +614,12 @@ export async function convertMilestoneToInvoiceTransactional(
       },
       reactions: [
         {
-          fa: `مالی و دفتر کل: فاکتور ${invNumber} ایجاد و سند دوطرفه ${jrnRef} (بدهکار دریافتنی / بستانکار درآمد) ثبت شد.`,
-          en: `Finance & Ledger: Created invoice ${invNumber} and posted balanced journal ${jrnRef}.`,
+          fa: jrnRef
+            ? `مالی و دفتر کل: فاکتور ${invNumber} ایجاد و سند دوطرفه ${jrnRef} (بدهکار دریافتنی / بستانکار درآمد) ثبت شد.`
+            : `صورتحساب: فاکتور ${invNumber} صادر شد.`,
+          en: jrnRef
+            ? `Finance & Ledger: Created invoice ${invNumber} and posted balanced journal ${jrnRef}.`
+            : `Billing: Created invoice ${invNumber}.`,
         },
         {
           fa: `قراردادها: وضعیت مرحله «${milestone.title}» به «فاکتورشده» به‌روزرسانی گردید.`,

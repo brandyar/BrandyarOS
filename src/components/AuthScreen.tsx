@@ -600,7 +600,7 @@ export function AuthScreen() {
           : 'Data stays on this computer (free for up to 3 users on your local office network).';
 
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#f5f5f7] text-[#1d1d1f]">
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#f5f5f7] text-[#1d1d1f] dark:bg-[#111113] dark:text-[#f5f5f7]">
       {/* Start Absolute Black Editorial Showcase */}
       <div className="lg:col-span-5 bg-black text-white p-8 sm:p-11 flex flex-col justify-between gap-8">
         <div className="flex items-center justify-between gap-4">
@@ -627,8 +627,8 @@ export function AuthScreen() {
                 onClick={() => handleLanguageSwitch(lang.code)}
                 className={`px-3 py-1 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
                   authLocale === lang.code
-                    ? 'bg-white text-[#1d1d1f]'
-                    : 'text-[#a1a1a6] hover:text-white'
+                    ? 'bg-white text-[#1d1d1f] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                    : 'text-[#a1a1a6] hover:text-white dark:text-[#8e8e93]'
                 }`}
               >
                 {lang.nameNative}
@@ -649,7 +649,7 @@ export function AuthScreen() {
             <h1 className="font-display text-[30px] sm:text-[40px] font-semibold leading-[1.12] tracking-tight text-white">
               {t(authLocale, 'authHeroTitle')}
             </h1>
-            <p className="text-[14.5px] text-[#a1a1a6] leading-relaxed max-w-md">
+            <p className="text-[14.5px] text-[#a1a1a6] leading-relaxed max-w-md dark:text-[#8e8e93]">
               {t(authLocale, 'authHeroDesc')}
             </p>
           </div>
@@ -664,7 +664,7 @@ export function AuthScreen() {
                 className="w-full h-full object-cover"
               />
             ) : (
-              <div className="w-full h-full flex items-center justify-center text-[#6e6e73] font-display text-lg">
+              <div className="w-full h-full flex items-center justify-center text-[#6e6e73] font-display text-lg dark:text-[#a1a1a6]">
                 {instanceBrand}
               </div>
             )}
@@ -676,7 +676,7 @@ export function AuthScreen() {
                 <div className="font-medium text-white">
                   {isFa ? 'آفلاین و سریع' : 'Offline-First'}
                 </div>
-                <div className="text-[#86868b] leading-snug">
+                <div className="text-[#86868b] leading-snug dark:text-[#8e8e93]">
                   {isFa ? 'دیتابیس امن روی سیستم شما' : 'Local database on your device'}
                 </div>
               </div>
@@ -684,7 +684,7 @@ export function AuthScreen() {
                 <div className="font-medium text-white">
                   {isFa ? 'شبکه داخلی دفتر' : 'Office LAN'}
                 </div>
-                <div className="text-[#86868b] leading-snug">
+                <div className="text-[#86868b] leading-snug dark:text-[#8e8e93]">
                   {isFa ? 'اتصال تیمی بدون اینترنت' : 'Multi-user office sync'}
                 </div>
               </div>
@@ -692,7 +692,7 @@ export function AuthScreen() {
                 <div className="font-medium text-white">
                   {isFa ? 'ارتقا به کلود' : 'Cloud Ready'}
                 </div>
-                <div className="text-[#86868b] leading-snug">
+                <div className="text-[#86868b] leading-snug dark:text-[#8e8e93]">
                   {isFa ? 'دسترسی از هر مکان و دستگاه' : 'Sync anywhere anytime'}
                 </div>
               </div>
@@ -700,7 +700,7 @@ export function AuthScreen() {
           )}
         </div>
 
-        <div className="text-[12px] text-[#6e6e73]">
+        <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
           {publicPlatformConfig?.deploymentMode === 'cloud'
             ? t(authLocale, 'authCloudFooter')
             : t(authLocale, 'authSelfHostedFooter')}
@@ -710,7 +710,7 @@ export function AuthScreen() {
       {/* End Clean Pale Stage + White 24px Auth Card */}
       <div className="lg:col-span-7 flex flex-col items-center justify-center p-5 sm:p-10">
         <div
-          className={`w-full bg-white border border-[#d2d2d7]/80 rounded-[24px] p-6 sm:p-8 space-y-5 shadow-[0_12px_40px_rgba(0,0,0,0.06)] transition-all ${
+          className={`w-full bg-white border border-[#d2d2d7]/80 rounded-[24px] p-6 sm:p-8 space-y-5 shadow-[0_12px_40px_rgba(0,0,0,0.06)] transition-all dark:bg-[#1c1c1e] dark:border-[#38383a]/80 ${
             mode === 'register' && !showDesktopBootstrapChoice
               ? 'max-w-[500px]'
               : 'max-w-[440px]'
@@ -718,7 +718,7 @@ export function AuthScreen() {
         >
           {/* Mobile-only compact header (hidden on lg+ to avoid duplicate language switcher) */}
           <div className="flex lg:hidden items-center justify-between gap-3">
-            <div className="flex items-center gap-2 font-display text-[17px] font-semibold tracking-tight text-[#1d1d1f]">
+            <div className="flex items-center gap-2 font-display text-[17px] font-semibold tracking-tight text-[#1d1d1f] dark:text-[#f5f5f7]">
               {!brandIconFailed && (
                 <img
                   src={BRAND_ICON_PATH}
@@ -729,13 +729,13 @@ export function AuthScreen() {
               )}
               <span>{instanceBrand}</span>
             </div>
-            <div className="inline-flex items-center gap-1.5 ps-3 pe-2 py-1 bg-[#f5f5f7] border border-[#d2d2d7] rounded-full">
-              <Globe className="w-3.5 h-3.5 text-[#6e6e73] shrink-0" />
+            <div className="inline-flex items-center gap-1.5 ps-3 pe-2 py-1 bg-[#f5f5f7] border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e] dark:border-[#38383a]">
+              <Globe className="w-3.5 h-3.5 text-[#6e6e73] shrink-0 dark:text-[#a1a1a6]" />
               <select
                 aria-label={t(authLocale, 'languageLabel')}
                 value={authLocale}
                 onChange={(e) => handleLanguageSwitch(e.target.value as Locale)}
-                className="bg-transparent text-[12px] font-medium text-[#1d1d1f] focus:outline-none pe-1 cursor-pointer"
+                className="bg-transparent text-[12px] font-medium text-[#1d1d1f] focus:outline-none pe-1 cursor-pointer dark:text-[#f5f5f7]"
               >
                 {languages.map((lang) => (
                   <option key={lang.code} value={lang.code}>
@@ -748,8 +748,8 @@ export function AuthScreen() {
 
           {/* Desktop 3-Mode Connection Selector (clean segmented control, only inside Tauri Desktop) */}
           {insideTauri && (
-            <div className="rounded-[18px] bg-[#f5f5f7] p-3 space-y-2.5">
-              <div className="grid grid-cols-3 gap-1 p-1 bg-[#e8e8ed]/90 rounded-full">
+            <div className="rounded-[18px] bg-[#f5f5f7] p-3 space-y-2.5 dark:bg-[#2c2c2e]">
+              <div className="grid grid-cols-3 gap-1 p-1 bg-[#e8e8ed]/90 rounded-full dark:bg-[#3a3a3c]/90">
                 {(
                   [
                     {
@@ -778,21 +778,21 @@ export function AuthScreen() {
                       onClick={() => void handleSelectDesktopTab(id)}
                       className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 text-[12px] font-medium rounded-full transition-all whitespace-nowrap disabled:opacity-50 ${
                         active
-                          ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                          : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                          ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                          : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                       }`}
                     >
                       {switchingDesktopMode && active ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0071e3] shrink-0" />
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0071e3] shrink-0 dark:text-[#2997ff]" />
                       ) : (
                         <Icon
                           className={`w-3.5 h-3.5 shrink-0 ${
                             active
                               ? id === 'online'
-                                ? 'text-[#0071e3]'
+                                ? 'text-[#0071e3] dark:text-[#2997ff]'
                                 : id === 'lan_client'
-                                  ? 'text-emerald-600'
-                                  : 'text-[#1d1d1f]'
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-[#1d1d1f] dark:text-[#f5f5f7]'
                               : ''
                           }`}
                         />
@@ -804,14 +804,14 @@ export function AuthScreen() {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                <p className="text-[11.5px] text-[#6e6e73] leading-relaxed">
+                <p className="text-[11.5px] text-[#6e6e73] leading-relaxed dark:text-[#a1a1a6]">
                   {desktopModeDescription}
                 </p>
                 {isLanClientDesktop && !showLanClientForm && (
                   <button
                     type="button"
                     onClick={() => setShowLanClientForm(true)}
-                    className="text-[11.5px] font-medium text-[#0066cc] hover:underline whitespace-nowrap shrink-0"
+                    className="text-[11.5px] font-medium text-[#0066cc] hover:underline whitespace-nowrap shrink-0 dark:text-[#2997ff]"
                   >
                     {isFa ? 'تغییر آدرس میزبان' : 'Change host'}
                   </button>
@@ -819,7 +819,7 @@ export function AuthScreen() {
               </div>
 
               {confirmSwitchToCloud && (
-                <div className="p-3 rounded-[12px] bg-amber-50 border border-amber-200 text-amber-950 text-[11.5px] space-y-2">
+                <div className="p-3 rounded-[12px] bg-amber-50 border border-amber-200 text-amber-950 text-[11.5px] space-y-2 dark:bg-amber-500/15 dark:border-amber-500/30 dark:text-amber-300">
                   <div className="leading-relaxed">
                     {isFa
                       ? 'با انتقال به کلود آنلاین، سرور محلی و دسترسی همکاران روی شبکه داخلی متوقف می‌شود. ادامه می‌دهید؟'
@@ -837,7 +837,7 @@ export function AuthScreen() {
                     <button
                       type="button"
                       onClick={() => setConfirmSwitchToCloud(false)}
-                      className="px-3 py-1 rounded-full text-[11.5px] font-medium bg-white border border-amber-300 text-amber-900 hover:bg-amber-100/50"
+                      className="px-3 py-1 rounded-full text-[11.5px] font-medium bg-white border border-amber-300 text-amber-900 hover:bg-amber-100/50 dark:bg-[#1c1c1e] dark:border-amber-500/30 dark:text-amber-300 dark:hover:bg-amber-500/25"
                     >
                       {isFa ? 'ماندن در سرور محلی' : 'Stay Local'}
                     </button>
@@ -846,8 +846,8 @@ export function AuthScreen() {
               )}
 
               {lanHostUnreachableBanner && (
-                <div className="p-2.5 rounded-[12px] bg-amber-50 border border-amber-200 text-amber-900 text-[11.5px] flex items-start gap-2">
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-700" />
+                <div className="p-2.5 rounded-[12px] bg-amber-50 border border-amber-200 text-amber-900 text-[11.5px] flex items-start gap-2 dark:bg-amber-500/15 dark:border-amber-500/30 dark:text-amber-300">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" />
                   <span>
                     {isFa
                       ? 'کامپیوتر میزبان شبکه داخلی در دسترس نبود؛ فعلاً روی سیستم محلی باز شده است. پس از روشن شدن میزبان، دوباره متصل شوید.'
@@ -857,7 +857,7 @@ export function AuthScreen() {
               )}
 
               {showLanClientForm && (
-                <div className="pt-2.5 border-t border-[#d2d2d7]/70 space-y-2">
+                <div className="pt-2.5 border-t border-[#d2d2d7]/70 space-y-2 dark:border-[#38383a]/70">
                   <div className="flex flex-col sm:flex-row gap-2">
                     <input
                       type="text"
@@ -882,13 +882,13 @@ export function AuthScreen() {
                           ? '192.168.1.42:38420 یا لینک کامل دعوت'
                           : '192.168.1.42:38420 or full invite link'
                       }
-                      className="flex-1 min-w-0 px-3.5 py-2 text-[12.5px] font-mono bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                      className="flex-1 min-w-0 px-3.5 py-2 text-[12.5px] font-mono bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                     />
                     <button
                       type="button"
                       disabled={switchingDesktopMode || !lanHostInput.trim()}
                       onClick={() => void handleConnectLanClient()}
-                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12px] font-medium bg-[#1d1d1f] hover:bg-[#333336] text-white rounded-full whitespace-nowrap shrink-0 disabled:opacity-50 transition-colors"
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12px] font-medium bg-[#1d1d1f] hover:bg-[#333336] text-white rounded-full whitespace-nowrap shrink-0 disabled:opacity-50 transition-colors dark:bg-[#f5f5f7] dark:hover:bg-white dark:text-[#1d1d1f]"
                     >
                       {switchingDesktopMode && (
                         <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
@@ -896,7 +896,7 @@ export function AuthScreen() {
                       <span>{isFa ? 'بررسی و اتصال' : 'Verify & Connect'}</span>
                     </button>
                   </div>
-                  <p className="text-[11px] text-[#6e6e73] px-1 leading-relaxed">
+                  <p className="text-[11px] text-[#6e6e73] px-1 leading-relaxed dark:text-[#a1a1a6]">
                     {isFa
                       ? 'آدرس IP سیستم میزبان یا لینک کامل دعوت را وارد کنید تا بلافاصله به دیتابیس دفتر متصل شوید.'
                       : 'Enter the host IP:port or paste a full invite URL from your host to connect right away.'}
@@ -905,8 +905,8 @@ export function AuthScreen() {
                     <div
                       className={`p-2.5 rounded-[10px] text-[11.5px] flex items-start gap-1.5 ${
                         lanProbeStatus.ok
-                          ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
-                          : 'bg-rose-50 border border-rose-200 text-rose-700'
+                          ? 'bg-emerald-50 border border-emerald-200 text-emerald-800 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-300'
+                          : 'bg-rose-50 border border-rose-200 text-rose-700 dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-400'
                       }`}
                     >
                       {lanProbeStatus.ok ? (
@@ -926,12 +926,12 @@ export function AuthScreen() {
           {showDesktopBootstrapChoice ? (
             <div className="space-y-4">
               <div>
-                <h2 className="font-display text-[22px] font-semibold text-[#1d1d1f] leading-snug">
+                <h2 className="font-display text-[22px] font-semibold text-[#1d1d1f] leading-snug dark:text-[#f5f5f7]">
                   {isFa
                     ? 'به برندیار دسکتاپ خوش آمدید'
                     : 'Welcome to Brandyar Desktop'}
                 </h2>
-                <p className="text-[13px] text-[#6e6e73] mt-1 leading-relaxed">
+                <p className="text-[13px] text-[#6e6e73] mt-1 leading-relaxed dark:text-[#a1a1a6]">
                   {isFa
                     ? 'نحوه استفاده از برنامه روی این سیستم را انتخاب کنید.'
                     : 'Choose how you want to set up Brandyar on this computer.'}
@@ -946,24 +946,24 @@ export function AuthScreen() {
                     setMode('register');
                     setRegisterStep(1);
                   }}
-                  className="w-full flex items-center gap-3.5 p-4 text-start rounded-[16px] border border-[#d2d2d7] bg-white hover:border-[#0071e3] hover:bg-[#0071e3]/[0.03] transition-all group"
+                  className="w-full flex items-center gap-3.5 p-4 text-start rounded-[16px] border border-[#d2d2d7] bg-white hover:border-[#0071e3] hover:bg-[#0071e3]/[0.03] transition-all group dark:border-[#38383a] dark:bg-[#1c1c1e]"
                 >
-                  <div className="w-10 h-10 rounded-[12px] bg-[#f5f5f7] group-hover:bg-[#0071e3]/10 flex items-center justify-center shrink-0 transition-colors">
-                    <Building2 className="w-5 h-5 text-[#1d1d1f] group-hover:text-[#0071e3]" />
+                  <div className="w-10 h-10 rounded-[12px] bg-[#f5f5f7] group-hover:bg-[#0071e3]/10 flex items-center justify-center shrink-0 transition-colors dark:bg-[#2c2c2e]">
+                    <Building2 className="w-5 h-5 text-[#1d1d1f] group-hover:text-[#0071e3] dark:text-[#f5f5f7]" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="text-[14px] font-semibold text-[#1d1d1f]">
+                    <div className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {isFa
                         ? 'راه‌اندازی سازمان جدید (سیستم میزبان)'
                         : 'Set up a new organization (Host)'}
                     </div>
-                    <div className="text-[12px] text-[#6e6e73] mt-0.5 leading-snug">
+                    <div className="text-[12px] text-[#6e6e73] mt-0.5 leading-snug dark:text-[#a1a1a6]">
                       {isFa
                         ? 'ایجاد فضای کاری و حساب مدیر اصلی روی همین سیستم'
                         : 'Create the first owner account and local database here.'}
                     </div>
                   </div>
-                  <NextArrow className="w-4 h-4 text-[#86868b] group-hover:text-[#0071e3] shrink-0" />
+                  <NextArrow className="w-4 h-4 text-[#86868b] group-hover:text-[#0071e3] shrink-0 dark:text-[#8e8e93]" />
                 </button>
 
                 <button
@@ -973,24 +973,24 @@ export function AuthScreen() {
                     setShowLanClientForm(true);
                     setMode('login');
                   }}
-                  className="w-full flex items-center gap-3.5 p-4 text-start rounded-[16px] border border-[#d2d2d7] bg-white hover:border-[#0071e3] hover:bg-[#0071e3]/[0.03] transition-all group"
+                  className="w-full flex items-center gap-3.5 p-4 text-start rounded-[16px] border border-[#d2d2d7] bg-white hover:border-[#0071e3] hover:bg-[#0071e3]/[0.03] transition-all group dark:border-[#38383a] dark:bg-[#1c1c1e]"
                 >
-                  <div className="w-10 h-10 rounded-[12px] bg-[#f5f5f7] group-hover:bg-[#0071e3]/10 flex items-center justify-center shrink-0 transition-colors">
-                    <Wifi className="w-5 h-5 text-[#1d1d1f] group-hover:text-[#0071e3]" />
+                  <div className="w-10 h-10 rounded-[12px] bg-[#f5f5f7] group-hover:bg-[#0071e3]/10 flex items-center justify-center shrink-0 transition-colors dark:bg-[#2c2c2e]">
+                    <Wifi className="w-5 h-5 text-[#1d1d1f] group-hover:text-[#0071e3] dark:text-[#f5f5f7]" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="text-[14px] font-semibold text-[#1d1d1f]">
+                    <div className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {isFa
                         ? 'پیوستن به همکاران در شبکه دفتر'
                         : 'Join an office team on LAN'}
                     </div>
-                    <div className="text-[12px] text-[#6e6e73] mt-0.5 leading-snug">
+                    <div className="text-[12px] text-[#6e6e73] mt-0.5 leading-snug dark:text-[#a1a1a6]">
                       {isFa
                         ? 'اتصال به کامپیوتر میزبان و ورود با حساب یا لینک دعوت'
                         : 'Connect to the host computer with an account or invite link.'}
                     </div>
                   </div>
-                  <NextArrow className="w-4 h-4 text-[#86868b] group-hover:text-[#0071e3] shrink-0" />
+                  <NextArrow className="w-4 h-4 text-[#86868b] group-hover:text-[#0071e3] shrink-0 dark:text-[#8e8e93]" />
                 </button>
               </div>
 
@@ -998,14 +998,14 @@ export function AuthScreen() {
                 <button
                   type="button"
                   onClick={() => handleModeChange('invite')}
-                  className="font-medium text-[#0066cc] hover:underline"
+                  className="font-medium text-[#0066cc] hover:underline dark:text-[#2997ff]"
                 >
                   {isFa ? 'لینک یا کد دعوت دارم' : 'I have an invite link'}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleModeChange('login')}
-                  className="text-[#6e6e73] hover:text-[#1d1d1f]"
+                  className="text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                 >
                   {isFa ? 'ورود با حساب موجود' : 'Sign in instead'}
                 </button>
@@ -1016,7 +1016,7 @@ export function AuthScreen() {
               {/* Auth Mode Tabs (Login / Register / Invite) */}
           <div className="space-y-4">
             <div
-              className={`grid gap-1 p-1 bg-[#f5f5f7] rounded-full ${
+              className={`grid gap-1 p-1 bg-[#f5f5f7] rounded-full dark:bg-[#2c2c2e] ${
                 registrationAllowed ? 'grid-cols-3' : 'grid-cols-2'
               }`}
             >
@@ -1025,8 +1025,8 @@ export function AuthScreen() {
                 onClick={() => handleModeChange('login')}
                 className={`py-2 px-2 text-[12.5px] font-medium rounded-full transition-all whitespace-nowrap ${
                   mode === 'login'
-                    ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                    ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                    : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                 }`}
               >
                 {t(authLocale, 'authTabLogin')}
@@ -1037,8 +1037,8 @@ export function AuthScreen() {
                   onClick={() => handleModeChange('register')}
                   className={`py-2 px-2 text-[12.5px] font-medium rounded-full transition-all whitespace-nowrap ${
                     mode === 'register'
-                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                      : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                   }`}
                 >
                   {t(authLocale, 'authTabRegister')}
@@ -1049,8 +1049,8 @@ export function AuthScreen() {
                 onClick={() => handleModeChange('invite')}
                 className={`py-2 px-2 text-[12.5px] font-medium rounded-full transition-all whitespace-nowrap ${
                   mode === 'invite'
-                    ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                    ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                    : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                 }`}
               >
                 {t(authLocale, 'authTabInvite')}
@@ -1058,7 +1058,7 @@ export function AuthScreen() {
             </div>
 
             <div>
-              <h2 className="font-display text-[22px] font-semibold text-[#1d1d1f] leading-snug">
+              <h2 className="font-display text-[22px] font-semibold text-[#1d1d1f] leading-snug dark:text-[#f5f5f7]">
                 {mode === 'register'
                   ? publicPlatformConfig?.isFirstRunBootstrap
                     ? t(authLocale, 'authTitleBootstrap')
@@ -1071,7 +1071,7 @@ export function AuthScreen() {
                         ? t(authLocale, 'authTitleReset')
                         : t(authLocale, 'authTitleInvite')}
               </h2>
-              <p className="text-[13px] text-[#6e6e73] mt-1 leading-relaxed">
+              <p className="text-[13px] text-[#6e6e73] mt-1 leading-relaxed dark:text-[#a1a1a6]">
                 {mode === 'register'
                   ? registerStep === 1
                     ? isFa
@@ -1101,14 +1101,14 @@ export function AuthScreen() {
                     onClick={() => setRegisterStep(1)}
                     className={`inline-flex items-center gap-1.5 font-medium transition-colors ${
                       registerStep === 1
-                        ? 'text-[#1d1d1f]'
-                        : 'text-[#0066cc] hover:underline'
+                        ? 'text-[#1d1d1f] dark:text-[#f5f5f7]'
+                        : 'text-[#0066cc] hover:underline dark:text-[#2997ff]'
                     }`}
                   >
                     {registerStep === 2 ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     ) : (
-                      <span className="tabular-nums text-[#0071e3]">1.</span>
+                      <span className="tabular-nums text-[#0071e3] dark:text-[#2997ff]">1.</span>
                     )}
                     <span>{isFa ? 'اطلاعات حساب' : 'Account Details'}</span>
                   </button>
@@ -1117,12 +1117,12 @@ export function AuthScreen() {
                   </span>
                   <span
                     className={`inline-flex items-center gap-1.5 font-medium ${
-                      registerStep === 2 ? 'text-[#1d1d1f]' : 'text-[#86868b]'
+                      registerStep === 2 ? 'text-[#1d1d1f] dark:text-[#f5f5f7]' : 'text-[#86868b] dark:text-[#8e8e93]'
                     }`}
                   >
                     <span
                       className={`tabular-nums ${
-                        registerStep === 2 ? 'text-[#0071e3]' : 'text-[#86868b]'
+                        registerStep === 2 ? 'text-[#0071e3] dark:text-[#2997ff]' : 'text-[#86868b] dark:text-[#8e8e93]'
                       }`}
                     >
                       2.
@@ -1130,7 +1130,7 @@ export function AuthScreen() {
                     <span>{isFa ? 'تنظیم فضای کاری' : 'Workspace Setup'}</span>
                   </span>
                 </div>
-                <div className="h-1 w-full bg-[#ebebef] rounded-full overflow-hidden">
+                <div className="h-1 w-full bg-[#ebebef] dark:bg-[#38383a] rounded-full overflow-hidden">
                   <div
                     className="h-full bg-[#0071e3] rounded-full transition-all duration-200"
                     style={{ width: registerStep === 1 ? '50%' : '100%' }}
@@ -1141,20 +1141,20 @@ export function AuthScreen() {
           </div>
 
           {resetSuccess && mode === 'login' && (
-            <div className="p-3.5 text-[13px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-[14px]">
+            <div className="p-3.5 text-[13px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-[14px] dark:text-emerald-300 dark:bg-emerald-500/15 dark:border-emerald-500/30">
               {t(authLocale, 'authResetSuccessBanner')}
             </div>
           )}
 
           {rawBannerError && (
-            <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px] flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+            <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px] flex items-start gap-2 dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
               <span>{translateError(authLocale, rawBannerError)}</span>
             </div>
           )}
 
           {mode === 'reset' && checkingReset && (
-            <div className="py-6 text-center text-[13px] text-[#6e6e73]">
+            <div className="py-6 text-center text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
               {t(authLocale, 'authVerifyingResetToken')}
             </div>
           )}
@@ -1163,7 +1163,7 @@ export function AuthScreen() {
             <button
               type="button"
               onClick={() => handleModeChange('login')}
-              className="w-full py-2.5 px-5 text-[14px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b]"
+              className="w-full py-2.5 px-5 text-[14px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:hover:border-[#636366]"
             >
               {t(authLocale, 'authBackToLoginBtn')}
             </button>
@@ -1171,18 +1171,18 @@ export function AuthScreen() {
 
           {mode === 'forgot' && forgotSent && (
             <div className="space-y-4">
-              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-[14px] space-y-1.5">
-                <div className="text-[14px] font-semibold text-emerald-900">
+              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-[14px] space-y-1.5 dark:bg-emerald-500/15 dark:border-emerald-500/30">
+                <div className="text-[14px] font-semibold text-emerald-900 dark:text-emerald-300">
                   {t(authLocale, 'authForgotSentTitle')}
                 </div>
-                <p className="text-[13px] text-emerald-800 leading-relaxed">
+                <p className="text-[13px] text-emerald-800 leading-relaxed dark:text-emerald-300">
                   {t(authLocale, 'authForgotSentDesc')}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => handleModeChange('login')}
-                className="w-full py-2.5 px-5 text-[14px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b]"
+                className="w-full py-2.5 px-5 text-[14px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:hover:border-[#636366]"
               >
                 {t(authLocale, 'authBackToLoginBtn')}
               </button>
@@ -1192,7 +1192,7 @@ export function AuthScreen() {
           {mode === 'invite' && !inviteDetails && (
             <div className="space-y-4">
               {insideTauri && (
-                <p className="text-[11.5px] text-[#6e6e73] leading-relaxed">
+                <p className="text-[11.5px] text-[#6e6e73] leading-relaxed dark:text-[#a1a1a6]">
                   {isLanClientDesktop
                     ? isFa
                       ? `دعوت‌نامه روی میزبان دفتر (${typeof window !== 'undefined' ? window.location.host : ''}) بررسی می‌شود.`
@@ -1207,7 +1207,7 @@ export function AuthScreen() {
                 </p>
               )}
               <div>
-                <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                   {t(authLocale, 'authInviteCodeLabel')}
                 </label>
                 <input
@@ -1232,7 +1232,7 @@ export function AuthScreen() {
                       : 'Paste invite code or full link (http://192.168...)'
                   }
                   dir="ltr"
-                  className="w-full px-4 py-2.5 text-[14px] font-mono text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  className="w-full px-4 py-2.5 text-[14px] font-mono text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 />
               </div>
               <button
@@ -1254,40 +1254,40 @@ export function AuthScreen() {
             (mode === 'reset' && resetDetails)) && (
             <form onSubmit={handleSubmit} className="space-y-4">
               {mode === 'reset' && resetDetails && (
-                <div className="p-4 bg-[#f5f5f7] rounded-[14px] space-y-1 text-[13px]">
-                  <div className="font-semibold text-[#1d1d1f]">
+                <div className="p-4 bg-[#f5f5f7] rounded-[14px] space-y-1 text-[13px] dark:bg-[#2c2c2e]">
+                  <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {resetDetails.fullName}
                   </div>
-                  <div className="font-mono text-[12px] text-[#6e6e73]">
+                  <div className="font-mono text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                     {resetDetails.emailMasked}
                   </div>
                 </div>
               )}
 
               {mode === 'invite' && inviteDetails && (
-                <div className="p-4 bg-[#f5f5f7] rounded-[14px] space-y-1.5 text-[13px]">
+                <div className="p-4 bg-[#f5f5f7] rounded-[14px] space-y-1.5 text-[13px] dark:bg-[#2c2c2e]">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#6e6e73]">
+                    <span className="text-[#6e6e73] dark:text-[#a1a1a6]">
                       {t(authLocale, 'authOrgWorkspaceLabel')}
                     </span>
-                    <span className="font-semibold text-[#1d1d1f]">
+                    <span className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {pickText(inviteDetails.organizationName, authLocale)} ·{' '}
                       {pickText(inviteDetails.workspaceName, authLocale)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#6e6e73]">
+                    <span className="text-[#6e6e73] dark:text-[#a1a1a6]">
                       {t(authLocale, 'authInvitedEmailLabel')}
                     </span>
-                    <span className="font-mono text-[#1d1d1f]">
+                    <span className="font-mono text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {inviteDetails.email}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#6e6e73]">
+                    <span className="text-[#6e6e73] dark:text-[#a1a1a6]">
                       {t(authLocale, 'authAssignedRoleLabel')}
                     </span>
-                    <span className="font-medium text-[#0066cc]">
+                    <span className="font-medium text-[#0066cc] dark:text-[#2997ff]">
                       {tRoleName(authLocale, inviteDetails.role)}
                     </span>
                   </div>
@@ -1299,7 +1299,7 @@ export function AuthScreen() {
                 <div className="space-y-3.5">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                      <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                         {t(authLocale, 'authFullNameLabel')}
                       </label>
                       <input
@@ -1308,11 +1308,11 @@ export function AuthScreen() {
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         placeholder={t(authLocale, 'authFullNamePlaceholder')}
-                        className="w-full px-4 py-2.5 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                        className="w-full px-4 py-2.5 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                      <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                         {t(authLocale, 'authOrgNameLabel')}
                       </label>
                       <input
@@ -1321,13 +1321,13 @@ export function AuthScreen() {
                         value={organizationName}
                         onChange={(e) => setOrganizationName(e.target.value)}
                         placeholder={t(authLocale, 'authOrgNamePlaceholder')}
-                        className="w-full px-4 py-2.5 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                        className="w-full px-4 py-2.5 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                    <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                       {t(authLocale, 'authWorkEmailLabel')}
                     </label>
                     <input
@@ -1337,16 +1337,16 @@ export function AuthScreen() {
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="name@company.com"
                       dir="ltr"
-                      className="w-full px-4 py-2.5 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                      className="w-full px-4 py-2.5 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                     />
                   </div>
 
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
-                      <label className="block text-[12.5px] font-medium text-[#1d1d1f]">
+                      <label className="block text-[12.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                         {t(authLocale, 'authPasswordLabel')}
                       </label>
-                      <span className="text-[11.5px] text-[#86868b]">
+                      <span className="text-[11.5px] text-[#86868b] dark:text-[#8e8e93]">
                         {isFa ? 'حداقل ۸ کاراکتر' : 'Min. 8 characters'}
                       </span>
                     </div>
@@ -1358,13 +1358,13 @@ export function AuthScreen() {
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         dir="ltr"
-                        className="w-full ps-4 pe-10 py-2.5 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                        className="w-full ps-4 pe-10 py-2.5 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword((v) => !v)}
                         aria-label={showPassword ? 'Hide password' : 'Show password'}
-                        className="absolute end-3 top-1/2 -translate-y-1/2 p-1 text-[#86868b] hover:text-[#1d1d1f]"
+                        className="absolute end-3 top-1/2 -translate-y-1/2 p-1 text-[#86868b] hover:text-[#1d1d1f] dark:text-[#8e8e93] dark:hover:text-[#f5f5f7]"
                       >
                         {showPassword ? (
                           <EyeOff className="w-4 h-4" />
@@ -1381,12 +1381,12 @@ export function AuthScreen() {
               {mode === 'register' && registerStep === 2 && (
                 <div className="space-y-4">
                   {/* Compact Step 1 Summary Strip */}
-                  <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-[14px] bg-[#f5f5f7] text-[12px]">
-                    <div className="min-w-0 truncate text-[#424245]">
-                      <span className="font-semibold text-[#1d1d1f]">
+                  <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-[14px] bg-[#f5f5f7] text-[12px] dark:bg-[#2c2c2e]">
+                    <div className="min-w-0 truncate text-[#424245] dark:text-[#d1d1d6]">
+                      <span className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                         {organizationName.trim()}
                       </span>
-                      <span className="mx-1.5 text-[#86868b]">·</span>
+                      <span className="mx-1.5 text-[#86868b] dark:text-[#8e8e93]">·</span>
                       <span dir="ltr" className="font-mono text-[11.5px]">
                         {email.trim()}
                       </span>
@@ -1394,7 +1394,7 @@ export function AuthScreen() {
                     <button
                       type="button"
                       onClick={() => setRegisterStep(1)}
-                      className="text-[11.5px] font-medium text-[#0066cc] hover:underline shrink-0"
+                      className="text-[11.5px] font-medium text-[#0066cc] hover:underline shrink-0 dark:text-[#2997ff]"
                     >
                       {isFa ? 'ویرایش' : 'Edit'}
                     </button>
@@ -1419,7 +1419,7 @@ export function AuthScreen() {
                   />
 
                   <div className="space-y-1.5">
-                    <label className="block text-[12.5px] font-medium text-[#1d1d1f]">
+                    <label className="block text-[12.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {t(authLocale, 'authWorkspaceDataLabel')}
                     </label>
                     <div className="grid grid-cols-2 gap-2">
@@ -1428,14 +1428,14 @@ export function AuthScreen() {
                         onClick={() => setIncludeDemoData(false)}
                         className={`px-3 py-2 text-[12px] font-medium rounded-[14px] border text-start transition-colors ${
                           !includeDemoData
-                            ? 'border-[#0071e3] bg-[#0071e3]/5 text-[#0066cc]'
-                            : 'border-[#d2d2d7] text-[#6e6e73] hover:border-[#86868b]'
+                            ? 'border-[#0071e3] bg-[#0071e3]/5 text-[#0066cc] dark:text-[#2997ff]'
+                            : 'border-[#d2d2d7] text-[#6e6e73] hover:border-[#86868b] dark:border-[#38383a] dark:text-[#a1a1a6] dark:hover:border-[#636366]'
                         }`}
                       >
-                        <div className="font-medium text-[#1d1d1f]">
+                        <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {t(authLocale, 'authDataCleanOption')}
                         </div>
-                        <div className="text-[11px] text-[#6e6e73] mt-0.5 leading-snug">
+                        <div className="text-[11px] text-[#6e6e73] mt-0.5 leading-snug dark:text-[#a1a1a6]">
                           {t(authLocale, 'authDataCleanHint')}
                         </div>
                       </button>
@@ -1444,14 +1444,14 @@ export function AuthScreen() {
                         onClick={() => setIncludeDemoData(true)}
                         className={`px-3 py-2 text-[12px] font-medium rounded-[14px] border text-start transition-colors ${
                           includeDemoData
-                            ? 'border-[#0071e3] bg-[#0071e3]/5 text-[#0066cc]'
-                            : 'border-[#d2d2d7] text-[#6e6e73] hover:border-[#86868b]'
+                            ? 'border-[#0071e3] bg-[#0071e3]/5 text-[#0066cc] dark:text-[#2997ff]'
+                            : 'border-[#d2d2d7] text-[#6e6e73] hover:border-[#86868b] dark:border-[#38383a] dark:text-[#a1a1a6] dark:hover:border-[#636366]'
                         }`}
                       >
-                        <div className="font-medium text-[#1d1d1f]">
+                        <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {t(authLocale, 'authDataDemoOption')}
                         </div>
-                        <div className="text-[11px] text-[#6e6e73] mt-0.5 leading-snug">
+                        <div className="text-[11px] text-[#6e6e73] mt-0.5 leading-snug dark:text-[#a1a1a6]">
                           {t(authLocale, 'authDataDemoHint')}
                         </div>
                       </button>
@@ -1463,7 +1463,7 @@ export function AuthScreen() {
                     <button
                       type="button"
                       onClick={() => setShowCustomWorkspaceName((v) => !v)}
-                      className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                      className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                     >
                       <ChevronDown
                         className={`w-3.5 h-3.5 transition-transform ${
@@ -1485,7 +1485,7 @@ export function AuthScreen() {
                           organizationName.trim() ||
                           t(authLocale, 'authFirstWorkspacePlaceholder')
                         }
-                        className="mt-2 w-full px-4 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors"
+                        className="mt-2 w-full px-4 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                       />
                     )}
                   </div>
@@ -1495,7 +1495,7 @@ export function AuthScreen() {
               {/* NON-REGISTER FIELDS (Login / Invite / Forgot / Reset) */}
               {mode === 'invite' && inviteDetails && !inviteDetails.accountExists && (
                 <div>
-                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(authLocale, 'authFullNameLabel')}
                   </label>
                   <input
@@ -1504,14 +1504,14 @@ export function AuthScreen() {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder={t(authLocale, 'authFullNamePlaceholder')}
-                    className="w-full px-4 py-2.5 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                    className="w-full px-4 py-2.5 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
               )}
 
               {(mode === 'login' || mode === 'forgot') && (
                 <div>
-                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(authLocale, 'authWorkEmailLabel')}
                   </label>
                   <input
@@ -1521,7 +1521,7 @@ export function AuthScreen() {
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="name@company.com"
                     dir="ltr"
-                    className="w-full px-4 py-2.5 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                    className="w-full px-4 py-2.5 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
               )}
@@ -1529,7 +1529,7 @@ export function AuthScreen() {
               {(mode === 'login' || mode === 'invite' || mode === 'reset') && (
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-[12.5px] font-medium text-[#1d1d1f]">
+                    <label className="block text-[12.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {mode === 'invite' && inviteDetails?.accountExists
                         ? t(authLocale, 'authExistingPasswordLabel')
                         : mode === 'reset'
@@ -1540,7 +1540,7 @@ export function AuthScreen() {
                       <button
                         type="button"
                         onClick={() => handleModeChange('forgot')}
-                        className="text-[12px] font-medium text-[#0066cc] hover:underline"
+                        className="text-[12px] font-medium text-[#0066cc] hover:underline dark:text-[#2997ff]"
                       >
                         {t(authLocale, 'authForgotPasswordLink')}
                       </button>
@@ -1556,13 +1556,13 @@ export function AuthScreen() {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       dir="ltr"
-                      className="w-full ps-4 pe-10 py-2.5 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                      className="w-full ps-4 pe-10 py-2.5 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="absolute end-3 top-1/2 -translate-y-1/2 p-1 text-[#86868b] hover:text-[#1d1d1f]"
+                      className="absolute end-3 top-1/2 -translate-y-1/2 p-1 text-[#86868b] hover:text-[#1d1d1f] dark:text-[#8e8e93] dark:hover:text-[#f5f5f7]"
                     >
                       {showPassword ? (
                         <EyeOff className="w-4 h-4" />
@@ -1576,7 +1576,7 @@ export function AuthScreen() {
 
               {mode === 'reset' && (
                 <div>
-                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(authLocale, 'authConfirmPasswordLabel')}
                   </label>
                   <input
@@ -1586,7 +1586,7 @@ export function AuthScreen() {
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     dir="ltr"
-                    className="w-full px-4 py-2.5 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                    className="w-full px-4 py-2.5 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
               )}
@@ -1598,7 +1598,7 @@ export function AuthScreen() {
                     type="button"
                     disabled={authBusy}
                     onClick={() => setRegisterStep(1)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 text-[13px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full hover:text-[#1d1d1f] whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 text-[13px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full hover:text-[#1d1d1f] whitespace-nowrap dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:hover:text-[#f5f5f7]"
                   >
                     <PrevArrow className="w-3.5 h-3.5" />
                     <span>{isFa ? 'قبلی' : 'Back'}</span>
@@ -1611,7 +1611,7 @@ export function AuthScreen() {
                       setInviteDetails(null);
                       clearAuthError();
                     }}
-                    className="px-4 py-2.5 text-[13px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full hover:text-[#1d1d1f]"
+                    className="px-4 py-2.5 text-[13px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full hover:text-[#1d1d1f] dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:hover:text-[#f5f5f7]"
                   >
                     {t(authLocale, 'authChangeCodeBtn')}
                   </button>
@@ -1620,7 +1620,7 @@ export function AuthScreen() {
                   <button
                     type="button"
                     onClick={() => handleModeChange('login')}
-                    className="px-4 py-2.5 text-[13px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full hover:text-[#1d1d1f]"
+                    className="px-4 py-2.5 text-[13px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full hover:text-[#1d1d1f] dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:hover:text-[#f5f5f7]"
                   >
                     {t(authLocale, 'authBackToLoginBtn')}
                   </button>
@@ -1661,11 +1661,11 @@ export function AuthScreen() {
 
           {/* Quiet collapsible Advanced Server URL override (only in Desktop Local mode, tucked cleanly out of the way) */}
           {isDesktopLocal && mode === 'register' && (
-            <div className="pt-2 border-t border-[#f0f0f3]">
+            <div className="pt-2 border-t border-[#f0f0f3] dark:border-[#2c2c2e]">
               <button
                 type="button"
                 onClick={() => setShowAdvancedServer((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 text-[11.5px] text-[#6e6e73] hover:text-[#1d1d1f] transition-colors"
+                className="inline-flex items-center gap-1.5 text-[11.5px] text-[#6e6e73] hover:text-[#1d1d1f] transition-colors dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 <Settings2 className="w-3.5 h-3.5" />
                 <span>
@@ -1677,7 +1677,7 @@ export function AuthScreen() {
 
               {showAdvancedServer && (
                 <div className="mt-2.5 space-y-1.5">
-                  <p className="text-[11.5px] text-[#6e6e73] leading-relaxed">
+                  <p className="text-[11.5px] text-[#6e6e73] leading-relaxed dark:text-[#a1a1a6]">
                     {isFa
                       ? 'به‌صورت پیش‌فرض حساب شما با سرور مرکزی برندیار همگام می‌شود. در صورت استفاده از سرور اختصاصی، آدرس آن را وارد کنید:'
                       : 'Accounts sync with the central Brandyar server by default. Override only if using a custom self-hosted server:'}
@@ -1688,7 +1688,7 @@ export function AuthScreen() {
                     value={cloudServerUrl}
                     onChange={(e) => setCloudServerUrl(e.target.value)}
                     placeholder="https://my.brandyar.com"
-                    className="w-full px-3.5 py-2 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-3.5 py-2 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
               )}
@@ -1698,7 +1698,7 @@ export function AuthScreen() {
           )}
         </div>
 
-        <footer className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[12px] text-[#6e6e73]">
+        <footer className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
           {(
             [
               { slug: 'terms', fa: 'قوانین و مقررات', en: 'Terms of Service' },
@@ -1720,7 +1720,7 @@ export function AuthScreen() {
                   window.location.href = `/${item.slug}`;
                 }
               }}
-              className="hover:text-[#0071e3] transition-colors"
+              className="hover:text-[#0071e3] transition-colors dark:hover:text-[#2997ff]"
             >
               {authLocale === 'fa' ? item.fa : item.en}
             </a>

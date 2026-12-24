@@ -21,7 +21,7 @@ import { formatDate, formatMoney, formatNumber } from '../../../lib/format';
 import { useWorkspace } from '../../../store/useWorkspaceStore';
 
 const INPUT_CLASS =
-  'w-full px-3.5 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors';
+  'w-full px-3.5 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]';
 
 function complianceStatusLabel(status: EInvoiceStatus, isFa: boolean): string {
   switch (status) {
@@ -41,15 +41,15 @@ function complianceStatusLabel(status: EInvoiceStatus, isFa: boolean): string {
 function complianceStatusColor(status: EInvoiceStatus): string {
   switch (status) {
     case 'accepted':
-      return 'text-emerald-700';
+      return 'text-emerald-700 dark:text-emerald-400';
     case 'submitted':
-      return 'text-[#0071e3]';
+      return 'text-[#0071e3] dark:text-[#2997ff]';
     case 'ready':
-      return 'text-amber-700';
+      return 'text-amber-700 dark:text-amber-400';
     case 'rejected':
-      return 'text-rose-700';
+      return 'text-rose-700 dark:text-rose-400';
     default:
-      return 'text-[#86868b]';
+      return 'text-[#86868b] dark:text-[#8e8e93]';
   }
 }
 
@@ -218,7 +218,7 @@ export function TaxCompliancePanel() {
 
   if (loading && !data) {
     return (
-      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-12 flex items-center justify-center gap-2.5 text-[13.5px] text-[#6e6e73]">
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-12 flex items-center justify-center gap-2.5 text-[13.5px] text-[#6e6e73] dark:bg-[#1c1c1e] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
         <Loader2 className="w-4 h-4 animate-spin" />
         <span>
           {isFa ? 'در حال بارگذاری زیرساخت فاکتور الکترونیک...' : 'Loading e-invoicing...'}
@@ -230,12 +230,12 @@ export function TaxCompliancePanel() {
   return (
     <div className="space-y-6">
       {error && (
-        <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px] flex items-center justify-between gap-3">
+        <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px] flex items-center justify-between gap-3 dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
           <span>{error}</span>
           <button
             type="button"
             onClick={() => setError(null)}
-            className="text-rose-700 hover:text-rose-900"
+            className="text-rose-700 hover:text-rose-900 dark:text-rose-400"
           >
             <X className="w-4 h-4" />
           </button>
@@ -243,9 +243,9 @@ export function TaxCompliancePanel() {
       )}
 
       {/* Standard Banner explaining active Country Pack behavior */}
-      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
         <div className="space-y-1">
-          <div className="text-[12px] text-[#6e6e73]">
+          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {isIran
               ? isFa
                 ? 'پک کشوری فعال: ایران · استاندارد سامانه مودیان مالیاتی'
@@ -254,7 +254,7 @@ export function TaxCompliancePanel() {
                 ? 'پک کشوری فعال: استاندارد جهانی · UBL 2.1 / Peppol BIS 3.0 XML'
                 : 'Active Country Pack: Global · OASIS UBL 2.1 / Peppol BIS 3.0 XML'}
           </div>
-          <h3 className="text-[16px] font-semibold text-[#1d1d1f]">
+          <h3 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
             {isIran
               ? isFa
                 ? 'سامانه مودیان و صورتحساب الکترونیک ایران'
@@ -263,7 +263,7 @@ export function TaxCompliancePanel() {
                 ? 'فاکتور الکترونیک بین‌المللی (UBL 2.1 / Peppol)'
                 : 'Global E-Invoicing (UBL 2.1 / Peppol BIS 3.0)'}
           </h3>
-          <p className="text-[13px] text-[#424245] max-w-3xl leading-relaxed">
+          <p className="text-[13px] text-[#424245] max-w-3xl leading-relaxed dark:text-[#d1d1d6]">
             {isIran
               ? isFa
                 ? 'تولید خودکار شماره مالیاتی ۲۲ کاراکتری (با رقم کنترلی Verhoeff)، اعتبارسنجی صورتحساب نوع ۱ و ۲ و خروجی استاندارد JSON آماده ارسال مستقیم یا از طریق شرکت معتمد.'
@@ -275,10 +275,10 @@ export function TaxCompliancePanel() {
         </div>
 
         <div className="text-end shrink-0 tabular-nums">
-          <div className="text-[12px] text-[#6e6e73]">
+          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {isFa ? 'تأیید شده / کل فاکتورها' : 'Accepted / Total'}
           </div>
-          <div className="font-display text-[22px] font-semibold text-[#1d1d1f]">
+          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
             {formatNumber(data?.summary.acceptedCount ?? 0, locale)} /{' '}
             {formatNumber(data?.summary.totalInvoices ?? 0, locale)}
           </div>
@@ -288,11 +288,11 @@ export function TaxCompliancePanel() {
       {/* Seller Tax Profile Form */}
       <form
         onSubmit={(e) => void handleSaveProfile(e)}
-        className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5"
+        className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h4 className="text-[15px] font-semibold text-[#1d1d1f]">
+            <h4 className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {isIran
                 ? isFa
                   ? 'اطلاعات مودی و حافظه مالیاتی فروشنده'
@@ -301,7 +301,7 @@ export function TaxCompliancePanel() {
                   ? 'اطلاعات مالیاتی فروشنده (VAT / Peppol)'
                   : 'Seller Tax & E-Invoicing Profile'}
             </h4>
-            <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+            <p className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
               {data?.profileReady
                 ? isFa
                   ? 'اطلاعات پایه پرونده مالیاتی کامل و آماده تولید فاکتور الکترونیک است.'
@@ -312,7 +312,7 @@ export function TaxCompliancePanel() {
             </p>
           </div>
           {savedNotice && (
-            <span className="text-[12.5px] font-medium text-emerald-700 inline-flex items-center gap-1">
+            <span className="text-[12.5px] font-medium text-emerald-700 inline-flex items-center gap-1 dark:text-emerald-400">
               <Check className="w-3.5 h-3.5" />
               {isFa ? 'ذخیره شد' : 'Saved'}
             </span>
@@ -321,7 +321,7 @@ export function TaxCompliancePanel() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <div>
-            <label className="block text-[12px] text-[#6e6e73] mb-1">
+            <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
               {isFa ? 'نام قانونی شرکت / فروشگاه *' : 'Legal Entity Name *'}
             </label>
             <input
@@ -333,7 +333,7 @@ export function TaxCompliancePanel() {
           </div>
 
           <div>
-            <label className="block text-[12px] text-[#6e6e73] mb-1">
+            <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
               {isIran
                 ? isFa
                   ? 'شماره اقتصادی (۱۴ یا ۱۱ رقمی) *'
@@ -352,7 +352,7 @@ export function TaxCompliancePanel() {
           </div>
 
           <div>
-            <label className="block text-[12px] text-[#6e6e73] mb-1">
+            <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
               {isIran
                 ? isFa
                   ? 'شناسه ملی / کد ملی *'
@@ -372,7 +372,7 @@ export function TaxCompliancePanel() {
           {isIran ? (
             <>
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa
                     ? 'شناسه یکتای حافظه مالیاتی (۶ کاراکتر) *'
                     : 'Moadian Memory ID (6 chars) *'}
@@ -388,7 +388,7 @@ export function TaxCompliancePanel() {
               </div>
 
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? 'کد شعبه' : 'Branch Code'}
                 </label>
                 <input
@@ -402,7 +402,7 @@ export function TaxCompliancePanel() {
               </div>
 
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? 'نوع پیش‌فرض صورتحساب' : 'Default Invoice Type'}
                 </label>
                 <select
@@ -429,7 +429,7 @@ export function TaxCompliancePanel() {
           ) : (
             <>
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? 'استاندارد خروجی فاکتور الکترونیک' : 'E-Invoicing Standard'}
                 </label>
                 <select
@@ -449,7 +449,7 @@ export function TaxCompliancePanel() {
               </div>
 
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? 'شناسه Peppol Endpoint (اختیاری)' : 'Peppol Endpoint ID'}
                 </label>
                 <input
@@ -462,7 +462,7 @@ export function TaxCompliancePanel() {
               </div>
 
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? 'کد پستی' : 'Postal Code'}
                 </label>
                 <input
@@ -481,24 +481,24 @@ export function TaxCompliancePanel() {
             <button
               type="submit"
               disabled={savingProfile}
-              className="px-5 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] hover:bg-[#424245] rounded-full disabled:opacity-60 transition-colors"
+              className="px-5 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] hover:bg-[#424245] rounded-full disabled:opacity-60 transition-colors dark:text-[#1d1d1f] dark:bg-[#f5f5f7] dark:hover:bg-white"
             >
               {savingProfile
                 ? isFa
                   ? 'در حال ذخیره...'
                   : 'Saving...'
                 : isFa
-                  ? 'ذخیره اطلاعات مالیاتی'
-                  : 'Save Tax Profile'}
+                  ? 'ذخیره'
+                  : 'Save'}
             </button>
           </div>
         )}
       </form>
 
       {/* Invoices E-Submission Queue */}
-      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-        <div className="px-5 py-4 border-b border-[#e5e5ea] bg-[#fbfbfd]">
-          <h4 className="text-[15px] font-semibold text-[#1d1d1f]">
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+        <div className="px-5 py-4 border-b border-[#e5e5ea] bg-[#fbfbfd] dark:border-[#2c2c2e] dark:bg-[#161618]">
+          <h4 className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
             {isIran
               ? isFa
                 ? 'صف صورتحساب‌های الکترونیک (سامانه مودیان)'
@@ -510,7 +510,7 @@ export function TaxCompliancePanel() {
         </div>
 
         {(data?.invoices ?? []).length === 0 ? (
-          <div className="p-10 text-center text-[13.5px] text-[#6e6e73]">
+          <div className="p-10 text-center text-[13.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {isFa
               ? 'هنوز فاکتوری برای ارسال الکترونیک صادر نشده است.'
               : 'No invoices issued yet.'}
@@ -519,7 +519,7 @@ export function TaxCompliancePanel() {
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
               <thead>
-                <tr className="border-b border-[#e5e5ea] text-[#6e6e73] text-[12px] bg-[#fbfbfd]">
+                <tr className="border-b border-[#e5e5ea] text-[#6e6e73] text-[12px] bg-[#fbfbfd] dark:border-[#2c2c2e] dark:text-[#a1a1a6] dark:bg-[#161618]">
                   <th className="py-2.5 px-4 text-start font-medium">
                     {isFa ? 'فاکتور / مشتری' : 'Invoice / Customer'}
                   </th>
@@ -552,19 +552,19 @@ export function TaxCompliancePanel() {
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#f5f5f7]">
+              <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                 {(data?.invoices ?? []).map((inv) => {
                   const buyerVal =
                     buyerTaxEdits[inv.invoiceId] ?? inv.buyerTaxId ?? '';
                   const isBusy =
                     busyId === inv.invoiceId || busyId === `dl_${inv.invoiceId}`;
                   return (
-                    <tr key={inv.invoiceId} className="hover:bg-[#fbfbfd]">
+                    <tr key={inv.invoiceId} className="hover:bg-[#fbfbfd] dark:hover:bg-[#242426]">
                       <td className="py-3 px-4 whitespace-nowrap">
-                        <div className="font-mono font-medium text-[#1d1d1f]">
+                        <div className="font-mono font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {inv.invoiceNumber}
                         </div>
-                        <div className="text-[11.5px] text-[#6e6e73]">
+                        <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                           {inv.partyName} · {formatDate(inv.issuedAt, calendar, locale)}
                         </div>
                       </td>
@@ -591,28 +591,28 @@ export function TaxCompliancePanel() {
                                   : 'Buyer TINS'
                               : 'VAT ID'
                           }
-                          className="w-36 px-2.5 py-1 text-[12px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[8px] focus:outline-none focus:bg-white focus:border-[#0071e3]"
+                          className="w-36 px-2.5 py-1 text-[12px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[8px] focus:outline-none focus:bg-white focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                         />
                       </td>
 
                       <td className="py-3 px-4 whitespace-nowrap">
                         {inv.taxId ? (
                           <div>
-                            <div className="font-mono text-[12px] text-[#1d1d1f]">
+                            <div className="font-mono text-[12px] text-[#1d1d1f] dark:text-[#f5f5f7]">
                               {inv.taxId}
                             </div>
                             {inv.referenceNumber && (
-                              <div className="text-[11px] font-mono text-[#6e6e73]">
+                              <div className="text-[11px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
                                 {isFa ? 'کد پیگیری:' : 'Ref:'} {inv.referenceNumber}
                               </div>
                             )}
                           </div>
                         ) : (
-                          <span className="text-[12px] text-[#86868b]">—</span>
+                          <span className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">—</span>
                         )}
                       </td>
 
-                      <td className="py-3 px-4 text-end whitespace-nowrap font-semibold text-[#1d1d1f] tabular-nums">
+                      <td className="py-3 px-4 text-end whitespace-nowrap font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                         {formatMoney(inv.totalUsd, currency, locale)}
                       </td>
 
@@ -623,7 +623,7 @@ export function TaxCompliancePanel() {
                           {complianceStatusLabel(inv.complianceStatus, isFa)}
                         </div>
                         {inv.warnings.length > 0 && inv.complianceStatus === 'draft' && (
-                          <div className="text-[11px] text-amber-700 inline-flex items-center gap-1 mt-0.5">
+                          <div className="text-[11px] text-amber-700 inline-flex items-center gap-1 mt-0.5 dark:text-amber-400">
                             <AlertTriangle className="w-3 h-3" />
                             <span>
                               {isFa
@@ -646,7 +646,7 @@ export function TaxCompliancePanel() {
                                   defaultInvoiceType,
                                 )
                               }
-                              className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e5e5ea] rounded-full inline-flex items-center gap-1 transition-colors"
+                              className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e5e5ea] dark:hover:bg-[#3a3a3c] rounded-full inline-flex items-center gap-1 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]"
                             >
                               <FileCode2 className="w-3 h-3" />
                               <span>
@@ -693,7 +693,7 @@ export function TaxCompliancePanel() {
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleDownload(inv.invoiceId)}
-                            className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] hover:border-[#86868b] rounded-full inline-flex items-center gap-1 transition-colors"
+                            className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] hover:border-[#86868b] rounded-full inline-flex items-center gap-1 transition-colors dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
                           >
                             <Download className="w-3 h-3" />
                             <span>{isIran ? 'JSON' : 'UBL XML'}</span>

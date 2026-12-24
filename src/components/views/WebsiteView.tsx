@@ -1219,7 +1219,7 @@ export function WebsiteView({
 
   if (loading || !overview || !previewStoreConfig) {
     return (
-      <div className="py-20 flex flex-col items-center justify-center gap-3 text-[#6e6e73]">
+      <div className="py-20 flex flex-col items-center justify-center gap-3 text-[#6e6e73] dark:text-[#a1a1a6]">
         <Loader2 className="w-6 h-6 animate-spin" />
         <span className="text-[13px]">{t(locale, 'loading')}</span>
       </div>
@@ -1290,10 +1290,10 @@ export function WebsiteView({
       {/* Top Studio Header & Live Store Actions */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h1 className="text-[26px] font-semibold tracking-tight text-[#1d1d1f]">
+          <h1 className="text-[26px] font-semibold tracking-tight text-[#1d1d1f] dark:text-[#f5f5f7]">
             {t(locale, 'mod_website')}
           </h1>
-          <p className="text-[13px] text-[#6e6e73] mt-0.5">
+          <p className="text-[13px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
             {t(locale, 'webStudioSubtitle')}
           </p>
         </div>
@@ -1302,12 +1302,12 @@ export function WebsiteView({
           <button
             type="button"
             onClick={() => copyToClipboard(storePublicUrl, 'store-url')}
-            className="h-10 px-4 rounded-full bg-white border border-[#d2d2d7] text-[13px] font-medium text-[#1d1d1f] inline-flex items-center gap-2 hover:bg-[#f5f5f7] transition-colors"
+            className="h-10 px-4 rounded-full bg-white border border-[#d2d2d7] text-[13px] font-medium text-[#1d1d1f] inline-flex items-center gap-2 hover:bg-[#f5f5f7] transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
           >
             {copiedKey === 'store-url' ? (
-              <Check className="w-4 h-4 text-emerald-600" />
+              <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             ) : (
-              <Copy className="w-4 h-4 text-[#6e6e73]" />
+              <Copy className="w-4 h-4 text-[#6e6e73] dark:text-[#a1a1a6]" />
             )}
             <span>
               {copiedKey === 'store-url'
@@ -1329,32 +1329,32 @@ export function WebsiteView({
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-white rounded-[18px] border border-[#e5e5ea] p-4">
-          <div className="text-[12px] text-[#6e6e73]">
+        <div className="bg-white rounded-[18px] border border-[#e5e5ea] p-4 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
+          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {t(locale, 'webKpiPublished')}
           </div>
           <div className="text-[24px] font-semibold tabular-nums mt-1">
             {overview.stats.publishedProducts}
           </div>
         </div>
-        <div className="bg-white rounded-[18px] border border-[#e5e5ea] p-4">
-          <div className="text-[12px] text-[#6e6e73]">
+        <div className="bg-white rounded-[18px] border border-[#e5e5ea] p-4 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
+          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {t(locale, 'webKpiFeatured')}
           </div>
           <div className="text-[24px] font-semibold tabular-nums mt-1">
             {overview.stats.featuredProducts}
           </div>
         </div>
-        <div className="bg-white rounded-[18px] border border-[#e5e5ea] p-4">
-          <div className="text-[12px] text-[#6e6e73]">
+        <div className="bg-white rounded-[18px] border border-[#e5e5ea] p-4 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
+          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {t(locale, 'webKpiWebOrders')}
           </div>
           <div className="text-[24px] font-semibold tabular-nums mt-1">
             {overview.stats.storefrontOrders}
           </div>
         </div>
-        <div className="bg-white rounded-[18px] border border-[#e5e5ea] p-4">
-          <div className="text-[12px] text-[#6e6e73]">
+        <div className="bg-white rounded-[18px] border border-[#e5e5ea] p-4 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
+          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {t(locale, 'webKpiPortalLinks')}
           </div>
           <div className="text-[24px] font-semibold tabular-nums mt-1">
@@ -1365,7 +1365,7 @@ export function WebsiteView({
 
       {/* Feedback Banners */}
       {bannerMsg && (
-        <div className="px-4 py-3 rounded-[14px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-[13px] flex items-center justify-between">
+        <div className="px-4 py-3 rounded-[14px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-[13px] flex items-center justify-between dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-300">
           <span>{bannerMsg}</span>
           <button type="button" onClick={() => setBannerMsg(null)}>
             <X className="w-4 h-4" />
@@ -1373,7 +1373,7 @@ export function WebsiteView({
         </div>
       )}
       {errorMsg && (
-        <div className="px-4 py-3 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-700 text-[13px] flex items-center justify-between">
+        <div className="px-4 py-3 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-700 text-[13px] flex items-center justify-between dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-400">
           <span>{errorMsg}</span>
           <button type="button" onClick={() => setErrorMsg(null)}>
             <X className="w-4 h-4" />
@@ -1393,8 +1393,8 @@ export function WebsiteView({
               onClick={() => onTabChange(tab.id)}
               className={`h-10 px-4 rounded-full text-[13px] font-medium inline-flex items-center gap-2 whitespace-nowrap transition-colors ${
                 active
-                  ? 'bg-[#1d1d1f] text-white'
-                  : 'bg-white border border-[#e5e5ea] text-[#1d1d1f] hover:bg-[#f5f5f7]'
+                  ? 'bg-[#1d1d1f] text-white dark:bg-[#f5f5f7] dark:text-[#1d1d1f]'
+                  : 'bg-white border border-[#e5e5ea] text-[#1d1d1f] hover:bg-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#2c2c2e] dark:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]'
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -1410,12 +1410,12 @@ export function WebsiteView({
       {activeTab === 'theme' && (
         <div className="space-y-6">
           {/* Modular Theme Gallery */}
-          <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-4">
+          <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-4 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
             <div>
               <h2 className="text-[16px] font-semibold">
                 {t(locale, 'webThemesTitle')}
               </h2>
-              <p className="text-[12px] text-[#6e6e73] mt-0.5">
+              <p className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                 {t(locale, 'webThemesDesc')}
               </p>
             </div>
@@ -1428,10 +1428,10 @@ export function WebsiteView({
                     className={`rounded-[18px] border overflow-hidden flex flex-col transition-all ${
                       isActive
                         ? 'border-[#0071e3] ring-2 ring-[#0071e3]/15'
-                        : 'border-[#e5e5ea]'
+                        : 'border-[#e5e5ea] dark:border-[#2c2c2e]'
                     }`}
                   >
-                    <div className="aspect-[16/10] bg-[#f5f5f7] overflow-hidden relative">
+                    <div className="aspect-[16/10] bg-[#f5f5f7] overflow-hidden relative dark:bg-[#2c2c2e]">
                       <img
                         src={THEME_PREVIEW_IMG[preset.id]}
                         alt={locale === 'fa' ? preset.nameFa : preset.nameEn}
@@ -1449,7 +1449,7 @@ export function WebsiteView({
                             style={{ backgroundColor: preset.defaultAccent }}
                           />
                         </div>
-                        <p className="text-[12px] text-[#6e6e73] mt-1 leading-relaxed">
+                        <p className="text-[12px] text-[#6e6e73] mt-1 leading-relaxed dark:text-[#a1a1a6]">
                           {locale === 'fa' ? preset.descFa : preset.descEn}
                         </p>
                       </div>
@@ -1459,8 +1459,8 @@ export function WebsiteView({
                         onClick={() => handleApplyTheme(preset.id)}
                         className={`w-full h-9 rounded-full text-[12px] font-medium transition-colors ${
                           isActive
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : 'bg-[#1d1d1f] text-white hover:bg-black disabled:opacity-45'
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30'
+                            : 'bg-[#1d1d1f] text-white hover:bg-black disabled:opacity-45 dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:hover:bg-white'
                         }`}
                       >
                         {isActive
@@ -1477,13 +1477,13 @@ export function WebsiteView({
           {/* Brand Identity, Colors & Contact Details */}
           <form
             onSubmit={handleSaveConfig}
-            className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-6"
+            className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-6 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]"
           >
-            <div className="border-b border-[#f0f0f3] pb-4">
+            <div className="border-b border-[#f0f0f3] pb-4 dark:border-[#2c2c2e]">
               <h2 className="text-[16px] font-semibold">
                 {t(locale, 'webStoreIdentityTitle')}
               </h2>
-              <p className="text-[12px] text-[#6e6e73] mt-0.5">
+              <p className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                 {t(locale, 'webStoreIdentityDesc')}
               </p>
             </div>
@@ -1502,7 +1502,7 @@ export function WebsiteView({
               {isIranPack ? (
                 <>
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                       {t(locale, 'webBrandNameFa')}
                     </label>
                     <input
@@ -1510,11 +1510,11 @@ export function WebsiteView({
                       value={brandNameFa}
                       onChange={(e) => setBrandNameFa(e.target.value)}
                       disabled={!canEdit}
-                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                       {t(locale, 'webBrandNameEn')}
                     </label>
                     <input
@@ -1523,12 +1523,12 @@ export function WebsiteView({
                       value={brandNameEn}
                       onChange={(e) => setBrandNameEn(e.target.value)}
                       disabled={!canEdit}
-                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] dark:border-[#38383a]"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                       {t(locale, 'webTaglineFa')}
                     </label>
                     <input
@@ -1536,11 +1536,11 @@ export function WebsiteView({
                       value={taglineFa}
                       onChange={(e) => setTaglineFa(e.target.value)}
                       disabled={!canEdit}
-                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                       {t(locale, 'webTaglineEn')}
                     </label>
                     <input
@@ -1549,12 +1549,12 @@ export function WebsiteView({
                       value={taglineEn}
                       onChange={(e) => setTaglineEn(e.target.value)}
                       disabled={!canEdit}
-                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] dark:border-[#38383a]"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                       {t(locale, 'webAnnouncementFa')}
                     </label>
                     <input
@@ -1562,11 +1562,11 @@ export function WebsiteView({
                       value={announcementFa}
                       onChange={(e) => setAnnouncementFa(e.target.value)}
                       disabled={!canEdit}
-                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                       {t(locale, 'webAnnouncementEn')}
                     </label>
                     <input
@@ -1575,14 +1575,14 @@ export function WebsiteView({
                       value={announcementEn}
                       onChange={(e) => setAnnouncementEn(e.target.value)}
                       disabled={!canEdit}
-                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] dark:border-[#38383a]"
                     />
                   </div>
                 </>
               ) : (
                 <>
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                       {t(locale, 'webBrandName')}
                     </label>
                     <input
@@ -1593,11 +1593,11 @@ export function WebsiteView({
                         setBrandNameFa(e.target.value);
                       }}
                       disabled={!canEdit}
-                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                       {t(locale, 'webTagline')}
                     </label>
                     <input
@@ -1608,11 +1608,11 @@ export function WebsiteView({
                         setTaglineFa(e.target.value);
                       }}
                       disabled={!canEdit}
-                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] dark:border-[#38383a]"
                     />
                   </div>
                   <div className="md:col-span-2">
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                       {t(locale, 'webAnnouncement')}
                     </label>
                     <input
@@ -1623,7 +1623,7 @@ export function WebsiteView({
                         setAnnouncementFa(e.target.value);
                       }}
                       disabled={!canEdit}
-                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] dark:border-[#38383a]"
                     />
                   </div>
                 </>
@@ -1631,9 +1631,9 @@ export function WebsiteView({
             </div>
 
             {/* Accent Color & Button Geometry */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[#f0f0f3]">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[#f0f0f3] dark:border-[#2c2c2e]">
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-2">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-2 dark:text-[#a1a1a6]">
                   {t(locale, 'webAccentColorLabel')}
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1656,13 +1656,13 @@ export function WebsiteView({
                     value={accentColor}
                     onChange={(e) => setAccentColor(e.target.value)}
                     disabled={!canEdit}
-                    className="w-9 h-9 rounded-full cursor-pointer border border-[#d2d2d7] p-0.5 bg-white"
+                    className="w-9 h-9 rounded-full cursor-pointer border border-[#d2d2d7] p-0.5 bg-white dark:border-[#38383a] dark:bg-[#1c1c1e]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-2">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-2 dark:text-[#a1a1a6]">
                   {t(locale, 'webButtonStyleLabel')}
                 </label>
                 <div className="flex items-center gap-2">
@@ -1680,8 +1680,8 @@ export function WebsiteView({
                             : 'rounded-[6px]'
                       } ${
                         buttonStyle === st
-                          ? 'bg-[#1d1d1f] text-white border-[#1d1d1f]'
-                          : 'bg-white text-[#1d1d1f] border-[#d2d2d7]'
+                          ? 'bg-[#1d1d1f] text-white border-[#1d1d1f] dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:border-[#f5f5f7]'
+                          : 'bg-white text-[#1d1d1f] border-[#d2d2d7] dark:bg-[#1c1c1e] dark:text-[#f5f5f7] dark:border-[#38383a]'
                       }`}
                     >
                       {t(
@@ -1699,9 +1699,9 @@ export function WebsiteView({
             </div>
 
             {/* Contact & Portal Features */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[#f0f0f3]">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[#f0f0f3] dark:border-[#2c2c2e]">
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                   {t(locale, 'phone')}
                 </label>
                 <input
@@ -1710,11 +1710,11 @@ export function WebsiteView({
                   value={contactPhone}
                   onChange={(e) => setContactPhone(e.target.value)}
                   disabled={!canEdit}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] dark:border-[#38383a]"
                 />
               </div>
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                   {t(locale, 'email')}
                 </label>
                 <input
@@ -1723,13 +1723,13 @@ export function WebsiteView({
                   value={contactEmail}
                   onChange={(e) => setContactEmail(e.target.value)}
                   disabled={!canEdit}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] dark:border-[#38383a]"
                 />
               </div>
               {isIranPack ? (
                 <>
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                       {t(locale, 'webAddressFa')}
                     </label>
                     <input
@@ -1737,11 +1737,11 @@ export function WebsiteView({
                       value={contactAddressFa}
                       onChange={(e) => setContactAddressFa(e.target.value)}
                       disabled={!canEdit}
-                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                       {t(locale, 'webAddressEn')}
                     </label>
                     <input
@@ -1750,13 +1750,13 @@ export function WebsiteView({
                       value={contactAddressEn}
                       onChange={(e) => setContactAddressEn(e.target.value)}
                       disabled={!canEdit}
-                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] dark:border-[#38383a]"
                     />
                   </div>
                 </>
               ) : (
                 <div className="md:col-span-2">
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {t(locale, 'webAddress')}
                   </label>
                   <input
@@ -1767,7 +1767,7 @@ export function WebsiteView({
                       setContactAddressFa(e.target.value);
                     }}
                     disabled={!canEdit}
-                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] dark:border-[#38383a]"
                   />
                 </div>
               )}
@@ -1797,17 +1797,17 @@ export function WebsiteView({
           {/* Left Panel: Multi-Page Switcher + Section Tree + Inspector */}
           <div className="xl:col-span-4 space-y-4">
             {/* Multi-Page Manager Card */}
-            <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-4 space-y-3">
+            <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-4 space-y-3 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-[14px] font-semibold inline-flex items-center gap-1.5">
-                  <FileText className="w-4 h-4 text-[#6e6e73]" />
+                  <FileText className="w-4 h-4 text-[#6e6e73] dark:text-[#a1a1a6]" />
                   <span>{t(locale, 'webPagesTitle')}</span>
                 </h2>
                 {canEdit && (
                   <button
                     type="button"
                     onClick={() => setCreatePageOpen(true)}
-                    className="h-8 px-3 rounded-full bg-[#1d1d1f] text-white text-[12px] font-medium inline-flex items-center gap-1 hover:bg-black transition-colors"
+                    className="h-8 px-3 rounded-full bg-[#1d1d1f] text-white text-[12px] font-medium inline-flex items-center gap-1 hover:bg-black transition-colors dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:hover:bg-white"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>{t(locale, 'webNewPageBtn')}</span>
@@ -1826,7 +1826,7 @@ export function WebsiteView({
                       className={`h-8 px-3 rounded-full text-[12px] font-medium inline-flex items-center gap-1.5 border transition-colors ${
                         isSelected
                           ? 'bg-[#0071e3] text-white border-[#0071e3]'
-                          : 'bg-[#f5f5f7] text-[#1d1d1f] border-[#e5e5ea] hover:bg-[#ebebf0]'
+                          : 'bg-[#f5f5f7] text-[#1d1d1f] border-[#e5e5ea] hover:bg-[#ebebf0] dark:bg-[#2c2c2e] dark:text-[#f5f5f7] dark:border-[#2c2c2e]'
                       }`}
                     >
                       <span className="truncate max-w-[130px]">
@@ -1835,7 +1835,7 @@ export function WebsiteView({
                       {pg.isHome && (
                         <span
                           className={`text-[10px] px-1.5 py-0.5 rounded-full ${
-                            isSelected ? 'bg-white/20 text-white' : 'bg-white text-[#6e6e73]'
+                            isSelected ? 'bg-white/20 text-white dark:bg-[#1c1c1e]/20' : 'bg-white text-[#6e6e73] dark:bg-[#1c1c1e] dark:text-[#a1a1a6]'
                           }`}
                         >
                           {t(locale, 'webHomePageBadge')}
@@ -1847,11 +1847,11 @@ export function WebsiteView({
               </div>
 
               {activePage && (
-                <div className="pt-2.5 border-t border-[#f0f0f3] space-y-2.5">
+                <div className="pt-2.5 border-t border-[#f0f0f3] space-y-2.5 dark:border-[#2c2c2e]">
                   {isIranPack ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
-                        <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                           {t(locale, 'webPageTitleFa')}
                         </label>
                         <input
@@ -1859,11 +1859,11 @@ export function WebsiteView({
                           value={pageTitleFa}
                           onChange={(e) => setPageTitleFa(e.target.value)}
                           disabled={!canEdit}
-                          className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px]"
+                          className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                           {t(locale, 'webPageTitleEn')}
                         </label>
                         <input
@@ -1872,13 +1872,13 @@ export function WebsiteView({
                           value={pageTitleEn}
                           onChange={(e) => setPageTitleEn(e.target.value)}
                           disabled={!canEdit}
-                          className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px]"
+                          className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                         />
                       </div>
                     </div>
                   ) : (
                     <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                      <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         {t(locale, 'webPageTitle')}
                       </label>
                       <input
@@ -1889,13 +1889,13 @@ export function WebsiteView({
                           setPageTitleFa(e.target.value);
                         }}
                         disabled={!canEdit}
-                        className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px]"
+                        className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                       />
                     </div>
                   )}
                   {!activePage.isHome && (
                     <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                      <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         {t(locale, 'webPageSlugLabel')}
                       </label>
                       <input
@@ -1904,7 +1904,7 @@ export function WebsiteView({
                         value={pageSlug}
                         onChange={(e) => setPageSlug(e.target.value)}
                         disabled={!canEdit}
-                        className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px] font-mono"
+                        className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px] font-mono dark:border-[#38383a]"
                       />
                     </div>
                   )}
@@ -1938,7 +1938,7 @@ export function WebsiteView({
                         type="button"
                         disabled={saving}
                         onClick={handleDeleteActivePage}
-                        className="text-[11px] font-medium text-rose-600 hover:text-rose-700 inline-flex items-center gap-1"
+                        className="text-[11px] font-medium text-rose-600 hover:text-rose-700 inline-flex items-center gap-1 dark:text-rose-400 dark:hover:text-rose-300"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>{t(locale, 'webDeletePageConfirm')}</span>
@@ -1947,11 +1947,11 @@ export function WebsiteView({
                   </div>
 
                   {/* Collapsible Per-Page SEO Metadata */}
-                  <div className="pt-2 border-t border-[#f0f0f3]">
+                  <div className="pt-2 border-t border-[#f0f0f3] dark:border-[#2c2c2e]">
                     <button
                       type="button"
                       onClick={() => setPageSeoOpen((v) => !v)}
-                      className="w-full flex items-center justify-between text-[11px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                      className="w-full flex items-center justify-between text-[11px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                     >
                       <span>{t(locale, 'webPageSeoToggle')}</span>
                       {pageSeoOpen ? (
@@ -1966,7 +1966,7 @@ export function WebsiteView({
                           <>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                               <div>
-                                <label className="block text-[10px] text-[#6e6e73] mb-0.5">
+                                <label className="block text-[10px] text-[#6e6e73] mb-0.5 dark:text-[#a1a1a6]">
                                   {t(locale, 'webSeoTitleFa')}
                                 </label>
                                 <input
@@ -1974,11 +1974,11 @@ export function WebsiteView({
                                   value={pageSeoTitleFa}
                                   onChange={(e) => setPageSeoTitleFa(e.target.value)}
                                   disabled={!canEdit}
-                                  className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[11px]"
+                                  className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[11px] dark:border-[#38383a]"
                                 />
                               </div>
                               <div>
-                                <label className="block text-[10px] text-[#6e6e73] mb-0.5">
+                                <label className="block text-[10px] text-[#6e6e73] mb-0.5 dark:text-[#a1a1a6]">
                                   {t(locale, 'webSeoTitleEn')}
                                 </label>
                                 <input
@@ -1987,12 +1987,12 @@ export function WebsiteView({
                                   value={pageSeoTitleEn}
                                   onChange={(e) => setPageSeoTitleEn(e.target.value)}
                                   disabled={!canEdit}
-                                  className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[11px]"
+                                  className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[11px] dark:border-[#38383a]"
                                 />
                               </div>
                             </div>
                             <div>
-                              <label className="block text-[10px] text-[#6e6e73] mb-0.5">
+                              <label className="block text-[10px] text-[#6e6e73] mb-0.5 dark:text-[#a1a1a6]">
                                 {t(locale, 'webSeoDescFa')}
                               </label>
                               <textarea
@@ -2000,11 +2000,11 @@ export function WebsiteView({
                                 value={pageSeoDescFa}
                                 onChange={(e) => setPageSeoDescFa(e.target.value)}
                                 disabled={!canEdit}
-                                className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[11px] resize-none"
+                                className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[11px] resize-none dark:border-[#38383a]"
                               />
                             </div>
                             <div>
-                              <label className="block text-[10px] text-[#6e6e73] mb-0.5">
+                              <label className="block text-[10px] text-[#6e6e73] mb-0.5 dark:text-[#a1a1a6]">
                                 {t(locale, 'webSeoDescEn')}
                               </label>
                               <textarea
@@ -2013,14 +2013,14 @@ export function WebsiteView({
                                 value={pageSeoDescEn}
                                 onChange={(e) => setPageSeoDescEn(e.target.value)}
                                 disabled={!canEdit}
-                                className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[11px] resize-none"
+                                className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[11px] resize-none dark:border-[#38383a]"
                               />
                             </div>
                           </>
                         ) : (
                           <>
                             <div>
-                              <label className="block text-[10px] text-[#6e6e73] mb-0.5">
+                              <label className="block text-[10px] text-[#6e6e73] mb-0.5 dark:text-[#a1a1a6]">
                                 {t(locale, 'webSeoTitle')}
                               </label>
                               <input
@@ -2031,11 +2031,11 @@ export function WebsiteView({
                                   setPageSeoTitleFa(e.target.value);
                                 }}
                                 disabled={!canEdit}
-                                className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[11px]"
+                                className="w-full h-8 px-3 rounded-full border border-[#d2d2d7] text-[11px] dark:border-[#38383a]"
                               />
                             </div>
                             <div>
-                              <label className="block text-[10px] text-[#6e6e73] mb-0.5">
+                              <label className="block text-[10px] text-[#6e6e73] mb-0.5 dark:text-[#a1a1a6]">
                                 {t(locale, 'webSeoDesc')}
                               </label>
                               <textarea
@@ -2046,7 +2046,7 @@ export function WebsiteView({
                                   setPageSeoDescFa(e.target.value);
                                 }}
                                 disabled={!canEdit}
-                                className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[11px] resize-none"
+                                className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[11px] resize-none dark:border-[#38383a]"
                               />
                             </div>
                           </>
@@ -2058,7 +2058,7 @@ export function WebsiteView({
               )}
             </div>
 
-            <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-4 space-y-3">
+            <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-4 space-y-3 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-[14px] font-semibold">
                   {t(locale, 'webSectionsListTitle')}
@@ -2068,24 +2068,24 @@ export function WebsiteView({
                     type="button"
                     disabled={!canEdit}
                     onClick={() => setAddBlockOpen((v) => !v)}
-                    className="h-8 px-3 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[12px] font-medium inline-flex items-center gap-1"
+                    className="h-8 px-3 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[12px] font-medium inline-flex items-center gap-1 dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>{t(locale, 'webAddSection')}</span>
                   </button>
                   {addBlockOpen && (
-                    <div className="absolute end-0 mt-2 w-64 bg-white rounded-[16px] border border-[#e5e5ea] shadow-xl p-1.5 z-30">
+                    <div className="absolute end-0 mt-2 w-64 bg-white rounded-[16px] border border-[#e5e5ea] shadow-xl p-1.5 z-30 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
                       {SECTION_BLOCK_LIST.map((def) => (
                         <button
                           key={def.type}
                           type="button"
                           onClick={() => addSectionBlock(def.type)}
-                          className="w-full px-3 py-2 rounded-[10px] text-start hover:bg-[#f5f5f7] transition-colors"
+                          className="w-full px-3 py-2 rounded-[10px] text-start hover:bg-[#f5f5f7] transition-colors dark:hover:bg-[#2c2c2e]"
                         >
                           <div className="text-[12px] font-semibold">
                             {locale === 'fa' ? def.labelFa : def.labelEn}
                           </div>
-                          <div className="text-[11px] text-[#6e6e73] line-clamp-1">
+                          <div className="text-[11px] text-[#6e6e73] line-clamp-1 dark:text-[#a1a1a6]">
                             {locale === 'fa' ? def.descFa : def.descEn}
                           </div>
                         </button>
@@ -2106,13 +2106,13 @@ export function WebsiteView({
                       className={`p-2.5 rounded-[12px] border flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                         active
                           ? 'border-[#0071e3] bg-[#0071e3]/5'
-                          : 'border-[#ececf0] hover:bg-[#fafafa]'
+                          : 'border-[#ececf0] hover:bg-[#fafafa] dark:hover:bg-[#242426]'
                       }`}
                     >
                       <div className="min-w-0 flex-1">
                         <div
                           className={`text-[12px] font-semibold truncate ${
-                            sec.visible ? 'text-[#1d1d1f]' : 'text-[#86868b] line-through'
+                            sec.visible ? 'text-[#1d1d1f] dark:text-[#f5f5f7]' : 'text-[#86868b] line-through dark:text-[#8e8e93]'
                           }`}
                         >
                           {locale === 'fa' ? def?.labelFa : def?.labelEn}
@@ -2126,7 +2126,7 @@ export function WebsiteView({
                           type="button"
                           onClick={() => moveSection(idx, -1)}
                           disabled={idx === 0 || !canEdit}
-                          className="p-1 rounded-full hover:bg-black/5 disabled:opacity-30"
+                          className="p-1 rounded-full hover:bg-black/5 disabled:opacity-30 dark:hover:bg-white/10"
                         >
                           <ArrowUp className="w-3.5 h-3.5" />
                         </button>
@@ -2134,7 +2134,7 @@ export function WebsiteView({
                           type="button"
                           onClick={() => moveSection(idx, 1)}
                           disabled={idx === draftSections.length - 1 || !canEdit}
-                          className="p-1 rounded-full hover:bg-black/5 disabled:opacity-30"
+                          className="p-1 rounded-full hover:bg-black/5 disabled:opacity-30 dark:hover:bg-white/10"
                         >
                           <ArrowDown className="w-3.5 h-3.5" />
                         </button>
@@ -2142,19 +2142,19 @@ export function WebsiteView({
                           type="button"
                           onClick={() => toggleSectionVisibility(sec.id)}
                           disabled={!canEdit}
-                          className="p-1 rounded-full hover:bg-black/5"
+                          className="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10"
                         >
                           {sec.visible ? (
-                            <Eye className="w-3.5 h-3.5 text-[#1d1d1f]" />
+                            <Eye className="w-3.5 h-3.5 text-[#1d1d1f] dark:text-[#f5f5f7]" />
                           ) : (
-                            <EyeOff className="w-3.5 h-3.5 text-[#86868b]" />
+                            <EyeOff className="w-3.5 h-3.5 text-[#86868b] dark:text-[#8e8e93]" />
                           )}
                         </button>
                         <button
                           type="button"
                           onClick={() => removeSection(sec.id)}
                           disabled={!canEdit || draftSections.length <= 1}
-                          className="p-1 rounded-full hover:bg-rose-50 text-rose-600 disabled:opacity-30"
+                          className="p-1 rounded-full hover:bg-rose-50 text-rose-600 disabled:opacity-30 dark:hover:bg-rose-500/15 dark:text-rose-400"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -2179,10 +2179,10 @@ export function WebsiteView({
 
             {/* Selected Section Property Inspector */}
             {selectedSection && (
-              <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-4 space-y-3">
+              <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-4 space-y-3 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
                 <h3 className="text-[13px] font-semibold">
                   {t(locale, 'webSectionInspector')}:{' '}
-                  <span className="text-[#0071e3]">
+                  <span className="text-[#0071e3] dark:text-[#2997ff]">
                     {locale === 'fa'
                       ? SECTION_BLOCK_REGISTRY[selectedSection.type]?.labelFa
                       : SECTION_BLOCK_REGISTRY[selectedSection.type]?.labelEn}
@@ -2194,7 +2194,7 @@ export function WebsiteView({
                     {isIranPack ? (
                       <>
                         <div>
-                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                          <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                             {t(locale, 'webFieldHeadlineFa')}
                           </label>
                           <input
@@ -2207,11 +2207,11 @@ export function WebsiteView({
                                 e.target.value,
                               )
                             }
-                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                          <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                             {t(locale, 'webFieldHeadlineEn')}
                           </label>
                           <input
@@ -2225,11 +2225,11 @@ export function WebsiteView({
                                 e.target.value,
                               )
                             }
-                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                          <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                             {t(locale, 'webFieldSubtitleFa')}
                           </label>
                           <textarea
@@ -2242,11 +2242,11 @@ export function WebsiteView({
                                 e.target.value,
                               )
                             }
-                            className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
+                            className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none dark:border-[#38383a]"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                          <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                             {t(locale, 'webFieldSubtitleEn')}
                           </label>
                           <textarea
@@ -2260,11 +2260,11 @@ export function WebsiteView({
                                 e.target.value,
                               )
                             }
-                            className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
+                            className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none dark:border-[#38383a]"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                          <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                             {t(locale, 'webFieldCtaFa')}
                           </label>
                           <input
@@ -2277,11 +2277,11 @@ export function WebsiteView({
                                 e.target.value,
                               )
                             }
-                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                          <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                             {t(locale, 'webFieldCtaEn')}
                           </label>
                           <input
@@ -2295,14 +2295,14 @@ export function WebsiteView({
                                 e.target.value,
                               )
                             }
-                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                           />
                         </div>
                       </>
                     ) : (
                       <>
                         <div>
-                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                          <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                             {t(locale, 'webFieldHeadline')}
                           </label>
                           <input
@@ -2318,11 +2318,11 @@ export function WebsiteView({
                                 headlineFa: e.target.value,
                               })
                             }
-                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                          <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                             {t(locale, 'webFieldSubtitle')}
                           </label>
                           <textarea
@@ -2338,11 +2338,11 @@ export function WebsiteView({
                                 subtitleFa: e.target.value,
                               })
                             }
-                            className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
+                            className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none dark:border-[#38383a]"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                          <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                             {t(locale, 'webFieldCta')}
                           </label>
                           <input
@@ -2358,7 +2358,7 @@ export function WebsiteView({
                                 ctaLabelFa: e.target.value,
                               })
                             }
-                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                           />
                         </div>
                       </>
@@ -2387,7 +2387,7 @@ export function WebsiteView({
                     {isIranPack ? (
                       <>
                         <div>
-                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                          <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                             {t(locale, 'webFieldTitleFa')}
                           </label>
                           <input
@@ -2400,11 +2400,11 @@ export function WebsiteView({
                                 e.target.value,
                               )
                             }
-                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                          <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                             {t(locale, 'webFieldTitleEn')}
                           </label>
                           <input
@@ -2418,13 +2418,13 @@ export function WebsiteView({
                                 e.target.value,
                               )
                             }
-                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                           />
                         </div>
                       </>
                     ) : (
                       <div>
-                        <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                           {t(locale, 'webFieldTitle')}
                         </label>
                         <input
@@ -2440,7 +2440,7 @@ export function WebsiteView({
                               titleFa: e.target.value,
                             })
                           }
-                          className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                          className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                         />
                       </div>
                     )}
@@ -2450,7 +2450,7 @@ export function WebsiteView({
                       (isIranPack ? (
                         <>
                           <div>
-                            <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                               {t(locale, 'webFieldBodyFa')}
                             </label>
                             <textarea
@@ -2463,11 +2463,11 @@ export function WebsiteView({
                                   e.target.value,
                                 )
                               }
-                              className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
+                              className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none dark:border-[#38383a]"
                             />
                           </div>
                           <div>
-                            <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                               {t(locale, 'webFieldBodyEn')}
                             </label>
                             <textarea
@@ -2481,13 +2481,13 @@ export function WebsiteView({
                                   e.target.value,
                                 )
                               }
-                              className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
+                              className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none dark:border-[#38383a]"
                             />
                           </div>
                         </>
                       ) : (
                         <div>
-                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                          <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                             {t(locale, 'webFieldBody')}
                           </label>
                           <textarea
@@ -2503,7 +2503,7 @@ export function WebsiteView({
                                 bodyFa: e.target.value,
                               })
                             }
-                            className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
+                            className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none dark:border-[#38383a]"
                           />
                         </div>
                       ))}
@@ -2529,7 +2529,7 @@ export function WebsiteView({
                     {selectedSection.type === 'lead_form' && (
                       <div className="space-y-3 pt-1">
                         <div>
-                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                          <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                             {t(locale, 'webLeadFormSelectLabel')}
                           </label>
                           <select
@@ -2541,7 +2541,7 @@ export function WebsiteView({
                                 e.target.value,
                               )
                             }
-                            className="w-full h-9 px-3 rounded-full border border-[#d2d2d7] bg-white text-[12px]"
+                            className="w-full h-9 px-3 rounded-full border border-[#d2d2d7] bg-white text-[12px] dark:border-[#38383a] dark:bg-[#1c1c1e]"
                           >
                             <option value="">
                               {t(locale, 'webLeadFormDefaultOption')}
@@ -2556,7 +2556,7 @@ export function WebsiteView({
                         {isIranPack ? (
                           <>
                             <div>
-                              <label className="block text-[11px] text-[#6e6e73] mb-1">
+                              <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                                 {t(locale, 'webFieldSubtitleFa')}
                               </label>
                               <textarea
@@ -2569,11 +2569,11 @@ export function WebsiteView({
                                     e.target.value,
                                   )
                                 }
-                                className="w-full p-2.5 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
+                                className="w-full p-2.5 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none dark:border-[#38383a]"
                               />
                             </div>
                             <div>
-                              <label className="block text-[11px] text-[#6e6e73] mb-1">
+                              <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                                 {t(locale, 'webFieldSubtitleEn')}
                               </label>
                               <textarea
@@ -2587,12 +2587,12 @@ export function WebsiteView({
                                     e.target.value,
                                   )
                                 }
-                                className="w-full p-2.5 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
+                                className="w-full p-2.5 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none dark:border-[#38383a]"
                               />
                             </div>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                               <div>
-                                <label className="block text-[11px] text-[#6e6e73] mb-1">
+                                <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                                   {t(locale, 'webLeadFormSubmitLabelFa')}
                                 </label>
                                 <input
@@ -2605,11 +2605,11 @@ export function WebsiteView({
                                       e.target.value,
                                     )
                                   }
-                                  className="w-full h-9 px-3 rounded-full border border-[#d2d2d7] text-[12px]"
+                                  className="w-full h-9 px-3 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                                 />
                               </div>
                               <div>
-                                <label className="block text-[11px] text-[#6e6e73] mb-1">
+                                <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                                   {t(locale, 'webLeadFormSubmitLabelEn')}
                                 </label>
                                 <input
@@ -2623,7 +2623,7 @@ export function WebsiteView({
                                       e.target.value,
                                     )
                                   }
-                                  className="w-full h-9 px-3 rounded-full border border-[#d2d2d7] text-[12px]"
+                                  className="w-full h-9 px-3 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                                 />
                               </div>
                             </div>
@@ -2631,7 +2631,7 @@ export function WebsiteView({
                         ) : (
                           <>
                             <div>
-                              <label className="block text-[11px] text-[#6e6e73] mb-1">
+                              <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                                 {t(locale, 'webFieldSubtitle')}
                               </label>
                               <textarea
@@ -2647,11 +2647,11 @@ export function WebsiteView({
                                     subtitleFa: e.target.value,
                                   })
                                 }
-                                className="w-full p-2.5 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none"
+                                className="w-full p-2.5 rounded-[14px] border border-[#d2d2d7] text-[12px] resize-none dark:border-[#38383a]"
                               />
                             </div>
                             <div>
-                              <label className="block text-[11px] text-[#6e6e73] mb-1">
+                              <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                                 {t(locale, 'webLeadFormSubmitLabel')}
                               </label>
                               <input
@@ -2667,7 +2667,7 @@ export function WebsiteView({
                                     submitLabelFa: e.target.value,
                                   })
                                 }
-                                className="w-full h-9 px-3 rounded-full border border-[#d2d2d7] text-[12px]"
+                                className="w-full h-9 px-3 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                               />
                             </div>
                           </>
@@ -2680,7 +2680,7 @@ export function WebsiteView({
                         {isIranPack ? (
                           <>
                             <div>
-                              <label className="block text-[11px] text-[#6e6e73] mb-1">
+                              <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                                 {t(locale, 'webFieldSubtitleFa')}
                               </label>
                               <input
@@ -2693,11 +2693,11 @@ export function WebsiteView({
                                     e.target.value,
                                   )
                                 }
-                                className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                                className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                               />
                             </div>
                             <div>
-                              <label className="block text-[11px] text-[#6e6e73] mb-1">
+                              <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                                 {t(locale, 'webFieldSubtitleEn')}
                               </label>
                               <input
@@ -2711,13 +2711,13 @@ export function WebsiteView({
                                     e.target.value,
                                   )
                                 }
-                                className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                                className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                               />
                             </div>
                           </>
                         ) : (
                           <div>
-                            <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                               {t(locale, 'webFieldSubtitle')}
                             </label>
                             <input
@@ -2733,12 +2733,12 @@ export function WebsiteView({
                                   subtitleFa: e.target.value,
                                 })
                               }
-                              className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                              className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                             />
                           </div>
                         )}
                         <div>
-                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                          <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                             {t(locale, 'quantity')}
                           </label>
                           <input
@@ -2754,7 +2754,7 @@ export function WebsiteView({
                                 Math.max(1, Math.min(12, Number(e.target.value) || 3)),
                               )
                             }
-                            className="w-28 h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] tabular-nums"
+                            className="w-28 h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] tabular-nums dark:border-[#38383a]"
                           />
                         </div>
                       </div>
@@ -2766,23 +2766,23 @@ export function WebsiteView({
           </div>
 
           {/* Right Panel: Live Interactive Storefront Preview */}
-          <div className="xl:col-span-8 bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden">
-            <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-[12px] text-[#6e6e73]">
+          <div className="xl:col-span-8 bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
+            <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
+              <div className="flex items-center gap-2 text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 <Globe className="w-4 h-4" />
                 <span className="font-mono truncate max-w-[300px]" dir="ltr">
                   /?store={previewStoreConfig.slug}
                   {activePage && !activePage.isHome ? `&page=${pageSlug || activePage.slug}` : ''}
                 </span>
               </div>
-              <div className="flex items-center gap-1 bg-[#f0f0f3] p-1 rounded-full">
+              <div className="flex items-center gap-1 bg-[#f0f0f3] p-1 rounded-full dark:bg-[#2c2c2e]">
                 <button
                   type="button"
                   onClick={() => setPreviewViewport('desktop')}
                   className={`h-7 px-3 rounded-full text-[11px] font-medium inline-flex items-center gap-1 ${
                     previewViewport === 'desktop'
-                      ? 'bg-white text-[#1d1d1f] shadow-xs'
-                      : 'text-[#6e6e73]'
+                      ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                      : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                   }`}
                 >
                   <Monitor className="w-3.5 h-3.5" />
@@ -2793,8 +2793,8 @@ export function WebsiteView({
                   onClick={() => setPreviewViewport('mobile')}
                   className={`h-7 px-3 rounded-full text-[11px] font-medium inline-flex items-center gap-1 ${
                     previewViewport === 'mobile'
-                      ? 'bg-white text-[#1d1d1f] shadow-xs'
-                      : 'text-[#6e6e73]'
+                      ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                      : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                   }`}
                 >
                   <Smartphone className="w-3.5 h-3.5" />
@@ -2803,9 +2803,9 @@ export function WebsiteView({
               </div>
             </div>
 
-            <div className="bg-[#ececf0] p-3 sm:p-5 overflow-x-hidden">
+            <div className="bg-[#ececf0] dark:bg-[#161618] p-3 sm:p-5 overflow-x-hidden">
               <div
-                className={`mx-auto bg-white shadow-lg border border-[#d2d2d7] transition-all overflow-y-auto overflow-x-hidden relative ${
+                className={`mx-auto bg-white shadow-lg border border-[#d2d2d7] transition-all overflow-y-auto overflow-x-hidden relative dark:bg-[#1c1c1e] dark:border-[#38383a] ${
                   previewViewport === 'mobile'
                     ? 'w-full max-w-[390px] h-[680px] rounded-[28px] ring-4 ring-[#1d1d1f]/10'
                     : 'w-full h-[680px] rounded-[16px]'
@@ -2841,27 +2841,27 @@ export function WebsiteView({
       {/* TAB 3: INVENTORY-CONNECTED STORE CATALOG                              */}
       {/* ===================================================================== */}
       {activeTab === 'catalog' && (
-        <div className="bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden">
-          <div className="px-5 py-2.5 border-b border-[#f0f0f3] bg-[#0071e3]/[0.05] text-[12px] text-[#1d1d1f] flex items-center gap-2">
-            <Globe className="w-3.5 h-3.5 text-[#0071e3] shrink-0" />
+        <div className="bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
+          <div className="px-5 py-2.5 border-b border-[#f0f0f3] bg-[#0071e3]/[0.05] text-[12px] text-[#1d1d1f] flex items-center gap-2 dark:border-[#2c2c2e] dark:text-[#f5f5f7]">
+            <Globe className="w-3.5 h-3.5 text-[#0071e3] shrink-0 dark:text-[#2997ff]" />
             <span>{t(locale, 'webCategoriesAutoSyncNote')}</span>
           </div>
-          <div className="p-5 border-b border-[#f0f0f3] flex flex-wrap items-center justify-between gap-3">
+          <div className="p-5 border-b border-[#f0f0f3] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e]">
             <div className="relative flex-1 min-w-[200px] max-w-sm">
-              <Search className="w-4 h-4 text-[#86868b] absolute top-1/2 -translate-y-1/2 start-3.5" />
+              <Search className="w-4 h-4 text-[#86868b] absolute top-1/2 -translate-y-1/2 start-3.5 dark:text-[#8e8e93]" />
               <input
                 type="search"
                 value={catalogSearch}
                 onChange={(e) => setCatalogSearch(e.target.value)}
                 placeholder={t(locale, 'search')}
-                className="w-full h-10 ps-10 pe-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                className="w-full h-10 ps-10 pe-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] dark:border-[#38383a]"
               />
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <select
                 value={catalogCategoryFilter}
                 onChange={(e) => setCatalogCategoryFilter(e.target.value)}
-                className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12px] text-[#1d1d1f] focus:border-[#0071e3] focus:outline-none"
+                className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12px] text-[#1d1d1f] focus:border-[#0071e3] focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
               >
                 <option value="all">{t(locale, 'invAllCategoriesOption')}</option>
                 <option value="uncategorized">
@@ -2881,8 +2881,8 @@ export function WebsiteView({
                     onClick={() => setCatalogFilter(f)}
                     className={`h-9 px-3.5 rounded-full text-[12px] font-medium transition-colors ${
                       catalogFilter === f
-                        ? 'bg-[#1d1d1f] text-white'
-                        : 'bg-[#f5f5f7] text-[#1d1d1f] hover:bg-[#e8e8ed]'
+                        ? 'bg-[#1d1d1f] text-white dark:bg-[#f5f5f7] dark:text-[#1d1d1f]'
+                        : 'bg-[#f5f5f7] text-[#1d1d1f] hover:bg-[#e8e8ed] dark:bg-[#2c2c2e] dark:text-[#f5f5f7] dark:hover:bg-[#3a3a3c]'
                     }`}
                   >
                     {t(
@@ -2902,7 +2902,7 @@ export function WebsiteView({
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
               <thead>
-                <tr className="border-b border-[#f0f0f3] text-[#6e6e73] text-[12px]">
+                <tr className="border-b border-[#f0f0f3] text-[#6e6e73] text-[12px] dark:border-[#2c2c2e] dark:text-[#a1a1a6]">
                   <th className="py-3 px-4 text-start font-medium">
                     {t(locale, 'webColProduct')}
                   </th>
@@ -2926,7 +2926,7 @@ export function WebsiteView({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#f0f0f3]">
+              <tbody className="divide-y divide-[#f0f0f3] dark:divide-[#2c2c2e]">
                 {filteredCatalog.map((item) => {
                   const isPub = item.isPublished !== false;
                   const cat = item.categoryId
@@ -2937,22 +2937,22 @@ export function WebsiteView({
                     (item.stockOnHand ?? 0) - (item.stockReserved ?? 0),
                   );
                   return (
-                    <tr key={item.id} className="hover:bg-[#fafafa]">
+                    <tr key={item.id} className="hover:bg-[#fafafa] dark:hover:bg-[#242426]">
                       <td className="py-3.5 px-4">
-                        <div className="font-medium text-[#1d1d1f]">
+                        <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {pickText(item.name, locale)}
                         </div>
-                        <div className="text-[11px] font-mono text-[#6e6e73]">
+                        <div className="text-[11px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
                           {item.sku}
                         </div>
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         {cat ? (
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#f5f5f7] text-[#1d1d1f] border border-[#e5e5ea]">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#f5f5f7] text-[#1d1d1f] border border-[#e5e5ea] dark:bg-[#2c2c2e] dark:text-[#f5f5f7] dark:border-[#2c2c2e]">
                             {pickText(cat.name, locale)}
                           </span>
                         ) : (
-                          <span className="text-[12px] text-[#86868b]">—</span>
+                          <span className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">—</span>
                         )}
                       </td>
                       <td className="py-3.5 px-4 tabular-nums">
@@ -2961,7 +2961,7 @@ export function WebsiteView({
                         </div>
                         {item.compareAtPriceUsd &&
                           item.compareAtPriceUsd > item.unitPriceUsd && (
-                            <div className="text-[11px] line-through text-[#86868b]">
+                            <div className="text-[11px] line-through text-[#86868b] dark:text-[#8e8e93]">
                               {formatMoney(item.compareAtPriceUsd, currency, locale)}
                             </div>
                           )}
@@ -2978,8 +2978,8 @@ export function WebsiteView({
                           onClick={() => handleToggleItemPublished(item)}
                           className={`h-7 px-3 rounded-full text-[11px] font-medium transition-colors ${
                             isPub
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                              : 'bg-[#f5f5f7] text-[#6e6e73] border border-[#e5e5ea]'
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30'
+                              : 'bg-[#f5f5f7] text-[#6e6e73] border border-[#e5e5ea] dark:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:border-[#2c2c2e]'
                           }`}
                         >
                           {isPub
@@ -2992,7 +2992,7 @@ export function WebsiteView({
                           type="button"
                           disabled={!canEdit}
                           onClick={() => handleToggleItemFeatured(item)}
-                          className="p-1.5 rounded-full hover:bg-[#f5f5f7]"
+                          className="p-1.5 rounded-full hover:bg-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
                           title={t(locale, 'webColFeatured')}
                         >
                           <Star
@@ -3012,7 +3012,7 @@ export function WebsiteView({
                               target="_blank"
                               rel="noreferrer"
                               title={t(locale, 'storeViewProductPage')}
-                              className="h-8 w-8 rounded-full border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#f5f5f7]"
+                              className="h-8 w-8 rounded-full border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#f5f5f7] dark:border-[#38383a] dark:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
                             </a>
@@ -3023,7 +3023,7 @@ export function WebsiteView({
                             onClick={() => openEditItemModal(item)}
                             title={t(locale, 'edit')}
                             aria-label={t(locale, 'edit')}
-                            className="h-8 w-8 rounded-full border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#f5f5f7]"
+                            className="h-8 w-8 rounded-full border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#f5f5f7] dark:border-[#38383a] dark:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
@@ -3046,14 +3046,14 @@ export function WebsiteView({
           {/* Card 1: Technical SEO & Search Indexing */}
           <form
             onSubmit={handleSaveSeoSettings}
-            className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-5"
+            className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-5 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]"
           >
             <div>
               <h2 className="text-[16px] font-semibold flex items-center gap-2">
-                <Globe className="w-4 h-4 text-[#0071e3]" />
+                <Globe className="w-4 h-4 text-[#0071e3] dark:text-[#2997ff]" />
                 <span>{t(locale, 'webSeoSectionTitle')}</span>
               </h2>
-              <p className="text-[12px] text-[#6e6e73] mt-0.5">
+              <p className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                 {t(locale, 'webSeoSectionDesc')}
               </p>
             </div>
@@ -3062,7 +3062,7 @@ export function WebsiteView({
               {isIranPack ? (
                 <>
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                       {t(locale, 'webSeoTitleFa')}
                     </label>
                     <input
@@ -3071,11 +3071,11 @@ export function WebsiteView({
                       onChange={(e) => setSeoTitleFa(e.target.value)}
                       disabled={!canEdit}
                       placeholder={brandNameFa}
-                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                       {t(locale, 'webSeoTitleEn')}
                     </label>
                     <input
@@ -3085,11 +3085,11 @@ export function WebsiteView({
                       onChange={(e) => setSeoTitleEn(e.target.value)}
                       disabled={!canEdit}
                       placeholder={brandNameEn}
-                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                       <span>{t(locale, 'webSeoDescFa')}</span>
                       <span className="text-[11px] tabular-nums">{seoDescriptionFa.length}</span>
                     </div>
@@ -3099,11 +3099,11 @@ export function WebsiteView({
                       onChange={(e) => setSeoDescriptionFa(e.target.value)}
                       disabled={!canEdit}
                       placeholder={taglineFa}
-                      className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] resize-none"
+                      className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] resize-none dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                       <span>{t(locale, 'webSeoDescEn')}</span>
                       <span className="text-[11px] tabular-nums">{seoDescriptionEn.length}</span>
                     </div>
@@ -3114,14 +3114,14 @@ export function WebsiteView({
                       onChange={(e) => setSeoDescriptionEn(e.target.value)}
                       disabled={!canEdit}
                       placeholder={taglineEn}
-                      className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] resize-none"
+                      className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] resize-none dark:border-[#38383a]"
                     />
                   </div>
                 </>
               ) : (
                 <>
                   <div className="md:col-span-2">
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                       {t(locale, 'webSeoTitle')}
                     </label>
                     <input
@@ -3133,11 +3133,11 @@ export function WebsiteView({
                       }}
                       disabled={!canEdit}
                       placeholder={brandNameEn || brandNameFa}
-                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] dark:border-[#38383a]"
                     />
                   </div>
                   <div className="md:col-span-2">
-                    <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                       <span>{t(locale, 'webSeoDesc')}</span>
                       <span className="text-[11px] tabular-nums">{seoDescriptionEn.length}</span>
                     </div>
@@ -3150,7 +3150,7 @@ export function WebsiteView({
                       }}
                       disabled={!canEdit}
                       placeholder={taglineEn || taglineFa}
-                      className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] resize-none"
+                      className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] resize-none dark:border-[#38383a]"
                     />
                   </div>
                 </>
@@ -3179,8 +3179,8 @@ export function WebsiteView({
             </div>
 
             {/* Live Google SERP Preview */}
-            <div className="p-4 rounded-[16px] bg-[#fbfbfd] border border-[#e5e5ea] space-y-1.5">
-              <div className="text-[11px] font-medium text-[#6e6e73]">
+            <div className="p-4 rounded-[16px] bg-[#fbfbfd] border border-[#e5e5ea] space-y-1.5 dark:bg-[#161618] dark:border-[#2c2c2e]">
+              <div className="text-[11px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                 {t(locale, 'webSeoSerpPreview')}
               </div>
               <div className="text-[12px] text-[#202124] font-mono truncate" dir="ltr">
@@ -3205,12 +3205,12 @@ export function WebsiteView({
 
             {/* Sitemap & Robots Endpoints */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div className="p-3.5 rounded-[14px] bg-[#f5f5f7] border border-[#e5e5ea] flex items-center justify-between gap-2">
+              <div className="p-3.5 rounded-[14px] bg-[#f5f5f7] border border-[#e5e5ea] flex items-center justify-between gap-2 dark:bg-[#2c2c2e] dark:border-[#2c2c2e]">
                 <div className="min-w-0">
-                  <div className="text-[11px] font-medium text-[#6e6e73]">
+                  <div className="text-[11px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'webSeoSitemapLabel')}
                   </div>
-                  <div className="text-[12px] font-mono truncate text-[#1d1d1f]" dir="ltr">
+                  <div className="text-[12px] font-mono truncate text-[#1d1d1f] dark:text-[#f5f5f7]" dir="ltr">
                     {overview.seoEndpoints.sitemapPath}
                   </div>
                 </div>
@@ -3223,12 +3223,12 @@ export function WebsiteView({
                         'seo-sitemap',
                       )
                     }
-                    className="h-8 px-3 rounded-full bg-white border border-[#d2d2d7] text-[11px] font-medium inline-flex items-center gap-1"
+                    className="h-8 px-3 rounded-full bg-white border border-[#d2d2d7] text-[11px] font-medium inline-flex items-center gap-1 dark:bg-[#1c1c1e] dark:border-[#38383a]"
                   >
                     {copiedKey === 'seo-sitemap' ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     ) : (
-                      <Copy className="w-3.5 h-3.5 text-[#6e6e73]" />
+                      <Copy className="w-3.5 h-3.5 text-[#6e6e73] dark:text-[#a1a1a6]" />
                     )}
                     <span>{copiedKey === 'seo-sitemap' ? t(locale, 'copied') : t(locale, 'copyLink')}</span>
                   </button>
@@ -3236,19 +3236,19 @@ export function WebsiteView({
                     href={overview.seoEndpoints.sitemapPath}
                     target="_blank"
                     rel="noreferrer"
-                    className="h-8 w-8 rounded-full bg-white border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#fafafa]"
+                    className="h-8 w-8 rounded-full bg-white border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#fafafa] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:hover:bg-[#242426]"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-[14px] bg-[#f5f5f7] border border-[#e5e5ea] flex items-center justify-between gap-2">
+              <div className="p-3.5 rounded-[14px] bg-[#f5f5f7] border border-[#e5e5ea] flex items-center justify-between gap-2 dark:bg-[#2c2c2e] dark:border-[#2c2c2e]">
                 <div className="min-w-0">
-                  <div className="text-[11px] font-medium text-[#6e6e73]">
+                  <div className="text-[11px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'webSeoRobotsLabel')}
                   </div>
-                  <div className="text-[12px] font-mono truncate text-[#1d1d1f]" dir="ltr">
+                  <div className="text-[12px] font-mono truncate text-[#1d1d1f] dark:text-[#f5f5f7]" dir="ltr">
                     {overview.seoEndpoints.robotsPath}
                   </div>
                 </div>
@@ -3261,12 +3261,12 @@ export function WebsiteView({
                         'seo-robots',
                       )
                     }
-                    className="h-8 px-3 rounded-full bg-white border border-[#d2d2d7] text-[11px] font-medium inline-flex items-center gap-1"
+                    className="h-8 px-3 rounded-full bg-white border border-[#d2d2d7] text-[11px] font-medium inline-flex items-center gap-1 dark:bg-[#1c1c1e] dark:border-[#38383a]"
                   >
                     {copiedKey === 'seo-robots' ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     ) : (
-                      <Copy className="w-3.5 h-3.5 text-[#6e6e73]" />
+                      <Copy className="w-3.5 h-3.5 text-[#6e6e73] dark:text-[#a1a1a6]" />
                     )}
                     <span>{copiedKey === 'seo-robots' ? t(locale, 'copied') : t(locale, 'copyLink')}</span>
                   </button>
@@ -3274,7 +3274,7 @@ export function WebsiteView({
                     href={overview.seoEndpoints.robotsPath}
                     target="_blank"
                     rel="noreferrer"
-                    className="h-8 w-8 rounded-full bg-white border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#fafafa]"
+                    className="h-8 w-8 rounded-full bg-white border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#fafafa] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:hover:bg-[#242426]"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
@@ -3297,17 +3297,17 @@ export function WebsiteView({
           </form>
 
           {/* Card 2: Page-by-Page SEO */}
-          <div className="bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden">
-            <div className="p-5 border-b border-[#f0f0f3]">
+          <div className="bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
+            <div className="p-5 border-b border-[#f0f0f3] dark:border-[#2c2c2e]">
               <h2 className="text-[16px] font-semibold flex items-center gap-2">
-                <FileText className="w-4 h-4 text-[#0071e3]" />
+                <FileText className="w-4 h-4 text-[#0071e3] dark:text-[#2997ff]" />
                 <span>{t(locale, 'webSeoPagesListTitle')}</span>
               </h2>
-              <p className="text-[12px] text-[#6e6e73] mt-0.5">
+              <p className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                 {t(locale, 'webSeoPagesListDesc')}
               </p>
             </div>
-            <div className="divide-y divide-[#f0f0f3]">
+            <div className="divide-y divide-[#f0f0f3] dark:divide-[#2c2c2e]">
               {overview.pages.map((pg) => {
                 const hasCustomSeo = Boolean(
                   pg.seoTitle?.fa?.trim() ||
@@ -3318,18 +3318,18 @@ export function WebsiteView({
                 return (
                   <div
                     key={pg.id}
-                    className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#fafafa]"
+                    className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#fafafa] dark:hover:bg-[#242426]"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[14px] font-semibold text-[#1d1d1f]">
+                        <span className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {pickText(pg.title, locale)}
                         </span>
                         <span
                           className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full border ${
                             hasCustomSeo
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-[#f5f5f7] text-[#6e6e73] border-[#e5e5ea]'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30'
+                              : 'bg-[#f5f5f7] text-[#6e6e73] border-[#e5e5ea] dark:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:border-[#2c2c2e]'
                           }`}
                         >
                           {hasCustomSeo
@@ -3337,7 +3337,7 @@ export function WebsiteView({
                             : t(locale, 'webSeoAutoFallback')}
                         </span>
                       </div>
-                      <div className="text-[12px] text-[#6e6e73] mt-1 flex flex-wrap items-center gap-2">
+                      <div className="text-[12px] text-[#6e6e73] mt-1 flex flex-wrap items-center gap-2 dark:text-[#a1a1a6]">
                         <span className="font-mono" dir="ltr">
                           {pg.isHome ? '/' : `?page=${pg.slug}`}
                         </span>
@@ -3355,7 +3355,7 @@ export function WebsiteView({
                       <button
                         type="button"
                         onClick={() => openEditPageSeoModal(pg)}
-                        className="h-8 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] font-medium inline-flex items-center gap-1.5 hover:bg-[#f5f5f7] shrink-0 self-start sm:self-center"
+                        className="h-8 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] font-medium inline-flex items-center gap-1.5 hover:bg-[#f5f5f7] shrink-0 self-start sm:self-center dark:border-[#38383a] dark:hover:bg-[#2c2c2e]"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                         <span>{t(locale, 'edit')}</span>
@@ -3368,17 +3368,17 @@ export function WebsiteView({
           </div>
 
           {/* Card 3: Product-by-Product SEO */}
-          <div className="bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden">
-            <div className="p-5 border-b border-[#f0f0f3]">
+          <div className="bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
+            <div className="p-5 border-b border-[#f0f0f3] dark:border-[#2c2c2e]">
               <h2 className="text-[16px] font-semibold flex items-center gap-2">
-                <Package className="w-4 h-4 text-[#0071e3]" />
+                <Package className="w-4 h-4 text-[#0071e3] dark:text-[#2997ff]" />
                 <span>{t(locale, 'webSeoProductsListTitle')}</span>
               </h2>
-              <p className="text-[12px] text-[#6e6e73] mt-0.5">
+              <p className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                 {t(locale, 'webSeoProductsListDesc')}
               </p>
             </div>
-            <div className="divide-y divide-[#f0f0f3]">
+            <div className="divide-y divide-[#f0f0f3] dark:divide-[#2c2c2e]">
               {state.catalog
                 .filter((c) => c.isPublished !== false)
                 .map((item) => {
@@ -3393,18 +3393,18 @@ export function WebsiteView({
                   return (
                     <div
                       key={item.id}
-                      className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#fafafa]"
+                      className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#fafafa] dark:hover:bg-[#242426]"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[14px] font-semibold text-[#1d1d1f]">
+                          <span className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                             {pickText(item.name, locale)}
                           </span>
                           <span
                             className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full border ${
                               hasCustomSeo
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : 'bg-[#f5f5f7] text-[#6e6e73] border-[#e5e5ea]'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30'
+                                : 'bg-[#f5f5f7] text-[#6e6e73] border-[#e5e5ea] dark:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:border-[#2c2c2e]'
                             }`}
                           >
                             {hasCustomSeo
@@ -3412,7 +3412,7 @@ export function WebsiteView({
                               : t(locale, 'webSeoAutoFallback')}
                           </span>
                         </div>
-                        <div className="text-[12px] text-[#6e6e73] mt-1 flex flex-wrap items-center gap-2">
+                        <div className="text-[12px] text-[#6e6e73] mt-1 flex flex-wrap items-center gap-2 dark:text-[#a1a1a6]">
                           <span className="font-mono" dir="ltr">
                             ?product={routeKey}
                           </span>
@@ -3432,7 +3432,7 @@ export function WebsiteView({
                           target="_blank"
                           rel="noreferrer"
                           title={t(locale, 'storeViewProductPage')}
-                          className="h-8 w-8 rounded-full border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#f5f5f7]"
+                          className="h-8 w-8 rounded-full border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#f5f5f7] dark:border-[#38383a] dark:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
                         </a>
@@ -3440,7 +3440,7 @@ export function WebsiteView({
                           <button
                             type="button"
                             onClick={() => openEditItemModal(item)}
-                            className="h-8 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] font-medium inline-flex items-center gap-1.5 hover:bg-[#f5f5f7]"
+                            className="h-8 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] font-medium inline-flex items-center gap-1.5 hover:bg-[#f5f5f7] dark:border-[#38383a] dark:hover:bg-[#2c2c2e]"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                             <span>{t(locale, 'edit')}</span>
@@ -3460,14 +3460,14 @@ export function WebsiteView({
       {/* ===================================================================== */}
       {activeTab === 'blog' && (
         <div className="space-y-6">
-          <div className="bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden">
-            <div className="p-5 border-b border-[#f0f0f3] flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
+            <div className="p-5 border-b border-[#f0f0f3] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e]">
               <div>
                 <h2 className="text-[16px] font-semibold flex items-center gap-2">
-                  <BookOpen className="w-4 h-4 text-[#0071e3]" />
+                  <BookOpen className="w-4 h-4 text-[#0071e3] dark:text-[#2997ff]" />
                   <span>{t(locale, 'webBlogSectionTitle')}</span>
                 </h2>
-                <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                <p className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {t(locale, 'webBlogSectionDesc')}
                 </p>
               </div>
@@ -3475,7 +3475,7 @@ export function WebsiteView({
                 <button
                   type="button"
                   onClick={openCreateBlogModal}
-                  className="h-9 px-4 rounded-full bg-[#1d1d1f] text-white text-[12px] font-medium inline-flex items-center gap-1.5 hover:bg-black"
+                  className="h-9 px-4 rounded-full bg-[#1d1d1f] text-white text-[12px] font-medium inline-flex items-center gap-1.5 hover:bg-black dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:hover:bg-white"
                 >
                   <Plus className="w-4 h-4" />
                   <span>{t(locale, 'webNewPostBtn')}</span>
@@ -3484,26 +3484,26 @@ export function WebsiteView({
             </div>
 
             {(overview.blogPosts ?? []).length === 0 ? (
-              <div className="py-12 text-center text-[13px] text-[#6e6e73]">
+              <div className="py-12 text-center text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {t(locale, 'webNoPostsYet')}
               </div>
             ) : (
-              <div className="divide-y divide-[#f0f0f3]">
+              <div className="divide-y divide-[#f0f0f3] dark:divide-[#2c2c2e]">
                 {overview.blogPosts.map((post) => (
                   <div
                     key={post.id}
-                    className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#fafafa]"
+                    className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#fafafa] dark:hover:bg-[#242426]"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[14px] font-semibold text-[#1d1d1f]">
+                        <span className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {pickText(post.title, locale)}
                         </span>
                         <span
                           className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full border ${
                             post.published
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-[#f5f5f7] text-[#6e6e73] border-[#e5e5ea]'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30'
+                              : 'bg-[#f5f5f7] text-[#6e6e73] border-[#e5e5ea] dark:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:border-[#2c2c2e]'
                           }`}
                         >
                           {post.published
@@ -3511,7 +3511,7 @@ export function WebsiteView({
                             : t(locale, 'webPublishedNo')}
                         </span>
                       </div>
-                      <div className="text-[12px] text-[#6e6e73] mt-1 flex flex-wrap items-center gap-2">
+                      <div className="text-[12px] text-[#6e6e73] mt-1 flex flex-wrap items-center gap-2 dark:text-[#a1a1a6]">
                         <span>{pickText(post.category, locale)}</span>
                         <span>·</span>
                         <span className="font-mono" dir="ltr">
@@ -3530,7 +3530,7 @@ export function WebsiteView({
                         href={`/?store=${encodeURIComponent(overview.storeConfig.slug)}&post=${encodeURIComponent(post.slug)}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px] font-medium inline-flex items-center gap-1 hover:bg-[#f5f5f7]"
+                        className="h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px] font-medium inline-flex items-center gap-1 hover:bg-[#f5f5f7] dark:border-[#38383a] dark:hover:bg-[#2c2c2e]"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
                       </a>
@@ -3539,7 +3539,7 @@ export function WebsiteView({
                           <button
                             type="button"
                             onClick={() => openEditBlogModal(post)}
-                            className="h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px] font-medium inline-flex items-center gap-1 hover:bg-[#f5f5f7]"
+                            className="h-8 px-3 rounded-full border border-[#d2d2d7] text-[12px] font-medium inline-flex items-center gap-1 hover:bg-[#f5f5f7] dark:border-[#38383a] dark:hover:bg-[#2c2c2e]"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                             <span>{t(locale, 'edit')}</span>
@@ -3547,7 +3547,7 @@ export function WebsiteView({
                           <button
                             type="button"
                             onClick={() => handleDeleteBlogPost(post.id)}
-                            className="h-8 w-8 rounded-full border border-rose-200 text-rose-600 flex items-center justify-center hover:bg-rose-50"
+                            className="h-8 w-8 rounded-full border border-rose-200 text-rose-600 flex items-center justify-center hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-400 dark:hover:bg-rose-500/15"
                             title={t(locale, 'delete')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -3568,14 +3568,14 @@ export function WebsiteView({
       {/* ===================================================================== */}
       {activeTab === 'reviews' && (
         <div className="space-y-6">
-          <div className="bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden">
-            <div className="p-5 border-b border-[#f0f0f3] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
+            <div className="p-5 border-b border-[#f0f0f3] flex flex-col sm:flex-row sm:items-center justify-between gap-3 dark:border-[#2c2c2e]">
               <div>
                 <h2 className="text-[16px] font-semibold flex items-center gap-2">
-                  <MessageSquare className="w-4 h-4 text-[#0071e3]" />
+                  <MessageSquare className="w-4 h-4 text-[#0071e3] dark:text-[#2997ff]" />
                   <span>{t(locale, 'webReviewsSectionTitle')}</span>
                 </h2>
-                <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                <p className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {t(locale, 'webReviewsSectionDesc')}
                 </p>
               </div>
@@ -3587,8 +3587,8 @@ export function WebsiteView({
                     onClick={() => setReviewFilter(statusKey)}
                     className={`h-8 px-3 rounded-full text-[12px] font-medium transition-colors ${
                       reviewFilter === statusKey
-                        ? 'bg-[#1d1d1f] text-white'
-                        : 'bg-[#f5f5f7] text-[#1d1d1f] hover:bg-[#e8e8ed]'
+                        ? 'bg-[#1d1d1f] text-white dark:bg-[#f5f5f7] dark:text-[#1d1d1f]'
+                        : 'bg-[#f5f5f7] text-[#1d1d1f] hover:bg-[#e8e8ed] dark:bg-[#2c2c2e] dark:text-[#f5f5f7] dark:hover:bg-[#3a3a3c]'
                     }`}
                   >
                     {statusKey === 'all'
@@ -3609,23 +3609,23 @@ export function WebsiteView({
               );
               if (filteredReviews.length === 0) {
                 return (
-                  <div className="py-12 text-center text-[13px] text-[#6e6e73]">
+                  <div className="py-12 text-center text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'webNoReviewsYet')}
                   </div>
                 );
               }
               return (
-                <div className="divide-y divide-[#f0f0f3]">
+                <div className="divide-y divide-[#f0f0f3] dark:divide-[#2c2c2e]">
                   {filteredReviews.map((rev) => (
                     <div key={rev.id} className="p-5 space-y-3">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-[14px] font-semibold text-[#1d1d1f]">
+                            <span className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                               {rev.authorName}
                             </span>
                             {rev.verifiedPurchase && (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
                                 <CheckCircle2 className="w-3.5 h-3.5" />
                                 <span>{t(locale, 'webReviewVerifiedBadge')}</span>
                               </span>
@@ -3633,10 +3633,10 @@ export function WebsiteView({
                             <span
                               className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full border ${
                                 rev.status === 'approved'
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30'
                                   : rev.status === 'rejected'
-                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                                    ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/30'
+                                    : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30'
                               }`}
                             >
                               {rev.status === 'approved'
@@ -3646,9 +3646,9 @@ export function WebsiteView({
                                   : t(locale, 'webReviewStatusPending')}
                             </span>
                           </div>
-                          <div className="text-[12px] text-[#6e6e73] flex flex-wrap items-center gap-2">
+                          <div className="text-[12px] text-[#6e6e73] flex flex-wrap items-center gap-2 dark:text-[#a1a1a6]">
                             {rev.productName && (
-                              <span className="font-medium text-[#1d1d1f]">
+                              <span className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                                 {pickText(rev.productName, locale)}
                               </span>
                             )}
@@ -3673,11 +3673,11 @@ export function WebsiteView({
                       </div>
 
                       {rev.title && (
-                        <div className="text-[13px] font-semibold text-[#1d1d1f]">
+                        <div className="text-[13px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {rev.title}
                         </div>
                       )}
-                      <p className="text-[13px] text-[#424245] leading-relaxed whitespace-pre-line">
+                      <p className="text-[13px] text-[#424245] leading-relaxed whitespace-pre-line dark:text-[#d1d1d6]">
                         {rev.comment}
                       </p>
 
@@ -3694,7 +3694,7 @@ export function WebsiteView({
                                 }))
                               }
                               placeholder={t(locale, 'webReviewReplyPlaceholder')}
-                              className="flex-1 h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] outline-none focus:border-[#0071e3]"
+                              className="flex-1 h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] outline-none focus:border-[#0071e3] dark:border-[#38383a]"
                             />
                             <button
                               type="button"
@@ -3704,7 +3704,7 @@ export function WebsiteView({
                                     (reviewReplyDrafts[rev.id] ?? '').trim() || null,
                                 })
                               }
-                              className="h-9 px-3.5 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[12px] font-medium shrink-0"
+                              className="h-9 px-3.5 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[12px] font-medium shrink-0 dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
                             >
                               {t(locale, 'webReviewSaveReplyBtn')}
                             </button>
@@ -3729,7 +3729,7 @@ export function WebsiteView({
                                 onClick={() =>
                                   handleModerateReview(rev.id, { status: 'rejected' })
                                 }
-                                className="h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] font-medium inline-flex items-center gap-1 hover:bg-[#f5f5f7]"
+                                className="h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] font-medium inline-flex items-center gap-1 hover:bg-[#f5f5f7] dark:border-[#38383a] dark:hover:bg-[#2c2c2e]"
                               >
                                 <XCircle className="w-3.5 h-3.5" />
                                 <span>{t(locale, 'webReviewRejectBtn')}</span>
@@ -3738,7 +3738,7 @@ export function WebsiteView({
                             <button
                               type="button"
                               onClick={() => handleDeleteReview(rev.id)}
-                              className="h-9 w-9 rounded-full border border-rose-200 text-rose-600 flex items-center justify-center hover:bg-rose-50"
+                              className="h-9 w-9 rounded-full border border-rose-200 text-rose-600 flex items-center justify-center hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-400 dark:hover:bg-rose-500/15"
                               title={t(locale, 'delete')}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -3763,14 +3763,14 @@ export function WebsiteView({
           {/* Card 1: Store Status & Public URL Slug */}
           <form
             onSubmit={handleSaveStoreAddress}
-            className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-4"
+            className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-4 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-[16px] font-semibold">
                   {t(locale, 'webStoreSlugLabel')}
                 </h2>
-                <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                <p className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {t(locale, 'webDomainSectionDesc')}
                 </p>
               </div>
@@ -3790,7 +3790,7 @@ export function WebsiteView({
 
             <div className="flex flex-col sm:flex-row sm:items-center gap-3">
               <div className="flex items-center gap-2 flex-1">
-                <span className="text-[12px] font-mono text-[#6e6e73]" dir="ltr">
+                <span className="text-[12px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]" dir="ltr">
                   /?store=
                 </span>
                 <input
@@ -3799,7 +3799,7 @@ export function WebsiteView({
                   value={slug}
                   onChange={(e) => setSlug(e.target.value)}
                   disabled={!canEdit}
-                  className="flex-1 h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] font-mono outline-none focus:border-[#0071e3]"
+                  className="flex-1 h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] font-mono outline-none focus:border-[#0071e3] dark:border-[#38383a]"
                 />
               </div>
               {canEdit && (
@@ -3816,14 +3816,14 @@ export function WebsiteView({
           </form>
 
           {/* Card 2: Subdomains & White-Label Custom Domain */}
-          <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-5">
+          <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-5 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-[16px] font-semibold flex items-center gap-2">
-                  <Globe className="w-4 h-4 text-[#0071e3]" />
+                  <Globe className="w-4 h-4 text-[#0071e3] dark:text-[#2997ff]" />
                   <span>{t(locale, 'webDomainSectionTitle')}</span>
                 </h2>
-                <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                <p className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {t(locale, 'webDomainSectionDesc')}
                 </p>
               </div>
@@ -3831,8 +3831,8 @@ export function WebsiteView({
                 <span
                   className={`text-[12px] font-medium inline-flex items-center gap-1.5 px-3 py-1 rounded-full border ${
                     overview.storeConfig.customDomainVerified
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : 'bg-amber-50 text-amber-800 border-amber-200'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30'
+                      : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30'
                   }`}
                 >
                   {overview.storeConfig.customDomainVerified && (
@@ -3848,8 +3848,8 @@ export function WebsiteView({
             </div>
 
             {/* Automatic Subdomain Block */}
-            <div className="p-4 rounded-[16px] bg-[#f5f5f7] border border-[#e5e5ea] space-y-2">
-              <div className="text-[12px] font-medium text-[#1d1d1f]">
+            <div className="p-4 rounded-[16px] bg-[#f5f5f7] border border-[#e5e5ea] space-y-2 dark:bg-[#2c2c2e] dark:border-[#2c2c2e]">
+              <div className="text-[12px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'webSubdomainAddressLabel')}
               </div>
               {overview.domainInfo.subdomainUrl ? (
@@ -3859,19 +3859,19 @@ export function WebsiteView({
                     readOnly
                     dir="ltr"
                     value={overview.domainInfo.subdomainUrl}
-                    className="flex-1 h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px] font-mono text-[#1d1d1f]"
+                    className="flex-1 h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px] font-mono text-[#1d1d1f] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                   />
                   <button
                     type="button"
                     onClick={() =>
                       copyToClipboard(overview.domainInfo.subdomainUrl!, 'subdomain-url')
                     }
-                    className="h-9 px-4 rounded-full bg-white border border-[#d2d2d7] text-[12px] font-medium inline-flex items-center justify-center gap-1.5 hover:bg-[#fafafa]"
+                    className="h-9 px-4 rounded-full bg-white border border-[#d2d2d7] text-[12px] font-medium inline-flex items-center justify-center gap-1.5 hover:bg-[#fafafa] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:bg-[#242426]"
                   >
                     {copiedKey === 'subdomain-url' ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     ) : (
-                      <Copy className="w-3.5 h-3.5 text-[#6e6e73]" />
+                      <Copy className="w-3.5 h-3.5 text-[#6e6e73] dark:text-[#a1a1a6]" />
                     )}
                     <span>
                       {copiedKey === 'subdomain-url'
@@ -3881,7 +3881,7 @@ export function WebsiteView({
                   </button>
                 </div>
               ) : (
-                <p className="text-[12px] text-[#6e6e73] leading-relaxed">
+                <p className="text-[12px] text-[#6e6e73] leading-relaxed dark:text-[#a1a1a6]">
                   {t(locale, 'webSubdomainNotConfiguredHint')}
                 </p>
               )}
@@ -3893,7 +3893,7 @@ export function WebsiteView({
               className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
             >
               <div className="md:col-span-7">
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                   {t(locale, 'webCustomDomainLabel')}
                 </label>
                 <input
@@ -3903,7 +3903,7 @@ export function WebsiteView({
                   onChange={(e) => setCustomDomain(e.target.value)}
                   disabled={!canEdit}
                   placeholder={t(locale, 'webCustomDomainPlaceholder')}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] font-mono outline-none focus:border-[#0071e3]"
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] font-mono outline-none focus:border-[#0071e3] dark:border-[#38383a]"
                 />
               </div>
               <div className="md:col-span-5 flex flex-wrap items-center gap-2">
@@ -3911,7 +3911,7 @@ export function WebsiteView({
                   <button
                     type="submit"
                     disabled={saving}
-                    className="h-10 px-5 rounded-full bg-[#1d1d1f] text-white text-[13px] font-medium inline-flex items-center gap-2 hover:bg-black disabled:opacity-50"
+                    className="h-10 px-5 rounded-full bg-[#1d1d1f] text-white text-[13px] font-medium inline-flex items-center gap-2 hover:bg-black disabled:opacity-50 dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:hover:bg-white"
                   >
                     <Save className="w-4 h-4" />
                     <span>{saving ? t(locale, 'saving') : t(locale, 'saveChanges')}</span>
@@ -3922,7 +3922,7 @@ export function WebsiteView({
                     type="button"
                     disabled={verifyingDomain}
                     onClick={handleVerifyCustomDomain}
-                    className="h-10 px-4 rounded-full border border-[#d2d2d7] bg-white text-[13px] font-medium inline-flex items-center gap-1.5 hover:bg-[#f5f5f7] disabled:opacity-50"
+                    className="h-10 px-4 rounded-full border border-[#d2d2d7] bg-white text-[13px] font-medium inline-flex items-center gap-1.5 hover:bg-[#f5f5f7] disabled:opacity-50 dark:border-[#38383a] dark:bg-[#1c1c1e] dark:hover:bg-[#2c2c2e]"
                   >
                     <RefreshCw
                       className={`w-4 h-4 ${verifyingDomain ? 'animate-spin' : ''}`}
@@ -3935,13 +3935,13 @@ export function WebsiteView({
 
             {/* DNS Verification Instructions */}
             {overview.storeConfig.customDomain && (
-              <div className="p-4 rounded-[16px] bg-[#fbfbfd] border border-[#e5e5ea] space-y-3">
-                <div className="text-[13px] font-semibold text-[#1d1d1f]">
+              <div className="p-4 rounded-[16px] bg-[#fbfbfd] border border-[#e5e5ea] space-y-3 dark:bg-[#161618] dark:border-[#2c2c2e]">
+                <div className="text-[13px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'webDnsInstructionsTitle')}
                 </div>
-                <div className="space-y-2 text-[12px] text-[#6e6e73]">
+                <div className="space-y-2 text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                   <p>{t(locale, 'webDnsCnameInstruction')}</p>
-                  <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-[12px] bg-white border border-[#e5e5ea] font-mono text-[12px] text-[#1d1d1f]" dir="ltr">
+                  <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-[12px] bg-white border border-[#e5e5ea] font-mono text-[12px] text-[#1d1d1f] dark:bg-[#1c1c1e] dark:border-[#2c2c2e] dark:text-[#f5f5f7]" dir="ltr">
                     <span className="truncate">
                       CNAME {overview.storeConfig.customDomain} →{' '}
                       {overview.domainInfo.customDomainTargetHost || window.location.hostname}
@@ -3955,10 +3955,10 @@ export function WebsiteView({
                           'dns-cname',
                         )
                       }
-                      className="text-[#0071e3] shrink-0"
+                      className="text-[#0071e3] shrink-0 dark:text-[#2997ff]"
                     >
                       {copiedKey === 'dns-cname' ? (
-                        <Check className="w-4 h-4 text-emerald-600" />
+                        <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                       ) : (
                         <Copy className="w-4 h-4" />
                       )}
@@ -3968,7 +3968,7 @@ export function WebsiteView({
                   {overview.storeConfig.domainVerificationToken && (
                     <>
                       <p className="pt-1">{t(locale, 'webDnsTxtInstruction')}</p>
-                      <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-[12px] bg-white border border-[#e5e5ea] font-mono text-[12px] text-[#1d1d1f]" dir="ltr">
+                      <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-[12px] bg-white border border-[#e5e5ea] font-mono text-[12px] text-[#1d1d1f] dark:bg-[#1c1c1e] dark:border-[#2c2c2e] dark:text-[#f5f5f7]" dir="ltr">
                         <span className="truncate">
                           TXT _brandyar-verify.{overview.storeConfig.customDomain} ={' '}
                           {overview.storeConfig.domainVerificationToken}
@@ -3981,10 +3981,10 @@ export function WebsiteView({
                               'dns-txt',
                             )
                           }
-                          className="text-[#0071e3] shrink-0"
+                          className="text-[#0071e3] shrink-0 dark:text-[#2997ff]"
                         >
                           {copiedKey === 'dns-txt' ? (
-                            <Check className="w-4 h-4 text-emerald-600" />
+                            <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                           ) : (
                             <Copy className="w-4 h-4" />
                           )}
@@ -4007,7 +4007,7 @@ export function WebsiteView({
           {/* Card 1: Checkout & Online Quote Rules */}
           <form
             onSubmit={handleSaveCheckoutPrefs}
-            className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-4"
+            className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-4 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]"
           >
             <h2 className="text-[16px] font-semibold">
               {t(locale, 'webCheckoutPrefsTitle')}
@@ -4052,14 +4052,14 @@ export function WebsiteView({
           </form>
 
           {/* Card 2: Shipping Methods & Delivery Rules */}
-          <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-4">
+          <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-4 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-[16px] font-semibold flex items-center gap-2">
-                  <Truck className="w-4 h-4 text-[#0071e3]" />
+                  <Truck className="w-4 h-4 text-[#0071e3] dark:text-[#2997ff]" />
                   <span>{t(locale, 'webShippingSectionTitle')}</span>
                 </h2>
-                <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                <p className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {t(locale, 'webShippingSectionDesc')}
                 </p>
               </div>
@@ -4067,7 +4067,7 @@ export function WebsiteView({
                 <button
                   type="button"
                   onClick={handleAddShippingMethod}
-                  className="h-9 px-4 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[12px] font-medium inline-flex items-center gap-1.5"
+                  className="h-9 px-4 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[12px] font-medium inline-flex items-center gap-1.5 dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
                 >
                   <Plus className="w-4 h-4" />
                   <span>{t(locale, 'webAddShippingBtn')}</span>
@@ -4079,7 +4079,7 @@ export function WebsiteView({
               {draftShipping.map((method, idx) => (
                 <div
                   key={method.id || idx}
-                  className="p-4 rounded-[16px] border border-[#e5e5ea] bg-[#fbfbfd] space-y-3"
+                  className="p-4 rounded-[16px] border border-[#e5e5ea] bg-[#fbfbfd] space-y-3 dark:border-[#2c2c2e] dark:bg-[#161618]"
                 >
                   <div
                     className={`grid grid-cols-1 sm:grid-cols-2 ${
@@ -4089,7 +4089,7 @@ export function WebsiteView({
                     {isIranPack ? (
                       <>
                         <div>
-                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                          <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                             {t(locale, 'webShippingNameFa')}
                           </label>
                           <input
@@ -4099,11 +4099,11 @@ export function WebsiteView({
                             onChange={(e) =>
                               handleUpdateShippingField(idx, { nameFa: e.target.value })
                             }
-                            className="w-full h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px]"
+                            className="w-full h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] text-[#6e6e73] mb-1">
+                          <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                             {t(locale, 'webShippingNameEn')}
                           </label>
                           <input
@@ -4114,13 +4114,13 @@ export function WebsiteView({
                             onChange={(e) =>
                               handleUpdateShippingField(idx, { nameEn: e.target.value })
                             }
-                            className="w-full h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px]"
+                            className="w-full h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                           />
                         </div>
                       </>
                     ) : (
                       <div>
-                        <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                           {t(locale, 'webShippingName')}
                         </label>
                         <input
@@ -4133,12 +4133,12 @@ export function WebsiteView({
                               nameFa: e.target.value,
                             })
                           }
-                          className="w-full h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px]"
+                          className="w-full h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                         />
                       </div>
                     )}
                     <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                      <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         {t(locale, 'webShippingFeeLabel')}
                       </label>
                       <input
@@ -4153,11 +4153,11 @@ export function WebsiteView({
                             feeUsd: Number(e.target.value) || 0,
                           })
                         }
-                        className="w-full h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px] tabular-nums"
+                        className="w-full h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px] tabular-nums dark:bg-[#1c1c1e] dark:border-[#38383a]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                      <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         {t(locale, 'webShippingFreeOverLabel')}
                       </label>
                       <input
@@ -4173,11 +4173,11 @@ export function WebsiteView({
                             freeOverUsd: e.target.value ? Number(e.target.value) : null,
                           })
                         }
-                        className="w-full h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px] tabular-nums"
+                        className="w-full h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px] tabular-nums dark:bg-[#1c1c1e] dark:border-[#38383a]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                      <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         {t(locale, 'webShippingEtaLabel')}
                       </label>
                       <input
@@ -4189,7 +4189,7 @@ export function WebsiteView({
                             estimatedDays: e.target.value,
                           })
                         }
-                        className="w-full h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px]"
+                        className="w-full h-9 px-3.5 rounded-full bg-white border border-[#d2d2d7] text-[12px] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                       />
                     </div>
                   </div>
@@ -4210,7 +4210,7 @@ export function WebsiteView({
                       <button
                         type="button"
                         onClick={() => handleRemoveShippingMethod(idx)}
-                        className="text-[12px] text-rose-600 hover:text-rose-700 inline-flex items-center gap-1"
+                        className="text-[12px] text-rose-600 hover:text-rose-700 inline-flex items-center gap-1 dark:text-rose-400 dark:hover:text-rose-300"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>{t(locale, 'delete')}</span>
@@ -4237,13 +4237,13 @@ export function WebsiteView({
           </div>
 
           {/* Card 3: Pluggable Online Payment Gateways */}
-          <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-5">
+          <div className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-5 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
             <div>
               <h2 className="text-[16px] font-semibold flex items-center gap-2">
-                <CreditCard className="w-4 h-4 text-[#0071e3]" />
+                <CreditCard className="w-4 h-4 text-[#0071e3] dark:text-[#2997ff]" />
                 <span>{t(locale, 'webGatewaysSectionTitle')}</span>
               </h2>
-              <p className="text-[12px] text-[#6e6e73] mt-0.5">
+              <p className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                 {t(locale, 'webGatewaysSectionDesc')}
               </p>
             </div>
@@ -4261,13 +4261,13 @@ export function WebsiteView({
                       key={provider}
                       className={`p-4 rounded-[18px] border flex flex-col justify-between gap-4 ${
                         draft.enabled
-                          ? 'border-[#0071e3]/50 bg-[#fbfdff]'
-                          : 'border-[#e5e5ea] bg-white'
+                          ? 'border-[#0071e3]/50 bg-[#fbfdff] dark:bg-[#2997ff]/10'
+                          : 'border-[#e5e5ea] bg-white dark:border-[#2c2c2e] dark:bg-[#1c1c1e]'
                       }`}
                     >
                       <div className="space-y-3">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[14px] font-semibold uppercase tracking-wide text-[#1d1d1f]">
+                          <span className="text-[14px] font-semibold uppercase tracking-wide text-[#1d1d1f] dark:text-[#f5f5f7]">
                             {provider}
                           </span>
                           <label className="inline-flex items-center gap-1.5 text-[12px] cursor-pointer">
@@ -4290,7 +4290,7 @@ export function WebsiteView({
                           </label>
                         </div>
 
-                        <label className="inline-flex items-center gap-2 text-[12px] text-[#6e6e73] cursor-pointer">
+                        <label className="inline-flex items-center gap-2 text-[12px] text-[#6e6e73] cursor-pointer dark:text-[#a1a1a6]">
                           <input
                             type="checkbox"
                             checked={draft.sandbox}
@@ -4312,7 +4312,7 @@ export function WebsiteView({
                         {isIranPack ? (
                           <>
                             <div>
-                              <label className="block text-[11px] text-[#6e6e73] mb-1">
+                              <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                                 {t(locale, 'webShippingNameFa')}
                               </label>
                               <input
@@ -4328,12 +4328,12 @@ export function WebsiteView({
                                     },
                                   }))
                                 }
-                                className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] bg-white text-[12px]"
+                                className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] bg-white text-[12px] dark:border-[#38383a] dark:bg-[#1c1c1e]"
                               />
                             </div>
 
                             <div>
-                              <label className="block text-[11px] text-[#6e6e73] mb-1">
+                              <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                                 {t(locale, 'webShippingNameEn')}
                               </label>
                               <input
@@ -4350,13 +4350,13 @@ export function WebsiteView({
                                     },
                                   }))
                                 }
-                                className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] bg-white text-[12px]"
+                                className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] bg-white text-[12px] dark:border-[#38383a] dark:bg-[#1c1c1e]"
                               />
                             </div>
                           </>
                         ) : (
                           <div>
-                            <label className="block text-[11px] text-[#6e6e73] mb-1">
+                            <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                               {t(locale, 'webGatewayLabel')}
                             </label>
                             <input
@@ -4373,16 +4373,16 @@ export function WebsiteView({
                                   },
                                 }))
                               }
-                              className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] bg-white text-[12px]"
+                              className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] bg-white text-[12px] dark:border-[#38383a] dark:bg-[#1c1c1e]"
                             />
                           </div>
                         )}
 
                         <div>
-                          <div className="flex items-center justify-between text-[11px] text-[#6e6e73] mb-1">
+                          <div className="flex items-center justify-between text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                             <span>{t(locale, 'webGatewayMerchantId')}</span>
                             {gwServer?.hasMerchantId && (
-                              <span className="text-emerald-700 font-mono">
+                              <span className="text-emerald-700 font-mono dark:text-emerald-400">
                                 {gwServer.merchantIdPreview ||
                                   t(locale, 'webGatewayConfiguredMask')}
                               </span>
@@ -4409,16 +4409,16 @@ export function WebsiteView({
                                 },
                               }))
                             }
-                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] bg-white text-[12px] font-mono"
+                            className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] bg-white text-[12px] font-mono dark:border-[#38383a] dark:bg-[#1c1c1e]"
                           />
                         </div>
 
                         {provider === 'stripe' && (
                           <div>
-                            <div className="flex items-center justify-between text-[11px] text-[#6e6e73] mb-1">
+                            <div className="flex items-center justify-between text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                               <span>{t(locale, 'webGatewaySecretKey')}</span>
                               {gwServer?.hasSecretKey && (
-                                <span className="text-emerald-700">
+                                <span className="text-emerald-700 dark:text-emerald-400">
                                   {t(locale, 'webGatewayConfiguredMask')}
                                 </span>
                               )}
@@ -4442,7 +4442,7 @@ export function WebsiteView({
                                   },
                                 }))
                               }
-                              className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] bg-white text-[12px] font-mono"
+                              className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] bg-white text-[12px] font-mono dark:border-[#38383a] dark:bg-[#1c1c1e]"
                             />
                           </div>
                         )}
@@ -4453,7 +4453,7 @@ export function WebsiteView({
                           type="button"
                           disabled={isBusy}
                           onClick={() => handleSaveGateway(provider)}
-                          className="w-full h-9 rounded-full bg-[#1d1d1f] text-white text-[12px] font-medium inline-flex items-center justify-center gap-1.5 hover:bg-black disabled:opacity-50"
+                          className="w-full h-9 rounded-full bg-[#1d1d1f] text-white text-[12px] font-medium inline-flex items-center justify-center gap-1.5 hover:bg-black disabled:opacity-50 dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:hover:bg-white"
                         >
                           <Save className="w-3.5 h-3.5" />
                           <span>
@@ -4469,8 +4469,8 @@ export function WebsiteView({
           </div>
 
           {/* Card 4: Recent Online Payment Transactions */}
-          <div className="bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#f0f0f3]">
+          <div className="bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
+            <div className="px-5 py-4 border-b border-[#f0f0f3] dark:border-[#2c2c2e]">
               <h3 className="text-[15px] font-semibold">
                 {t(locale, 'webGatewayTransactionsTitle')}
               </h3>
@@ -4478,7 +4478,7 @@ export function WebsiteView({
             <div className="overflow-x-auto">
               <table className="w-full text-[13px]">
                 <thead>
-                  <tr className="border-b border-[#f0f0f3] text-[#6e6e73] text-[12px]">
+                  <tr className="border-b border-[#f0f0f3] text-[#6e6e73] text-[12px] dark:border-[#2c2c2e] dark:text-[#a1a1a6]">
                     <th className="py-3 px-4 text-start font-medium">
                       {t(locale, 'storePaymentMethodLabel')}
                     </th>
@@ -4494,12 +4494,12 @@ export function WebsiteView({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f0f0f3]">
+                <tbody className="divide-y divide-[#f0f0f3] dark:divide-[#2c2c2e]">
                   {(overview.recentTransactions ?? []).length === 0 ? (
                     <tr>
                       <td
                         colSpan={5}
-                        className="py-10 text-center text-[#6e6e73] text-[13px]"
+                        className="py-10 text-center text-[#6e6e73] text-[13px] dark:text-[#a1a1a6]"
                       >
                         {t(locale, 'webGatewayNoTransactions')}
                       </td>
@@ -4510,7 +4510,7 @@ export function WebsiteView({
                         <td className="py-3 px-4 font-medium uppercase text-[12px]">
                           <span>{tx.provider}</span>
                           {tx.sandbox && (
-                            <span className="ms-2 text-[10px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                            <span className="ms-2 text-[10px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30">
                               SANDBOX
                             </span>
                           )}
@@ -4522,10 +4522,10 @@ export function WebsiteView({
                           <span
                             className={`text-[12px] font-medium ${
                               tx.status === 'paid'
-                                ? 'text-emerald-700'
+                                ? 'text-emerald-700 dark:text-emerald-400'
                                 : tx.status === 'pending'
-                                  ? 'text-amber-700'
-                                  : 'text-rose-700'
+                                  ? 'text-amber-700 dark:text-amber-400'
+                                  : 'text-rose-700 dark:text-rose-400'
                             }`}
                           >
                             {tx.status === 'paid'
@@ -4537,10 +4537,10 @@ export function WebsiteView({
                                   : t(locale, 'webTxStatusFailed')}
                           </span>
                         </td>
-                        <td className="py-3 px-4 font-mono text-[12px] text-[#6e6e73]" dir="ltr">
+                        <td className="py-3 px-4 font-mono text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]" dir="ltr">
                           {tx.refId || '—'}
                         </td>
-                        <td className="py-3 px-4 text-end text-[12px] text-[#6e6e73]">
+                        <td className="py-3 px-4 text-end text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                           {formatDate(tx.verifiedAt || tx.createdAt, calendar, locale)}
                         </td>
                       </tr>
@@ -4561,20 +4561,20 @@ export function WebsiteView({
           {/* Issue New Portal Link Card */}
           <form
             onSubmit={handleIssuePortalToken}
-            className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-4"
+            className="bg-white rounded-[20px] border border-[#e5e5ea] p-6 space-y-4 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]"
           >
             <div>
               <h2 className="text-[16px] font-semibold">
                 {t(locale, 'webIssuePortalTitle')}
               </h2>
-              <p className="text-[12px] text-[#6e6e73] mt-0.5">
+              <p className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                 {t(locale, 'webIssuePortalDesc')}
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                   {t(locale, 'party')} *
                 </label>
                 <SearchableSelect<Party>
@@ -4593,7 +4593,7 @@ export function WebsiteView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                   {t(locale, 'webPortalLabelField')}
                 </label>
                 <input
@@ -4601,19 +4601,19 @@ export function WebsiteView({
                   value={portalLinkLabel}
                   onChange={(e) => setPortalLinkLabel(e.target.value)}
                   placeholder={t(locale, 'webPortalLabelPlaceholder')}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3]"
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] dark:border-[#38383a]"
                 />
               </div>
 
               <div className="flex items-end gap-2">
                 <div className="flex-1">
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {t(locale, 'webPortalExpiryField')}
                   </label>
                   <select
                     value={portalExpiryDays}
                     onChange={(e) => setPortalExpiryDays(e.target.value)}
-                    className="w-full h-10 px-3.5 rounded-full border border-[#d2d2d7] text-[13px] bg-white outline-none focus:border-[#0071e3]"
+                    className="w-full h-10 px-3.5 rounded-full border border-[#d2d2d7] text-[13px] bg-white outline-none focus:border-[#0071e3] dark:border-[#38383a] dark:bg-[#1c1c1e]"
                   >
                     <option value="30">30 {t(locale, 'daysUnit')}</option>
                     <option value="90">90 {t(locale, 'daysUnit')}</option>
@@ -4633,8 +4633,8 @@ export function WebsiteView({
             </div>
 
             {newlyIssuedPortal && (
-              <div className="p-4 rounded-[16px] bg-emerald-50 border border-emerald-200 space-y-2.5">
-                <div className="text-[12px] font-semibold text-emerald-900">
+              <div className="p-4 rounded-[16px] bg-emerald-50 border border-emerald-200 space-y-2.5 dark:bg-emerald-500/15 dark:border-emerald-500/30">
+                <div className="text-[12px] font-semibold text-emerald-900 dark:text-emerald-300">
                   {t(locale, 'webOneTimeLinkNotice')}
                 </div>
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
@@ -4643,7 +4643,7 @@ export function WebsiteView({
                     readOnly
                     dir="ltr"
                     value={newlyIssuedPortal.fullUrl}
-                    className="flex-1 h-9 px-3.5 rounded-full bg-white border border-emerald-300 text-[12px] font-mono text-[#1d1d1f]"
+                    className="flex-1 h-9 px-3.5 rounded-full bg-white border border-emerald-300 text-[12px] font-mono text-[#1d1d1f] dark:bg-[#1c1c1e] dark:border-emerald-500/30 dark:text-[#f5f5f7]"
                   />
                   <button
                     type="button"
@@ -4666,7 +4666,7 @@ export function WebsiteView({
                   <button
                     type="button"
                     onClick={() => onOpenPortalToken(newlyIssuedPortal.rawToken)}
-                    className="h-9 px-4 rounded-full bg-white border border-emerald-300 text-emerald-900 text-[12px] font-medium inline-flex items-center justify-center gap-1.5"
+                    className="h-9 px-4 rounded-full bg-white border border-emerald-300 text-emerald-900 text-[12px] font-medium inline-flex items-center justify-center gap-1.5 dark:bg-[#1c1c1e] dark:border-emerald-500/30 dark:text-emerald-300"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                     <span>{t(locale, 'webOpenPortalPreview')}</span>
@@ -4677,8 +4677,8 @@ export function WebsiteView({
           </form>
 
           {/* Portal Links Table */}
-          <div className="bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#f0f0f3]">
+          <div className="bg-white rounded-[20px] border border-[#e5e5ea] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
+            <div className="px-5 py-4 border-b border-[#f0f0f3] dark:border-[#2c2c2e]">
               <h3 className="text-[15px] font-semibold">
                 {t(locale, 'webPortalLinksListTitle')}
               </h3>
@@ -4686,7 +4686,7 @@ export function WebsiteView({
             <div className="overflow-x-auto">
               <table className="w-full text-[13px]">
                 <thead>
-                  <tr className="border-b border-[#f0f0f3] text-[#6e6e73] text-[12px]">
+                  <tr className="border-b border-[#f0f0f3] text-[#6e6e73] text-[12px] dark:border-[#2c2c2e] dark:text-[#a1a1a6]">
                     <th className="py-3 px-4 text-start font-medium">
                       {t(locale, 'party')}
                     </th>
@@ -4704,12 +4704,12 @@ export function WebsiteView({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f0f0f3]">
+                <tbody className="divide-y divide-[#f0f0f3] dark:divide-[#2c2c2e]">
                   {overview.portalTokens.length === 0 ? (
                     <tr>
                       <td
                         colSpan={5}
-                        className="py-10 text-center text-[#6e6e73] text-[13px]"
+                        className="py-10 text-center text-[#6e6e73] text-[13px] dark:text-[#a1a1a6]"
                       >
                         {t(locale, 'webNoPortalLinks')}
                       </td>
@@ -4721,7 +4721,7 @@ export function WebsiteView({
                           <div className="font-medium">
                             {pickText(tok.partyName, locale)}
                           </div>
-                          <div className="text-[11px] font-mono text-[#6e6e73]">
+                          <div className="text-[11px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
                             {tok.partyCode} · {tok.tokenPrefix}…
                           </div>
                         </td>
@@ -4730,8 +4730,8 @@ export function WebsiteView({
                           <span
                             className={`text-[12px] font-medium ${
                               tok.status === 'active'
-                                ? 'text-emerald-700'
-                                : 'text-[#86868b]'
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : 'text-[#86868b] dark:text-[#8e8e93]'
                             }`}
                           >
                             {tok.status === 'active'
@@ -4741,7 +4741,7 @@ export function WebsiteView({
                                 : t(locale, 'webStatusExpired')}
                           </span>
                         </td>
-                        <td className="py-3.5 px-4 text-[#6e6e73] text-[12px]">
+                        <td className="py-3.5 px-4 text-[#6e6e73] text-[12px] dark:text-[#a1a1a6]">
                           {tok.lastAccessedAt
                             ? formatDate(tok.lastAccessedAt, calendar, locale)
                             : '—'}
@@ -4751,7 +4751,7 @@ export function WebsiteView({
                             <button
                               type="button"
                               onClick={() => handleRevokePortalToken(tok.id)}
-                              className="h-8 px-3 rounded-full border border-rose-200 text-rose-700 text-[12px] font-medium inline-flex items-center gap-1 hover:bg-rose-50"
+                              className="h-8 px-3 rounded-full border border-rose-200 text-rose-700 text-[12px] font-medium inline-flex items-center gap-1 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-400 dark:hover:bg-rose-500/15"
                             >
                               <ShieldOff className="w-3.5 h-3.5" />
                               <span>{t(locale, 'revoke')}</span>
@@ -4773,21 +4773,21 @@ export function WebsiteView({
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={handleSaveItemDetails}
-            className="w-full max-w-2xl max-h-[90vh] bg-white rounded-[24px] border border-[#e5e5ea] shadow-2xl flex flex-col overflow-hidden"
+            className="w-full max-w-2xl max-h-[90vh] bg-white rounded-[24px] border border-[#e5e5ea] shadow-2xl flex flex-col overflow-hidden dark:bg-[#1c1c1e] dark:border-[#2c2c2e]"
           >
-            <div className="px-6 py-4 border-b border-[#f0f0f3] flex items-start justify-between gap-3 shrink-0">
+            <div className="px-6 py-4 border-b border-[#f0f0f3] flex items-start justify-between gap-3 shrink-0 dark:border-[#2c2c2e]">
               <div>
                 <h3 className="text-[17px] font-semibold">
                   {pickText(editingItem.name, locale)}
                 </h3>
-                <p className="text-[12px] font-mono text-[#6e6e73]">
+                <p className="text-[12px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
                   {editingItem.sku}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingItem(null)}
-                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[#f5f5f7]"
+                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -4795,13 +4795,13 @@ export function WebsiteView({
 
             <div className="flex-1 overflow-y-auto p-6 space-y-4">
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {t(locale, 'invCategoryCol')}
                 </label>
                 <select
                   value={itemCategoryId}
                   onChange={(e) => setItemCategoryId(e.target.value)}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] bg-white text-[13px] outline-none focus:border-[#0071e3]"
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] bg-white text-[13px] outline-none focus:border-[#0071e3] dark:border-[#38383a] dark:bg-[#1c1c1e]"
                 >
                   <option value="">{t(locale, 'invNoCategoryOption')}</option>
                   {(state.categories ?? []).map((cat) => (
@@ -4814,7 +4814,7 @@ export function WebsiteView({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                     {t(locale, 'webCompareAtPriceLabel')}
                   </label>
                   <input
@@ -4824,7 +4824,7 @@ export function WebsiteView({
                     dir="ltr"
                     value={itemComparePrice}
                     onChange={(e) => setItemComparePrice(e.target.value)}
-                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] dark:border-[#38383a]"
                   />
                 </div>
                 <div className="sm:col-span-2">
@@ -4841,19 +4841,19 @@ export function WebsiteView({
               {isIranPack ? (
                 <>
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       {t(locale, 'webProductDescFa')}
                     </label>
                     <textarea
                       rows={3}
                       value={itemDescFa}
                       onChange={(e) => setItemDescFa(e.target.value)}
-                      className="w-full p-3.5 rounded-[18px] border border-[#d2d2d7] text-[13px] resize-none"
+                      className="w-full p-3.5 rounded-[18px] border border-[#d2d2d7] text-[13px] resize-none dark:border-[#38383a]"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       {t(locale, 'webProductDescEn')}
                     </label>
                     <textarea
@@ -4861,13 +4861,13 @@ export function WebsiteView({
                       dir="ltr"
                       value={itemDescEn}
                       onChange={(e) => setItemDescEn(e.target.value)}
-                      className="w-full p-3.5 rounded-[18px] border border-[#d2d2d7] text-[13px] resize-none"
+                      className="w-full p-3.5 rounded-[18px] border border-[#d2d2d7] text-[13px] resize-none dark:border-[#38383a]"
                     />
                   </div>
                 </>
               ) : (
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                     {t(locale, 'webProductDesc')}
                   </label>
                   <textarea
@@ -4877,23 +4877,23 @@ export function WebsiteView({
                       setItemDescEn(e.target.value);
                       setItemDescFa(e.target.value);
                     }}
-                    className="w-full p-3.5 rounded-[18px] border border-[#d2d2d7] text-[13px] resize-none"
+                    className="w-full p-3.5 rounded-[18px] border border-[#d2d2d7] text-[13px] resize-none dark:border-[#38383a]"
                   />
                 </div>
               )}
 
               {/* Per-Product URL Slug & SEO Section */}
-              <div className="pt-4 border-t border-[#f0f0f3] space-y-3">
-                <div className="text-[13px] font-semibold text-[#1d1d1f]">
+              <div className="pt-4 border-t border-[#f0f0f3] space-y-3 dark:border-[#2c2c2e]">
+                <div className="text-[13px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'webProductSeoTitle')}
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-medium text-[#6e6e73] mb-1">
+                  <label className="block text-[11px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                     {t(locale, 'webProductSlugLabel')}
                   </label>
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-mono text-[#6e6e73]" dir="ltr">
+                    <span className="text-[11px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]" dir="ltr">
                       ?product=
                     </span>
                     <input
@@ -4905,7 +4905,7 @@ export function WebsiteView({
                       })}
                       value={itemStoreSlug}
                       onChange={(e) => setItemStoreSlug(e.target.value)}
-                      className="flex-1 h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] font-mono"
+                      className="flex-1 h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] font-mono dark:border-[#38383a]"
                     />
                   </div>
                 </div>
@@ -4913,7 +4913,7 @@ export function WebsiteView({
                 {isIranPack ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                      <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         {t(locale, 'webSeoTitleFa')}
                       </label>
                       <input
@@ -4921,11 +4921,11 @@ export function WebsiteView({
                         placeholder={editingItem.name.fa}
                         value={itemSeoTitleFa}
                         onChange={(e) => setItemSeoTitleFa(e.target.value)}
-                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                      <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         {t(locale, 'webSeoTitleEn')}
                       </label>
                       <input
@@ -4934,11 +4934,11 @@ export function WebsiteView({
                         placeholder={editingItem.name.en}
                         value={itemSeoTitleEn}
                         onChange={(e) => setItemSeoTitleEn(e.target.value)}
-                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                       />
                     </div>
                     <div>
-                      <div className="flex items-center justify-between text-[11px] text-[#6e6e73] mb-1">
+                      <div className="flex items-center justify-between text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         <span>{t(locale, 'webSeoDescFa')}</span>
                         <span className="tabular-nums">{itemSeoDescFa.length}</span>
                       </div>
@@ -4946,11 +4946,11 @@ export function WebsiteView({
                         rows={2}
                         value={itemSeoDescFa}
                         onChange={(e) => setItemSeoDescFa(e.target.value)}
-                        className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none"
+                        className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none dark:border-[#38383a]"
                       />
                     </div>
                     <div>
-                      <div className="flex items-center justify-between text-[11px] text-[#6e6e73] mb-1">
+                      <div className="flex items-center justify-between text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         <span>{t(locale, 'webSeoDescEn')}</span>
                         <span className="tabular-nums">{itemSeoDescEn.length}</span>
                       </div>
@@ -4959,14 +4959,14 @@ export function WebsiteView({
                         dir="ltr"
                         value={itemSeoDescEn}
                         onChange={(e) => setItemSeoDescEn(e.target.value)}
-                        className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none"
+                        className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none dark:border-[#38383a]"
                       />
                     </div>
                   </div>
                 ) : (
                   <div className="space-y-3">
                     <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                      <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         {t(locale, 'webSeoTitle')}
                       </label>
                       <input
@@ -4977,11 +4977,11 @@ export function WebsiteView({
                           setItemSeoTitleEn(e.target.value);
                           setItemSeoTitleFa(e.target.value);
                         }}
-                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                       />
                     </div>
                     <div>
-                      <div className="flex items-center justify-between text-[11px] text-[#6e6e73] mb-1">
+                      <div className="flex items-center justify-between text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         <span>{t(locale, 'webSeoDesc')}</span>
                         <span className="tabular-nums">{itemSeoDescEn.length}</span>
                       </div>
@@ -4992,15 +4992,15 @@ export function WebsiteView({
                           setItemSeoDescEn(e.target.value);
                           setItemSeoDescFa(e.target.value);
                         }}
-                        className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none"
+                        className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none dark:border-[#38383a]"
                       />
                     </div>
                   </div>
                 )}
 
                 {/* Product Google SERP Preview */}
-                <div className="p-3.5 rounded-[14px] bg-[#fbfbfd] border border-[#e5e5ea] space-y-1">
-                  <div className="text-[10px] font-medium text-[#6e6e73]">
+                <div className="p-3.5 rounded-[14px] bg-[#fbfbfd] border border-[#e5e5ea] space-y-1 dark:bg-[#161618] dark:border-[#2c2c2e]">
+                  <div className="text-[10px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'webSeoSerpPreview')}
                   </div>
                   <div className="text-[11px] text-[#202124] font-mono truncate" dir="ltr">
@@ -5028,11 +5028,11 @@ export function WebsiteView({
               </div>
             </div>
 
-            <div className="px-6 py-4 border-t border-[#f0f0f3] flex items-center justify-end gap-2 shrink-0">
+            <div className="px-6 py-4 border-t border-[#f0f0f3] flex items-center justify-end gap-2 shrink-0 dark:border-[#2c2c2e]">
               <button
                 type="button"
                 onClick={() => setEditingItem(null)}
-                className="h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                className="h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] dark:border-[#38383a]"
               >
                 {t(locale, 'cancel')}
               </button>
@@ -5053,21 +5053,21 @@ export function WebsiteView({
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={handleSaveQuickPageSeo}
-            className="w-full max-w-lg bg-white rounded-[24px] border border-[#e5e5ea] p-6 shadow-2xl space-y-4"
+            className="w-full max-w-lg bg-white rounded-[24px] border border-[#e5e5ea] p-6 shadow-2xl space-y-4 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-[16px] font-semibold">
                   {t(locale, 'webPageSeoToggle')}: {pickText(editingPageSeo.title, locale)}
                 </h3>
-                <p className="text-[12px] font-mono text-[#6e6e73]" dir="ltr">
+                <p className="text-[12px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]" dir="ltr">
                   {editingPageSeo.isHome ? '/' : `?page=${editingPageSeo.slug}`}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingPageSeo(null)}
-                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[#f5f5f7]"
+                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -5077,7 +5077,7 @@ export function WebsiteView({
               {isIranPack ? (
                 <>
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       {t(locale, 'webSeoTitleFa')}
                     </label>
                     <input
@@ -5085,11 +5085,11 @@ export function WebsiteView({
                       placeholder={editingPageSeo.title.fa}
                       value={editPageSeoTitleFa}
                       onChange={(e) => setEditPageSeoTitleFa(e.target.value)}
-                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       {t(locale, 'webSeoTitleEn')}
                     </label>
                     <input
@@ -5098,11 +5098,11 @@ export function WebsiteView({
                       placeholder={editingPageSeo.title.en}
                       value={editPageSeoTitleEn}
                       onChange={(e) => setEditPageSeoTitleEn(e.target.value)}
-                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1">
+                    <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       <span>{t(locale, 'webSeoDescFa')}</span>
                       <span className="tabular-nums">{editPageSeoDescFa.length}</span>
                     </div>
@@ -5110,11 +5110,11 @@ export function WebsiteView({
                       rows={2}
                       value={editPageSeoDescFa}
                       onChange={(e) => setEditPageSeoDescFa(e.target.value)}
-                      className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none"
+                      className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1">
+                    <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       <span>{t(locale, 'webSeoDescEn')}</span>
                       <span className="tabular-nums">{editPageSeoDescEn.length}</span>
                     </div>
@@ -5123,14 +5123,14 @@ export function WebsiteView({
                       dir="ltr"
                       value={editPageSeoDescEn}
                       onChange={(e) => setEditPageSeoDescEn(e.target.value)}
-                      className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none"
+                      className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none dark:border-[#38383a]"
                     />
                   </div>
                 </>
               ) : (
                 <>
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       {t(locale, 'webSeoTitle')}
                     </label>
                     <input
@@ -5141,11 +5141,11 @@ export function WebsiteView({
                         setEditPageSeoTitleEn(e.target.value);
                         setEditPageSeoTitleFa(e.target.value);
                       }}
-                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1">
+                    <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       <span>{t(locale, 'webSeoDesc')}</span>
                       <span className="tabular-nums">{editPageSeoDescEn.length}</span>
                     </div>
@@ -5156,7 +5156,7 @@ export function WebsiteView({
                         setEditPageSeoDescEn(e.target.value);
                         setEditPageSeoDescFa(e.target.value);
                       }}
-                      className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none"
+                      className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none dark:border-[#38383a]"
                     />
                   </div>
                 </>
@@ -5167,7 +5167,7 @@ export function WebsiteView({
               <button
                 type="button"
                 onClick={() => setEditingPageSeo(null)}
-                className="h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                className="h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] dark:border-[#38383a]"
               >
                 {t(locale, 'cancel')}
               </button>
@@ -5188,7 +5188,7 @@ export function WebsiteView({
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={handleCreatePage}
-            className="w-full max-w-md bg-white rounded-[24px] border border-[#e5e5ea] p-6 shadow-2xl space-y-4"
+            className="w-full max-w-md bg-white rounded-[24px] border border-[#e5e5ea] p-6 shadow-2xl space-y-4 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]"
           >
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-[16px] font-semibold">
@@ -5197,7 +5197,7 @@ export function WebsiteView({
               <button
                 type="button"
                 onClick={() => setCreatePageOpen(false)}
-                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[#f5f5f7]"
+                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -5207,7 +5207,7 @@ export function WebsiteView({
               {isIranPack ? (
                 <>
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       {t(locale, 'webPageTitleFa')} *
                     </label>
                     <input
@@ -5215,11 +5215,11 @@ export function WebsiteView({
                       required
                       value={newPageTitleFa}
                       onChange={(e) => setNewPageTitleFa(e.target.value)}
-                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       {t(locale, 'webPageTitleEn')}
                     </label>
                     <input
@@ -5227,13 +5227,13 @@ export function WebsiteView({
                       dir="ltr"
                       value={newPageTitleEn}
                       onChange={(e) => setNewPageTitleEn(e.target.value)}
-                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] dark:border-[#38383a]"
                     />
                   </div>
                 </>
               ) : (
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                     {t(locale, 'webPageTitle')} *
                   </label>
                   <input
@@ -5244,12 +5244,12 @@ export function WebsiteView({
                       setNewPageTitleEn(e.target.value);
                       setNewPageTitleFa(e.target.value);
                     }}
-                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] dark:border-[#38383a]"
                   />
                 </div>
               )}
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {t(locale, 'webPageSlugLabel')} *
                 </label>
                 <input
@@ -5259,11 +5259,11 @@ export function WebsiteView({
                   placeholder="about-us"
                   value={newPageSlug}
                   onChange={(e) => setNewPageSlug(e.target.value)}
-                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] font-mono"
+                  className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] font-mono dark:border-[#38383a]"
                 />
               </div>
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {t(locale, 'webPagePresetLabel')}
                 </label>
                 <select
@@ -5273,7 +5273,7 @@ export function WebsiteView({
                       e.target.value as 'about' | 'contact' | 'landing' | 'terms',
                     )
                   }
-                  className="w-full h-10 px-3.5 rounded-full border border-[#d2d2d7] bg-white text-[13px]"
+                  className="w-full h-10 px-3.5 rounded-full border border-[#d2d2d7] bg-white text-[13px] dark:border-[#38383a] dark:bg-[#1c1c1e]"
                 >
                   <option value="about">{t(locale, 'webPagePresetAbout')}</option>
                   <option value="contact">{t(locale, 'webPagePresetContact')}</option>
@@ -5296,7 +5296,7 @@ export function WebsiteView({
               <button
                 type="button"
                 onClick={() => setCreatePageOpen(false)}
-                className="h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                className="h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] dark:border-[#38383a]"
               >
                 {t(locale, 'cancel')}
               </button>
@@ -5317,9 +5317,9 @@ export function WebsiteView({
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={handleSaveBlogPost}
-            className="w-full max-w-2xl max-h-[90vh] bg-white rounded-[24px] border border-[#e5e5ea] shadow-2xl flex flex-col overflow-hidden"
+            className="w-full max-w-2xl max-h-[90vh] bg-white rounded-[24px] border border-[#e5e5ea] shadow-2xl flex flex-col overflow-hidden dark:bg-[#1c1c1e] dark:border-[#2c2c2e]"
           >
-            <div className="px-6 py-4 border-b border-[#f0f0f3] flex items-center justify-between gap-2 shrink-0">
+            <div className="px-6 py-4 border-b border-[#f0f0f3] flex items-center justify-between gap-2 shrink-0 dark:border-[#2c2c2e]">
               <h3 className="text-[16px] font-semibold">
                 {editingPost
                   ? t(locale, 'webEditPostTitle')
@@ -5328,7 +5328,7 @@ export function WebsiteView({
               <button
                 type="button"
                 onClick={() => setBlogModalOpen(false)}
-                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[#f5f5f7]"
+                className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -5339,7 +5339,7 @@ export function WebsiteView({
                 {isIranPack ? (
                   <>
                     <div>
-                      <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                      <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         {t(locale, 'webPostTitleFa')} *
                       </label>
                       <input
@@ -5347,11 +5347,11 @@ export function WebsiteView({
                         required
                         value={postTitleFa}
                         onChange={(e) => setPostTitleFa(e.target.value)}
-                        className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                        className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] dark:border-[#38383a]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                      <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         {t(locale, 'webPostTitleEn')}
                       </label>
                       <input
@@ -5359,13 +5359,13 @@ export function WebsiteView({
                         dir="ltr"
                         value={postTitleEn}
                         onChange={(e) => setPostTitleEn(e.target.value)}
-                        className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                        className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] dark:border-[#38383a]"
                       />
                     </div>
                   </>
                 ) : (
                   <div className="sm:col-span-2">
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       {t(locale, 'webPostTitle')} *
                     </label>
                     <input
@@ -5376,12 +5376,12 @@ export function WebsiteView({
                         setPostTitleEn(e.target.value);
                         setPostTitleFa(e.target.value);
                       }}
-                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] dark:border-[#38383a]"
                     />
                   </div>
                 )}
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                     {t(locale, 'webPostSlugLabel')} *
                   </label>
                   <input
@@ -5391,35 +5391,35 @@ export function WebsiteView({
                     placeholder="spring-buying-guide"
                     value={postSlug}
                     onChange={(e) => setPostSlug(e.target.value)}
-                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] font-mono"
+                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] font-mono dark:border-[#38383a]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                     {t(locale, 'webPostAuthorLabel')}
                   </label>
                   <input
                     type="text"
                     value={postAuthorName}
                     onChange={(e) => setPostAuthorName(e.target.value)}
-                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                    className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] dark:border-[#38383a]"
                   />
                 </div>
                 {isIranPack ? (
                   <>
                     <div>
-                      <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                      <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         {t(locale, 'webPostCategoryFa')}
                       </label>
                       <input
                         type="text"
                         value={postCategoryFa}
                         onChange={(e) => setPostCategoryFa(e.target.value)}
-                        className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                        className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] dark:border-[#38383a]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                      <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         {t(locale, 'webPostCategoryEn')}
                       </label>
                       <input
@@ -5427,13 +5427,13 @@ export function WebsiteView({
                         dir="ltr"
                         value={postCategoryEn}
                         onChange={(e) => setPostCategoryEn(e.target.value)}
-                        className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                        className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] dark:border-[#38383a]"
                       />
                     </div>
                   </>
                 ) : (
                   <div className="sm:col-span-2">
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       {t(locale, 'webPostCategory')}
                     </label>
                     <input
@@ -5443,7 +5443,7 @@ export function WebsiteView({
                         setPostCategoryEn(e.target.value);
                         setPostCategoryFa(e.target.value);
                       }}
-                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                      className="w-full h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] dark:border-[#38383a]"
                     />
                   </div>
                 )}
@@ -5463,18 +5463,18 @@ export function WebsiteView({
                 <>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                      <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         {t(locale, 'webPostExcerptFa')}
                       </label>
                       <textarea
                         rows={2}
                         value={postExcerptFa}
                         onChange={(e) => setPostExcerptFa(e.target.value)}
-                        className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none"
+                        className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none dark:border-[#38383a]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                      <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         {t(locale, 'webPostExcerptEn')}
                       </label>
                       <textarea
@@ -5482,25 +5482,25 @@ export function WebsiteView({
                         dir="ltr"
                         value={postExcerptEn}
                         onChange={(e) => setPostExcerptEn(e.target.value)}
-                        className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none"
+                        className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none dark:border-[#38383a]"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       {t(locale, 'webPostBodyFa')}
                     </label>
                     <textarea
                       rows={5}
                       value={postBodyFa}
                       onChange={(e) => setPostBodyFa(e.target.value)}
-                      className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] resize-y"
+                      className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] resize-y dark:border-[#38383a]"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       {t(locale, 'webPostBodyEn')}
                     </label>
                     <textarea
@@ -5508,14 +5508,14 @@ export function WebsiteView({
                       dir="ltr"
                       value={postBodyEn}
                       onChange={(e) => setPostBodyEn(e.target.value)}
-                      className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] resize-y"
+                      className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] resize-y dark:border-[#38383a]"
                     />
                   </div>
                 </>
               ) : (
                 <>
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       {t(locale, 'webPostExcerpt')}
                     </label>
                     <textarea
@@ -5525,12 +5525,12 @@ export function WebsiteView({
                         setPostExcerptEn(e.target.value);
                         setPostExcerptFa(e.target.value);
                       }}
-                      className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none"
+                      className="w-full p-3 rounded-[14px] border border-[#d2d2d7] text-[13px] resize-none dark:border-[#38383a]"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       {t(locale, 'webPostBody')}
                     </label>
                     <textarea
@@ -5540,32 +5540,32 @@ export function WebsiteView({
                         setPostBodyEn(e.target.value);
                         setPostBodyFa(e.target.value);
                       }}
-                      className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] resize-y"
+                      className="w-full p-3.5 rounded-[16px] border border-[#d2d2d7] text-[13px] resize-y dark:border-[#38383a]"
                     />
                   </div>
                 </>
               )}
 
               {/* Per-Article SEO Overrides */}
-              <div className="pt-3 border-t border-[#f0f0f3] space-y-3">
-                <div className="text-[12px] font-semibold text-[#1d1d1f]">
+              <div className="pt-3 border-t border-[#f0f0f3] space-y-3 dark:border-[#2c2c2e]">
+                <div className="text-[12px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'webPageSeoToggle')}
                 </div>
                 {isIranPack ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                      <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         {t(locale, 'webSeoTitleFa')}
                       </label>
                       <input
                         type="text"
                         value={postSeoTitleFa}
                         onChange={(e) => setPostSeoTitleFa(e.target.value)}
-                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                      <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         {t(locale, 'webSeoTitleEn')}
                       </label>
                       <input
@@ -5573,22 +5573,22 @@ export function WebsiteView({
                         dir="ltr"
                         value={postSeoTitleEn}
                         onChange={(e) => setPostSeoTitleEn(e.target.value)}
-                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                      <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         {t(locale, 'webSeoDescFa')}
                       </label>
                       <textarea
                         rows={2}
                         value={postSeoDescFa}
                         onChange={(e) => setPostSeoDescFa(e.target.value)}
-                        className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none"
+                        className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none dark:border-[#38383a]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                      <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         {t(locale, 'webSeoDescEn')}
                       </label>
                       <textarea
@@ -5596,14 +5596,14 @@ export function WebsiteView({
                         dir="ltr"
                         value={postSeoDescEn}
                         onChange={(e) => setPostSeoDescEn(e.target.value)}
-                        className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none"
+                        className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none dark:border-[#38383a]"
                       />
                     </div>
                   </div>
                 ) : (
                   <div className="space-y-3">
                     <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                      <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         {t(locale, 'webSeoTitle')}
                       </label>
                       <input
@@ -5613,11 +5613,11 @@ export function WebsiteView({
                           setPostSeoTitleEn(e.target.value);
                           setPostSeoTitleFa(e.target.value);
                         }}
-                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px]"
+                        className="w-full h-9 px-3.5 rounded-full border border-[#d2d2d7] text-[12px] dark:border-[#38383a]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-[#6e6e73] mb-1">
+                      <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         {t(locale, 'webSeoDesc')}
                       </label>
                       <textarea
@@ -5627,7 +5627,7 @@ export function WebsiteView({
                           setPostSeoDescEn(e.target.value);
                           setPostSeoDescFa(e.target.value);
                         }}
-                        className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none"
+                        className="w-full p-2.5 rounded-[12px] border border-[#d2d2d7] text-[12px] resize-none dark:border-[#38383a]"
                       />
                     </div>
                   </div>
@@ -5645,11 +5645,11 @@ export function WebsiteView({
               </label>
             </div>
 
-            <div className="px-6 py-4 border-t border-[#f0f0f3] flex items-center justify-end gap-2 shrink-0">
+            <div className="px-6 py-4 border-t border-[#f0f0f3] flex items-center justify-end gap-2 shrink-0 dark:border-[#2c2c2e]">
               <button
                 type="button"
                 onClick={() => setBlogModalOpen(false)}
-                className="h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px]"
+                className="h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] dark:border-[#38383a]"
               >
                 {t(locale, 'cancel')}
               </button>

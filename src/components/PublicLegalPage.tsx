@@ -92,10 +92,10 @@ export function PublicLegalPage({
   return (
     <div
       dir={isFa ? 'rtl' : 'ltr'}
-      className="min-h-screen bg-[#f5f5f7] text-[#1d1d1f] flex flex-col"
+      className="min-h-screen bg-[#f5f5f7] text-[#1d1d1f] flex flex-col dark:bg-[#111113] dark:text-[#f5f5f7]"
     >
       {/* Top Bar */}
-      <header className="sticky top-0 z-20 bg-white/85 backdrop-blur-md border-b border-[#d2d2d7]/60">
+      <header className="sticky top-0 z-20 bg-white/85 backdrop-blur-md border-b border-[#d2d2d7]/60 dark:bg-[#1c1c1e]/85 dark:border-[#38383a]/60">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <button
             type="button"
@@ -108,10 +108,10 @@ export function PublicLegalPage({
               className="w-8 h-8 rounded-lg object-contain"
             />
             <div className="text-start">
-              <div className="font-display text-[15px] font-semibold text-[#1d1d1f] leading-tight">
+              <div className="font-display text-[15px] font-semibold text-[#1d1d1f] leading-tight dark:text-[#f5f5f7]">
                 {isFa ? 'برندیار' : 'Brandyar'}
               </div>
-              <div className="text-[11px] text-[#6e6e73]">
+              <div className="text-[11px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {isFa ? 'سیستم یکپارچه کسب‌وکار' : 'Business Operating System'}
               </div>
             </div>
@@ -121,9 +121,9 @@ export function PublicLegalPage({
             <button
               type="button"
               onClick={() => setLocale(isFa ? 'en' : 'fa')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f5f7] border border-[#d2d2d7]/80 text-[12px] font-medium text-[#1d1d1f] hover:bg-[#e8e8ed] transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f5f7] border border-[#d2d2d7]/80 text-[12px] font-medium text-[#1d1d1f] hover:bg-[#e8e8ed] transition-colors dark:bg-[#2c2c2e] dark:border-[#38383a]/80 dark:text-[#f5f5f7] dark:hover:bg-[#3a3a3c]"
             >
-              <Globe className="w-3.5 h-3.5 text-[#0071e3]" />
+              <Globe className="w-3.5 h-3.5 text-[#0071e3] dark:text-[#2997ff]" />
               <span>{isFa ? 'English' : 'فارسی'}</span>
             </button>
             <button
@@ -145,7 +145,7 @@ export function PublicLegalPage({
       {/* Main Content */}
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
         {/* Legal Navigation Pills */}
-        <nav className="inline-flex flex-wrap gap-1.5 p-1.5 bg-white border border-[#d2d2d7]/60 rounded-2xl">
+        <nav className="inline-flex flex-wrap gap-1.5 p-1.5 bg-white border border-[#d2d2d7]/60 rounded-2xl dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
           {tabs.map((item) => {
             const active = slug === item.id;
             return (
@@ -156,7 +156,7 @@ export function PublicLegalPage({
                 className={`px-4 py-2 rounded-xl text-[13px] font-medium transition-colors ${
                   active
                     ? 'bg-[#0071e3] text-white'
-                    : 'text-[#424245] hover:bg-[#f5f5f7]'
+                    : 'text-[#424245] hover:bg-[#f5f5f7] dark:text-[#d1d1d6] dark:hover:bg-[#2c2c2e]'
                 }`}
               >
                 {isFa ? item.labelFa : item.labelEn}
@@ -167,18 +167,18 @@ export function PublicLegalPage({
 
         {/* TERMS OF SERVICE */}
         {slug === 'terms' && (
-          <article className="bg-white border border-[#d2d2d7]/60 rounded-[22px] p-6 sm:p-8 space-y-6 shadow-[0_8px_30px_rgba(0,0,0,0.03)]">
-            <div className="flex items-start gap-3 pb-5 border-b border-[#f5f5f7]">
-              <div className="w-10 h-10 rounded-xl bg-[#0071e3]/10 text-[#0071e3] flex items-center justify-center shrink-0">
+          <article className="bg-white border border-[#d2d2d7]/60 rounded-[22px] p-6 sm:p-8 space-y-6 shadow-[0_8px_30px_rgba(0,0,0,0.03)] dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="flex items-start gap-3 pb-5 border-b border-[#f5f5f7] dark:border-[#2c2c2e]">
+              <div className="w-10 h-10 rounded-xl bg-[#0071e3]/10 text-[#0071e3] flex items-center justify-center shrink-0 dark:text-[#2997ff]">
                 <FileText className="w-5 h-5" />
               </div>
               <div>
-                <h1 className="font-display text-[22px] font-bold text-[#1d1d1f]">
+                <h1 className="font-display text-[22px] font-bold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {isFa
                     ? 'قوانین و مقررات استفاده از برندیار'
                     : 'Terms of Service'}
                 </h1>
-                <p className="text-[12.5px] text-[#6e6e73] mt-1">
+                <p className="text-[12.5px] text-[#6e6e73] mt-1 dark:text-[#a1a1a6]">
                   {isFa
                     ? 'آخرین بروزرسانی: ۱۴۰۵ · استفاده از نسخه ابری، میزبانی اختصاصی و دسکتاپ برندیار'
                     : 'Last updated: 2026 · Applies to Brandyar Cloud, Self-Hosted, and Desktop Editions'}
@@ -189,7 +189,7 @@ export function PublicLegalPage({
             {isFa ? (
               <div className="space-y-5 text-[14px] leading-8 text-[#334155]">
                 <section className="space-y-1.5">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     ۱. پذیرش قوانین و دامنه خدمات
                   </h2>
                   <p>
@@ -201,7 +201,7 @@ export function PublicLegalPage({
                 </section>
 
                 <section className="space-y-1.5">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     ۲. مسئولیت حساب کاربری و امنیت سازمان
                   </h2>
                   <p>
@@ -213,7 +213,7 @@ export function PublicLegalPage({
                 </section>
 
                 <section className="space-y-1.5">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     ۳. اشتراک‌ها، پرداخت و سیاست بازگشت وجه
                   </h2>
                   <p>
@@ -227,7 +227,7 @@ export function PublicLegalPage({
                 </section>
 
                 <section className="space-y-1.5">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     ۴. مالکیت داده‌ها و پشتیبان‌گیری
                   </h2>
                   <p>
@@ -240,7 +240,7 @@ export function PublicLegalPage({
                 </section>
 
                 <section className="space-y-1.5">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     ۵. استفاده مجاز و محدودیت‌ها
                   </h2>
                   <p>
@@ -253,7 +253,7 @@ export function PublicLegalPage({
             ) : (
               <div className="space-y-5 text-[14px] leading-7 text-[#334155]">
                 <section className="space-y-1.5">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     1. Acceptance of Terms
                   </h2>
                   <p>
@@ -265,7 +265,7 @@ export function PublicLegalPage({
                 </section>
 
                 <section className="space-y-1.5">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     2. Account & Workspace Responsibility
                   </h2>
                   <p>
@@ -277,7 +277,7 @@ export function PublicLegalPage({
                 </section>
 
                 <section className="space-y-1.5">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     3. Subscriptions, Billing & Refunds
                   </h2>
                   <p>
@@ -291,7 +291,7 @@ export function PublicLegalPage({
                 </section>
 
                 <section className="space-y-1.5">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     4. Data Ownership & Portability
                   </h2>
                   <p>
@@ -303,7 +303,7 @@ export function PublicLegalPage({
                 </section>
 
                 <section className="space-y-1.5">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     5. Acceptable Use
                   </h2>
                   <p>
@@ -319,16 +319,16 @@ export function PublicLegalPage({
 
         {/* PRIVACY POLICY */}
         {slug === 'privacy' && (
-          <article className="bg-white border border-[#d2d2d7]/60 rounded-[22px] p-6 sm:p-8 space-y-6 shadow-[0_8px_30px_rgba(0,0,0,0.03)]">
-            <div className="flex items-start gap-3 pb-5 border-b border-[#f5f5f7]">
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+          <article className="bg-white border border-[#d2d2d7]/60 rounded-[22px] p-6 sm:p-8 space-y-6 shadow-[0_8px_30px_rgba(0,0,0,0.03)] dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="flex items-start gap-3 pb-5 border-b border-[#f5f5f7] dark:border-[#2c2c2e]">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 dark:bg-emerald-500/15 dark:text-emerald-400">
                 <Shield className="w-5 h-5" />
               </div>
               <div>
-                <h1 className="font-display text-[22px] font-bold text-[#1d1d1f]">
+                <h1 className="font-display text-[22px] font-bold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {isFa ? 'سیاست حریم خصوصی برندیار' : 'Privacy Policy'}
                 </h1>
-                <p className="text-[12.5px] text-[#6e6e73] mt-1">
+                <p className="text-[12.5px] text-[#6e6e73] mt-1 dark:text-[#a1a1a6]">
                   {isFa
                     ? 'چگونگی جمع‌آوری، محافظت و نگهداری اطلاعات کاربران و سازمان‌ها'
                     : 'How Brandyar collects, protects, and stores user and organization data'}
@@ -339,7 +339,7 @@ export function PublicLegalPage({
             {isFa ? (
               <div className="space-y-5 text-[14px] leading-8 text-[#334155]">
                 <section className="space-y-1.5">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     ۱. اطلاعاتی که ذخیره می‌کنیم
                   </h2>
                   <p>
@@ -351,7 +351,7 @@ export function PublicLegalPage({
                 </section>
 
                 <section className="space-y-1.5">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     ۲. جداسازی و رمزنگاری داده‌ها
                   </h2>
                   <p>
@@ -363,7 +363,7 @@ export function PublicLegalPage({
                 </section>
 
                 <section className="space-y-1.5">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     ۳. نسخه ابری در برابر نسخه دسکتاپ آفلاین
                   </h2>
                   <p>
@@ -374,7 +374,7 @@ export function PublicLegalPage({
                 </section>
 
                 <section className="space-y-1.5">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     ۴. سرویس‌های واسط و حقوق کاربر
                   </h2>
                   <p>
@@ -388,7 +388,7 @@ export function PublicLegalPage({
             ) : (
               <div className="space-y-5 text-[14px] leading-7 text-[#334155]">
                 <section className="space-y-1.5">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     1. Information We Collect
                   </h2>
                   <p>
@@ -399,7 +399,7 @@ export function PublicLegalPage({
                 </section>
 
                 <section className="space-y-1.5">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     2. Data Isolation & Security
                   </h2>
                   <p>
@@ -411,7 +411,7 @@ export function PublicLegalPage({
                 </section>
 
                 <section className="space-y-1.5">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     3. Cloud vs. Offline Desktop Storage
                   </h2>
                   <p>
@@ -423,7 +423,7 @@ export function PublicLegalPage({
                 </section>
 
                 <section className="space-y-1.5">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     4. Sub-Processors & Your Rights
                   </h2>
                   <p>
@@ -440,16 +440,16 @@ export function PublicLegalPage({
 
         {/* CONTACT & SUPPORT */}
         {slug === 'contact' && (
-          <article className="bg-white border border-[#d2d2d7]/60 rounded-[22px] p-6 sm:p-8 space-y-6 shadow-[0_8px_30px_rgba(0,0,0,0.03)]">
-            <div className="flex items-start gap-3 pb-5 border-b border-[#f5f5f7]">
-              <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+          <article className="bg-white border border-[#d2d2d7]/60 rounded-[22px] p-6 sm:p-8 space-y-6 shadow-[0_8px_30px_rgba(0,0,0,0.03)] dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="flex items-start gap-3 pb-5 border-b border-[#f5f5f7] dark:border-[#2c2c2e]">
+              <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 dark:bg-indigo-500/15 dark:text-indigo-400">
                 <MessageSquare className="w-5 h-5" />
               </div>
               <div>
-                <h1 className="font-display text-[22px] font-bold text-[#1d1d1f]">
+                <h1 className="font-display text-[22px] font-bold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {isFa ? 'تماس با ما و پشتیبانی' : 'Contact & Support'}
                 </h1>
-                <p className="text-[12.5px] text-[#6e6e73] mt-1">
+                <p className="text-[12.5px] text-[#6e6e73] mt-1 dark:text-[#a1a1a6]">
                   {isFa
                     ? 'پاسخگویی به سوالات فروش، اشتراک، پشتیبانی فنی و گزارش‌های امنیتی'
                     : 'Sales inquiries, subscription billing support, technical help, and security reports'}
@@ -458,12 +458,12 @@ export function PublicLegalPage({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="p-5 rounded-2xl bg-[#f5f5f7]/70 border border-[#e5e5ea] space-y-2">
-                <div className="flex items-center gap-2 text-[#1d1d1f] font-semibold text-[14.5px]">
-                  <Mail className="w-4 h-4 text-[#0071e3]" />
+              <div className="p-5 rounded-2xl bg-[#f5f5f7]/70 border border-[#e5e5ea] space-y-2 dark:bg-[#2c2c2e]/70 dark:border-[#2c2c2e]">
+                <div className="flex items-center gap-2 text-[#1d1d1f] font-semibold text-[14.5px] dark:text-[#f5f5f7]">
+                  <Mail className="w-4 h-4 text-[#0071e3] dark:text-[#2997ff]" />
                   <span>{isFa ? 'پشتیبانی و امور اشتراک' : 'General & Billing Support'}</span>
                 </div>
-                <p className="text-[13px] text-[#6e6e73] leading-relaxed">
+                <p className="text-[13px] text-[#6e6e73] leading-relaxed dark:text-[#a1a1a6]">
                   {isFa
                     ? 'برای پیگیری تراکنش‌ها، فعال‌سازی اشتراک، انتقال دیتا و راهنمایی فنی از طریق ایمیل پشتیبانی با ما در ارتباط باشید.'
                     : 'Reach out for subscription billing, invoices, data migration, or technical troubleshooting.'}
@@ -471,18 +471,18 @@ export function PublicLegalPage({
                 <a
                   href="mailto:support@brandyar.com"
                   dir="ltr"
-                  className="inline-block text-[13.5px] font-mono font-medium text-[#0071e3] hover:underline pt-1"
+                  className="inline-block text-[13.5px] font-mono font-medium text-[#0071e3] hover:underline pt-1 dark:text-[#2997ff]"
                 >
                   support@brandyar.com
                 </a>
               </div>
 
-              <div className="p-5 rounded-2xl bg-[#f5f5f7]/70 border border-[#e5e5ea] space-y-2">
-                <div className="flex items-center gap-2 text-[#1d1d1f] font-semibold text-[14.5px]">
-                  <Shield className="w-4 h-4 text-emerald-600" />
+              <div className="p-5 rounded-2xl bg-[#f5f5f7]/70 border border-[#e5e5ea] space-y-2 dark:bg-[#2c2c2e]/70 dark:border-[#2c2c2e]">
+                <div className="flex items-center gap-2 text-[#1d1d1f] font-semibold text-[14.5px] dark:text-[#f5f5f7]">
+                  <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   <span>{isFa ? 'گزارش‌های امنیتی و حریم خصوصی' : 'Security & Privacy Requests'}</span>
                 </div>
-                <p className="text-[13px] text-[#6e6e73] leading-relaxed">
+                <p className="text-[13px] text-[#6e6e73] leading-relaxed dark:text-[#a1a1a6]">
                   {isFa
                     ? 'برای گزارش آسیب‌پذیری‌های احتمالی یا درخواست‌های مربوط به حریم خصوصی و حذف اطلاعات.'
                     : 'For responsible security disclosures, privacy inquiries, or data deletion requests.'}
@@ -490,15 +490,15 @@ export function PublicLegalPage({
                 <a
                   href="mailto:security@brandyar.com"
                   dir="ltr"
-                  className="inline-block text-[13.5px] font-mono font-medium text-[#0071e3] hover:underline pt-1"
+                  className="inline-block text-[13.5px] font-mono font-medium text-[#0071e3] hover:underline pt-1 dark:text-[#2997ff]"
                 >
                   security@brandyar.com
                 </a>
               </div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center gap-3 text-[13px] text-[#424245]">
-              <Clock className="w-4 h-4 text-[#0071e3] shrink-0" />
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center gap-3 text-[13px] text-[#424245] dark:bg-[#2c2c2e]/70 dark:text-[#d1d1d6]">
+              <Clock className="w-4 h-4 text-[#0071e3] shrink-0 dark:text-[#2997ff]" />
               <span>
                 {isFa
                   ? 'ساعات پاسخگویی پشتیبانی: شنبه تا چهارشنبه ۹ تا ۱۸ (پنج‌شنبه‌ها ۹ تا ۱۳) — میانگین زمان پاسخگویی زیر ۲۴ ساعت کاری.'
@@ -510,10 +510,10 @@ export function PublicLegalPage({
 
         {/* GDPR DATA PROCESSING ADDENDUM */}
         {slug === 'dpa' && (
-          <article className="bg-white border border-[#d2d2d7]/60 rounded-[22px] p-6 sm:p-8 space-y-6 shadow-[0_8px_30px_rgba(0,0,0,0.03)]">
-            <div className="flex items-start justify-between gap-4 border-b border-[#f0f0f3] pb-5">
+          <article className="bg-white border border-[#d2d2d7]/60 rounded-[22px] p-6 sm:p-8 space-y-6 shadow-[0_8px_30px_rgba(0,0,0,0.03)] dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="flex items-start justify-between gap-4 border-b border-[#f0f0f3] pb-5 dark:border-[#2c2c2e]">
               <div>
-                <div className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#0071e3] mb-1.5">
+                <div className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#0071e3] mb-1.5 dark:text-[#2997ff]">
                   <Shield className="w-3.5 h-3.5" />
                   <span>{isFa ? 'مقررات حفاظت از داده' : 'GDPR & Data Processing'}</span>
                 </div>
@@ -523,15 +523,15 @@ export function PublicLegalPage({
                     : 'Data Processing Addendum (GDPR DPA)'}
                 </h1>
               </div>
-              <span className="text-[12px] text-[#6e6e73] whitespace-nowrap">
+              <span className="text-[12px] text-[#6e6e73] whitespace-nowrap dark:text-[#a1a1a6]">
                 {isFa ? 'نسخه ۱.۴' : 'v1.4 · GDPR Ready'}
               </span>
             </div>
 
             {isFa ? (
-              <div className="space-y-5 text-[14px] leading-7 text-[#424245]">
+              <div className="space-y-5 text-[14px] leading-7 text-[#424245] dark:text-[#d1d1d6]">
                 <section className="space-y-2">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     ۱. نقش کنترل‌کننده و پردازشگر داده
                   </h2>
                   <p>
@@ -539,7 +539,7 @@ export function PublicLegalPage({
                   </p>
                 </section>
                 <section className="space-y-2">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     ۲. حقوق انتقال‌پذیری (Export) و فراموش‌شدن (Erasure)
                   </h2>
                   <p>
@@ -547,7 +547,7 @@ export function PublicLegalPage({
                   </p>
                 </section>
                 <section className="space-y-2">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     ۳. زیرپردازشگرها و کنترل امنیتی
                   </h2>
                   <p>
@@ -556,9 +556,9 @@ export function PublicLegalPage({
                 </section>
               </div>
             ) : (
-              <div className="space-y-5 text-[14px] leading-7 text-[#424245]">
+              <div className="space-y-5 text-[14px] leading-7 text-[#424245] dark:text-[#d1d1d6]">
                 <section className="space-y-2">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     1. Controller & Processor Roles
                   </h2>
                   <p>
@@ -566,7 +566,7 @@ export function PublicLegalPage({
                   </p>
                 </section>
                 <section className="space-y-2">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     2. Self-Service GDPR Rights (Articles 17 & 20)
                   </h2>
                   <p>
@@ -574,7 +574,7 @@ export function PublicLegalPage({
                   </p>
                 </section>
                 <section className="space-y-2">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     3. Technical Safeguards & Sub-Processors
                   </h2>
                   <p>
@@ -588,10 +588,10 @@ export function PublicLegalPage({
 
         {/* COOKIE & LOCAL STORAGE POLICY */}
         {slug === 'cookies' && (
-          <article className="bg-white border border-[#d2d2d7]/60 rounded-[22px] p-6 sm:p-8 space-y-6 shadow-[0_8px_30px_rgba(0,0,0,0.03)]">
-            <div className="flex items-start justify-between gap-4 border-b border-[#f0f0f3] pb-5">
+          <article className="bg-white border border-[#d2d2d7]/60 rounded-[22px] p-6 sm:p-8 space-y-6 shadow-[0_8px_30px_rgba(0,0,0,0.03)] dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="flex items-start justify-between gap-4 border-b border-[#f0f0f3] pb-5 dark:border-[#2c2c2e]">
               <div>
-                <div className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#0071e3] mb-1.5">
+                <div className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#0071e3] mb-1.5 dark:text-[#2997ff]">
                   <FileText className="w-3.5 h-3.5" />
                   <span>{isFa ? 'شفافیت نشست و حافظه محلی' : 'Cookies & Storage Policy'}</span>
                 </div>
@@ -599,15 +599,15 @@ export function PublicLegalPage({
                   {isFa ? 'سیاست کوکی‌ها و حافظه محلی' : 'Cookie & Local Storage Policy'}
                 </h1>
               </div>
-              <span className="text-[12px] text-[#6e6e73] whitespace-nowrap">
+              <span className="text-[12px] text-[#6e6e73] whitespace-nowrap dark:text-[#a1a1a6]">
                 {isFa ? 'بدون ردیاب تبلیغاتی' : 'Zero Ad Trackers'}
               </span>
             </div>
 
             {isFa ? (
-              <div className="space-y-5 text-[14px] leading-7 text-[#424245]">
+              <div className="space-y-5 text-[14px] leading-7 text-[#424245] dark:text-[#d1d1d6]">
                 <section className="space-y-2">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     ۱. کوکی‌های ضروری احراز هویت
                   </h2>
                   <p>
@@ -615,7 +615,7 @@ export function PublicLegalPage({
                   </p>
                 </section>
                 <section className="space-y-2">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     ۲. ترجیحات رابط کاربری
                   </h2>
                   <p>
@@ -623,7 +623,7 @@ export function PublicLegalPage({
                   </p>
                 </section>
                 <section className="space-y-2">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     ۳. عدم استفاده از ردیاب‌های تبلیغاتی
                   </h2>
                   <p>
@@ -632,9 +632,9 @@ export function PublicLegalPage({
                 </section>
               </div>
             ) : (
-              <div className="space-y-5 text-[14px] leading-7 text-[#424245]">
+              <div className="space-y-5 text-[14px] leading-7 text-[#424245] dark:text-[#d1d1d6]">
                 <section className="space-y-2">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     1. Strictly Necessary Session Cookies
                   </h2>
                   <p>
@@ -642,7 +642,7 @@ export function PublicLegalPage({
                   </p>
                 </section>
                 <section className="space-y-2">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     2. Functional UI Preferences
                   </h2>
                   <p>
@@ -650,7 +650,7 @@ export function PublicLegalPage({
                   </p>
                 </section>
                 <section className="space-y-2">
-                  <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     3. No Third-Party Ad Tracking
                   </h2>
                   <p>
@@ -664,8 +664,8 @@ export function PublicLegalPage({
       </main>
 
       {/* Footer */}
-      <footer className="py-6 border-t border-[#d2d2d7]/60 bg-white/70">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-3 text-[12px] text-[#6e6e73]">
+      <footer className="py-6 border-t border-[#d2d2d7]/60 bg-white/70 dark:border-[#38383a]/60 dark:bg-[#1c1c1e]/70">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-3 text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
           <span>
             © {new Date().getFullYear()} {isFa ? 'برندیار' : 'Brandyar'}
           </span>
@@ -675,7 +675,7 @@ export function PublicLegalPage({
                 key={item.id}
                 type="button"
                 onClick={() => handleTabClick(item.id)}
-                className="hover:text-[#0071e3] transition-colors"
+                className="hover:text-[#0071e3] transition-colors dark:hover:text-[#2997ff]"
               >
                 {isFa ? item.labelFa : item.labelEn}
               </button>

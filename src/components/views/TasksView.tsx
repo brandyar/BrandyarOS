@@ -93,10 +93,10 @@ interface UnifiedTaskItem {
 type TimeBucket = 'open' | 'overdue' | 'today' | 'upcoming' | 'done';
 
 const PILL_INPUT =
-  'w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors';
+  'w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]';
 
 const ROUNDED_TEXTAREA =
-  'w-full px-4 py-2.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors resize-none';
+  'w-full px-4 py-2.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors resize-none dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]';
 
 function addDaysIso(baseIso: string, deltaDays: number): string {
   const parts = parseIsoDateParts(baseIso);
@@ -819,53 +819,53 @@ export function TasksView({
         return {
           label: isFa ? 'تماس' : 'Call',
           Icon: Phone,
-          cls: 'bg-sky-50 text-sky-700 border-sky-200/70',
+          cls: 'bg-sky-50 text-sky-700 border-sky-200/70 dark:bg-sky-500/15 dark:text-sky-400 dark:border-sky-500/30',
         };
       case 'meeting':
         return {
           label: isFa ? 'جلسه' : 'Meeting',
           Icon: Video,
-          cls: 'bg-violet-50 text-violet-700 border-violet-200/70',
+          cls: 'bg-violet-50 text-violet-700 border-violet-200/70 dark:bg-violet-500/15 dark:text-violet-400 dark:border-violet-500/30',
         };
       case 'followup':
         return {
           label: isFa ? 'پیگیری' : 'Follow-up',
           Icon: Repeat,
-          cls: 'bg-amber-50 text-amber-800 border-amber-200/70',
+          cls: 'bg-amber-50 text-amber-800 border-amber-200/70 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
         };
       case 'email':
         return {
           label: isFa ? 'ایمیل/پیام' : 'Message',
           Icon: Mail,
-          cls: 'bg-indigo-50 text-indigo-700 border-indigo-200/70',
+          cls: 'bg-indigo-50 text-indigo-700 border-indigo-200/70 dark:bg-indigo-500/15 dark:text-indigo-400 dark:border-indigo-500/30',
         };
       default:
         return {
           label: isFa ? 'وظیفه' : 'Task',
           Icon: CheckCircle2,
-          cls: 'bg-[#f5f5f7] text-[#424245] border-[#d2d2d7]/70',
+          cls: 'bg-[#f5f5f7] text-[#424245] border-[#d2d2d7]/70 dark:bg-[#2c2c2e] dark:text-[#d1d1d6] dark:border-[#38383a]/70',
         };
     }
   };
 
   const calendarChipClass = (item: UnifiedTaskItem, isOverdue: boolean) => {
     if (item.status === 'done') {
-      return 'bg-emerald-50 text-emerald-700 border border-emerald-200/70 line-through';
+      return 'bg-emerald-50 text-emerald-700 border border-emerald-200/70 line-through dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30';
     }
     if (isOverdue) {
-      return 'bg-rose-50 text-rose-700 border border-rose-200/80';
+      return 'bg-rose-50 text-rose-700 border border-rose-200/80 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/30';
     }
     switch (item.taskType) {
       case 'call':
-        return 'bg-sky-50 text-sky-700 border border-sky-200/70';
+        return 'bg-sky-50 text-sky-700 border border-sky-200/70 dark:bg-sky-500/15 dark:text-sky-400 dark:border-sky-500/30';
       case 'meeting':
-        return 'bg-violet-50 text-violet-700 border border-violet-200/70';
+        return 'bg-violet-50 text-violet-700 border border-violet-200/70 dark:bg-violet-500/15 dark:text-violet-400 dark:border-violet-500/30';
       case 'followup':
-        return 'bg-amber-50 text-amber-800 border border-amber-200/70';
+        return 'bg-amber-50 text-amber-800 border border-amber-200/70 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30';
       case 'email':
-        return 'bg-indigo-50 text-indigo-700 border border-indigo-200/70';
+        return 'bg-indigo-50 text-indigo-700 border border-indigo-200/70 dark:bg-indigo-500/15 dark:text-indigo-400 dark:border-indigo-500/30';
       default:
-        return 'bg-[#0071e3]/10 text-[#0066cc] border border-[#0071e3]/20';
+        return 'bg-[#0071e3]/10 text-[#0066cc] border border-[#0071e3]/20 dark:text-[#2997ff]';
     }
   };
 
@@ -890,24 +890,24 @@ export function TasksView({
     if (s === 'done') {
       return {
         text: isFa ? 'انجام‌شده' : 'Done',
-        cls: 'bg-emerald-50 text-emerald-700 border-emerald-200/70',
+        cls: 'bg-emerald-50 text-emerald-700 border-emerald-200/70 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30',
       };
     }
     if (isOverdue) {
       return {
         text: isFa ? 'معوق' : 'Overdue',
-        cls: 'bg-rose-50 text-rose-700 border-rose-200/80',
+        cls: 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/30',
       };
     }
     if (s === 'in_progress') {
       return {
         text: isFa ? 'در حال انجام' : 'In Progress',
-        cls: 'bg-[#0071e3]/10 text-[#0066cc] border-[#0071e3]/20',
+        cls: 'bg-[#0071e3]/10 text-[#0066cc] border-[#0071e3]/20 dark:text-[#2997ff]',
       };
     }
     return {
       text: isFa ? 'برای انجام' : 'To Do',
-      cls: 'bg-[#f5f5f7] text-[#424245] border-[#d2d2d7]/70',
+      cls: 'bg-[#f5f5f7] text-[#424245] border-[#d2d2d7]/70 dark:bg-[#2c2c2e] dark:text-[#d1d1d6] dark:border-[#38383a]/70',
     };
   };
 
@@ -971,10 +971,10 @@ export function TasksView({
       {/* Page Header — Title & Primary CTA cleanly aligned */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-[24px] font-semibold text-[#1d1d1f] tracking-tight">
+          <h1 className="font-display text-[24px] font-semibold text-[#1d1d1f] tracking-tight dark:text-[#f5f5f7]">
             {isFa ? 'وظایف، پیگیری‌ها و تقویم' : 'Tasks, Follow-ups & Calendar'}
           </h1>
-          <p className="text-[13.5px] text-[#6e6e73] mt-1">
+          <p className="text-[13.5px] text-[#6e6e73] mt-1 dark:text-[#a1a1a6]">
             {isFa
               ? 'مدیریت یکپارچه کارهای روزمره، پیگیری مشتریان، معاملات و وظایف پروژه‌ها در یک کارتابل مرکزی'
               : 'Unified daily hub for standalone tasks, customer follow-ups, deals, and project deliverables'}
@@ -996,14 +996,14 @@ export function TasksView({
       {/* Dedicated Unified Filter Bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
         {/* Scope segmented toggle */}
-        <div className="inline-flex flex-wrap items-center p-0.5 bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full self-start">
+        <div className="inline-flex flex-wrap items-center p-0.5 bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full self-start dark:bg-[#2c2c2e] dark:border-[#38383a]/70">
           <button
             type="button"
             onClick={() => setScopeFilter('mine')}
             className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
               scopeFilter === 'mine'
-                ? 'bg-white text-[#1d1d1f] shadow-xs'
-                : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
             }`}
           >
             {isFa ? 'کارهای من' : 'My Tasks'}
@@ -1014,8 +1014,8 @@ export function TasksView({
               onClick={() => setScopeFilter('delegated')}
               className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
                 scopeFilter === 'delegated'
-                  ? 'bg-white text-[#1d1d1f] shadow-xs'
-                  : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                  ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                  : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
               }`}
             >
               <span>{isFa ? 'سپرده‌شده توسط من' : 'Delegated'}</span>
@@ -1023,8 +1023,8 @@ export function TasksView({
                 <span
                   className={`px-1.5 py-0.2 text-[10.5px] rounded-full tabular-nums ${
                     scopeFilter === 'delegated'
-                      ? 'bg-[#0071e3]/10 text-[#0071e3]'
-                      : 'bg-[#e5e5ea] text-[#424245]'
+                      ? 'bg-[#0071e3]/10 text-[#0071e3] dark:text-[#2997ff]'
+                      : 'bg-[#e5e5ea] dark:bg-[#38383a] text-[#424245] dark:text-[#d1d1d6]'
                   }`}
                 >
                   {formatNumber(delegatedStats.open, locale)}
@@ -1038,8 +1038,8 @@ export function TasksView({
               onClick={() => setScopeFilter('department')}
               className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
                 scopeFilter === 'department'
-                  ? 'bg-white text-[#1d1d1f] shadow-xs'
-                  : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                  ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                  : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
               }`}
             >
               {user?.departmentName
@@ -1057,8 +1057,8 @@ export function TasksView({
               onClick={() => setScopeFilter('all')}
               className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
                 scopeFilter === 'all'
-                  ? 'bg-white text-[#1d1d1f] shadow-xs'
-                  : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                  ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                  : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
               }`}
             >
               {isFa ? 'کل سازمان' : 'All Org'}
@@ -1076,7 +1076,7 @@ export function TasksView({
                 value={deptFilter}
                 onChange={(e) => setDeptFilter(e.target.value)}
                 aria-label={isFa ? 'فیلتر دپارتمان' : 'Filter department'}
-                className="h-9 px-3.5 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7]/80 rounded-full focus:outline-none focus:border-[#0071e3]"
+                className="h-9 px-3.5 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7]/80 rounded-full focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]/80"
               >
                 <option value="all">
                   {isFa ? 'همه دپارتمان‌ها' : 'All Departments'}
@@ -1096,7 +1096,7 @@ export function TasksView({
               setEntityFilter(e.target.value as 'all' | WorkspaceTaskEntityType)
             }
             aria-label={isFa ? 'فیلتر منبع' : 'Filter source'}
-            className="h-9 px-3.5 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7]/80 rounded-full focus:outline-none focus:border-[#0071e3]"
+            className="h-9 px-3.5 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7]/80 rounded-full focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]/80"
           >
             <option value="all">{isFa ? 'همه بخش‌ها' : 'All Sources'}</option>
             <option value="general">{isFa ? 'وظایف عمومی' : 'General'}</option>
@@ -1111,13 +1111,13 @@ export function TasksView({
 
           {/* Search */}
           <div className="relative flex-1 sm:flex-initial">
-            <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={isFa ? 'جستجو در وظایف...' : 'Search tasks...'}
-              className="h-9 ps-8 pe-3.5 text-[12.5px] bg-white border border-[#d2d2d7]/80 rounded-full w-full sm:w-48 focus:outline-none focus:border-[#0071e3]"
+              className="h-9 ps-8 pe-3.5 text-[12.5px] bg-white border border-[#d2d2d7]/80 rounded-full w-full sm:w-48 focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]/80"
             />
           </div>
         </div>
@@ -1155,20 +1155,20 @@ export function TasksView({
                   onClick={() => setBucket(b.id)}
                   className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full border transition-colors inline-flex items-center gap-1.5 ${
                     active
-                      ? 'bg-[#1d1d1f] text-white border-[#1d1d1f]'
+                      ? 'bg-[#1d1d1f] text-white border-[#1d1d1f] dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:border-[#f5f5f7]'
                       : b.danger
-                        ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
-                        : 'bg-white text-[#424245] border-[#d2d2d7]/80 hover:border-[#86868b]'
+                        ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100 dark:bg-rose-500/15 dark:text-rose-400 dark:border-rose-500/30 dark:hover:bg-rose-500/25'
+                        : 'bg-white text-[#424245] border-[#d2d2d7]/80 hover:border-[#86868b] dark:bg-[#1c1c1e] dark:text-[#d1d1d6] dark:border-[#38383a]/80 dark:hover:border-[#636366]'
                   }`}
                 >
                   <span>{b.label}</span>
                   <span
                     className={`text-[11px] tabular-nums px-1.5 py-0.5 rounded-full ${
                       active
-                        ? 'bg-white/20 text-white'
+                        ? 'bg-white/20 text-white dark:bg-[#1c1c1e]/20'
                         : b.danger
-                          ? 'bg-rose-200/70 text-rose-800'
-                          : 'bg-[#f5f5f7] text-[#6e6e73]'
+                          ? 'bg-rose-200/70 text-rose-800 dark:text-rose-300'
+                          : 'bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]'
                     }`}
                   >
                     {formatNumber(b.count, locale)}
@@ -1182,7 +1182,7 @@ export function TasksView({
           {canWriteTasks && (
             <form
               onSubmit={handleQuickAdd}
-              className="bg-white border border-[#d2d2d7]/70 rounded-[18px] p-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
+              className="bg-white border border-[#d2d2d7]/70 rounded-[18px] p-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/70"
             >
               <input
                 type="text"
@@ -1193,7 +1193,7 @@ export function TasksView({
                     ? 'افزودن سریع وظیفه یا یادآور... (مثلاً: تماس با مشتری، ارسال قرارداد)'
                     : 'Quick add a task or reminder... (Press Enter)'
                 }
-                className="flex-1 px-3.5 py-2 text-[13.5px] bg-[#f5f5f7]/60 rounded-full border border-transparent focus:bg-white focus:border-[#0071e3] focus:outline-none"
+                className="flex-1 px-3.5 py-2 text-[13.5px] bg-[#f5f5f7]/60 rounded-full border border-transparent focus:bg-white focus:border-[#0071e3] focus:outline-none dark:bg-[#2c2c2e]/60 dark:focus:bg-[#1c1c1e]"
               />
               <div className="flex flex-wrap items-center gap-2">
                 <select
@@ -1201,7 +1201,7 @@ export function TasksView({
                   onChange={(e) =>
                     setQuickType(e.target.value as WorkspaceTaskType)
                   }
-                  className="px-3 py-2 text-[12.5px] bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full focus:outline-none focus:border-[#0071e3]"
+                  className="px-3 py-2 text-[12.5px] bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e] dark:border-[#38383a]/70"
                 >
                   <option value="todo">{isFa ? 'وظیفه' : 'Task'}</option>
                   <option value="followup">{isFa ? 'پیگیری' : 'Follow-up'}</option>
@@ -1213,7 +1213,7 @@ export function TasksView({
                   <DatePicker
                     value={quickDue}
                     onChange={setQuickDue}
-                    className="w-full px-3 py-1.5 text-[12.5px] bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full tabular-nums"
+                    className="w-full px-3 py-1.5 text-[12.5px] bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full tabular-nums dark:bg-[#2c2c2e] dark:border-[#38383a]/70"
                   />
                 </div>
                 <button
@@ -1228,23 +1228,23 @@ export function TasksView({
           )}
 
           {/* Task Rows */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[20px] overflow-hidden">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[20px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             {listTasks.length === 0 ? (
               <div className="p-10 text-center space-y-2">
                 <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto" />
-                <div className="text-[14px] font-semibold text-[#1d1d1f]">
+                <div className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {isFa
                     ? 'وظیفه‌ای در این بخش وجود ندارد'
                     : 'No tasks in this view'}
                 </div>
-                <p className="text-[12.5px] text-[#6e6e73]">
+                <p className="text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                   {isFa
                     ? 'می‌توانید از نوار بالا سریع کار جدید بسازید یا برای مشتریان پیگیری ثبت کنید.'
                     : 'Use the quick-add bar above to schedule a task or customer follow-up.'}
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-[#f5f5f7]">
+              <div className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                 {listTasks.map((item) => {
                   const meta = taskTypeMeta(item.taskType);
                   const TypeIcon = meta.Icon;
@@ -1265,7 +1265,7 @@ export function TasksView({
                       className={`px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer transition-colors ${
                         selectedTaskId === item.id
                           ? 'bg-[#0071e3]/[0.05]'
-                          : 'hover:bg-[#fbfbfd]'
+                          : 'hover:bg-[#fbfbfd] dark:hover:bg-[#242426]'
                       }`}
                     >
                       <div className="flex items-start gap-3 min-w-0">
@@ -1303,8 +1303,8 @@ export function TasksView({
                             <span
                               className={`text-[14px] font-medium ${
                                 item.status === 'done'
-                                  ? 'line-through text-[#86868b]'
-                                  : 'text-[#1d1d1f]'
+                                  ? 'line-through text-[#86868b] dark:text-[#8e8e93]'
+                                  : 'text-[#1d1d1f] dark:text-[#f5f5f7]'
                               }`}
                             >
                               {item.title}
@@ -1316,7 +1316,7 @@ export function TasksView({
                               {meta.label}
                             </span>
                             {item.entityType === 'project' && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded-full bg-purple-50 text-purple-700 border border-purple-200/70">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded-full bg-purple-50 text-purple-700 border border-purple-200/70 dark:bg-purple-500/15 dark:text-purple-400 dark:border-purple-500/30">
                                 <FolderKanban className="w-3 h-3" />
                                 {isFa ? 'پروژه' : 'Project'}
                               </span>
@@ -1324,14 +1324,14 @@ export function TasksView({
                           </div>
 
                           {(item.description || item.outcomeNote) && (
-                            <p className="text-[12.5px] text-[#6e6e73] line-clamp-1">
+                            <p className="text-[12.5px] text-[#6e6e73] line-clamp-1 dark:text-[#a1a1a6]">
                               {item.outcomeNote
                                 ? `${isFa ? 'نتیجه:' : 'Outcome:'} ${item.outcomeNote}`
                                 : item.description}
                             </p>
                           )}
 
-                          <div className="flex flex-wrap items-center gap-3 text-[12px] text-[#6e6e73]">
+                          <div className="flex flex-wrap items-center gap-3 text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                             {item.entityLabel && (
                               <button
                                 type="button"
@@ -1339,7 +1339,7 @@ export function TasksView({
                                   e.stopPropagation();
                                   handleJumpEntity(item);
                                 }}
-                                className="inline-flex items-center gap-1 text-[#0066cc] hover:underline font-medium"
+                                className="inline-flex items-center gap-1 text-[#0066cc] hover:underline font-medium dark:text-[#2997ff]"
                               >
                                 <Users className="w-3 h-3" />
                                 <span className="truncate max-w-[200px]">
@@ -1352,10 +1352,10 @@ export function TasksView({
                               <span
                                 className={`inline-flex items-center gap-1 tabular-nums ${
                                   isOverdue
-                                    ? 'text-rose-600 font-medium'
+                                    ? 'text-rose-600 font-medium dark:text-rose-400'
                                     : isToday
-                                      ? 'text-[#0071e3] font-medium'
-                                      : 'text-[#6e6e73]'
+                                      ? 'text-[#0071e3] font-medium dark:text-[#2997ff]'
+                                      : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                                 }`}
                               >
                                 <Clock className="w-3 h-3" />
@@ -1373,7 +1373,7 @@ export function TasksView({
                               </span>
                             )}
                             {item.assigneeName && (
-                              <span className="text-[#86868b]">
+                              <span className="text-[#86868b] dark:text-[#8e8e93]">
                                 {user &&
                                 item.raw.createdByUserId === user.id &&
                                 item.assigneeUserId &&
@@ -1387,7 +1387,7 @@ export function TasksView({
                               item.raw.createdByUserId !== user.id &&
                               item.assigneeUserId === user.id &&
                               teamOwnerById.get(item.raw.createdByUserId) && (
-                                <span className="text-[#86868b]">
+                                <span className="text-[#86868b] dark:text-[#8e8e93]">
                                   {isFa ? 'از طرف' : 'From'}{' '}
                                   {teamOwnerById.get(item.raw.createdByUserId)?.fullName}
                                 </span>
@@ -1405,7 +1405,7 @@ export function TasksView({
                           <button
                             type="button"
                             onClick={() => openCompleteModal(item.raw)}
-                            className="px-3 py-1.5 text-[11.5px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 rounded-full inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                            className="px-3 py-1.5 text-[11.5px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 rounded-full inline-flex items-center gap-1 transition-colors whitespace-nowrap dark:text-emerald-400 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 dark:border-emerald-500/30"
                           >
                             <Repeat className="w-3 h-3" />
                             {isFa ? 'تکمیل و پیگیری بعدی' : 'Complete & Next'}
@@ -1416,7 +1416,7 @@ export function TasksView({
                             <button
                               type="button"
                               onClick={() => openEditUnifiedItem(item)}
-                              className="p-1.5 rounded-full text-[#86868b] hover:text-[#1d1d1f] hover:bg-[#f5f5f7] transition-colors"
+                              className="p-1.5 rounded-full text-[#86868b] hover:text-[#1d1d1f] hover:bg-[#f5f5f7] transition-colors dark:text-[#8e8e93] dark:hover:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
                               title={isFa ? 'ویرایش' : 'Edit'}
                             >
                               <Pencil className="w-3.5 h-3.5" />
@@ -1425,7 +1425,7 @@ export function TasksView({
                               <button
                                 type="button"
                                 onClick={() => setPendingDeleteItem(item)}
-                                className="p-1.5 rounded-full text-[#86868b] hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                className="p-1.5 rounded-full text-[#86868b] hover:text-rose-600 hover:bg-rose-50 transition-colors dark:text-[#8e8e93] dark:hover:text-rose-300 dark:hover:bg-rose-500/15"
                                 title={isFa ? 'حذف' : 'Delete'}
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -1503,18 +1503,18 @@ export function TasksView({
                 }}
                 className={`rounded-[20px] p-3.5 space-y-3 border-2 min-h-[360px] transition-all ${
                   isDropOver
-                    ? 'bg-[#0071e3]/[0.06] border-[#0071e3] border-dashed'
-                    : 'bg-[#f5f5f7]/80 border-transparent'
+                    ? 'bg-[#0071e3]/[0.06] dark:bg-[#2997ff]/12 border-[#0071e3] dark:border-[#2997ff] border-dashed'
+                    : 'bg-[#f5f5f7]/80 border-transparent dark:bg-[#161618] dark:border-[#2c2c2e]/80'
                 }`}
               >
                 <div className="flex items-center justify-between px-1">
                   <div className="flex items-center gap-2">
                     <span className={`w-2 h-2 rounded-full ${col.dot}`} />
-                    <span className="text-[13.5px] font-semibold text-[#1d1d1f]">
+                    <span className="text-[13.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {col.label}
                     </span>
                   </div>
-                  <span className="text-[11.5px] font-medium text-[#6e6e73] bg-white px-2 py-0.5 rounded-full border border-[#d2d2d7]/60 tabular-nums">
+                  <span className="text-[11.5px] font-medium text-[#6e6e73] bg-white px-2 py-0.5 rounded-full border border-[#d2d2d7]/60 tabular-nums dark:text-[#a1a1a6] dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
                     {formatNumber(colItems.length, locale)}
                   </span>
                 </div>
@@ -1524,8 +1524,8 @@ export function TasksView({
                     <div
                       className={`py-10 text-center text-[12px] rounded-[14px] transition-colors ${
                         isDropOver
-                          ? 'text-[#0071e3] font-medium bg-white/70'
-                          : 'text-[#86868b]'
+                          ? 'text-[#0071e3] font-medium bg-white/70 dark:text-[#2997ff] dark:bg-[#1c1c1e]/70'
+                          : 'text-[#86868b] dark:text-[#8e8e93]'
                       }`}
                     >
                       {isDropOver
@@ -1560,14 +1560,14 @@ export function TasksView({
                             setDragOverStatus(null);
                           }}
                           onClick={() => setSelectedTaskId(item.id)}
-                          className={`bg-white border rounded-[15px] p-3.5 space-y-2 shadow-2xs transition-all cursor-pointer ${
+                          className={`bg-white border rounded-[15px] p-3.5 space-y-2 shadow-2xs transition-all cursor-pointer dark:bg-[#1c1c1e] ${
                             canEditCard ? 'active:cursor-grabbing' : ''
                           } ${
                             isDraggingThis
                               ? 'opacity-45 scale-[0.98] border-[#0071e3]/50'
                               : selectedTaskId === item.id
                                 ? 'border-[#0071e3] ring-1 ring-[#0071e3]/20'
-                                : 'border-[#d2d2d7]/60 hover:border-[#86868b]/70'
+                                : 'border-[#d2d2d7]/60 hover:border-[#86868b]/70 dark:border-[#38383a]/60'
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
@@ -1578,8 +1578,8 @@ export function TasksView({
                               <span
                                 className={`text-[13.5px] font-medium leading-snug break-words ${
                                   item.status === 'done'
-                                    ? 'line-through text-[#86868b]'
-                                    : 'text-[#1d1d1f]'
+                                    ? 'line-through text-[#86868b] dark:text-[#8e8e93]'
+                                    : 'text-[#1d1d1f] dark:text-[#f5f5f7]'
                                 }`}
                               >
                                 {item.title}
@@ -1597,7 +1597,7 @@ export function TasksView({
                               {meta.label}
                             </span>
                             {item.entityType === 'project' && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] font-medium rounded-full bg-purple-50 text-purple-700 border border-purple-200/70">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] font-medium rounded-full bg-purple-50 text-purple-700 border border-purple-200/70 dark:bg-purple-500/15 dark:text-purple-400 dark:border-purple-500/30">
                                 <FolderKanban className="w-2.5 h-2.5" />
                                 {isFa ? 'پروژه' : 'Project'}
                               </span>
@@ -1609,7 +1609,7 @@ export function TasksView({
                                   e.stopPropagation();
                                   handleJumpEntity(item);
                                 }}
-                                className="text-[11px] font-medium text-[#0066cc] hover:underline truncate max-w-[160px]"
+                                className="text-[11px] font-medium text-[#0066cc] hover:underline truncate max-w-[160px] dark:text-[#2997ff]"
                               >
                                 {item.entityLabel}
                               </button>
@@ -1617,20 +1617,20 @@ export function TasksView({
                           </div>
 
                           {item.assigneeName && (
-                            <div className="text-[11.5px] text-[#86868b] truncate">
+                            <div className="text-[11.5px] text-[#86868b] truncate dark:text-[#8e8e93]">
                               {item.assigneeName}
                             </div>
                           )}
 
                           <div
-                            className="flex items-center justify-between pt-1.5 border-t border-[#f5f5f7] text-[11.5px]"
+                            className="flex items-center justify-between pt-1.5 border-t border-[#f5f5f7] text-[11.5px] dark:border-[#2c2c2e]"
                             onClick={(e) => e.stopPropagation()}
                           >
                             <span
                               className={`tabular-nums ${
                                 isOverdue
-                                  ? 'text-rose-600 font-medium'
-                                  : 'text-[#6e6e73]'
+                                  ? 'text-rose-600 font-medium dark:text-rose-400'
+                                  : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                               }`}
                             >
                               {item.dueAt
@@ -1653,7 +1653,7 @@ export function TasksView({
                                         'in_progress',
                                       )
                                     }
-                                    className="px-2 py-0.5 text-[11px] font-medium text-[#0066cc] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full"
+                                    className="px-2 py-0.5 text-[11px] font-medium text-[#0066cc] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full dark:text-[#2997ff]"
                                   >
                                     {isFa ? 'شروع' : 'Start'}
                                   </button>
@@ -1664,7 +1664,7 @@ export function TasksView({
                                     onClick={() =>
                                       void handleToggleItemDone(item)
                                     }
-                                    className="px-2 py-0.5 text-[11px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-full"
+                                    className="px-2 py-0.5 text-[11px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-full dark:text-emerald-400 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25"
                                   >
                                     {isFa ? 'تکمیل' : 'Done'}
                                   </button>
@@ -1674,7 +1674,7 @@ export function TasksView({
                                     onClick={() =>
                                       void handleMoveTaskStatus(item, 'todo')
                                     }
-                                    className="px-2 py-0.5 text-[11px] text-[#6e6e73] hover:text-[#1d1d1f]"
+                                    className="px-2 py-0.5 text-[11px] text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                                   >
                                     {isFa ? 'بازگشایی' : 'Reopen'}
                                   </button>
@@ -1697,25 +1697,25 @@ export function TasksView({
       {tab === 'calendar' && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
           {/* Month Grid */}
-          <div className="xl:col-span-8 bg-white border border-[#d2d2d7]/60 rounded-[20px] overflow-hidden">
+          <div className="xl:col-span-8 bg-white border border-[#d2d2d7]/60 rounded-[20px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             {/* Calendar Toolbar */}
-            <div className="px-5 py-4 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3">
+            <div className="px-5 py-4 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={handlePrevMonth}
-                  className="w-8 h-8 rounded-full border border-[#d2d2d7]/80 bg-white hover:bg-[#f5f5f7] flex items-center justify-center text-[#1d1d1f]"
+                  className="w-8 h-8 rounded-full border border-[#d2d2d7]/80 bg-white hover:bg-[#f5f5f7] flex items-center justify-center text-[#1d1d1f] dark:border-[#38383a]/80 dark:bg-[#1c1c1e] dark:hover:bg-[#2c2c2e] dark:text-[#f5f5f7]"
                   aria-label={isFa ? 'ماه قبل' : 'Previous month'}
                 >
                   <ChevronRight className="w-4 h-4 ltr:rotate-180" />
                 </button>
-                <div className="min-w-[140px] text-center font-display text-[16px] font-semibold text-[#1d1d1f] tabular-nums">
+                <div className="min-w-[140px] text-center font-display text-[16px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                   {calendarGrid.monthTitle}
                 </div>
                 <button
                   type="button"
                   onClick={handleNextMonth}
-                  className="w-8 h-8 rounded-full border border-[#d2d2d7]/80 bg-white hover:bg-[#f5f5f7] flex items-center justify-center text-[#1d1d1f]"
+                  className="w-8 h-8 rounded-full border border-[#d2d2d7]/80 bg-white hover:bg-[#f5f5f7] flex items-center justify-center text-[#1d1d1f] dark:border-[#38383a]/80 dark:bg-[#1c1c1e] dark:hover:bg-[#2c2c2e] dark:text-[#f5f5f7]"
                   aria-label={isFa ? 'ماه بعد' : 'Next month'}
                 >
                   <ChevronLeft className="w-4 h-4 ltr:rotate-180" />
@@ -1723,13 +1723,13 @@ export function TasksView({
                 <button
                   type="button"
                   onClick={handleJumpToday}
-                  className="ms-1 px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-white hover:bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full"
+                  className="ms-1 px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-white hover:bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:hover:bg-[#2c2c2e] dark:border-[#38383a]/80"
                 >
                   {isFa ? 'امروز' : 'Today'}
                 </button>
               </div>
 
-              <span className="text-[11.5px] font-medium text-[#6e6e73]">
+              <span className="text-[11.5px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                 {workspaceCalendar === 'jalali'
                   ? isFa
                     ? 'تقویم شمسی'
@@ -1741,8 +1741,8 @@ export function TasksView({
             </div>
 
             {/* Color Legend Strip */}
-            <div className="px-5 py-2.5 border-b border-[#f0f0f5] bg-white flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px] text-[#6e6e73]">
-              <span className="font-medium text-[#424245]">
+            <div className="px-5 py-2.5 border-b border-[#f0f0f5] bg-white flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px] text-[#6e6e73] dark:bg-[#1c1c1e] dark:text-[#a1a1a6]">
+              <span className="font-medium text-[#424245] dark:text-[#d1d1d6]">
                 {isFa ? 'راهنمای رنگ‌ها:' : 'Legend:'}
               </span>
               {calendarLegendItems.map((leg) => (
@@ -1754,11 +1754,11 @@ export function TasksView({
             </div>
 
             {/* Weekday Header */}
-            <div className="grid grid-cols-7 border-b border-[#e5e5ea] bg-[#fbfbfd]/60">
+            <div className="grid grid-cols-7 border-b border-[#e5e5ea] bg-[#fbfbfd]/60 dark:bg-[#161618] dark:border-[#2c2c2e]">
               {calendarGrid.weekdays.map((wd) => (
                 <div
                   key={wd}
-                  className="py-2 text-center text-[11.5px] font-semibold text-[#6e6e73]"
+                  className="py-2 text-center text-[11.5px] font-semibold text-[#6e6e73] dark:text-[#a1a1a6]"
                 >
                   {wd}
                 </div>
@@ -1772,7 +1772,7 @@ export function TasksView({
                   return (
                     <div
                       key={`empty_${idx}`}
-                      className="min-h-[86px] bg-[#fbfbfd]/50"
+                      className="min-h-[86px] bg-[#fbfbfd]/50 dark:bg-[#161618]"
                     />
                   );
                 }
@@ -1799,7 +1799,7 @@ export function TasksView({
                     className={`min-h-[86px] p-2 text-start flex flex-col justify-between transition-colors cursor-pointer ${
                       isSelected
                         ? 'bg-[#0071e3]/[0.06] ring-1 ring-inset ring-[#0071e3]/40'
-                        : 'hover:bg-[#f5f5f7]/60'
+                        : 'hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1 w-full">
@@ -1807,7 +1807,7 @@ export function TasksView({
                         className={`w-6 h-6 rounded-full text-[12px] font-semibold tabular-nums flex items-center justify-center ${
                           isTodayCell
                             ? 'bg-[#0071e3] text-white'
-                            : 'text-[#1d1d1f]'
+                            : 'text-[#1d1d1f] dark:text-[#f5f5f7]'
                         }`}
                       >
                         {formatNumber(cell.dayNumber, locale)}
@@ -1844,7 +1844,7 @@ export function TasksView({
                         );
                       })}
                       {dayTasks.length > 2 && (
-                        <div className="text-[10px] font-medium text-[#6e6e73] ps-1 tabular-nums">
+                        <div className="text-[10px] font-medium text-[#6e6e73] ps-1 tabular-nums dark:text-[#a1a1a6]">
                           +{formatNumber(dayTasks.length - 2, locale)}{' '}
                           {isFa ? 'مورد دیگر' : 'more'}
                         </div>
@@ -1857,10 +1857,10 @@ export function TasksView({
           </div>
 
           {/* Selected Day Agenda Side Panel */}
-          <div className="xl:col-span-4 bg-white border border-[#d2d2d7]/60 rounded-[20px] p-5 space-y-4">
+          <div className="xl:col-span-4 bg-white border border-[#d2d2d7]/60 rounded-[20px] p-5 space-y-4 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             <div className="flex items-start justify-between gap-2 pb-3 border-b border-[#f0f0f5]">
               <div>
-                <div className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#0066cc]">
+                <div className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#0066cc] dark:text-[#2997ff]">
                   <CalendarIcon className="w-3.5 h-3.5" />
                   <span>
                     {selectedDayIso === todayIso
@@ -1872,7 +1872,7 @@ export function TasksView({
                         : 'Selected Day'}
                   </span>
                 </div>
-                <h2 className="font-display text-[17px] font-semibold text-[#1d1d1f] mt-1 tabular-nums">
+                <h2 className="font-display text-[17px] font-semibold text-[#1d1d1f] mt-1 tabular-nums dark:text-[#f5f5f7]">
                   {selectedDayLabel}
                 </h2>
               </div>
@@ -1890,7 +1890,7 @@ export function TasksView({
 
             {selectedDayTasks.length === 0 ? (
               <div className="py-8 text-center space-y-2">
-                <div className="text-[13px] font-medium text-[#424245]">
+                <div className="text-[13px] font-medium text-[#424245] dark:text-[#d1d1d6]">
                   {isFa
                     ? 'وظیفه یا پیگیری برای این روز ثبت نشده است'
                     : 'No tasks scheduled for this day'}
@@ -1899,7 +1899,7 @@ export function TasksView({
                   <button
                     type="button"
                     onClick={() => openCreateModal({ dueDate: selectedDayIso })}
-                    className="text-[12.5px] font-medium text-[#0066cc] hover:underline"
+                    className="text-[12.5px] font-medium text-[#0066cc] hover:underline dark:text-[#2997ff]"
                   >
                     {isFa ? '+ ثبت پیگیری یا جلسه جدید' : '+ Schedule a follow-up or meeting'}
                   </button>
@@ -1940,7 +1940,7 @@ export function TasksView({
                         className={`p-3.5 rounded-[16px] border space-y-2.5 cursor-pointer transition-all ${
                           isFocused
                             ? 'bg-[#0071e3]/[0.03] border-[#0071e3]/50 ring-2 ring-[#0071e3]/15'
-                            : 'bg-[#fbfbfd] border-[#e5e5ea] hover:border-[#d2d2d7]'
+                            : 'bg-[#fbfbfd] border-[#e5e5ea] hover:border-[#d2d2d7] dark:bg-[#161618] dark:border-[#2c2c2e] dark:hover:border-[#48484a]'
                         }`}
                       >
                         {/* Title + Status */}
@@ -1974,8 +1974,8 @@ export function TasksView({
                               <div
                                 className={`text-[13.5px] font-semibold leading-snug break-words ${
                                   item.status === 'done'
-                                    ? 'line-through text-[#86868b]'
-                                    : 'text-[#1d1d1f]'
+                                    ? 'line-through text-[#86868b] dark:text-[#8e8e93]'
+                                    : 'text-[#1d1d1f] dark:text-[#f5f5f7]'
                                 }`}
                               >
                                 {item.title}
@@ -1995,7 +1995,7 @@ export function TasksView({
                                 <TypeIcon className="w-3 h-3" />
                                 {meta.label}
                               </span>
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] font-medium rounded-full bg-white border border-[#e5e5ea] text-[#424245]">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] font-medium rounded-full bg-white border border-[#e5e5ea] text-[#424245] dark:bg-[#1c1c1e] dark:border-[#2c2c2e] dark:text-[#d1d1d6]">
                                 <span
                                   className={`w-1.5 h-1.5 rounded-full ${priorityDot(item.priority)}`}
                                 />
@@ -2003,7 +2003,7 @@ export function TasksView({
                                 {priorityLabel(item.priority)}
                               </span>
                               {item.entityType === 'project' && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] font-medium rounded-full bg-purple-50 text-purple-700 border border-purple-200/70">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] font-medium rounded-full bg-purple-50 text-purple-700 border border-purple-200/70 dark:bg-purple-500/15 dark:text-purple-400 dark:border-purple-500/30">
                                   <FolderKanban className="w-3 h-3" />
                                   {isFa ? 'پروژه' : 'Project'}
                                 </span>
@@ -2014,14 +2014,14 @@ export function TasksView({
 
                         {/* Full Task Description / Body Text */}
                         {item.description && (
-                          <div className="bg-white border border-[#ececf0] rounded-[11px] px-3 py-2 text-[12.5px] leading-relaxed text-[#424245] whitespace-pre-line break-words">
+                          <div className="bg-white border border-[#ececf0] rounded-[11px] px-3 py-2 text-[12.5px] leading-relaxed text-[#424245] whitespace-pre-line break-words dark:bg-[#1c1c1e] dark:text-[#d1d1d6]">
                             {item.description}
                           </div>
                         )}
 
                         {/* Outcome Note (when completed with notes) */}
                         {item.outcomeNote && (
-                          <div className="bg-emerald-50/70 border border-emerald-200/70 rounded-[11px] px-3 py-2 text-[12px] leading-relaxed text-emerald-900 whitespace-pre-line break-words">
+                          <div className="bg-emerald-50/70 border border-emerald-200/70 rounded-[11px] px-3 py-2 text-[12px] leading-relaxed text-emerald-900 whitespace-pre-line break-words dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-300">
                             <span className="font-semibold">
                               {isFa ? 'نتیجه: ' : 'Outcome: '}
                             </span>
@@ -2030,10 +2030,10 @@ export function TasksView({
                         )}
 
                         {/* Complete Metadata Details */}
-                        <div className="pt-2 border-t border-[#f0f0f5] space-y-1.5 text-[11.5px] text-[#6e6e73]">
+                        <div className="pt-2 border-t border-[#f0f0f5] space-y-1.5 text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                           {item.entityLabel && (
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-[#86868b] shrink-0">
+                              <span className="text-[#86868b] shrink-0 dark:text-[#8e8e93]">
                                 {entityTypeLabel(item.entityType)}:
                               </span>
                               <button
@@ -2042,7 +2042,7 @@ export function TasksView({
                                   e.stopPropagation();
                                   handleJumpEntity(item);
                                 }}
-                                className="inline-flex items-center gap-1 text-[#0066cc] hover:underline font-medium min-w-0"
+                                className="inline-flex items-center gap-1 text-[#0066cc] hover:underline font-medium min-w-0 dark:text-[#2997ff]"
                               >
                                 <span className="truncate">{item.entityLabel}</span>
                                 <ArrowUpRight className="w-3 h-3 shrink-0" />
@@ -2052,10 +2052,10 @@ export function TasksView({
 
                           {item.assigneeName && (
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-[#86868b] shrink-0">
+                              <span className="text-[#86868b] shrink-0 dark:text-[#8e8e93]">
                                 {isFa ? 'مسئول انجام:' : 'Assignee:'}
                               </span>
-                              <span className="text-[#1d1d1f] font-medium truncate">
+                              <span className="text-[#1d1d1f] font-medium truncate dark:text-[#f5f5f7]">
                                 {item.assigneeName}
                                 {assigneeInfo?.departmentName
                                   ? ` · ${pickText(assigneeInfo.departmentName, locale)}`
@@ -2067,10 +2067,10 @@ export function TasksView({
                           {creatorInfo &&
                             item.raw?.createdByUserId !== item.assigneeUserId && (
                               <div className="flex items-center justify-between gap-2">
-                                <span className="text-[#86868b] shrink-0">
+                                <span className="text-[#86868b] shrink-0 dark:text-[#8e8e93]">
                                   {isFa ? 'سپرده‌شده توسط:' : 'Assigned by:'}
                                 </span>
-                                <span className="text-[#424245] truncate">
+                                <span className="text-[#424245] truncate dark:text-[#d1d1d6]">
                                   {creatorInfo.fullName}
                                 </span>
                               </div>
@@ -2078,10 +2078,10 @@ export function TasksView({
 
                           {item.raw?.createdAt && (
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-[#86868b] shrink-0">
+                              <span className="text-[#86868b] shrink-0 dark:text-[#8e8e93]">
                                 {isFa ? 'تاریخ ثبت:' : 'Created:'}
                               </span>
-                              <span className="tabular-nums text-[#424245]">
+                              <span className="tabular-nums text-[#424245] dark:text-[#d1d1d6]">
                                 {formatDate(
                                   item.raw.createdAt,
                                   workspaceCalendar,
@@ -2093,10 +2093,10 @@ export function TasksView({
 
                           {item.raw?.completedAt && (
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-[#86868b] shrink-0">
+                              <span className="text-[#86868b] shrink-0 dark:text-[#8e8e93]">
                                 {isFa ? 'تاریخ تکمیل:' : 'Completed:'}
                               </span>
-                              <span className="tabular-nums text-emerald-700 font-medium">
+                              <span className="tabular-nums text-emerald-700 font-medium dark:text-emerald-400">
                                 {formatDate(
                                   item.raw.completedAt,
                                   workspaceCalendar,
@@ -2120,7 +2120,7 @@ export function TasksView({
                                         status: 'in_progress',
                                       });
                                     }}
-                                    className="px-2.5 py-1 text-[11px] font-medium text-[#0066cc] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full transition-colors"
+                                    className="px-2.5 py-1 text-[11px] font-medium text-[#0066cc] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full transition-colors dark:text-[#2997ff]"
                                   >
                                     {isFa ? 'شروع' : 'Start'}
                                   </button>
@@ -2132,7 +2132,7 @@ export function TasksView({
                                       e.stopPropagation();
                                       openCompleteModal(item.raw!);
                                     }}
-                                    className="px-2.5 py-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-full inline-flex items-center gap-1 transition-colors"
+                                    className="px-2.5 py-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-full inline-flex items-center gap-1 transition-colors dark:text-emerald-400 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25"
                                   >
                                     <Repeat className="w-3 h-3" />
                                     {isFa ? 'تکمیل و پیگیری بعدی' : 'Complete & Next'}
@@ -2146,7 +2146,7 @@ export function TasksView({
                                     e.stopPropagation();
                                     openEditModal(item.raw!);
                                   }}
-                                  className="p-1.5 rounded-full text-[#86868b] hover:text-[#1d1d1f] hover:bg-white transition-colors"
+                                  className="p-1.5 rounded-full text-[#86868b] hover:text-[#1d1d1f] hover:bg-white transition-colors dark:text-[#8e8e93] dark:hover:text-[#f5f5f7] dark:hover:bg-[#1c1c1e]"
                                   title={isFa ? 'ویرایش' : 'Edit'}
                                 >
                                   <Pencil className="w-3.5 h-3.5" />
@@ -2158,7 +2158,7 @@ export function TasksView({
                                       e.stopPropagation();
                                       setPendingDeleteItem(item);
                                     }}
-                                    className="p-1.5 rounded-full text-[#86868b] hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                    className="p-1.5 rounded-full text-[#86868b] hover:text-rose-600 hover:bg-rose-50 transition-colors dark:text-[#8e8e93] dark:hover:text-rose-300 dark:hover:bg-rose-500/15"
                                     title={isFa ? 'حذف' : 'Delete'}
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
@@ -2179,9 +2179,9 @@ export function TasksView({
       {/* ==================== MODAL: NEW / EDIT WORKSPACE TASK ==================== */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-[24px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
-              <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+          <div className="bg-white rounded-[24px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between dark:border-[#2c2c2e]">
+              <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {editingTask
                   ? isFa
                     ? 'ویرایش وظیفه'
@@ -2193,7 +2193,7 @@ export function TasksView({
               <button
                 type="button"
                 onClick={closeTaskModal}
-                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
+                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73] dark:hover:bg-[#2c2c2e] dark:text-[#a1a1a6]"
                 aria-label={t(locale, 'close')}
               >
                 <X className="w-4 h-4" />
@@ -2202,7 +2202,7 @@ export function TasksView({
 
             <form onSubmit={handleSaveTaskModal} className="p-6 space-y-4">
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                   {isFa ? 'عنوان وظیفه / پیگیری' : 'Task Title'}
                 </label>
                 <input
@@ -2222,7 +2222,7 @@ export function TasksView({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {isFa ? 'نوع اقدام' : 'Activity Type'}
                   </label>
                   <select
@@ -2241,7 +2241,7 @@ export function TasksView({
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {isFa ? 'اولویت' : 'Priority'}
                   </label>
                   <select
@@ -2259,7 +2259,7 @@ export function TasksView({
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {isFa ? 'برآورد زمان (ساعت)' : 'Est. Hours'}
                   </label>
                   <input
@@ -2275,7 +2275,7 @@ export function TasksView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                   {isFa ? 'تاریخ سررسید / پیگیری' : 'Due / Follow-up Date'}
                 </label>
                 <DatePicker
@@ -2294,7 +2294,7 @@ export function TasksView({
                       key={chip.days}
                       type="button"
                       onClick={() => setFormDueDate(addDaysIso(todayIso, chip.days))}
-                      className="px-2.5 py-1 text-[11px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e5e5ea] rounded-full transition-colors"
+                      className="px-2.5 py-1 text-[11px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e5e5ea] dark:hover:bg-[#3a3a3c] rounded-full transition-colors dark:text-[#d1d1d6] dark:bg-[#2c2c2e]"
                     >
                       {chip.label}
                     </button>
@@ -2304,7 +2304,7 @@ export function TasksView({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {isFa ? 'متصل به بخش' : 'Linked To'}
                   </label>
                     <select
@@ -2331,7 +2331,7 @@ export function TasksView({
 
                   {formEntityType !== 'general' && (
                     <div>
-                      <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                      <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                         {isFa ? 'انتخاب رکورد (قابل جستجو)' : 'Select Record (Searchable)'}
                       </label>
                       {formEntityType === 'party' && (
@@ -2440,7 +2440,7 @@ export function TasksView({
 
               {canAssignOthers && (
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {isFa ? 'مسئول انجام' : 'Assignee'}
                   </label>
                   <select
@@ -2458,7 +2458,7 @@ export function TasksView({
               )}
 
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                   {isFa ? 'توضیحات (اختیاری)' : 'Notes (Optional)'}
                 </label>
                 <textarea
@@ -2473,7 +2473,7 @@ export function TasksView({
                 <button
                   type="button"
                   onClick={closeTaskModal}
-                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full"
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full dark:text-[#d1d1d6] dark:hover:bg-[#2c2c2e]"
                 >
                   {t(locale, 'cancel')}
                 </button>
@@ -2505,20 +2505,20 @@ export function TasksView({
       {/* ==================== MODAL: COMPLETE & SCHEDULE NEXT FOLLOW-UP ==================== */}
       {completingTask && (
         <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-[24px] w-full max-w-md shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+          <div className="bg-white rounded-[24px] w-full max-w-md shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between dark:border-[#2c2c2e]">
               <div>
-                <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {isFa ? 'تکمیل وظیفه و پیگیری بعدی' : 'Complete & Schedule Next'}
                 </h2>
-                <p className="text-[12px] text-[#6e6e73] mt-0.5 truncate max-w-[280px]">
+                <p className="text-[12px] text-[#6e6e73] mt-0.5 truncate max-w-[280px] dark:text-[#a1a1a6]">
                   {completingTask.title}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setCompletingTask(null)}
-                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
+                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73] dark:hover:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2526,7 +2526,7 @@ export function TasksView({
 
             <form onSubmit={handleConfirmComplete} className="p-6 space-y-4">
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                   {isFa ? 'نتیجه تماس / اقدام (اختیاری)' : 'Outcome Note (Optional)'}
                 </label>
                 <textarea
@@ -2543,7 +2543,7 @@ export function TasksView({
                 />
               </div>
 
-              <label className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-[14px] bg-[#f5f5f7] text-[13px] font-medium text-[#1d1d1f] cursor-pointer">
+              <label className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-[14px] bg-[#f5f5f7] text-[13px] font-medium text-[#1d1d1f] cursor-pointer dark:bg-[#2c2c2e] dark:text-[#f5f5f7]">
                 <input
                   type="checkbox"
                   checked={scheduleNext}
@@ -2558,9 +2558,9 @@ export function TasksView({
               </label>
 
               {scheduleNext && (
-                <div className="space-y-3 p-3.5 rounded-[16px] border border-[#d2d2d7]/70 bg-[#fbfbfd]">
+                <div className="space-y-3 p-3.5 rounded-[16px] border border-[#d2d2d7]/70 bg-[#fbfbfd] dark:border-[#38383a]/70 dark:bg-[#161618]">
                   <div>
-                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       {isFa ? 'عنوان پیگیری بعدی' : 'Next Follow-up Title'}
                     </label>
                     <input
@@ -2572,7 +2572,7 @@ export function TasksView({
                   </div>
                   <div className="grid grid-cols-2 gap-2.5">
                     <div>
-                      <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                      <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         {isFa ? 'نوع اقدام بعدی' : 'Type'}
                       </label>
                       <select
@@ -2589,7 +2589,7 @@ export function TasksView({
                       </select>
                     </div>
                     <div>
-                      <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                      <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                         {isFa ? 'تاریخ پیگیری بعدی' : 'Next Date'}
                       </label>
                       <DatePicker
@@ -2612,7 +2612,7 @@ export function TasksView({
                         onClick={() =>
                           setNextDueDate(addDaysIso(todayIso, chip.days))
                         }
-                        className="px-2.5 py-1 text-[11px] font-medium text-[#424245] bg-white border border-[#d2d2d7]/70 hover:border-[#0071e3] rounded-full"
+                        className="px-2.5 py-1 text-[11px] font-medium text-[#424245] bg-white border border-[#d2d2d7]/70 hover:border-[#0071e3] rounded-full dark:text-[#d1d1d6] dark:bg-[#1c1c1e] dark:border-[#38383a]/70"
                       >
                         {chip.label}
                       </button>
@@ -2625,7 +2625,7 @@ export function TasksView({
                 <button
                   type="button"
                   onClick={() => setCompletingTask(null)}
-                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full"
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full dark:text-[#d1d1d6] dark:hover:bg-[#2c2c2e]"
                 >
                   {t(locale, 'cancel')}
                 </button>

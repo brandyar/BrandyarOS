@@ -10,7 +10,7 @@ export function CascadeBanner() {
   if (!lastCascade) return null;
 
   return (
-    <div className="mb-8 bg-[#1d1d1f] text-white border border-[#2a2a2c] rounded-[20px] p-5 shadow-[0_12px_32px_rgba(0,0,0,0.14)]">
+    <div className="mb-8 bg-[#1d1d1f] text-white border border-[#2a2a2c] rounded-[20px] p-5 shadow-[0_12px_32px_rgba(0,0,0,0.14)] dark:bg-[#f5f5f7] dark:text-[#1d1d1f]">
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-start gap-3.5 min-w-0">
           <CheckCircle2 className="h-5 w-5 text-[#2997ff] shrink-0 mt-0.5" />

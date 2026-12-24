@@ -24,10 +24,12 @@ import {
   convertLeadRecord,
   createOrderRecord,
   createPartyRecord,
+  fulfillOrderTransactional,
   getWorkspaceState,
   markOrderPaidTransactional,
   returnOrderTransactional,
   toggleWorkspaceModule,
+  updateDraftOrderRecord,
   updateWorkspaceSettings,
   updateWorkspaceUiConfig,
 } from '../workspaceService.ts';
@@ -219,6 +221,12 @@ const partySchema = z.object({
 });
 
 const updatePartySchema = z.object({
+  nameFa: z.string().trim().min(1).max(160).optional(),
+  nameEn: z.string().trim().min(1).max(160).optional(),
+  contactFa: z.string().trim().max(120).optional(),
+  contactEn: z.string().trim().max(120).optional(),
+  cityFa: z.string().trim().max(80).optional(),
+  cityEn: z.string().trim().max(80).optional(),
   source: z
     .enum(['direct', 'inbound', 'referral', 'campaign', 'partner'])
     .optional(),
@@ -231,7 +239,7 @@ const updatePartySchema = z.object({
     .optional(),
   phone: z.string().trim().max(40).optional(),
   phones: z.array(partyPhoneEntrySchema).max(20).optional(),
-  email: z.string().trim().email().max(180).optional(),
+  email: optionalEmailSchema,
   preferredCurrency: z
     .enum(['USD', 'EUR', 'GBP', 'AED', 'SAR', 'TRY', 'CAD', 'AUD', 'IRT'])
     .nullable()
@@ -342,6 +350,32 @@ const orderSchema = z.object({
     )
     .min(1),
   confirmImmediately: z.boolean().default(false),
+});
+
+const updateDraftOrderSchema = z.object({
+  partyId: z.string().trim().min(1).max(80).optional(),
+  warehouseId: z.string().trim().max(80).nullable().optional(),
+  ownerUserId: z.string().trim().max(80).nullable().optional(),
+  lines: z
+    .array(
+      z
+        .object({
+          itemId: z.string().trim().max(80).optional(),
+          description: z.string().trim().max(240).optional(),
+          quantity: z.number().int().min(1).max(10000),
+          unitPriceUsd: z.number().finite().min(0).max(100_000_000).optional(),
+        })
+        .refine(
+          (l) =>
+            Boolean(l.itemId && l.itemId.length > 0) ||
+            Boolean(l.description && l.description.length > 0),
+          {
+            message:
+              'Each order line must reference a catalog item or provide a description.',
+          },
+        ),
+    )
+    .min(1),
 });
 
 const createContractSchema = z.object({
@@ -1578,6 +1612,60 @@ export function registerCrmSalesRoutes(app: express.Express) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to create order.';
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
+      }
+    },
+  );
+
+  app.patch(
+    '/api/workspace/orders/:orderId',
+    requireAuth,
+    requirePermission('sales:write'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = updateDraftOrderSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid order update payload.' });
+        return;
+      }
+      try {
+        const result = await updateDraftOrderRecord(
+          req.auth!,
+          String(req.params.orderId),
+          parsed.data,
+          getClientIp(req),
+        );
+        res.json(result);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to update draft order.';
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/orders/:orderId/fulfill',
+    requireAuth,
+    requirePermission('sales:confirm'),
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = z
+        .object({ trackingNote: z.string().trim().max(300).optional() })
+        .safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid fulfillment payload.' });
+        return;
+      }
+      try {
+        const result = await fulfillOrderTransactional(
+          req.auth!,
+          String(req.params.orderId),
+          parsed.data.trackingNote,
+          getClientIp(req),
+        );
+        res.json(result);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to dispatch order.';
         res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },

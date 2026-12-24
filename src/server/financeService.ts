@@ -3,7 +3,9 @@ import { and, eq, inArray, lte } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   activities,
+  contractMilestones,
   creditNotes,
+  crmDeals,
   financeExpenses,
   financeQuotes,
   invoicePayments,
@@ -15,6 +17,7 @@ import {
   projects,
   recurringInvoices,
   salesOrders,
+  warehouses,
   workspaceModules,
   workspaces,
 } from '../db/schema.ts';
@@ -49,7 +52,10 @@ import {
   microsToRate,
   rateToMicros,
 } from './fxService.ts';
-import { resolveInternationalTax } from '../lib/internationalTax.ts';
+import {
+  computeTaxBreakdownCents,
+  resolveInternationalTax,
+} from '../lib/internationalTax.ts';
 
 function uid(prefix: string): string {
   return `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
@@ -184,11 +190,11 @@ export async function createQuoteRecord(
     itemId: l.itemId,
   }));
 
-  const subtotalCents = storedLines.reduce(
+  const enteredCents = storedLines.reduce(
     (sum, l) => sum + l.quantity * l.unitPriceCents,
     0,
   );
-  if (subtotalCents <= 0) {
+  if (enteredCents <= 0) {
     throw new Error('Quote total must be greater than zero.');
   }
 
@@ -200,8 +206,11 @@ export async function createQuoteRecord(
     partyTaxExemptReason: party.taxExemptReason,
   });
   const taxRateBps = taxResolution.effectiveTaxRateBps;
-  const taxCents = Math.round((subtotalCents * taxRateBps) / 10000);
-  const totalCents = subtotalCents + taxCents;
+  const { subtotalCents, taxCents, totalCents } = computeTaxBreakdownCents(
+    enteredCents,
+    taxRateBps,
+    Boolean(ws.taxInclusive),
+  );
 
   const existingQuotes = await db
     .select({ id: financeQuotes.id })
@@ -376,6 +385,301 @@ export async function updateQuoteStatusRecord(
   }
 
   return getWorkspaceState(workspaceId);
+}
+
+export async function updateQuoteDetailsRecord(
+  auth: AuthContext,
+  quoteId: string,
+  input: {
+    partyId?: string;
+    status?: Exclude<QuoteStatus, 'converted'>;
+    lines?: Array<{
+      description: string;
+      quantity: number;
+      unitPriceUsd: number;
+      itemId?: string;
+    }>;
+    validUntil?: string;
+    notes?: string;
+  },
+  ipAddress: string | null,
+): Promise<WorkspaceState> {
+  const workspaceId = auth.workspaceId;
+  await assertQuoteAccess(workspaceId, auth, quoteId);
+  if (input.partyId) {
+    await assertPartyAccess(workspaceId, auth, input.partyId);
+  }
+
+  await db.transaction(async (tx) => {
+    const [ws] = await tx
+      .select()
+      .from(workspaces)
+      .where(eq(workspaces.id, workspaceId))
+      .limit(1);
+    const [quote] = await tx
+      .select()
+      .from(financeQuotes)
+      .where(and(eq(financeQuotes.workspaceId, workspaceId), eq(financeQuotes.id, quoteId)))
+      .limit(1);
+    if (!ws || !quote) throw new Error('Quote not found.');
+    if (quote.status === 'converted') {
+      throw new Error('Converted quotes cannot be edited.');
+    }
+
+    const targetPartyId = input.partyId?.trim() || quote.partyId;
+    const [party] = await tx
+      .select()
+      .from(parties)
+      .where(and(eq(parties.workspaceId, workspaceId), eq(parties.id, targetPartyId)))
+      .limit(1);
+    if (!party) throw new Error('Selected customer not found.');
+
+    const updates: Record<string, unknown> = {
+      partyId: party.id,
+    };
+
+    if (input.status) {
+      updates.status = input.status;
+    }
+    if (input.notes !== undefined) {
+      updates.notes = input.notes.trim() || null;
+    }
+    if (input.validUntil !== undefined && input.validUntil.trim()) {
+      const parsedDate = new Date(input.validUntil);
+      if (!Number.isNaN(parsedDate.getTime())) {
+        updates.validUntil = parsedDate;
+      }
+    }
+
+    if (input.lines && input.lines.length > 0) {
+      const normalizedLines = input.lines.map((l) => ({
+        description: l.description.trim(),
+        quantity: Math.max(1, Math.round(l.quantity)),
+        unitPriceCents: toCents(l.unitPriceUsd),
+        itemId: l.itemId?.trim() || undefined,
+      }));
+      const linesTotalCents = normalizedLines.reduce(
+        (sum, l) => sum + l.quantity * l.unitPriceCents,
+        0,
+      );
+      const baseTaxBps =
+        typeof ws.defaultTaxRateBps === 'number' &&
+        ws.defaultTaxRateBps >= 0 &&
+        ws.defaultTaxRateBps <= 5000
+          ? Math.round(ws.defaultTaxRateBps)
+          : ws.countryPack === 'pack-ir-essentials'
+            ? 1000
+            : 850;
+      const taxRes = resolveInternationalTax({
+        workspaceCountryCode: ws.countryCode,
+        workspaceDefaultTaxRateBps: baseTaxBps,
+        partyTaxId: party.taxId,
+        partyCountryCode: party.taxCountryCode,
+        partyTaxExemptReason: party.taxExemptReason,
+      });
+      const { subtotalCents, taxCents, totalCents } = computeTaxBreakdownCents(
+        linesTotalCents,
+        taxRes.effectiveTaxRateBps,
+        Boolean(ws.taxInclusive),
+      );
+      updates.lines = normalizedLines;
+      updates.subtotalCents = subtotalCents;
+      updates.taxRateBps = taxRes.effectiveTaxRateBps;
+      updates.taxCents = taxCents;
+      updates.totalCents = totalCents;
+      updates.taxTreatment = taxRes.treatment;
+      updates.taxExemptNote = taxRes.legalNoteEn;
+      updates.customerTaxId = party.taxId ?? null;
+      updates.customerCountryCode = party.taxCountryCode ?? null;
+    }
+
+    await tx
+      .update(financeQuotes)
+      .set(updates)
+      .where(and(eq(financeQuotes.workspaceId, workspaceId), eq(financeQuotes.id, quoteId)));
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'quote',
+      entityId: quoteId,
+      actorType: 'USER',
+      actorNameFa: auth.fullName,
+      actorNameEn: auth.fullName,
+      eventName: 'finance.quote.updated',
+      summaryFa: `پیش‌فاکتور ${quote.number} ویرایش و به‌روزرسانی شد.`,
+      summaryEn: `Quote ${quote.number} updated.`,
+    });
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'finance.quote.updated',
+    entityType: 'quote',
+    entityId: quoteId,
+    ipAddress,
+  });
+
+  return getWorkspaceState(workspaceId);
+}
+
+export async function convertQuoteToOrderTransactional(
+  auth: AuthContext,
+  quoteId: string,
+  ipAddress: string | null,
+): Promise<{ state: WorkspaceState; cascade: CascadeNotice; orderId: string }> {
+  const workspaceId = auth.workspaceId;
+  await assertQuoteAccess(workspaceId, auth, quoteId);
+  let cascade: CascadeNotice | null = null;
+  let createdOrderId = '';
+  let createdOrderNumber = '';
+
+  await db.transaction(async (tx) => {
+    const [quote] = await tx
+      .select()
+      .from(financeQuotes)
+      .where(and(eq(financeQuotes.workspaceId, workspaceId), eq(financeQuotes.id, quoteId)))
+      .limit(1);
+    if (!quote) throw new Error('Quote not found.');
+    if (quote.status === 'converted') {
+      throw new Error('Quote has already been converted.');
+    }
+
+    const [party] = await tx
+      .select()
+      .from(parties)
+      .where(and(eq(parties.workspaceId, workspaceId), eq(parties.id, quote.partyId)))
+      .limit(1);
+    if (!party) throw new Error('Quote customer not found.');
+
+    const whRows = await tx
+      .select({ id: warehouses.id, isDefault: warehouses.isDefault })
+      .from(warehouses)
+      .where(eq(warehouses.workspaceId, workspaceId));
+    const defaultWh = whRows.find((w) => w.isDefault)?.id ?? whRows[0]?.id ?? null;
+
+    const existingOrders = await tx
+      .select({ id: salesOrders.id })
+      .from(salesOrders)
+      .where(eq(salesOrders.workspaceId, workspaceId));
+    const orderNumber = `ORD-${new Date().getFullYear()}-${String(101 + existingOrders.length).padStart(4, '0')}`;
+    const orderId = uid('ord');
+
+    await tx.insert(salesOrders).values({
+      id: orderId,
+      workspaceId,
+      number: orderNumber,
+      partyId: party.id,
+      warehouseId: defaultWh,
+      status: 'draft',
+      lines: quote.lines.map((l) => ({
+        itemId: l.itemId,
+        description: l.description,
+        quantity: l.quantity,
+        unitPriceCents: l.unitPriceCents,
+      })),
+      subtotalCents: quote.subtotalCents,
+      taxRateBps: quote.taxRateBps,
+      taxCents: quote.taxCents,
+      totalCents: quote.totalCents,
+      ownerUserId: quote.ownerUserId ?? party.ownerUserId ?? auth.userId,
+    });
+
+    await tx
+      .update(financeQuotes)
+      .set({
+        status: 'converted',
+        notes: quote.notes
+          ? `${quote.notes}\n[${orderNumber}]`
+          : `[${orderNumber}]`,
+      })
+      .where(and(eq(financeQuotes.workspaceId, workspaceId), eq(financeQuotes.id, quote.id)));
+
+    const linkedDeals = await tx
+      .select({ id: crmDeals.id, linkedOrderId: crmDeals.linkedOrderId })
+      .from(crmDeals)
+      .where(
+        and(
+          eq(crmDeals.workspaceId, workspaceId),
+          eq(crmDeals.linkedQuoteId, quote.id),
+        ),
+      );
+    for (const d of linkedDeals) {
+      if (!d.linkedOrderId) {
+        await tx
+          .update(crmDeals)
+          .set({
+            stage: 'won',
+            probability: 100,
+            linkedOrderId: orderId,
+            updatedAt: new Date(),
+          })
+          .where(and(eq(crmDeals.workspaceId, workspaceId), eq(crmDeals.id, d.id)));
+      }
+    }
+
+    if (party.roles.includes('lead')) {
+      const nextRoles = Array.from(
+        new Set([...party.roles.filter((r) => r !== 'lead'), 'customer']),
+      );
+      await tx
+        .update(parties)
+        .set({ roles: nextRoles, leadScore: Math.max(party.leadScore, 90) })
+        .where(and(eq(parties.workspaceId, workspaceId), eq(parties.id, party.id)));
+    }
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'quote',
+      entityId: quote.id,
+      actorType: 'EVENT_BUS',
+      actorNameFa: 'گذرگاه رویداد هسته',
+      actorNameEn: 'Core Event Bus',
+      eventName: 'finance.quote.converted_to_order',
+      summaryFa: `پیش‌فاکتور ${quote.number} به پیش‌نویس سفارش فروش ${orderNumber} تبدیل شد.`,
+      summaryEn: `Quote ${quote.number} converted into draft sales order ${orderNumber}.`,
+    });
+
+    createdOrderId = orderId;
+    createdOrderNumber = orderNumber;
+    cascade = {
+      id: uid('csc'),
+      title: {
+        fa: `پیش‌فاکتور ${quote.number} به سفارش ${orderNumber} تبدیل شد`,
+        en: `Quote ${quote.number} converted to Order ${orderNumber}`,
+      },
+      reactions: [
+        {
+          fa: `فروش (Sales): پیش‌نویس سفارش ${orderNumber} با تمام اقلام آماده بررسی، ویرایش و تأیید است.`,
+          en: `Sales: Draft order ${orderNumber} created with all line items ready for review & confirmation.`,
+        },
+      ],
+    };
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'finance.quote.converted_to_order',
+    entityType: 'quote',
+    entityId: quoteId,
+    afterJson: { orderId: createdOrderId, orderNumber: createdOrderNumber },
+    ipAddress,
+  });
+
+  return {
+    state: await getWorkspaceState(workspaceId),
+    cascade: cascade!,
+    orderId: createdOrderId,
+  };
 }
 
 export async function convertQuoteToInvoiceTransactional(
@@ -667,11 +971,11 @@ export async function createManualInvoiceTransactional(
       itemId: l.itemId?.trim() || undefined,
     }));
 
-    const subtotalCents = storedLines.reduce(
+    const enteredCents = storedLines.reduce(
       (sum, l) => sum + l.quantity * l.unitPriceCents,
       0,
     );
-    if (subtotalCents <= 0) {
+    if (enteredCents <= 0) {
       throw new Error('Invoice total must be greater than zero.');
     }
 
@@ -683,8 +987,11 @@ export async function createManualInvoiceTransactional(
       partyTaxExemptReason: party.taxExemptReason,
     });
     const taxRateBps = taxResolution.effectiveTaxRateBps;
-    const taxCents = Math.round((subtotalCents * taxRateBps) / 10000);
-    const totalCents = subtotalCents + taxCents;
+    const { subtotalCents, taxCents, totalCents } = computeTaxBreakdownCents(
+      enteredCents,
+      taxRateBps,
+      Boolean(ws.taxInclusive),
+    );
 
     const existingInvoices = await tx
       .select({ id: invoices.id })
@@ -1004,6 +1311,18 @@ export async function recordPartialInvoicePaymentTransactional(
           and(
             eq(salesOrders.workspaceId, workspaceId),
             eq(salesOrders.id, inv.orderId),
+          ),
+        );
+    }
+
+    if (isFullyPaid) {
+      await tx
+        .update(contractMilestones)
+        .set({ status: 'paid' })
+        .where(
+          and(
+            eq(contractMilestones.workspaceId, workspaceId),
+            eq(contractMilestones.invoiceId, inv.id),
           ),
         );
     }
@@ -1859,17 +2178,20 @@ export async function createRecurringInvoiceRecord(
     itemId: l.itemId,
   }));
 
-  const subtotalCents = storedLines.reduce(
+  const enteredCents = storedLines.reduce(
     (sum, l) => sum + l.quantity * l.unitPriceCents,
     0,
   );
-  if (subtotalCents <= 0) {
+  if (enteredCents <= 0) {
     throw new Error('Recurring schedule total must be greater than zero.');
   }
 
   const taxRateBps = resolveTaxRateBps(ws);
-  const taxCents = Math.round((subtotalCents * taxRateBps) / 10000);
-  const totalCents = subtotalCents + taxCents;
+  const { subtotalCents, taxCents, totalCents } = computeTaxBreakdownCents(
+    enteredCents,
+    taxRateBps,
+    Boolean(ws.taxInclusive),
+  );
 
   const parsedNext = input.nextRunDate ? new Date(input.nextRunDate) : new Date();
   const nextRunDate = Number.isNaN(parsedNext.getTime()) ? new Date() : parsedNext;

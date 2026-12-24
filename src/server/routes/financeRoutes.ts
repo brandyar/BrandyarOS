@@ -27,6 +27,7 @@ import {
 import { createRateLimiter } from '../rateLimit.ts';
 import {
   convertQuoteToInvoiceTransactional,
+  convertQuoteToOrderTransactional,
   createExpenseRecord,
   createLedgerAccountRecord,
   createManualInvoiceTransactional,
@@ -39,6 +40,7 @@ import {
   runDueRecurringInvoicesTransactional,
   runRecurringInvoiceNowTransactional,
   updateExpenseStatusTransactional,
+  updateQuoteDetailsRecord,
   updateQuoteStatusRecord,
   updateRecurringInvoiceStatusRecord,
 } from '../financeService.ts';
@@ -123,8 +125,22 @@ const createManualInvoiceSchema = z.object({
   markPaidImmediately: z.boolean().optional(),
 });
 
-const updateQuoteStatusSchema = z.object({
-  status: z.enum(['draft', 'sent', 'accepted', 'declined']),
+const updateQuoteSchema = z.object({
+  status: z.enum(['draft', 'sent', 'accepted', 'declined']).optional(),
+  partyId: z.string().trim().min(1).max(80).optional(),
+  lines: z
+    .array(
+      z.object({
+        description: z.string().trim().min(1).max(240),
+        quantity: z.number().int().min(1).max(10000),
+        unitPriceUsd: z.number().finite().min(0.01).max(100_000_000),
+        itemId: z.string().trim().max(80).optional(),
+      }),
+    )
+    .min(1)
+    .optional(),
+  validUntil: z.string().max(64).optional(),
+  notes: z.string().max(1500).optional(),
 });
 
 const recordPartialPaymentSchema = z.object({
@@ -381,22 +397,55 @@ export function registerFinanceRoutes(app: express.Express) {
     requireAuth,
     requirePermission('sales:write'),
     async (req: AuthenticatedRequest, res) => {
-      const parsed = updateQuoteStatusSchema.safeParse(req.body);
+      const parsed = updateQuoteSchema.safeParse(req.body);
       if (!parsed.success) {
-        res.status(400).json({ error: 'Invalid quote status.' });
+        res.status(400).json({ error: 'Invalid quote update payload.' });
         return;
       }
       try {
-        const state = await updateQuoteStatusRecord(
-          req.auth!,
-          String(req.params.quoteId),
-          parsed.data.status,
-          getClientIp(req),
-        );
+        const isStatusOnly =
+          Boolean(parsed.data.status) &&
+          !parsed.data.lines &&
+          parsed.data.partyId === undefined &&
+          parsed.data.validUntil === undefined &&
+          parsed.data.notes === undefined;
+        const state = isStatusOnly
+          ? await updateQuoteStatusRecord(
+              req.auth!,
+              String(req.params.quoteId),
+              parsed.data.status!,
+              getClientIp(req),
+            )
+          : await updateQuoteDetailsRecord(
+              req.auth!,
+              String(req.params.quoteId),
+              parsed.data,
+              getClientIp(req),
+            );
         res.json({ state });
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Failed to update quote.';
+        res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
+      }
+    },
+  );
+
+  app.post(
+    '/api/workspace/finance/quotes/:quoteId/convert-order',
+    requireAuth,
+    requirePermission('sales:write'),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const result = await convertQuoteToOrderTransactional(
+          req.auth!,
+          String(req.params.quoteId),
+          getClientIp(req),
+        );
+        res.status(201).json(result);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to convert quote to order.';
         res.status(msg.startsWith('Access denied:') ? 403 : 400).json({ error: msg });
       }
     },

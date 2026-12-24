@@ -30,12 +30,12 @@ import { BillingPlansPanel } from './BillingPlansPanel';
 type GateView = 'overview' | 'upgrade' | 'desktop';
 
 const FALLBACK_DOWNLOAD_LINKS: DesktopDownloadLinks = {
-  version: '1.0.11',
+  version: '1.0.12',
   releasesUrl: 'https://dl.brandyar.com',
-  windowsUrl: 'https://dl.brandyar.com/1.0.11/Brandyar_1.0.11_x64-setup.exe',
-  macArmUrl: 'https://dl.brandyar.com/1.0.11/Brandyar_1.0.11_aarch64.dmg',
-  macIntelUrl: 'https://dl.brandyar.com/1.0.11/Brandyar_1.0.11_x64.dmg',
-  linuxUrl: 'https://dl.brandyar.com/1.0.11/Brandyar_1.0.11_amd64.AppImage',
+  windowsUrl: 'https://dl.brandyar.com/1.0.12/Brandyar_1.0.12_x64-setup.exe',
+  macArmUrl: 'https://dl.brandyar.com/1.0.12/Brandyar_1.0.12_aarch64.dmg',
+  macIntelUrl: 'https://dl.brandyar.com/1.0.12/Brandyar_1.0.12_x64.dmg',
+  linuxUrl: 'https://dl.brandyar.com/1.0.12/Brandyar_1.0.12_amd64.AppImage',
 };
 
 interface CloudAccessGateProps {
@@ -273,10 +273,10 @@ export function CloudAccessGate({
   return (
     <div
       dir={isFa ? 'rtl' : 'ltr'}
-      className="min-h-screen bg-[#f5f5f7] text-[#1d1d1f] flex flex-col"
+      className="min-h-screen bg-[#f5f5f7] text-[#1d1d1f] flex flex-col dark:bg-[#111113] dark:text-[#f5f5f7]"
     >
       {/* Minimal 3-Zone Top Bar matching Brandyar System */}
-      <header className="sticky top-0 z-20 bg-white/85 backdrop-blur-md border-b border-[#d2d2d7]/60">
+      <header className="sticky top-0 z-20 bg-white/85 backdrop-blur-md border-b border-[#d2d2d7]/60 dark:bg-[#1c1c1e]/85 dark:border-[#38383a]/60">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-6">
           {/* Zone 1: Brand Wordmark */}
           <div className="flex items-center gap-2.5 shrink-0">
@@ -285,7 +285,7 @@ export function CloudAccessGate({
               alt={isFa ? 'برندیار' : 'Brandyar'}
               className="w-7 h-7 rounded-lg object-contain shrink-0"
             />
-            <span className="font-display text-[17px] font-semibold tracking-tight text-[#1d1d1f] whitespace-nowrap">
+            <span className="font-display text-[17px] font-semibold tracking-tight text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
               {isFa ? 'برندیار' : 'Brandyar'}
             </span>
           </div>
@@ -298,7 +298,7 @@ export function CloudAccessGate({
                 value={state.config.id}
                 disabled={switchingWsId !== null}
                 onChange={(e) => void handleWorkspaceSwitch(e.target.value)}
-                className="h-9 px-4 rounded-full bg-[#f5f5f7] border border-[#d2d2d7] text-[12.5px] font-medium text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] max-w-[260px] truncate"
+                className="h-9 px-4 rounded-full bg-[#f5f5f7] border border-[#d2d2d7] text-[12.5px] font-medium text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] max-w-[260px] truncate dark:bg-[#2c2c2e] dark:border-[#38383a] dark:text-[#f5f5f7]"
               >
                 {workspaces.map((ws) => (
                   <option key={ws.id} value={ws.id}>
@@ -307,7 +307,7 @@ export function CloudAccessGate({
                 ))}
               </select>
             ) : orgTitle ? (
-              <span className="text-[13px] text-[#6e6e73] truncate max-w-[280px]">
+              <span className="text-[13px] text-[#6e6e73] truncate max-w-[280px] dark:text-[#a1a1a6]">
                 {orgTitle}
               </span>
             ) : null}
@@ -318,18 +318,18 @@ export function CloudAccessGate({
             <button
               type="button"
               onClick={toggleLocale}
-              className="h-9 px-3.5 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[12px] font-medium text-[#1d1d1f] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              className="h-9 px-3.5 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[12px] font-medium text-[#1d1d1f] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:text-[#f5f5f7]"
             >
-              <Languages className="w-3.5 h-3.5 text-[#6e6e73]" />
+              <Languages className="w-3.5 h-3.5 text-[#6e6e73] dark:text-[#a1a1a6]" />
               <span>{isFa ? 'EN' : 'فارسی'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => void logout()}
-              className="h-9 px-3.5 rounded-full border border-[#d2d2d7] hover:border-[#86868b] bg-white text-[12px] font-medium text-[#1d1d1f] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              className="h-9 px-3.5 rounded-full border border-[#d2d2d7] hover:border-[#86868b] bg-white text-[12px] font-medium text-[#1d1d1f] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 dark:border-[#38383a] dark:hover:border-[#636366] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]"
             >
-              <LogOut className="w-3.5 h-3.5 text-[#6e6e73]" />
+              <LogOut className="w-3.5 h-3.5 text-[#6e6e73] dark:text-[#a1a1a6]" />
               <span className="hidden sm:inline">{isFa ? 'خروج' : 'Sign Out'}</span>
             </button>
           </div>
@@ -346,7 +346,7 @@ export function CloudAccessGate({
               value={state.config.id}
               disabled={switchingWsId !== null}
               onChange={(e) => void handleWorkspaceSwitch(e.target.value)}
-              className="w-full h-10 px-4 rounded-full bg-white border border-[#d2d2d7] text-[13px] font-medium text-[#1d1d1f] focus:outline-none focus:border-[#0071e3]"
+              className="w-full h-10 px-4 rounded-full bg-white border border-[#d2d2d7] text-[13px] font-medium text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
             >
               {workspaces.map((ws) => (
                 <option key={ws.id} value={ws.id}>
@@ -361,8 +361,8 @@ export function CloudAccessGate({
           <div
             className={`px-4 py-3.5 rounded-[16px] border text-[13px] flex items-center justify-between gap-3 ${
               billingBanner.status === 'paid'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                : 'bg-rose-50 border-rose-200 text-rose-900'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-300'
+                : 'bg-rose-50 border-rose-200 text-rose-900 dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-300'
             }`}
           >
             <div className="flex items-center gap-2">
@@ -386,7 +386,7 @@ export function CloudAccessGate({
         )}
 
         {(trialError || actionError) && (
-          <div className="px-4 py-3.5 rounded-[16px] bg-rose-50 border border-rose-200 text-rose-800 text-[13px] flex items-center gap-2">
+          <div className="px-4 py-3.5 rounded-[16px] bg-rose-50 border border-rose-200 text-rose-800 text-[13px] flex items-center gap-2 dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-300">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>
               {translateError(localLocale, trialError || actionError || '')}
@@ -413,7 +413,7 @@ export function CloudAccessGate({
                       : `Activate your ${trialDaysDisplay}-day free trial to enter the cloud panel`}
                   </h1>
 
-                  <p className="text-[14.5px] text-[#a1a1a6] leading-relaxed max-w-2xl">
+                  <p className="text-[14.5px] text-[#a1a1a6] leading-relaxed max-w-2xl dark:text-[#8e8e93]">
                     {isFa
                       ? `فضای کاری سازمان «${orgTitle}» آماده است. بدون نیاز به پرداخت یا کارت بانکی، به مدت ${trialDaysDisplay} روز به تمام امکانات نسخه ابری دسترسی کامل خواهید داشت و پس از پایان دوره می‌توانید به پرو ارتقا دهید یا رایگان روی نسخه دسکتاپ ادامه دهید.`
                       : `Your workspace for "${orgTitle}" is ready. Start a ${trialDaysDisplay}-day full cloud trial with no credit card required. When the trial ends, upgrade to Pro or export everything to continue free on Brandyar Desktop.`}
@@ -456,7 +456,7 @@ export function CloudAccessGate({
                 {/* Structured Summary Column */}
                 <div className="lg:col-span-4 bg-[#1d1d1f] rounded-[18px] p-5 divide-y divide-[#2c2c2e]">
                   <div className="pb-4 flex items-baseline justify-between gap-3">
-                    <span className="text-[12.5px] text-[#a1a1a6]">
+                    <span className="text-[12.5px] text-[#a1a1a6] dark:text-[#8e8e93]">
                       {isFa ? 'مدت دوره آزمایشی' : 'Trial duration'}
                     </span>
                     <span className="font-display text-[17px] font-semibold text-white tabular-nums">
@@ -464,7 +464,7 @@ export function CloudAccessGate({
                     </span>
                   </div>
                   <div className="py-4 flex items-baseline justify-between gap-3">
-                    <span className="text-[12.5px] text-[#a1a1a6]">
+                    <span className="text-[12.5px] text-[#a1a1a6] dark:text-[#8e8e93]">
                       {isFa ? 'هزینه شروع' : 'Upfront cost'}
                     </span>
                     <span className="font-display text-[15px] font-semibold text-white tabular-nums">
@@ -472,7 +472,7 @@ export function CloudAccessGate({
                     </span>
                   </div>
                   <div className="pt-4 flex items-baseline justify-between gap-3">
-                    <span className="text-[12.5px] text-[#a1a1a6]">
+                    <span className="text-[12.5px] text-[#a1a1a6] dark:text-[#8e8e93]">
                       {isFa ? 'پس از پایان دوره' : 'After trial'}
                     </span>
                     <span className="text-[13.5px] font-medium text-[#2997ff] text-end">
@@ -485,20 +485,20 @@ export function CloudAccessGate({
 
             {/* Secondary Two-Column Alternatives */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <div className="bg-white border border-[#d2d2d7]/60 rounded-[20px] p-6 sm:p-7 flex flex-col justify-between gap-6">
+              <div className="bg-white border border-[#d2d2d7]/60 rounded-[20px] p-6 sm:p-7 flex flex-col justify-between gap-6 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
                 <div className="space-y-3">
-                  <div className="text-[12px] font-medium text-[#0071e3]">
+                  <div className="text-[12px] font-medium text-[#0071e3] dark:text-[#2997ff]">
                     {isFa ? 'اشتراک ابری تیمی' : 'Cloud Team Subscription'}
                   </div>
-                  <h2 className="font-display text-[19px] font-semibold tracking-tight text-[#1d1d1f]">
+                  <h2 className="font-display text-[19px] font-semibold tracking-tight text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {isFa ? 'ارتقا مستقیم به نسخه پرو (Pro)' : 'Upgrade Directly to Pro'}
                   </h2>
-                  <p className="text-[13.5px] text-[#6e6e73] leading-relaxed">
+                  <p className="text-[13.5px] text-[#6e6e73] leading-relaxed dark:text-[#a1a1a6]">
                     {isFa
                       ? 'دسترسی دائم ابری، همکاری همزمان تیمی، وب‌سایت و فروشگاه آنلاین با همگام‌سازی آنی روی تمام دستگاه‌ها.'
                       : 'Always-on cloud workspace, real-time team collaboration, online storefront, and seamless sync across devices.'}
                   </p>
-                  <div className="pt-2 border-t border-[#f5f5f7] text-[12px] text-[#6e6e73]">
+                  <div className="pt-2 border-t border-[#f5f5f7] text-[12px] text-[#6e6e73] dark:border-[#2c2c2e] dark:text-[#a1a1a6]">
                     {isFa
                       ? 'تا ۱۵ کاربر همزمان · وب‌سایت و فروشگاه · پشتیبان‌گیری ابری'
                       : 'Up to 15 seats · Online storefront · Cloud backup'}
@@ -509,7 +509,7 @@ export function CloudAccessGate({
                     type="button"
                     disabled={!canManageBilling}
                     onClick={() => setActiveView('upgrade')}
-                    className="h-10 px-5 rounded-full bg-[#1d1d1f] hover:bg-[#333336] text-white text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 whitespace-nowrap"
+                    className="h-10 px-5 rounded-full bg-[#1d1d1f] hover:bg-[#333336] text-white text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 whitespace-nowrap dark:bg-[#f5f5f7] dark:hover:bg-white dark:text-[#1d1d1f]"
                   >
                     <span>{isFa ? 'مشاهده پلن‌های پرو و ارتقا' : 'View Pro Plans'}</span>
                     <ArrowNext className="w-3.5 h-3.5 shrink-0" />
@@ -517,20 +517,20 @@ export function CloudAccessGate({
                 </div>
               </div>
 
-              <div className="bg-white border border-[#d2d2d7]/60 rounded-[20px] p-6 sm:p-7 flex flex-col justify-between gap-6">
+              <div className="bg-white border border-[#d2d2d7]/60 rounded-[20px] p-6 sm:p-7 flex flex-col justify-between gap-6 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
                 <div className="space-y-3">
-                  <div className="text-[12px] font-medium text-[#6e6e73]">
+                  <div className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                     {isFa ? 'رایگان همیشگی · آفلاین' : 'Free Forever · Offline'}
                   </div>
-                  <h2 className="font-display text-[19px] font-semibold tracking-tight text-[#1d1d1f]">
+                  <h2 className="font-display text-[19px] font-semibold tracking-tight text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {isFa ? 'استفاده از نسخه رایگان دسکتاپ' : 'Use Free Desktop Edition'}
                   </h2>
-                  <p className="text-[13.5px] text-[#6e6e73] leading-relaxed">
+                  <p className="text-[13.5px] text-[#6e6e73] leading-relaxed dark:text-[#a1a1a6]">
                     {isFa
                       ? 'اپلیکیشن بومی با دیتابیس امن روی سیستم خودتان، رایگان برای ۱ کاربر فعال — و در صورت رشد تیم، قابل ارتقا به شبکه داخلی (۵ تا ۲۵ کاربر) یا کلود.'
                       : 'Native desktop app with an embedded local database free forever for 1 user—scalable to Pro LAN (5–25 seats) or Pro Cloud anytime.'}
                   </p>
-                  <div className="pt-2 border-t border-[#f5f5f7] text-[12px] text-[#6e6e73]">
+                  <div className="pt-2 border-t border-[#f5f5f7] text-[12px] text-[#6e6e73] dark:border-[#2c2c2e] dark:text-[#a1a1a6]">
                     {isFa
                       ? 'ویندوز، مک و لینوکس · تک‌کاربره رایگان · ارتقا به Pro LAN تا ۲۵ کاربر'
                       : 'Windows, macOS & Linux · Free Solo (1 user) · Optional Pro LAN (5–25 seats)'}
@@ -540,7 +540,7 @@ export function CloudAccessGate({
                   <button
                     type="button"
                     onClick={() => setActiveView('desktop')}
-                    className="h-10 px-5 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] border border-[#d2d2d7] text-[#1d1d1f] text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+                    className="h-10 px-5 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] border border-[#d2d2d7] text-[#1d1d1f] text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:border-[#38383a] dark:text-[#f5f5f7]"
                   >
                     <Download className="w-3.5 h-3.5 shrink-0" />
                     <span>{isFa ? 'دانلود نسخه رایگان دسکتاپ' : 'Download Free Desktop'}</span>
@@ -604,7 +604,7 @@ export function CloudAccessGate({
                         : 'Download Free Desktop & Export Your Data'}
                 </h1>
 
-                <p className="text-[13.5px] text-[#a1a1a6] leading-relaxed">
+                <p className="text-[13.5px] text-[#a1a1a6] leading-relaxed dark:text-[#8e8e93]">
                   {isExpiredState
                     ? isFa
                       ? 'تمام اطلاعات، مشتریان، فاکتورها و فایل‌های سازمان شما کاملاً محفوظ است. با ارتقا به پرو بلافاصله وارد پنل می‌شوید، یا می‌توانید فایل دیتای سازمان را دانلود کرده و رایگان در دسکتاپ ادامه دهید.'
@@ -626,8 +626,8 @@ export function CloudAccessGate({
                   onClick={() => setActiveView('upgrade')}
                   className={`px-4 py-2 rounded-full text-[12.5px] font-medium transition-colors whitespace-nowrap ${
                     activeView === 'upgrade'
-                      ? 'bg-white text-[#1d1d1f]'
-                      : 'text-[#a1a1a6] hover:text-white'
+                      ? 'bg-white text-[#1d1d1f] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                      : 'text-[#a1a1a6] hover:text-white dark:text-[#8e8e93]'
                   }`}
                 >
                   {isFa ? 'ارتقا به پرو' : 'Upgrade to Pro'}
@@ -637,8 +637,8 @@ export function CloudAccessGate({
                   onClick={() => setActiveView('desktop')}
                   className={`px-4 py-2 rounded-full text-[12.5px] font-medium transition-colors whitespace-nowrap ${
                     activeView === 'desktop'
-                      ? 'bg-white text-[#1d1d1f]'
-                      : 'text-[#a1a1a6] hover:text-white'
+                      ? 'bg-white text-[#1d1d1f] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                      : 'text-[#a1a1a6] hover:text-white dark:text-[#8e8e93]'
                   }`}
                 >
                   {isFa ? 'نسخه رایگان دسکتاپ' : 'Free Desktop'}
@@ -650,7 +650,7 @@ export function CloudAccessGate({
             {activeView === 'upgrade' && (
               <div className="space-y-4">
                 {!canManageBilling && (
-                  <div className="p-4 rounded-[16px] bg-amber-50 border border-amber-200 text-amber-900 text-[13px] leading-relaxed">
+                  <div className="p-4 rounded-[16px] bg-amber-50 border border-amber-200 text-amber-900 text-[13px] leading-relaxed dark:bg-amber-500/15 dark:border-amber-500/30 dark:text-amber-300">
                     {isFa
                       ? 'شما با نقش غیرمدیر وارد شده‌اید و امکان پرداخت اشتراک سازمان را ندارید. لطفاً از مالک یا مدیر سازمان بخواهید اشتراک پرو را فعال کند، یا از بخش «نسخه رایگان دسکتاپ» استفاده کنید.'
                       : 'Your role does not include billing permissions. Please ask an organization owner or admin to upgrade to Pro, or switch to the Free Desktop tab.'}
@@ -669,14 +669,14 @@ export function CloudAccessGate({
             {activeView === 'desktop' && (
               <div className="space-y-5">
                 {desktopNotice && (
-                  <div className="px-4 py-3.5 rounded-[16px] bg-emerald-50 border border-emerald-200 text-emerald-900 text-[13px] flex items-center gap-2">
+                  <div className="px-4 py-3.5 rounded-[16px] bg-emerald-50 border border-emerald-200 text-emerald-900 text-[13px] flex items-center gap-2 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-300">
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
                     <span>{desktopNotice}</span>
                   </div>
                 )}
 
                 {desktopError && (
-                  <div className="px-4 py-3.5 rounded-[16px] bg-rose-50 border border-rose-200 text-rose-800 text-[13px] flex items-center gap-2">
+                  <div className="px-4 py-3.5 rounded-[16px] bg-rose-50 border border-rose-200 text-rose-800 text-[13px] flex items-center gap-2 dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-300">
                     <AlertCircle className="w-4 h-4 shrink-0" />
                     <span>{desktopError}</span>
                   </div>
@@ -684,16 +684,16 @@ export function CloudAccessGate({
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
                   {/* Installer Downloads Card */}
-                  <div className="lg:col-span-7 bg-white border border-[#d2d2d7]/60 rounded-[20px] p-6 sm:p-7 flex flex-col justify-between gap-6">
+                  <div className="lg:col-span-7 bg-white border border-[#d2d2d7]/60 rounded-[20px] p-6 sm:p-7 flex flex-col justify-between gap-6 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
                     <div className="space-y-4">
                       <div className="flex items-start justify-between gap-4">
                         <div>
-                          <h2 className="font-display text-[18px] font-semibold text-[#1d1d1f]">
+                          <h2 className="font-display text-[18px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                             {isFa
                               ? '۱. دانلود اپلیکیشن رایگان دسکتاپ'
                               : '1. Download Free Desktop App'}
                           </h2>
-                          <p className="text-[13px] text-[#6e6e73] mt-1">
+                          <p className="text-[13px] text-[#6e6e73] mt-1 dark:text-[#a1a1a6]">
                             {isFa
                               ? `نسخه ${downloadLinks.version} · رایگان همیشگی برای ۱ کاربر آفلاین، قابل ارتقا به Pro LAN (۵ تا ۲۵ کاربر)`
                               : `Version ${downloadLinks.version} · Free forever offline for 1 user, upgradeable to Pro LAN (5–25 seats)`}
@@ -703,14 +703,14 @@ export function CloudAccessGate({
                           href={downloadLinks.releasesUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-[12.5px] font-medium text-[#0071e3] hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                          className="text-[12.5px] font-medium text-[#0071e3] hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0 dark:text-[#2997ff]"
                         >
                           <span>{isFa ? 'همه نسخه‌ها' : 'All releases'}</span>
                           <ExternalLink className="w-3.5 h-3.5" />
                         </a>
                       </div>
 
-                      <div className="divide-y divide-[#f5f5f7] border-t border-b border-[#f5f5f7]">
+                      <div className="divide-y divide-[#f5f5f7] border-t border-b border-[#f5f5f7] dark:divide-[#2c2c2e] dark:border-[#2c2c2e]">
                         {[
                           {
                             title: 'Windows (64-bit)',
@@ -749,14 +749,14 @@ export function CloudAccessGate({
                             className="py-3.5 flex items-center justify-between gap-4 group"
                           >
                             <div className="min-w-0">
-                              <div className="text-[14px] font-semibold text-[#1d1d1f] group-hover:text-[#0071e3] transition-colors">
+                              <div className="text-[14px] font-semibold text-[#1d1d1f] group-hover:text-[#0071e3] transition-colors dark:text-[#f5f5f7]">
                                 {item.title}
                               </div>
-                              <div className="text-[12px] text-[#6e6e73] mt-0.5">
+                              <div className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                                 {item.subtitle}
                               </div>
                             </div>
-                            <span className="h-8 px-3.5 rounded-full bg-[#f5f5f7] group-hover:bg-[#0071e3] text-[#1d1d1f] group-hover:text-white text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0">
+                            <span className="h-8 px-3.5 rounded-full bg-[#f5f5f7] group-hover:bg-[#0071e3] text-[#1d1d1f] group-hover:text-white text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 dark:bg-[#2c2c2e] dark:text-[#f5f5f7]">
                               <Download className="w-3.5 h-3.5" />
                               <span>{isFa ? 'دانلود' : 'Download'}</span>
                             </span>
@@ -765,8 +765,8 @@ export function CloudAccessGate({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 text-[12.5px] text-[#6e6e73]">
-                      <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <div className="flex items-center gap-2 text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                      <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 dark:text-emerald-400" />
                       <span>
                         {isFa
                           ? 'بدون محدودیت زمانی و بدون نیاز به اینترنت برای استفاده روزانه'
@@ -776,14 +776,14 @@ export function CloudAccessGate({
                   </div>
 
                   {/* Cloud Data Migration Card */}
-                  <div className="lg:col-span-5 bg-white border border-[#d2d2d7]/60 rounded-[20px] p-6 sm:p-7 flex flex-col justify-between gap-6">
+                  <div className="lg:col-span-5 bg-white border border-[#d2d2d7]/60 rounded-[20px] p-6 sm:p-7 flex flex-col justify-between gap-6 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
                     <div className="space-y-2.5">
-                      <h2 className="font-display text-[18px] font-semibold text-[#1d1d1f]">
+                      <h2 className="font-display text-[18px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                         {isFa
                           ? '۲. انتقال اطلاعات به دسکتاپ'
                           : '2. Export Your Cloud Data'}
                       </h2>
-                      <p className="text-[13px] text-[#6e6e73] leading-relaxed">
+                      <p className="text-[13px] text-[#6e6e73] leading-relaxed dark:text-[#a1a1a6]">
                         {isFa
                           ? 'اگر در طول دوره آزمایشی اطلاعاتی ثبت کرده‌اید، فایل انتقال را دریافت کنید تا بدون از دست دادن هیچ رکوردی در نسخه رایگان دسکتاپ ادامه دهید.'
                           : 'Download a migration bundle of your cloud workspace so you can continue on Free Desktop without losing a single record.'}
@@ -815,7 +815,7 @@ export function CloudAccessGate({
                         type="button"
                         disabled={exportingMigration || !canManageBilling}
                         onClick={() => void handleDownloadMigrationBundle()}
-                        className="w-full h-11 px-5 rounded-full bg-[#1d1d1f] hover:bg-[#333336] text-white text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                        className="w-full h-11 px-5 rounded-full bg-[#1d1d1f] hover:bg-[#333336] text-white text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 dark:bg-[#f5f5f7] dark:hover:bg-white dark:text-[#1d1d1f]"
                       >
                         {exportingMigration ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
@@ -833,7 +833,7 @@ export function CloudAccessGate({
                         type="button"
                         disabled={exportingBackup || !canManageBilling}
                         onClick={() => void handleDownloadFullBackup()}
-                        className="w-full h-10 px-5 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] border border-[#d2d2d7] text-[#1d1d1f] text-[12.5px] font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                        className="w-full h-10 px-5 rounded-full bg-[#f5f5f7] hover:bg-[#e8e8ed] border border-[#d2d2d7] text-[#1d1d1f] text-[12.5px] font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:border-[#38383a] dark:text-[#f5f5f7]"
                       >
                         {exportingBackup ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
@@ -846,7 +846,7 @@ export function CloudAccessGate({
                       </button>
 
                       {!canManageBilling && (
-                        <p className="text-[11.5px] text-[#6e6e73] pt-1">
+                        <p className="text-[11.5px] text-[#6e6e73] pt-1 dark:text-[#a1a1a6]">
                           {isFa
                             ? 'خروجی گرفتن از دیتای سازمان نیازمند دسترسی مدیر یا مالک است.'
                             : 'Exporting organization data requires Owner or Admin permissions.'}

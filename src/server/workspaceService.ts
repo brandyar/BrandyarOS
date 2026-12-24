@@ -18,6 +18,7 @@ import {
 import {
   isInvoiceTaxTreatment,
   isTaxExemptReason,
+  computeTaxBreakdownCents,
   resolveInternationalTax,
 } from '../lib/internationalTax.ts';
 import {
@@ -2078,29 +2079,53 @@ export async function getWorkspaceState(
           },
       ),
     },
-    orders: orderRows.map((o) => ({
-      id: o.id,
-      number: o.number,
-      partyId: o.partyId,
-      warehouseId: o.warehouseId ?? undefined,
-      status: o.status as OrderStatus,
-      lines: o.lines.map((l) => ({
-        itemId: l.itemId,
-        description: l.description,
-        quantity: l.quantity,
-        unitPriceUsd: fromCents(l.unitPriceCents),
-      })),
-      subtotalUsd: fromCents(o.subtotalCents),
-      taxRate: o.taxRateBps / 10000,
-      taxUsd: fromCents(o.taxCents),
-      totalUsd: fromCents(o.totalCents),
-      createdAt: o.createdAt.toISOString(),
-      confirmedAt: o.confirmedAt ? o.confirmedAt.toISOString() : undefined,
-      linkedInvoiceId: o.linkedInvoiceId ?? undefined,
-      linkedProjectId: o.linkedProjectId ?? undefined,
-      ownerUserId: o.ownerUserId ?? undefined,
-      ownerDisplayName: o.ownerUserId ? userNameById.get(o.ownerUserId) : undefined,
-    })),
+    orders: (() => {
+      const fulfilledAtByOrderId = new Map<string, string>();
+      for (const m of movementRows) {
+        if (
+          m.movementType === 'sales_dispatch' &&
+          m.referenceType === 'sales_order' &&
+          m.referenceId &&
+          !fulfilledAtByOrderId.has(m.referenceId)
+        ) {
+          fulfilledAtByOrderId.set(m.referenceId, m.createdAt.toISOString());
+        }
+      }
+      for (const a of activityRows) {
+        if (
+          a.eventName === 'sales.order.fulfilled' &&
+          a.entityType === 'order' &&
+          a.entityId &&
+          !fulfilledAtByOrderId.has(a.entityId)
+        ) {
+          fulfilledAtByOrderId.set(a.entityId, a.createdAt.toISOString());
+        }
+      }
+      return orderRows.map((o) => ({
+        id: o.id,
+        number: o.number,
+        partyId: o.partyId,
+        warehouseId: o.warehouseId ?? undefined,
+        status: o.status as OrderStatus,
+        lines: o.lines.map((l) => ({
+          itemId: l.itemId,
+          description: l.description,
+          quantity: l.quantity,
+          unitPriceUsd: fromCents(l.unitPriceCents),
+        })),
+        subtotalUsd: fromCents(o.subtotalCents),
+        taxRate: o.taxRateBps / 10000,
+        taxUsd: fromCents(o.taxCents),
+        totalUsd: fromCents(o.totalCents),
+        createdAt: o.createdAt.toISOString(),
+        confirmedAt: o.confirmedAt ? o.confirmedAt.toISOString() : undefined,
+        fulfilledAt: fulfilledAtByOrderId.get(o.id),
+        linkedInvoiceId: o.linkedInvoiceId ?? undefined,
+        linkedProjectId: o.linkedProjectId ?? undefined,
+        ownerUserId: o.ownerUserId ?? undefined,
+        ownerDisplayName: o.ownerUserId ? userNameById.get(o.ownerUserId) : undefined,
+      }));
+    })(),
     projects: projectRows.map((p) => ({
       id: p.id,
       code: p.code,
@@ -3296,8 +3321,17 @@ export async function confirmOrderTransactional(
       partyTaxExemptReason: orderParty?.taxExemptReason,
     });
     const taxRateBps = taxResolution.effectiveTaxRateBps;
-    const taxCents = Math.round((order.subtotalCents * taxRateBps) / 10000);
-    const totalCents = order.subtotalCents + taxCents;
+    const linesEnteredCents = order.lines.reduce(
+      (sum, l) => sum + l.quantity * l.unitPriceCents,
+      0,
+    );
+    const baseAmountCents =
+      linesEnteredCents > 0 ? linesEnteredCents : order.subtotalCents;
+    const { subtotalCents, taxCents, totalCents } = computeTaxBreakdownCents(
+      baseAmountCents,
+      taxRateBps,
+      Boolean(ws.taxInclusive),
+    );
     const reactions: BilingualText[] = [];
 
     // Resolve dispatch warehouse for order physical lines
@@ -3553,7 +3587,7 @@ export async function confirmOrderTransactional(
         partyId: order.partyId,
         orderId: order.id,
         status: 'unpaid',
-        subtotalCents: order.subtotalCents,
+        subtotalCents,
         taxRateBps,
         taxCents,
         totalCents,
@@ -3599,7 +3633,7 @@ export async function confirmOrderTransactional(
             accountNameFa: 'درآمد فروش کالا و خدمات',
             accountNameEn: 'Sales & Service Revenue',
             debitCents: 0,
-            creditCents: order.subtotalCents,
+            creditCents: subtotalCents,
           },
         ];
         if (taxCents > 0) {
@@ -3643,6 +3677,7 @@ export async function confirmOrderTransactional(
       .set({
         status: 'confirmed',
         warehouseId: dispatchWarehouseId ?? order.warehouseId,
+        subtotalCents,
         taxRateBps,
         taxCents,
         totalCents,
@@ -3778,13 +3813,23 @@ export async function createOrderRecord(
       };
     });
 
-    const subtotalCents = resolvedLines.reduce(
+    const linesTotalCents = resolvedLines.reduce(
       (sum, l) => sum + l.quantity * l.unitPriceCents,
       0,
     );
-    const taxRateBps = resolveWorkspaceTaxRateBps(ws);
-    const taxCents = Math.round((subtotalCents * taxRateBps) / 10000);
-    const totalCents = subtotalCents + taxCents;
+    const taxResolution = resolveInternationalTax({
+      workspaceCountryCode: ws.countryCode,
+      workspaceDefaultTaxRateBps: resolveWorkspaceTaxRateBps(ws),
+      partyTaxId: party.taxId,
+      partyCountryCode: party.taxCountryCode,
+      partyTaxExemptReason: party.taxExemptReason,
+    });
+    const taxRateBps = taxResolution.effectiveTaxRateBps;
+    const { subtotalCents, taxCents, totalCents } = computeTaxBreakdownCents(
+      linesTotalCents,
+      taxRateBps,
+      Boolean(ws.taxInclusive),
+    );
 
     const existingOrders = await tx
       .select({ id: salesOrders.id })
@@ -3829,6 +3874,361 @@ export async function createOrderRecord(
   return { state: await getWorkspaceState(workspaceId), cascade: null };
 }
 
+export async function updateDraftOrderRecord(
+  auth: AuthContext,
+  orderId: string,
+  input: {
+    partyId?: string;
+    warehouseId?: string | null;
+    ownerUserId?: string | null;
+    lines: Array<{
+      itemId?: string;
+      description?: string;
+      quantity: number;
+      unitPriceUsd?: number;
+    }>;
+  },
+  ipAddress: string | null,
+): Promise<{ state: WorkspaceState; cascade: CascadeNotice | null }> {
+  const workspaceId = auth.workspaceId;
+  await assertOrderAccess(workspaceId, auth, orderId);
+  if (input.partyId) {
+    await assertPartyAccess(workspaceId, auth, input.partyId);
+  }
+  const explicitOwner =
+    input.ownerUserId !== undefined
+      ? await resolveAssignedOwner(workspaceId, auth, input.ownerUserId)
+      : null;
+
+  let orderNumber = '';
+  let updatedTotalCents = 0;
+
+  await db.transaction(async (tx) => {
+    const [ws] = await tx
+      .select()
+      .from(workspaces)
+      .where(eq(workspaces.id, workspaceId))
+      .limit(1);
+    const [order] = await tx
+      .select()
+      .from(salesOrders)
+      .where(and(eq(salesOrders.workspaceId, workspaceId), eq(salesOrders.id, orderId)))
+      .limit(1);
+    if (!ws || !order) throw new Error('Sales order not found.');
+    if (order.status !== 'draft') {
+      throw new Error('Only draft sales orders can be edited.');
+    }
+
+    const targetPartyId = input.partyId?.trim() || order.partyId;
+    const [party] = await tx
+      .select()
+      .from(parties)
+      .where(and(eq(parties.workspaceId, workspaceId), eq(parties.id, targetPartyId)))
+      .limit(1);
+    if (!party) throw new Error('Selected customer not found.');
+
+    let resolvedWarehouseId: string | null = order.warehouseId;
+    if (input.warehouseId !== undefined) {
+      if (!input.warehouseId || !input.warehouseId.trim()) {
+        resolvedWarehouseId = null;
+      } else {
+        const [matchedWh] = await tx
+          .select({ id: warehouses.id })
+          .from(warehouses)
+          .where(
+            and(
+              eq(warehouses.workspaceId, workspaceId),
+              eq(warehouses.id, input.warehouseId.trim()),
+            ),
+          )
+          .limit(1);
+        if (!matchedWh) throw new Error('Selected dispatch warehouse not found.');
+        resolvedWarehouseId = matchedWh.id;
+      }
+    }
+
+    const catRows = await tx
+      .select()
+      .from(catalogItems)
+      .where(eq(catalogItems.workspaceId, workspaceId));
+
+    const resolvedLines = input.lines.map((l) => {
+      const qty = Math.max(1, Math.round(l.quantity));
+      if (l.itemId && l.itemId.trim().length > 0) {
+        const cat = catRows.find((c) => c.id === l.itemId);
+        if (!cat) throw new Error('Catalog item not found in workspace.');
+        const unitPriceCents =
+          typeof l.unitPriceUsd === 'number' && Number.isFinite(l.unitPriceUsd) && l.unitPriceUsd >= 0
+            ? toCents(l.unitPriceUsd)
+            : cat.unitPriceCents;
+        return {
+          itemId: cat.id,
+          description: l.description?.trim() || cat.nameFa || cat.nameEn,
+          quantity: qty,
+          unitPriceCents,
+        };
+      }
+      const desc = l.description?.trim() ?? '';
+      if (!desc) {
+        throw new Error('Each custom order line requires a description.');
+      }
+      return {
+        description: desc,
+        quantity: qty,
+        unitPriceCents: toCents(l.unitPriceUsd ?? 0),
+      };
+    });
+
+    const linesTotalCents = resolvedLines.reduce(
+      (sum, l) => sum + l.quantity * l.unitPriceCents,
+      0,
+    );
+    const taxResolution = resolveInternationalTax({
+      workspaceCountryCode: ws.countryCode,
+      workspaceDefaultTaxRateBps: resolveWorkspaceTaxRateBps(ws),
+      partyTaxId: party.taxId,
+      partyCountryCode: party.taxCountryCode,
+      partyTaxExemptReason: party.taxExemptReason,
+    });
+    const taxRateBps = taxResolution.effectiveTaxRateBps;
+    const { subtotalCents, taxCents, totalCents } = computeTaxBreakdownCents(
+      linesTotalCents,
+      taxRateBps,
+      Boolean(ws.taxInclusive),
+    );
+
+    orderNumber = order.number;
+    updatedTotalCents = totalCents;
+
+    await tx
+      .update(salesOrders)
+      .set({
+        partyId: party.id,
+        warehouseId: resolvedWarehouseId,
+        lines: resolvedLines,
+        subtotalCents,
+        taxRateBps,
+        taxCents,
+        totalCents,
+        ...(explicitOwner ? { ownerUserId: explicitOwner.ownerUserId } : {}),
+      })
+      .where(and(eq(salesOrders.workspaceId, workspaceId), eq(salesOrders.id, orderId)));
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'order',
+      entityId: orderId,
+      actorType: 'USER',
+      actorNameFa: auth.fullName,
+      actorNameEn: auth.fullName,
+      eventName: 'sales.order.updated',
+      summaryFa: `پیش‌نویس سفارش ${order.number} ویرایش و مبالغ آن به‌روزرسانی شد.`,
+      summaryEn: `Draft order ${order.number} updated.`,
+    });
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'sales.order.updated',
+    entityType: 'sales_order',
+    entityId: orderId,
+    afterJson: { number: orderNumber, totalCents: updatedTotalCents },
+    ipAddress,
+  });
+
+  return { state: await getWorkspaceState(workspaceId), cascade: null };
+}
+
+export async function fulfillOrderTransactional(
+  auth: AuthContext,
+  orderId: string,
+  trackingNote: string | undefined,
+  ipAddress: string | null,
+): Promise<{ state: WorkspaceState; cascade: CascadeNotice | null }> {
+  const workspaceId = auth.workspaceId;
+  await assertOrderAccess(workspaceId, auth, orderId);
+  let cascade: CascadeNotice | null = null;
+  let dispatchedUnits = 0;
+
+  await db.transaction(async (tx) => {
+    const [order] = await tx
+      .select()
+      .from(salesOrders)
+      .where(and(eq(salesOrders.workspaceId, workspaceId), eq(salesOrders.id, orderId)))
+      .limit(1);
+    if (!order) throw new Error('Sales order not found.');
+    if (order.status !== 'confirmed' && order.status !== 'paid') {
+      throw new Error('Only confirmed or paid orders can be dispatched.');
+    }
+
+    const [existingDispatch] = await tx
+      .select({ id: stockMovements.id })
+      .from(stockMovements)
+      .where(
+        and(
+          eq(stockMovements.workspaceId, workspaceId),
+          eq(stockMovements.movementType, 'sales_dispatch'),
+          eq(stockMovements.referenceType, 'sales_order'),
+          eq(stockMovements.referenceId, order.id),
+        ),
+      )
+      .limit(1);
+    const [existingFulfillAct] = await tx
+      .select({ id: activities.id })
+      .from(activities)
+      .where(
+        and(
+          eq(activities.workspaceId, workspaceId),
+          eq(activities.entityType, 'order'),
+          eq(activities.entityId, order.id),
+          eq(activities.eventName, 'sales.order.fulfilled'),
+        ),
+      )
+      .limit(1);
+
+    if (existingDispatch || existingFulfillAct) {
+      throw new Error('This order has already been dispatched.');
+    }
+
+    const reactions: BilingualText[] = [];
+    const cleanNote = trackingNote?.trim() || '';
+
+    const catRows = await tx
+      .select()
+      .from(catalogItems)
+      .where(eq(catalogItems.workspaceId, workspaceId));
+    const whRows = await tx
+      .select()
+      .from(warehouses)
+      .where(eq(warehouses.workspaceId, workspaceId));
+    const dispatchWh =
+      order.warehouseId ?? whRows.find((w) => w.isDefault)?.id ?? whRows[0]?.id ?? null;
+
+    const [{ movCount }] = await tx
+      .select({ movCount: sql<number>`count(*)::int` })
+      .from(stockMovements)
+      .where(eq(stockMovements.workspaceId, workspaceId));
+    let movSeq = 101 + Number(movCount);
+
+    for (const line of order.lines) {
+      const item = catRows.find((c) => c.id === line.itemId);
+      if (!item || item.itemType !== 'PHYSICAL_PRODUCT') continue;
+      dispatchedUnits += line.quantity;
+
+      const nextOnHand = Math.max(0, item.stockOnHand - line.quantity);
+      const nextReserved = Math.max(0, item.stockReserved - line.quantity);
+      await tx
+        .update(catalogItems)
+        .set({
+          stockOnHand: nextOnHand,
+          stockReserved: nextReserved,
+        })
+        .where(and(eq(catalogItems.workspaceId, workspaceId), eq(catalogItems.id, item.id)));
+
+      if (dispatchWh) {
+        const [whStock] = await tx
+          .select()
+          .from(warehouseStocks)
+          .where(
+            and(
+              eq(warehouseStocks.workspaceId, workspaceId),
+              eq(warehouseStocks.warehouseId, dispatchWh),
+              eq(warehouseStocks.catalogItemId, item.id),
+              eq(warehouseStocks.variantKey, ''),
+            ),
+          )
+          .limit(1);
+        if (whStock) {
+          await tx
+            .update(warehouseStocks)
+            .set({
+              quantityOnHand: Math.max(0, whStock.quantityOnHand - line.quantity),
+              quantityReserved: Math.max(0, whStock.quantityReserved - line.quantity),
+              updatedAt: new Date(),
+            })
+            .where(eq(warehouseStocks.id, whStock.id));
+        }
+
+        await tx.insert(stockMovements).values({
+          id: uid('smv'),
+          workspaceId,
+          number: `MOV-${new Date().getFullYear()}-${String(movSeq++).padStart(4, '0')}`,
+          movementType: 'sales_dispatch',
+          catalogItemId: item.id,
+          variantId: null,
+          fromWarehouseId: dispatchWh,
+          toWarehouseId: null,
+          quantity: line.quantity,
+          referenceType: 'sales_order',
+          referenceId: order.id,
+          note: cleanNote
+            ? `Dispatched ${order.number} · ${cleanNote}`
+            : `Dispatched for ${order.number}`,
+          createdByName: auth.fullName,
+        });
+      }
+    }
+
+    if (dispatchedUnits > 0) {
+      reactions.push({
+        fa: `انبار: ${dispatchedUnits} عدد کالا به‌صورت قطعی از موجودی انبار خارج و رزرو آن آزاد شد.`,
+        en: `Inventory: Dispatched ${dispatchedUnits} unit(s) from warehouse stock & cleared reservation.`,
+      });
+    } else {
+      reactions.push({
+        fa: `تحویل سفارش ${order.number} ثبت شد.`,
+        en: `Delivery recorded for order ${order.number}.`,
+      });
+    }
+
+    await tx.insert(activities).values({
+      id: uid('act'),
+      workspaceId,
+      entityType: 'order',
+      entityId: order.id,
+      actorType: 'USER',
+      actorNameFa: auth.fullName,
+      actorNameEn: auth.fullName,
+      eventName: 'sales.order.fulfilled',
+      summaryFa: cleanNote
+        ? `ارسال و تحویل سفارش ${order.number} ثبت شد (${cleanNote}).`
+        : `ارسال و تحویل سفارش ${order.number} ثبت شد.`,
+      summaryEn: cleanNote
+        ? `Dispatched & fulfilled order ${order.number} (${cleanNote}).`
+        : `Dispatched & fulfilled order ${order.number}.`,
+    });
+
+    cascade = {
+      id: uid('csc'),
+      title: {
+        fa: `سفارش ${order.number} ارسال و تحویل ثبت شد`,
+        en: `Order ${order.number} marked dispatched`,
+      },
+      reactions,
+    };
+  });
+
+  await recordAuditLog({
+    organizationId: auth.organizationId,
+    workspaceId,
+    actorUserId: auth.userId,
+    actorEmail: auth.email,
+    actorName: auth.fullName,
+    action: 'sales.order.fulfilled',
+    entityType: 'sales_order',
+    entityId: orderId,
+    afterJson: { dispatchedUnits, trackingNote: trackingNote?.trim() || null },
+    ipAddress,
+  });
+
+  return { state: await getWorkspaceState(workspaceId), cascade };
+}
+
 export async function cancelOrderTransactional(
   auth: AuthContext,
   orderId: string,
@@ -3850,6 +4250,22 @@ export async function cancelOrderTransactional(
     }
     if (order.status === 'paid') {
       throw new Error('Paid orders must be returned rather than cancelled.');
+    }
+
+    const [alreadyDispatched] = await tx
+      .select({ id: stockMovements.id })
+      .from(stockMovements)
+      .where(
+        and(
+          eq(stockMovements.workspaceId, workspaceId),
+          eq(stockMovements.movementType, 'sales_dispatch'),
+          eq(stockMovements.referenceType, 'sales_order'),
+          eq(stockMovements.referenceId, order.id),
+        ),
+      )
+      .limit(1);
+    if (alreadyDispatched) {
+      throw new Error('Dispatched orders must be returned rather than cancelled.');
     }
 
     const reactions: BilingualText[] = [];
@@ -4036,6 +4452,31 @@ export async function cancelOrderTransactional(
       .set({ status: 'cancelled' })
       .where(and(eq(salesOrders.workspaceId, workspaceId), eq(salesOrders.id, order.id)));
 
+    const unlinkedDeals = await tx
+      .select({ id: crmDeals.id, code: crmDeals.code })
+      .from(crmDeals)
+      .where(
+        and(
+          eq(crmDeals.workspaceId, workspaceId),
+          eq(crmDeals.linkedOrderId, order.id),
+        ),
+      );
+    if (unlinkedDeals.length > 0) {
+      await tx
+        .update(crmDeals)
+        .set({ linkedOrderId: null, updatedAt: new Date() })
+        .where(
+          and(
+            eq(crmDeals.workspaceId, workspaceId),
+            eq(crmDeals.linkedOrderId, order.id),
+          ),
+        );
+      reactions.push({
+        fa: `CRM: اتصال فرصت ${unlinkedDeals[0].code} به این سفارش آزاد شد و امکان ثبت سفارش جایگزین وجود دارد.`,
+        en: `CRM: Unlinked deal ${unlinkedDeals[0].code} so a replacement order can be created.`,
+      });
+    }
+
     await tx.insert(activities).values({
       id: uid('act'),
       workspaceId,
@@ -4116,13 +4557,27 @@ export async function returnOrderTransactional(
     let movSeq = 101 + Number(movCount);
     let returnedUnits = 0;
 
+    const [dispatchMov] = await tx
+      .select({ id: stockMovements.id })
+      .from(stockMovements)
+      .where(
+        and(
+          eq(stockMovements.workspaceId, workspaceId),
+          eq(stockMovements.movementType, 'sales_dispatch'),
+          eq(stockMovements.referenceType, 'sales_order'),
+          eq(stockMovements.referenceId, order.id),
+        ),
+      )
+      .limit(1);
+    const wasDispatched = Boolean(dispatchMov);
+
     for (const line of order.lines) {
       const item = catRows.find((c) => c.id === line.itemId);
       if (!item || item.itemType !== 'PHYSICAL_PRODUCT') continue;
       returnedUnits += line.quantity;
 
-      const releaseReserved = order.status === 'confirmed' ? Math.min(item.stockReserved, line.quantity) : 0;
-      const addBackOnHand = order.status === 'paid' ? line.quantity : 0;
+      const releaseReserved = !wasDispatched ? Math.min(item.stockReserved, line.quantity) : 0;
+      const addBackOnHand = wasDispatched ? line.quantity : 0;
 
       await tx
         .update(catalogItems)
@@ -4192,6 +4647,7 @@ export async function returnOrderTransactional(
       });
     }
 
+    let ltvDeductionCents = 0;
     if (order.linkedInvoiceId) {
       const [inv] = await tx
         .select()
@@ -4202,6 +4658,7 @@ export async function returnOrderTransactional(
         const remainingToCredit = inv.totalCents - inv.creditedCents;
         const refundCents = Math.min(inv.paidCents, remainingToCredit);
         const arReducedCents = remainingToCredit - refundCents;
+        ltvDeductionCents = refundCents;
 
         const ratio = inv.totalCents > 0 ? remainingToCredit / inv.totalCents : 1;
         const subCents = Math.round(inv.subtotalCents * ratio);
@@ -4314,6 +4771,28 @@ export async function returnOrderTransactional(
             en: `Sales: Recorded return credit ${cnNumber}.`,
           });
         }
+      }
+    } else if (order.status === 'paid') {
+      ltvDeductionCents = order.totalCents;
+    }
+
+    if (ltvDeductionCents > 0) {
+      const [party] = await tx
+        .select({ id: parties.id, lifetimeValueCents: parties.lifetimeValueCents })
+        .from(parties)
+        .where(and(eq(parties.workspaceId, workspaceId), eq(parties.id, order.partyId)))
+        .limit(1);
+      if (party) {
+        await tx
+          .update(parties)
+          .set({
+            lifetimeValueCents: Math.max(0, party.lifetimeValueCents - ltvDeductionCents),
+          })
+          .where(and(eq(parties.workspaceId, workspaceId), eq(parties.id, party.id)));
+        reactions.push({
+          fa: 'CRM: مبلغ مرجوعی از ارزش کل خرید مشتری (LTV) کسر شد.',
+          en: 'CRM: Refunded return amount deducted from customer Lifetime Value.',
+        });
       }
     }
 
@@ -4637,6 +5116,16 @@ export async function recordInvoicePaymentTransactional(
           ),
         );
     }
+
+    await tx
+      .update(contractMilestones)
+      .set({ status: 'paid' })
+      .where(
+        and(
+          eq(contractMilestones.workspaceId, workspaceId),
+          eq(contractMilestones.invoiceId, invoiceId),
+        ),
+      );
 
     const [party] = await tx
       .select()

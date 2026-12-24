@@ -981,10 +981,10 @@ export function HrView({
       {/* Header & Primary Action */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
-          <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f] tracking-tight">
+          <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f] tracking-tight dark:text-[#f5f5f7]">
             {t(locale, 'hrTitle')}
           </h2>
-          <p className="text-[14px] text-[#6e6e73]">{t(locale, 'hrSubtitle')}</p>
+          <p className="text-[14px] text-[#6e6e73] dark:text-[#a1a1a6]">{t(locale, 'hrSubtitle')}</p>
         </div>
 
         {canManageHr && (
@@ -1034,9 +1034,9 @@ export function HrView({
                   type="button"
                   disabled={batchBusy || state.employees.length === 0}
                   onClick={() => void handleBatchIssuePayslips()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:bg-[#f5f5f7] active:scale-[0.98] disabled:opacity-50 transition-all whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:bg-[#f5f5f7] active:scale-[0.98] disabled:opacity-50 transition-all whitespace-nowrap dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:bg-[#2c2c2e]"
                 >
-                  <Calculator className="h-4 w-4 text-[#0071e3]" />
+                  <Calculator className="h-4 w-4 text-[#0071e3] dark:text-[#2997ff]" />
                   <span>
                     {batchBusy
                       ? t(locale, 'savingEllipsis')
@@ -1083,68 +1083,68 @@ export function HrView({
 
       {/* 4-Card Executive HR KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5">
-          <div className="flex items-center justify-between text-[12px] text-[#6e6e73] font-medium">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="flex items-center justify-between text-[12px] text-[#6e6e73] font-medium dark:text-[#a1a1a6]">
             <span>{t(locale, 'hrKpiHeadcount')}</span>
-            <Users className="w-4 h-4 text-[#0071e3]" />
+            <Users className="w-4 h-4 text-[#0071e3] dark:text-[#2997ff]" />
           </div>
-          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums">
+          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
             {formatNumber(kpiMetrics.activeCount, locale)} /{' '}
             {formatNumber(kpiMetrics.deptCount, locale)}
           </div>
-          <div className="text-[12px] text-[#86868b]">
+          <div className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
             {t(locale, 'hrKpiHeadcountSub')}
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5">
-          <div className="flex items-center justify-between text-[12px] text-[#6e6e73] font-medium">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="flex items-center justify-between text-[12px] text-[#6e6e73] font-medium dark:text-[#a1a1a6]">
             <span>{t(locale, 'hrKpiMonthlyPayroll')}</span>
-            <Calculator className="w-4 h-4 text-emerald-600" />
+            <Calculator className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           </div>
-          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums">
+          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
             {formatMoney(kpiMetrics.totalGrossPayrollUsd, currency, locale)}
           </div>
-          <div className="text-[12px] text-emerald-700 font-medium tabular-nums">
+          <div className="text-[12px] text-emerald-700 font-medium tabular-nums dark:text-emerald-400">
             +{formatMoney(kpiMetrics.totalCommissionUsd, currency, locale)}{' '}
             {t(locale, 'hrPayrollColCommission')}
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5">
-          <div className="flex items-center justify-between text-[12px] text-[#6e6e73] font-medium">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="flex items-center justify-between text-[12px] text-[#6e6e73] font-medium dark:text-[#a1a1a6]">
             <span>{t(locale, 'hrKpiLeaveOverview')}</span>
-            <Clock className="w-4 h-4 text-amber-600" />
+            <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
           </div>
-          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums">
+          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
             {formatNumber(kpiMetrics.pendingLeavesCount, locale)} ·{' '}
             {formatNumber(kpiMetrics.avgRemainingQuota, locale)}{' '}
-            <span className="text-[13px] font-normal text-[#6e6e73]">
+            <span className="text-[13px] font-normal text-[#6e6e73] dark:text-[#a1a1a6]">
               {t(locale, 'hrDaysUnit')}
             </span>
           </div>
-          <div className="text-[12px] text-[#86868b]">
+          <div className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
             {t(locale, 'hrKpiLeaveOverviewSub')}
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5">
-          <div className="flex items-center justify-between text-[12px] text-[#6e6e73] font-medium">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="flex items-center justify-between text-[12px] text-[#6e6e73] font-medium dark:text-[#a1a1a6]">
             <span>{t(locale, 'hrKpiSalaryAdvances')}</span>
-            <Banknote className="w-4 h-4 text-indigo-600" />
+            <Banknote className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
           </div>
-          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums">
+          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
             {formatNumber(kpiMetrics.pendingAdvancesCount, locale)} ·{' '}
             {formatMoney(kpiMetrics.totalDisbursedAdvancesUsd, currency, locale)}
           </div>
-          <div className="text-[12px] text-[#86868b]">
+          <div className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
             {t(locale, 'hrKpiSalaryAdvancesSub')}
           </div>
         </div>
       </div>
 
       {/* Submenu Switcher Pills */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-[#d2d2d7]/60 pb-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#d2d2d7]/60 pb-3 dark:border-[#38383a]/60">
         {(
           [
             { id: 'employees', labelKey: 'hrTabEmployees' },
@@ -1163,8 +1163,8 @@ export function HrView({
               onClick={() => handleSelectTab(item.id)}
               className={`px-4 py-1.5 text-[13px] font-medium rounded-full transition-all ${
                 isActive
-                  ? 'bg-[#1d1d1f] text-white'
-                  : 'bg-white border border-[#d2d2d7]/80 text-[#424245] hover:bg-[#f5f5f7]'
+                  ? 'bg-[#1d1d1f] text-white dark:bg-[#f5f5f7] dark:text-[#1d1d1f]'
+                  : 'bg-white border border-[#d2d2d7]/80 text-[#424245] hover:bg-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]/80 dark:text-[#d1d1d6] dark:hover:bg-[#2c2c2e]'
               }`}
             >
               {t(locale, item.labelKey)}
@@ -1177,16 +1177,16 @@ export function HrView({
       {tab === 'employees' && (
         <div className="space-y-4">
           {generatedHrInvite && (
-            <div className="p-4 bg-[#f5f5f7] border border-[#d2d2d7] rounded-[18px] space-y-3">
+            <div className="p-4 bg-[#f5f5f7] border border-[#d2d2d7] rounded-[18px] space-y-3 dark:bg-[#2c2c2e] dark:border-[#38383a]">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-[13px] font-medium text-[#1d1d1f] flex flex-wrap items-center gap-2">
-                  <Link2 className="h-4 w-4 text-[#0071e3]" />
+                <div className="text-[13px] font-medium text-[#1d1d1f] flex flex-wrap items-center gap-2 dark:text-[#f5f5f7]">
+                  <Link2 className="h-4 w-4 text-[#0071e3] dark:text-[#2997ff]" />
                   <span>
                     {t(locale, 'inviteReadyPrefix')} ({generatedHrInvite.email} ·{' '}
                     {tRoleName(locale, generatedHrInvite.role)})
                   </span>
                   {generatedHrInvite.emailDelivered && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full dark:text-emerald-400 dark:bg-emerald-500/15 dark:border-emerald-500/30">
                       <MailCheck className="h-3 w-3" />
                       <span>{t(locale, 'hrInviteEmailSentTag')}</span>
                     </span>
@@ -1195,7 +1195,7 @@ export function HrView({
                 <button
                   type="button"
                   onClick={() => setGeneratedHrInvite(null)}
-                  className="text-[12px] text-[#6e6e73] hover:text-[#1d1d1f]"
+                  className="text-[12px] text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                 >
                   {t(locale, 'close')}
                 </button>
@@ -1205,12 +1205,12 @@ export function HrView({
                   readOnly
                   value={generatedHrInvite.url}
                   dir="ltr"
-                  className="flex-1 px-4 py-2 text-[12px] font-mono bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3]"
+                  className="flex-1 px-4 py-2 text-[12px] font-mono bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                 />
                 <button
                   type="button"
                   onClick={() => void handleCopyInvite(generatedHrInvite.url, 'url')}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] rounded-full hover:bg-black whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] rounded-full hover:bg-black whitespace-nowrap dark:text-[#1d1d1f] dark:bg-[#f5f5f7] dark:hover:bg-white"
                 >
                   {copiedInviteField === 'url' ? (
                     <Check className="h-3.5 w-3.5" />
@@ -1226,7 +1226,7 @@ export function HrView({
                 <button
                   type="button"
                   onClick={() => void handleCopyInvite(generatedHrInvite.token, 'code')}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] whitespace-nowrap dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
                 >
                   {copiedInviteField === 'code'
                     ? t(locale, 'codeCopied')
@@ -1236,11 +1236,11 @@ export function HrView({
             </div>
           )}
 
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             {/* Quick Filters & Reports Bar */}
-            <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-2.5">
+            <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-2.5 dark:border-[#2c2c2e] dark:bg-[#161618]">
               <div className="relative flex-1 min-w-[200px] max-w-xs">
-                <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
                 <input
                   type="text"
                   value={empSearch}
@@ -1250,7 +1250,7 @@ export function HrView({
                       ? 'جستجوی نام، کد پرسنلی یا ایمیل...'
                       : 'Search employee, code, email...'
                   }
-                  className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[12.5px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:outline-none"
+                  className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[12.5px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
                 />
               </div>
 
@@ -1259,7 +1259,7 @@ export function HrView({
                   <select
                     value={empDeptFilter}
                     onChange={(e) => setEmpDeptFilter(e.target.value)}
-                    className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:outline-none"
+                    className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                   >
                     <option value="all">
                       {locale === 'fa' ? 'همه دپارتمان‌ها' : 'All Departments'}
@@ -1272,7 +1272,7 @@ export function HrView({
                   </select>
                 )}
 
-                <div className="inline-flex items-center p-0.5 bg-[#f5f5f7] rounded-full border border-[#d2d2d7]/60">
+                <div className="inline-flex items-center p-0.5 bg-[#f5f5f7] rounded-full border border-[#d2d2d7]/60 dark:bg-[#2c2c2e] dark:border-[#38383a]/60">
                   {(['all', 'active', 'on_leave', 'inactive'] as const).map((st) => (
                     <button
                       key={st}
@@ -1280,8 +1280,8 @@ export function HrView({
                       onClick={() => setEmpStatusFilter(st)}
                       className={`px-2.5 py-1 text-[11.5px] font-medium rounded-full transition-colors whitespace-nowrap ${
                         empStatusFilter === st
-                          ? 'bg-white text-[#1d1d1f] shadow-xs'
-                          : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                          ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                          : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                       }`}
                     >
                       {st === 'all'
@@ -1312,16 +1312,16 @@ export function HrView({
                     );
                   }}
                   title={locale === 'fa' ? 'خروجی اکسل پرسنل' : 'Export Employees CSV'}
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] transition-colors"
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
                 >
                   <Download className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setHrReportModal('employees')}
-                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] transition-colors whitespace-nowrap dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
                 >
-                  <Printer className="w-3.5 h-3.5 text-[#0071e3]" />
+                  <Printer className="w-3.5 h-3.5 text-[#0071e3] dark:text-[#2997ff]" />
                   <span className="hidden sm:inline">
                     {locale === 'fa' ? 'گزارش پرسنل' : 'Directory Report'}
                   </span>
@@ -1332,7 +1332,7 @@ export function HrView({
             <div className="overflow-x-auto">
               <table className="w-full text-[13.5px]">
                 <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap">
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                     <th className="text-start font-medium px-6 py-3.5">
                       {t(locale, 'name')}
                     </th>
@@ -1361,12 +1361,12 @@ export function HrView({
                     )}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f5f5f7]">
+                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                   {filteredEmployees.length === 0 ? (
                     <tr>
                       <td
                         colSpan={canManageHr ? 8 : 7}
-                        className="px-6 py-10 text-center text-[13px] text-[#86868b]"
+                        className="px-6 py-10 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]"
                       >
                         {t(locale, 'hrNoEmployees')}
                       </td>
@@ -1403,33 +1403,33 @@ export function HrView({
                       const accessState = emp.access?.state ?? 'none';
 
                       return (
-                        <tr key={emp.id} className="hover:bg-[#f5f5f7]/60">
+                        <tr key={emp.id} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
                           <td className="px-6 py-3.5 whitespace-nowrap">
                             <div className="flex items-center gap-2">
                               <button
                                 type="button"
                                 onClick={() => setSelectedEmployeeId(emp.id)}
-                                className="font-semibold text-[#1d1d1f] hover:text-[#0066cc] transition-colors text-start"
+                                className="font-semibold text-[#1d1d1f] hover:text-[#0066cc] transition-colors text-start dark:text-[#f5f5f7] dark:hover:text-[#2997ff]"
                               >
                                 {pickText(emp.name, locale)}
                               </button>
                               {emp.employeeCode && (
-                                <span className="text-[11px] font-mono text-[#6e6e73]">
+                                <span className="text-[11px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
                                   {emp.employeeCode}
                                 </span>
                               )}
                             </div>
-                            <div className="text-[12px] text-[#6e6e73] font-mono">
+                            <div className="text-[12px] text-[#6e6e73] font-mono dark:text-[#a1a1a6]">
                               {emp.email}
                               {emp.phone ? ` · ${emp.phone}` : ''}
                             </div>
                           </td>
 
                           <td className="px-4 py-3.5 whitespace-nowrap">
-                            <div className="font-medium text-[#1d1d1f]">
+                            <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                               {pickText(emp.role, locale)}
                             </div>
-                            <div className="text-[12px] text-[#6e6e73]">
+                            <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                               {dept
                                 ? `${pickText(dept.name, locale)} (${dept.code})`
                                 : pickText(emp.department, locale)}
@@ -1439,22 +1439,22 @@ export function HrView({
                           <td className="px-4 py-3.5 whitespace-nowrap">
                             {accessState === 'active' ? (
                               <div className="space-y-0.5">
-                                <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                                <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full dark:text-emerald-400 dark:bg-emerald-500/15 dark:border-emerald-500/30">
                                   {t(locale, 'hrAccessActiveBadge')}
                                 </span>
                                 {emp.access?.workspaceRole && (
-                                  <div className="text-[11.5px] text-[#6e6e73]">
+                                  <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                                     {tRoleName(locale, emp.access.workspaceRole)}
                                   </div>
                                 )}
                               </div>
                             ) : accessState === 'suspended' ? (
-                              <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full">
+                              <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
                                 {t(locale, 'hrAccessSuspendedBadge')}
                               </span>
                             ) : accessState === 'invited' ? (
                               <div className="space-y-1">
-                                <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">
+                                <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full dark:text-amber-300 dark:bg-amber-500/15 dark:border-amber-500/30">
                                   {t(locale, 'hrAccessInvitedBadge')}
                                 </span>
                                 {canInviteMembers && (
@@ -1462,7 +1462,7 @@ export function HrView({
                                     <button
                                       type="button"
                                       onClick={() => openInviteEmployeeModal(emp)}
-                                      className="text-[11.5px] font-medium text-[#0071e3] hover:underline"
+                                      className="text-[11.5px] font-medium text-[#0071e3] hover:underline dark:text-[#2997ff]"
                                     >
                                       {t(locale, 'hrResendInviteBtn')}
                                     </button>
@@ -1471,7 +1471,7 @@ export function HrView({
                               </div>
                             ) : (
                               <div className="space-y-1">
-                                <span className="inline-flex items-center text-[11.5px] text-[#6e6e73] bg-[#f5f5f7] px-2.5 py-0.5 rounded-full">
+                                <span className="inline-flex items-center text-[11.5px] text-[#6e6e73] bg-[#f5f5f7] px-2.5 py-0.5 rounded-full dark:text-[#a1a1a6] dark:bg-[#2c2c2e]">
                                   {t(locale, 'hrAccessNoneBadge')}
                                 </span>
                                 {canInviteMembers && (
@@ -1479,7 +1479,7 @@ export function HrView({
                                     <button
                                       type="button"
                                       onClick={() => openInviteEmployeeModal(emp)}
-                                      className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0071e3] hover:underline"
+                                      className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0071e3] hover:underline dark:text-[#2997ff]"
                                     >
                                       <UserPlus className="w-3 h-3" />
                                       <span>{t(locale, 'hrInviteToSystemBtn')}</span>
@@ -1492,29 +1492,29 @@ export function HrView({
 
                           <td className="px-4 py-3.5 whitespace-nowrap">
                             {isAdminOrOwnerRole ? (
-                              <div className="text-[12.5px] font-medium text-amber-700">
+                              <div className="text-[12.5px] font-medium text-amber-700 dark:text-amber-400">
                                 {t(locale, 'hrEffectiveSourceAdmin')}
                               </div>
                             ) : emp.customPermissions &&
                               emp.customPermissions.length > 0 ? (
-                              <div className="text-[12.5px] font-medium text-indigo-700">
+                              <div className="text-[12.5px] font-medium text-indigo-700 dark:text-indigo-400">
                                 {t(locale, 'hrCustomOverrideBadge')}
                               </div>
                             ) : customRole ? (
-                              <div className="text-[12.5px] font-medium text-[#0071e3]">
+                              <div className="text-[12.5px] font-medium text-[#0071e3] dark:text-[#2997ff]">
                                 {pickText(customRole.name, locale)}
                               </div>
                             ) : linkedWorkspaceRole ? (
-                              <div className="text-[12.5px] text-[#424245]">
+                              <div className="text-[12.5px] text-[#424245] dark:text-[#d1d1d6]">
                                 {tRoleName(locale, linkedWorkspaceRole)}
                               </div>
                             ) : (
-                              <div className="text-[12px] text-[#86868b]">
+                              <div className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
                                 {t(locale, 'hrNoCustomRoleOption')}
                               </div>
                             )}
                             {effectivePermCount > 0 && (
-                              <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
+                              <div className="text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                                 {formatNumber(effectivePermCount, locale)}{' '}
                                 {t(locale, 'hrPermissionsCountSuffix')}
                               </div>
@@ -1522,14 +1522,14 @@ export function HrView({
                           </td>
 
                           <td className="px-4 py-3.5 whitespace-nowrap">
-                            <div className="text-[12.5px] font-medium text-[#1d1d1f]">
+                            <div className="text-[12.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                               {t(
                                 locale,
                                 `hrCompType_${emp.compensationType ?? 'fixed'}` as UiKey,
                               )}
                             </div>
                             {emp.compensationType !== 'fixed' && (
-                              <div className="text-[11.5px] text-[#6e6e73]">
+                              <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                                 {t(
                                   locale,
                                   `hrCommMode_${emp.commissionTierMode ?? 'marginal'}` as UiKey,
@@ -1537,19 +1537,19 @@ export function HrView({
                               </div>
                             )}
                             {payout && (
-                              <div className="text-[12.5px] font-semibold text-emerald-700 tabular-nums mt-0.5">
+                              <div className="text-[12.5px] font-semibold text-emerald-700 tabular-nums mt-0.5 dark:text-emerald-400">
                                 {formatMoney(payout.netPayableUsd, currency, locale)}
                               </div>
                             )}
                           </td>
 
                           <td className="px-4 py-3.5 whitespace-nowrap">
-                            <div className="text-[12.5px] font-medium text-[#1d1d1f] tabular-nums">
+                            <div className="text-[12.5px] font-medium text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                               {t(locale, 'hrLeaveRemainingPrefix')}{' '}
                               {formatNumber(remainingDays, locale)} /{' '}
                               {formatNumber(quotaDays, locale)} {t(locale, 'hrDaysUnit')}
                             </div>
-                            <div className="text-[11.5px] text-[#86868b] tabular-nums">
+                            <div className="text-[11.5px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
                               {t(locale, 'hrLeaveUsedPrefix')}{' '}
                               {formatNumber(usedDays, locale)} {t(locale, 'hrDaysUnit')}
                             </div>
@@ -1567,7 +1567,7 @@ export function HrView({
                                       | 'inactive',
                                   })
                                 }
-                                className="px-3 py-1 text-[12.5px] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                                className="px-3 py-1 text-[12.5px] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
                               >
                                 {EMP_STATUSES.map((st) => (
                                   <option key={st} value={st}>
@@ -1579,10 +1579,10 @@ export function HrView({
                               <span
                                 className={`text-[13px] font-medium ${
                                   emp.status === 'active'
-                                    ? 'text-emerald-700'
+                                    ? 'text-emerald-700 dark:text-emerald-400'
                                     : emp.status === 'on_leave'
-                                      ? 'text-amber-700'
-                                      : 'text-[#6e6e73]'
+                                      ? 'text-amber-700 dark:text-amber-400'
+                                      : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                                 }`}
                               >
                                 {t(locale, `hrStatus_${emp.status}` as UiKey)}
@@ -1597,7 +1597,7 @@ export function HrView({
                                   <button
                                     type="button"
                                     onClick={() => openInviteEmployeeModal(emp)}
-                                    className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#0071e3] bg-[#0071e3]/10 rounded-full hover:bg-[#0071e3]/15 transition-colors"
+                                    className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#0071e3] bg-[#0071e3]/10 rounded-full hover:bg-[#0071e3]/15 transition-colors dark:text-[#2997ff]"
                                   >
                                     <UserPlus className="w-3.5 h-3.5" />
                                     <span>{t(locale, 'hrInviteToSystemBtn')}</span>
@@ -1606,9 +1606,9 @@ export function HrView({
                                 <button
                                   type="button"
                                   onClick={() => openEditEmployeeModal(emp)}
-                                  className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full hover:bg-[#e8e8ed] transition-colors"
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full hover:bg-[#e8e8ed] transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a]/80 dark:hover:bg-[#3a3a3c]"
                                 >
-                                  <Edit3 className="w-3.5 h-3.5 text-[#0071e3]" />
+                                  <Edit3 className="w-3.5 h-3.5 text-[#0071e3] dark:text-[#2997ff]" />
                                   <span>{t(locale, 'hrEditEmployeeBtn')}</span>
                                 </button>
                                 <button
@@ -1621,7 +1621,7 @@ export function HrView({
                                     })
                                   }
                                   aria-label={t(locale, 'remove')}
-                                  className="p-1.5 text-[#86868b] hover:text-rose-600 transition-colors"
+                                  className="p-1.5 text-[#86868b] hover:text-rose-600 transition-colors dark:text-[#8e8e93] dark:hover:text-rose-300"
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>
@@ -1645,7 +1645,7 @@ export function HrView({
           {/* Departments Grid */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {departments.length === 0 ? (
-              <div className="col-span-full bg-white border border-[#d2d2d7]/60 rounded-[18px] p-8 text-center text-[13px] text-[#86868b]">
+              <div className="col-span-full bg-white border border-[#d2d2d7]/60 rounded-[18px] p-8 text-center text-[13px] text-[#86868b] dark:bg-[#1c1c1e] dark:border-[#38383a]/60 dark:text-[#8e8e93]">
                 {t(locale, 'hrNoDepartmentsYet')}
               </div>
             ) : (
@@ -1662,33 +1662,33 @@ export function HrView({
                 return (
                   <div
                     key={dept.id}
-                    className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 flex flex-col justify-between space-y-4"
+                    className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 flex flex-col justify-between space-y-4 dark:bg-[#1c1c1e] dark:border-[#38383a]/60"
                   >
                     <div className="space-y-2">
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <span className="text-[11px] font-mono text-[#0071e3] font-semibold">
+                          <span className="text-[11px] font-mono text-[#0071e3] font-semibold dark:text-[#2997ff]">
                             {dept.code}
                           </span>
-                          <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f]">
+                          <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                             {pickText(dept.name, locale)}
                           </h3>
                         </div>
-                        <span className="text-[12px] font-medium text-[#424245] tabular-nums">
+                        <span className="text-[12px] font-medium text-[#424245] tabular-nums dark:text-[#d1d1d6]">
                           {formatNumber(memberCount, locale)}{' '}
                           {t(locale, 'hrDeptMemberCountSuffix')}
                         </span>
                       </div>
 
-                      <p className="text-[13px] text-[#6e6e73] leading-relaxed">
+                      <p className="text-[13px] text-[#6e6e73] leading-relaxed dark:text-[#a1a1a6]">
                         {dept.description || ''}
                       </p>
                     </div>
 
-                    <div className="pt-3 border-t border-[#f5f5f7] flex items-center justify-between text-[12.5px]">
-                      <div className="text-[#6e6e73]">
+                    <div className="pt-3 border-t border-[#f5f5f7] flex items-center justify-between text-[12.5px] dark:border-[#2c2c2e]">
+                      <div className="text-[#6e6e73] dark:text-[#a1a1a6]">
                         {t(locale, 'hrDeptManagerLabel')}:{' '}
-                        <span className="font-medium text-[#1d1d1f]">
+                        <span className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {manager
                             ? pickText(manager.name, locale)
                             : t(locale, 'hrNoManagerOption')}
@@ -1699,7 +1699,7 @@ export function HrView({
                           <button
                             type="button"
                             onClick={() => openEditDeptModal(dept)}
-                            className="p-1.5 text-[#6e6e73] hover:text-[#0071e3]"
+                            className="p-1.5 text-[#6e6e73] hover:text-[#0071e3] dark:text-[#a1a1a6] dark:hover:text-[#2997ff]"
                           >
                             <Edit3 className="w-4 h-4" />
                           </button>
@@ -1712,7 +1712,7 @@ export function HrView({
                                 label: pickText(dept.name, locale),
                               })
                             }
-                            className="p-1.5 text-[#6e6e73] hover:text-rose-600"
+                            className="p-1.5 text-[#6e6e73] hover:text-rose-600 dark:text-[#a1a1a6] dark:hover:text-rose-300"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -1733,10 +1733,10 @@ export function HrView({
           {/* Compensation Plans Cards */}
           <div className="space-y-3">
             <div>
-              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'hrCompPlansHeading')}
               </h3>
-              <p className="text-[13px] text-[#6e6e73]">
+              <p className="text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {t(locale, 'hrCompPlansSubtitle')}
               </p>
             </div>
@@ -1745,11 +1745,11 @@ export function HrView({
               {compensationPlans.map((plan) => (
                 <div
                   key={plan.id}
-                  className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 flex flex-col justify-between space-y-4"
+                  className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 flex flex-col justify-between space-y-4 dark:bg-[#1c1c1e] dark:border-[#38383a]/60"
                 >
                   <div className="space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
-                      <h4 className="font-display text-[15.5px] font-semibold text-[#1d1d1f]">
+                      <h4 className="font-display text-[15.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                         {pickText(plan.name, locale)}
                       </h4>
                       {canManageHr && (
@@ -1757,7 +1757,7 @@ export function HrView({
                           <button
                             type="button"
                             onClick={() => openEditPlanModal(plan)}
-                            className="p-1 text-[#6e6e73] hover:text-[#0071e3]"
+                            className="p-1 text-[#6e6e73] hover:text-[#0071e3] dark:text-[#a1a1a6] dark:hover:text-[#2997ff]"
                           >
                             <Edit3 className="w-4 h-4" />
                           </button>
@@ -1770,7 +1770,7 @@ export function HrView({
                                 label: pickText(plan.name, locale),
                               })
                             }
-                            className="p-1 text-[#6e6e73] hover:text-rose-600"
+                            className="p-1 text-[#6e6e73] hover:text-rose-600 dark:text-[#a1a1a6] dark:hover:text-rose-300"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -1778,12 +1778,12 @@ export function HrView({
                       )}
                     </div>
 
-                    <div className="text-[12.5px] text-[#0071e3] font-medium">
+                    <div className="text-[12.5px] text-[#0071e3] font-medium dark:text-[#2997ff]">
                       {t(locale, `hrCompType_${plan.modelType}` as UiKey)}
                     </div>
 
                     {plan.modelType !== 'commission_only' && (
-                      <div className="text-[13px] text-[#1d1d1f] tabular-nums">
+                      <div className="text-[13px] text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                         {t(locale, 'hrBaseSalaryLabel')}:{' '}
                         <span className="font-semibold">
                           {formatMoney(plan.defaultBaseSalaryUsd, currency, locale)}
@@ -1793,19 +1793,19 @@ export function HrView({
 
                     {plan.modelType !== 'fixed' && (
                       <div className="space-y-1.5 pt-1">
-                        <div className="text-[12px] font-medium text-[#424245]">
+                        <div className="text-[12px] font-medium text-[#424245] dark:text-[#d1d1d6]">
                           {t(locale, `hrCommMode_${plan.tierMode}` as UiKey)}
                         </div>
                         {plan.tierMode === 'flat' ? (
-                          <div className="text-[12.5px] text-emerald-700 font-semibold">
+                          <div className="text-[12.5px] text-emerald-700 font-semibold dark:text-emerald-400">
                             {formatNumber(plan.flatCommissionPercent, locale)}%
                           </div>
                         ) : (
-                          <div className="space-y-1 bg-[#f5f5f7]/70 rounded-[12px] p-2.5 text-[12px] tabular-nums">
+                          <div className="space-y-1 bg-[#f5f5f7]/70 rounded-[12px] p-2.5 text-[12px] tabular-nums dark:bg-[#2c2c2e]/70">
                             {plan.tiers.map((tier) => (
                               <div
                                 key={tier.id}
-                                className="flex items-center justify-between text-[#1d1d1f]"
+                                className="flex items-center justify-between text-[#1d1d1f] dark:text-[#f5f5f7]"
                               >
                                 <span>
                                   {formatMoney(tier.minSalesUsd, currency, locale)} →{' '}
@@ -1814,7 +1814,7 @@ export function HrView({
                                     ? formatMoney(tier.maxSalesUsd, currency, locale)
                                     : '∞'}
                                 </span>
-                                <span className="font-semibold text-emerald-700">
+                                <span className="font-semibold text-emerald-700 dark:text-emerald-400">
                                   {formatNumber(tier.ratePercent, locale)}%
                                 </span>
                               </div>
@@ -1828,7 +1828,7 @@ export function HrView({
                   <button
                     type="button"
                     onClick={() => setSimTargetId(`plan:${plan.id}`)}
-                    className="w-full py-2 text-[12.5px] font-medium text-[#0071e3] bg-[#0071e3]/10 rounded-full hover:bg-[#0071e3]/15 transition-colors"
+                    className="w-full py-2 text-[12.5px] font-medium text-[#0071e3] bg-[#0071e3]/10 rounded-full hover:bg-[#0071e3]/15 transition-colors dark:text-[#2997ff]"
                   >
                     {t(locale, 'hrSimBracketBreakdownTitle')}
                   </button>
@@ -1838,13 +1838,13 @@ export function HrView({
           </div>
 
           {/* Interactive Commission & Payroll Simulator */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#d2d2d7]/60 pb-4">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#d2d2d7]/60 pb-4 dark:border-[#38383a]/60">
               <div>
-                <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+                <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'hrPayrollSimulatorHeading')}
                 </h3>
-                <p className="text-[13px] text-[#6e6e73]">
+                <p className="text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
                   {t(locale, 'hrPayrollSimulatorSubtitle')}
                 </p>
               </div>
@@ -1852,13 +1852,13 @@ export function HrView({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'hrSimSelectPlanOrEmpLabel')}
                 </label>
                 <select
                   value={simTargetId}
                   onChange={(e) => setSimTargetId(e.target.value)}
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 >
                   {compensationPlans.map((p) => (
                     <option key={`plan:${p.id}`} value={`plan:${p.id}`}>
@@ -1879,7 +1879,7 @@ export function HrView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'hrSimTestSalesLabel')} (USD)
                 </label>
                 <input
@@ -1891,18 +1891,18 @@ export function HrView({
                   onChange={(e) =>
                     setSimSalesVolumeUsd(Math.max(0, Number(e.target.value) || 0))
                   }
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] tabular-nums"
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] tabular-nums dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 />
               </div>
             </div>
 
             {activeSimConfig.compensationType !== 'fixed' && (
-              <div className="bg-[#f5f5f7]/60 border border-[#d2d2d7]/60 rounded-[16px] p-4 space-y-3">
+              <div className="bg-[#f5f5f7]/60 border border-[#d2d2d7]/60 rounded-[16px] p-4 space-y-3 dark:bg-[#2c2c2e]/60 dark:border-[#38383a]/60">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-[13px] font-semibold text-[#1d1d1f]">
+                  <div className="text-[13px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {t(locale, 'hrSimBracketBreakdownTitle')} — {activeSimConfig.label}
                   </div>
-                  <div className="text-[12px] text-[#6e6e73]">
+                  <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                     {activeSimConfig.commissionTierMode === 'marginal'
                       ? t(locale, 'hrCommModeMarginalDesc')
                       : t(locale, 'hrCommModeNonMarginalDesc')}
@@ -1912,7 +1912,7 @@ export function HrView({
                 <div className="overflow-x-auto">
                   <table className="w-full text-[13px] tabular-nums">
                     <thead>
-                      <tr className="border-b border-[#d2d2d7]/60 text-[11.5px] text-[#6e6e73]">
+                      <tr className="border-b border-[#d2d2d7]/60 text-[11.5px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                         <th className="text-start font-medium py-2">
                           {t(locale, 'hrSimBracketRangeCol')}
                         </th>
@@ -1927,12 +1927,12 @@ export function HrView({
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#e8e8ed]">
+                    <tbody className="divide-y divide-[#e8e8ed] dark:divide-[#2c2c2e]">
                       {simulatedResult.breakdown.map((row) => (
                         <tr
                           key={row.tier.id}
                           className={
-                            row.isReached ? 'text-[#1d1d1f] font-medium' : 'text-[#86868b]'
+                            row.isReached ? 'text-[#1d1d1f] font-medium dark:text-[#f5f5f7]' : 'text-[#86868b] dark:text-[#8e8e93]'
                           }
                         >
                           <td className="py-2">
@@ -1948,7 +1948,7 @@ export function HrView({
                           <td className="py-2">
                             {formatNumber(row.tier.ratePercent, locale)}%
                           </td>
-                          <td className="py-2 text-end text-emerald-700 font-semibold">
+                          <td className="py-2 text-end text-emerald-700 font-semibold dark:text-emerald-400">
                             {formatMoney(row.commissionUsd, currency, locale)}
                           </td>
                         </tr>
@@ -1957,22 +1957,22 @@ export function HrView({
                   </table>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-[#d2d2d7]/60 text-[13.5px]">
+                <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-[#d2d2d7]/60 text-[13.5px] dark:border-[#38383a]/60">
                   <div>
                     {t(locale, 'hrBaseSalaryLabel')}:{' '}
-                    <span className="font-semibold text-[#1d1d1f] tabular-nums">
+                    <span className="font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                       {formatMoney(simulatedResult.baseSalaryUsd, currency, locale)}
                     </span>
                   </div>
                   <div>
                     {t(locale, 'hrPayrollColCommission')}:{' '}
-                    <span className="font-semibold text-emerald-700 tabular-nums">
+                    <span className="font-semibold text-emerald-700 tabular-nums dark:text-emerald-400">
                       +{formatMoney(simulatedResult.commissionUsd, currency, locale)}
                     </span>
                   </div>
                   <div>
                     {t(locale, 'total')}:{' '}
-                    <span className="font-display text-[16px] font-semibold text-[#0071e3] tabular-nums">
+                    <span className="font-display text-[16px] font-semibold text-[#0071e3] tabular-nums dark:text-[#2997ff]">
                       {formatMoney(simulatedResult.grossPayUsd, currency, locale)}
                     </span>
                   </div>
@@ -1984,7 +1984,7 @@ export function HrView({
             <div className="overflow-x-auto pt-2">
               <table className="w-full text-[13.5px]">
                 <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap">
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                     <th className="text-start font-medium py-3 pe-4">
                       {t(locale, 'hrPayrollColEmployee')}
                     </th>
@@ -2005,17 +2005,17 @@ export function HrView({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f5f5f7]">
+                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                   {state.employees.map((emp) => {
                     const payout = employeePayouts.get(emp.id);
                     if (!payout) return null;
                     return (
-                      <tr key={emp.id} className="hover:bg-[#f5f5f7]/60">
+                      <tr key={emp.id} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
                         <td className="py-3.5 pe-4 whitespace-nowrap">
-                          <div className="font-semibold text-[#1d1d1f]">
+                          <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                             {pickText(emp.name, locale)}
                           </div>
-                          <div className="text-[12px] text-[#6e6e73]">
+                          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                             {t(
                               locale,
                               `hrCompType_${emp.compensationType ?? 'fixed'}` as UiKey,
@@ -2028,7 +2028,7 @@ export function HrView({
                               : ''}
                           </div>
                         </td>
-                        <td className="py-3.5 px-3 tabular-nums text-[#1d1d1f] whitespace-nowrap">
+                        <td className="py-3.5 px-3 tabular-nums text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
                           {formatMoney(payout.baseSalaryUsd, currency, locale)}
                         </td>
                         <td className="py-3.5 px-3 tabular-nums whitespace-nowrap">
@@ -2047,10 +2047,10 @@ export function HrView({
                                   });
                                 }
                               }}
-                              className="w-32 px-3 py-1 text-[12.5px] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] tabular-nums"
+                              className="w-32 px-3 py-1 text-[12.5px] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] tabular-nums dark:bg-[#2c2c2e] dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                             />
                           ) : (
-                            <span className="text-[#6e6e73]">
+                            <span className="text-[#6e6e73] dark:text-[#a1a1a6]">
                               {formatMoney(
                                 emp.monthlySalesVolumeUsd ?? 0,
                                 currency,
@@ -2059,15 +2059,15 @@ export function HrView({
                             </span>
                           )}
                         </td>
-                        <td className="py-3.5 px-3 tabular-nums font-medium text-emerald-700 whitespace-nowrap">
+                        <td className="py-3.5 px-3 tabular-nums font-medium text-emerald-700 whitespace-nowrap dark:text-emerald-400">
                           +{formatMoney(payout.commissionUsd, currency, locale)}
                         </td>
-                        <td className="py-3.5 px-3 tabular-nums text-rose-700 whitespace-nowrap">
+                        <td className="py-3.5 px-3 tabular-nums text-rose-700 whitespace-nowrap dark:text-rose-400">
                           {payout.paidAdvanceUsd > 0
                             ? `-${formatMoney(payout.paidAdvanceUsd, currency, locale)}`
                             : '—'}
                         </td>
-                        <td className="py-3.5 ps-4 text-end tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap">
+                        <td className="py-3.5 ps-4 text-end tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
                           {formatMoney(payout.netPayableUsd, currency, locale)}
                         </td>
                       </tr>
@@ -2082,13 +2082,13 @@ export function HrView({
 
       {/* TAB 5: PAYSLIPS ISSUANCE & LEDGER SETTLEMENT */}
       {tab === 'payslips' && (
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-          <div className="px-6 py-4 border-b border-[#d2d2d7]/60 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="px-6 py-4 border-b border-[#d2d2d7]/60 flex flex-wrap items-center justify-between gap-3 dark:border-[#38383a]/60">
             <div>
-              <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f]">
+              <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'hrPayslipsHeading')}
               </h3>
-              <p className="text-[12.5px] text-[#6e6e73]">
+              <p className="text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {t(locale, 'hrPayslipsSubtitle')}
               </p>
             </div>
@@ -2097,7 +2097,7 @@ export function HrView({
           <div className="overflow-x-auto">
             <table className="w-full text-[13.5px]">
               <thead>
-                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap">
+                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                   <th className="text-start font-medium px-6 py-3.5">
                     {t(locale, 'hrPayslipNumberCol')}
                   </th>
@@ -2118,12 +2118,12 @@ export function HrView({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#f5f5f7]">
+              <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                 {payslips.length === 0 ? (
                   <tr>
                     <td
                       colSpan={6}
-                      className="px-6 py-10 text-center text-[13px] text-[#86868b]"
+                      className="px-6 py-10 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]"
                     >
                       {t(locale, 'hrNoPayslipsYet')}
                     </td>
@@ -2133,39 +2133,39 @@ export function HrView({
                     const emp = employeeMap.get(ps.employeeId);
 
                     return (
-                      <tr key={ps.id} className="hover:bg-[#f5f5f7]/60">
-                        <td className="px-6 py-3.5 font-mono text-[12.5px] font-semibold text-[#1d1d1f] whitespace-nowrap">
+                      <tr key={ps.id} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
+                        <td className="px-6 py-3.5 font-mono text-[12.5px] font-semibold text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
                           {ps.number}
                         </td>
                         <td className="px-4 py-3.5 whitespace-nowrap">
-                          <div className="font-semibold text-[#1d1d1f]">
+                          <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                             {emp ? pickText(emp.name, locale) : ps.employeeId}
                           </div>
                           {emp && (
-                            <div className="text-[11.5px] text-[#6e6e73]">
+                            <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                               {pickText(emp.department, locale)}
                               {emp.employeeCode ? ` · ${emp.employeeCode}` : ''}
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-3.5 font-mono text-[12.5px] text-[#424245] whitespace-nowrap">
+                        <td className="px-4 py-3.5 font-mono text-[12.5px] text-[#424245] whitespace-nowrap dark:text-[#d1d1d6]">
                           {ps.periodLabel}
                         </td>
-                        <td className="px-4 py-3.5 tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap">
+                        <td className="px-4 py-3.5 tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
                           {formatMoney(ps.netPayableUsd, currency, locale)}
                         </td>
                         <td className="px-4 py-3.5 whitespace-nowrap">
                           <span
                             className={`text-[12.5px] font-semibold ${
                               ps.status === 'paid'
-                                ? 'text-emerald-700'
-                                : 'text-amber-700'
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : 'text-amber-700 dark:text-amber-400'
                             }`}
                           >
                             {t(locale, `hrPayslipStatus_${ps.status}` as UiKey)}
                           </span>
                           {ps.paidAt && (
-                            <div className="text-[11px] text-[#86868b]">
+                            <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
                               {formatDate(ps.paidAt, calendar, locale)}
                             </div>
                           )}
@@ -2175,7 +2175,7 @@ export function HrView({
                             <button
                               type="button"
                               onClick={() => setViewingPayslip(ps)}
-                              className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full hover:bg-[#e8e8ed]"
+                              className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full hover:bg-[#e8e8ed] dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a]/80 dark:hover:bg-[#3a3a3c]"
                             >
                               <Printer className="w-3.5 h-3.5" />
                               <span>{t(locale, 'hrPayslipViewBtn')}</span>
@@ -2199,7 +2199,7 @@ export function HrView({
                                       label: `${ps.number} · ${ps.periodLabel}`,
                                     })
                                   }
-                                  className="p-1.5 text-[#6e6e73] hover:text-rose-600"
+                                  className="p-1.5 text-[#6e6e73] hover:text-rose-600 dark:text-[#a1a1a6] dark:hover:text-rose-300"
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>
@@ -2219,11 +2219,11 @@ export function HrView({
 
       {/* TAB 6: DAILY & HOURLY LEAVE REQUESTS */}
       {tab === 'leaves' && (
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
           <div className="overflow-x-auto">
             <table className="w-full text-[13.5px]">
               <thead>
-                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap">
+                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                   <th className="text-start font-medium px-6 py-3.5">
                     {t(locale, 'hrEmployeeLabel')}
                   </th>
@@ -2249,12 +2249,12 @@ export function HrView({
                   )}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#f5f5f7]">
+              <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                 {state.hrLeaveRequests.length === 0 ? (
                   <tr>
                     <td
                       colSpan={canManageHr ? 7 : 6}
-                      className="px-6 py-10 text-center text-[13px] text-[#86868b]"
+                      className="px-6 py-10 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]"
                     >
                       {t(locale, 'hrNoLeaves')}
                     </td>
@@ -2264,29 +2264,29 @@ export function HrView({
                     const emp = employeeMap.get(lv.employeeId);
                     const statusColor =
                       lv.status === 'approved'
-                        ? 'text-emerald-700'
+                        ? 'text-emerald-700 dark:text-emerald-400'
                         : lv.status === 'rejected'
-                          ? 'text-rose-700'
-                          : 'text-amber-700';
+                          ? 'text-rose-700 dark:text-rose-400'
+                          : 'text-amber-700 dark:text-amber-400';
 
                     return (
-                      <tr key={lv.id} className="hover:bg-[#f5f5f7]/60">
+                      <tr key={lv.id} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
                         <td className="px-6 py-3.5 whitespace-nowrap">
-                          <div className="font-semibold text-[#1d1d1f]">
+                          <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                             {emp ? pickText(emp.name, locale) : lv.employeeId}
                           </div>
                           {emp && (
-                            <div className="text-[12px] text-[#6e6e73]">
+                            <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                               {pickText(emp.department, locale)}
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-3.5 text-[13px] text-[#424245] whitespace-nowrap">
+                        <td className="px-4 py-3.5 text-[13px] text-[#424245] whitespace-nowrap dark:text-[#d1d1d6]">
                           {t(locale, `leaveType_${lv.leaveType}` as UiKey)}
                         </td>
-                        <td className="px-4 py-3.5 text-[13px] text-[#1d1d1f] whitespace-nowrap">
+                        <td className="px-4 py-3.5 text-[13px] text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
                           {lv.durationUnit === 'hourly' ? (
-                            <span className="font-medium text-[#0071e3]">
+                            <span className="font-medium text-[#0071e3] dark:text-[#2997ff]">
                               {t(locale, 'hrLeaveUnit_hourly')} (
                               {formatNumber(lv.hoursCount ?? 2, locale)}{' '}
                               {t(locale, 'hrHoursUnit')})
@@ -2295,11 +2295,11 @@ export function HrView({
                             <span>{t(locale, 'hrLeaveUnit_daily')}</span>
                           )}
                         </td>
-                        <td className="px-4 py-3.5 text-[13px] text-[#1d1d1f] tabular-nums whitespace-nowrap">
+                        <td className="px-4 py-3.5 text-[13px] text-[#1d1d1f] tabular-nums whitespace-nowrap dark:text-[#f5f5f7]">
                           {lv.durationUnit === 'hourly' ? (
                             <div>
                               <div>{formatDate(lv.startDate, calendar, locale)}</div>
-                              <div className="text-[12px] text-[#6e6e73] font-mono">
+                              <div className="text-[12px] text-[#6e6e73] font-mono dark:text-[#a1a1a6]">
                                 {lv.startTime || '09:00'} → {lv.endTime || '11:00'}
                               </div>
                             </div>
@@ -2310,7 +2310,7 @@ export function HrView({
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-3.5 text-[13px] text-[#424245] max-w-xs truncate">
+                        <td className="px-4 py-3.5 text-[13px] text-[#424245] max-w-xs truncate dark:text-[#d1d1d6]">
                           {lv.reason}
                         </td>
                         <td className="px-4 py-3.5 whitespace-nowrap">
@@ -2318,7 +2318,7 @@ export function HrView({
                             {t(locale, `leaveStatus_${lv.status}` as UiKey)}
                           </div>
                           {lv.reviewedByName && (
-                            <div className="text-[11.5px] text-[#86868b]">
+                            <div className="text-[11.5px] text-[#86868b] dark:text-[#8e8e93]">
                               {lv.reviewedByName}
                             </div>
                           )}
@@ -2342,13 +2342,13 @@ export function HrView({
                                   onClick={() =>
                                     void reviewLeaveRequest(lv.id, 'rejected')
                                   }
-                                  className="px-3 py-1 text-[12px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full hover:bg-rose-100"
+                                  className="px-3 py-1 text-[12px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full hover:bg-rose-100 dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30 dark:hover:bg-rose-500/25"
                                 >
                                   {t(locale, 'hrRejectBtn')}
                                 </button>
                               </div>
                             ) : (
-                              <span className="text-[12px] text-[#86868b]">—</span>
+                              <span className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">—</span>
                             )}
                           </td>
                         )}
@@ -2365,15 +2365,15 @@ export function HrView({
       {/* TAB 7: SALARY ADVANCES (WITH DOUBLE-ENTRY GENERAL LEDGER INTEGRATION) */}
       {tab === 'advances' && (
         <div className="space-y-4">
-          <div className="bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-[16px] px-4 py-3 text-[12.5px] text-[#424245]">
+          <div className="bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-[16px] px-4 py-3 text-[12.5px] text-[#424245] dark:bg-[#2c2c2e] dark:border-[#38383a]/70 dark:text-[#d1d1d6]">
             {t(locale, 'hrAdvanceLedgerHint')}
           </div>
 
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             <div className="overflow-x-auto">
               <table className="w-full text-[13.5px]">
                 <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap">
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                     <th className="text-start font-medium px-6 py-3.5">
                       {t(locale, 'hrEmployeeLabel')}
                     </th>
@@ -2396,12 +2396,12 @@ export function HrView({
                     )}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f5f5f7]">
+                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                   {salaryAdvances.length === 0 ? (
                     <tr>
                       <td
                         colSpan={canManageHr ? 6 : 5}
-                        className="px-6 py-10 text-center text-[13px] text-[#86868b]"
+                        className="px-6 py-10 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]"
                       >
                         {t(locale, 'hrNoAdvancesYet')}
                       </td>
@@ -2411,32 +2411,32 @@ export function HrView({
                       const emp = employeeMap.get(adv.employeeId);
                       const statusColor =
                         adv.status === 'paid'
-                          ? 'text-emerald-700'
+                          ? 'text-emerald-700 dark:text-emerald-400'
                           : adv.status === 'approved'
-                            ? 'text-[#0071e3]'
+                            ? 'text-[#0071e3] dark:text-[#2997ff]'
                             : adv.status === 'rejected'
-                              ? 'text-rose-700'
-                              : 'text-amber-700';
+                              ? 'text-rose-700 dark:text-rose-400'
+                              : 'text-amber-700 dark:text-amber-400';
 
                       return (
-                        <tr key={adv.id} className="hover:bg-[#f5f5f7]/60">
+                        <tr key={adv.id} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
                           <td className="px-6 py-3.5 whitespace-nowrap">
-                            <div className="font-semibold text-[#1d1d1f]">
+                            <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                               {emp ? pickText(emp.name, locale) : adv.employeeId}
                             </div>
                             {emp && (
-                              <div className="text-[12px] text-[#6e6e73]">
+                              <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                                 {pickText(emp.department, locale)}
                               </div>
                             )}
                           </td>
-                          <td className="px-4 py-3.5 font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap">
+                          <td className="px-4 py-3.5 font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap dark:text-[#f5f5f7]">
                             {formatMoney(adv.amountUsd, currency, locale)}
                           </td>
-                          <td className="px-4 py-3.5 text-[13px] text-[#424245] font-mono whitespace-nowrap">
+                          <td className="px-4 py-3.5 text-[13px] text-[#424245] font-mono whitespace-nowrap dark:text-[#d1d1d6]">
                             {adv.repaymentMonth}
                           </td>
-                          <td className="px-4 py-3.5 text-[13px] text-[#424245] max-w-xs truncate">
+                          <td className="px-4 py-3.5 text-[13px] text-[#424245] max-w-xs truncate dark:text-[#d1d1d6]">
                             {adv.reason}
                           </td>
                           <td className="px-4 py-3.5 whitespace-nowrap">
@@ -2444,7 +2444,7 @@ export function HrView({
                               {t(locale, `hrAdvanceStatus_${adv.status}` as UiKey)}
                             </div>
                             {adv.reviewedByName && (
-                              <div className="text-[11.5px] text-[#86868b]">
+                              <div className="text-[11.5px] text-[#86868b] dark:text-[#8e8e93]">
                                 {adv.reviewedByName}
                               </div>
                             )}
@@ -2469,7 +2469,7 @@ export function HrView({
                                       onClick={() =>
                                         void reviewSalaryAdvance(adv.id, 'rejected')
                                       }
-                                      className="px-3 py-1 text-[12px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full hover:bg-rose-100"
+                                      className="px-3 py-1 text-[12px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full hover:bg-rose-100 dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30 dark:hover:bg-rose-500/25"
                                     >
                                       {t(locale, 'hrRejectBtn')}
                                     </button>
@@ -2487,7 +2487,7 @@ export function HrView({
                                   </button>
                                 )}
                                 {adv.status === 'paid' && (
-                                  <span className="text-[12px] font-mono text-emerald-700">
+                                  <span className="text-[12px] font-mono text-emerald-700 dark:text-emerald-400">
                                     Dr 1150 / Cr 1010
                                   </span>
                                 )}
@@ -2514,10 +2514,10 @@ export function HrView({
           <form
             onSubmit={handleSaveEmployee}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-3xl bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-6 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-3xl bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-6 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 max-h-[90vh] overflow-y-auto dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
+              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {editingEmployeeId
                   ? t(locale, 'hrEditEmployeeTitle')
                   : t(locale, 'hrNewEmployeeBtn')}
@@ -2526,7 +2526,7 @@ export function HrView({
                 type="button"
                 onClick={() => setEmpModalOpen(false)}
                 aria-label={t(locale, 'close')}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2534,12 +2534,12 @@ export function HrView({
 
             {/* Section 1: Personal Profile, Department & Leave Quota */}
             <div className="space-y-4">
-              <h4 className="text-[13.5px] font-semibold text-[#1d1d1f]">
+              <h4 className="text-[13.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'hrSectionProfile')}
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 <div className="sm:col-span-2">
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'authFullNameLabel')}
                   </label>
                   <input
@@ -2547,11 +2547,11 @@ export function HrView({
                     value={empName}
                     onChange={(e) => setEmpName(e.target.value)}
                     placeholder={t(locale, 'hrFullNamePh')}
-                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'hrEmployeeCodeLabel')}
                   </label>
                   <input
@@ -2559,14 +2559,14 @@ export function HrView({
                     value={empCode}
                     onChange={(e) => setEmpCode(e.target.value)}
                     placeholder={t(locale, 'hrEmployeeCodePh')}
-                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] font-mono"
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] font-mono dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'roleTitle')}
                   </label>
                   <input
@@ -2574,17 +2574,17 @@ export function HrView({
                     value={empRole}
                     onChange={(e) => setEmpRole(e.target.value)}
                     placeholder={t(locale, 'hrRolePh')}
-                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'hrSelectDepartmentLabel')}
                   </label>
                   <select
                     value={empDepartmentId}
                     onChange={(e) => setEmpDepartmentId(e.target.value)}
-                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   >
                     <option value="">{t(locale, 'hrCustomDepartmentOption')}</option>
                     {departments.map((d) => (
@@ -2598,21 +2598,21 @@ export function HrView({
 
               {!empDepartmentId && (
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'department')}
                   </label>
                   <input
                     value={empDeptManual}
                     onChange={(e) => setEmpDeptManual(e.target.value)}
                     placeholder={t(locale, 'hrDeptPh')}
-                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'emailLabel')}
                   </label>
                   <input
@@ -2622,11 +2622,11 @@ export function HrView({
                     value={empEmail}
                     onChange={(e) => setEmpEmail(e.target.value)}
                     placeholder="member@company.com"
-                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'hrPhoneLabel')}
                   </label>
                   <input
@@ -2634,11 +2634,11 @@ export function HrView({
                     value={empPhone}
                     onChange={(e) => setEmpPhone(e.target.value)}
                     placeholder={t(locale, 'hrPhonePh')}
-                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'hrAnnualLeaveQuotaLabel')}
                   </label>
                   <input
@@ -2650,7 +2650,7 @@ export function HrView({
                     onChange={(e) =>
                       setEmpLeaveQuota(Math.max(0, Number(e.target.value) || 0))
                     }
-                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
               </div>
@@ -2685,25 +2685,25 @@ export function HrView({
                       ).length;
 
               return (
-            <div className="space-y-3 border-t border-[#d2d2d7]/60 pt-4">
+            <div className="space-y-3 border-t border-[#d2d2d7]/60 pt-4 dark:border-[#38383a]/60">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-[13.5px] font-semibold text-[#1d1d1f]">
+                <h4 className="text-[13.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'hrSectionPermissions')}
                 </h4>
-                <span className="text-[11.5px] font-medium px-2.5 py-0.5 rounded-full bg-[#f5f5f7] border border-[#d2d2d7]/70 text-[#1d1d1f] tabular-nums">
+                <span className="text-[11.5px] font-medium px-2.5 py-0.5 rounded-full bg-[#f5f5f7] border border-[#d2d2d7]/70 text-[#1d1d1f] tabular-nums dark:bg-[#2c2c2e] dark:border-[#38383a]/70 dark:text-[#f5f5f7]">
                   {effectiveSourceLabel} · {formatNumber(effectivePreviewCount, locale)}{' '}
                   {t(locale, 'hrPermissionsCountSuffix')}
                 </span>
               </div>
 
               {isEditingAdminOrOwner && (
-                <div className="p-3 rounded-[14px] bg-amber-50 border border-amber-200 text-[12px] text-amber-900 leading-relaxed">
+                <div className="p-3 rounded-[14px] bg-amber-50 border border-amber-200 text-[12px] text-amber-900 leading-relaxed dark:bg-amber-500/15 dark:border-amber-500/30 dark:text-amber-300">
                   {t(locale, 'hrAdminOverrideWarning')}
                 </div>
               )}
 
               {!editingEmployeeId && canInviteMembers && (
-                <div className="p-3.5 rounded-[16px] bg-[#f5f5f7]/70 border border-[#d2d2d7]/70 space-y-3">
+                <div className="p-3.5 rounded-[16px] bg-[#f5f5f7]/70 border border-[#d2d2d7]/70 space-y-3 dark:bg-[#2c2c2e]/70 dark:border-[#38383a]/70">
                   <label className="flex items-start gap-2.5 cursor-pointer">
                     <input
                       type="checkbox"
@@ -2712,10 +2712,10 @@ export function HrView({
                       className="mt-1 h-4 w-4 rounded accent-[#0071e3]"
                     />
                     <div className="space-y-0.5">
-                      <div className="text-[13px] font-medium text-[#1d1d1f]">
+                      <div className="text-[13px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                         {t(locale, 'hrSendInviteOnCreateLabel')}
                       </div>
-                      <div className="text-[12px] text-[#6e6e73]">
+                      <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                         {t(locale, 'hrSendInviteOnCreateHint')}
                       </div>
                     </div>
@@ -2723,7 +2723,7 @@ export function HrView({
 
                   {empSendInvite && (
                     <div className="max-w-xs ps-6">
-                      <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                      <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                         {t(locale, 'hrInviteWorkspaceRoleLabel')}
                       </label>
                       <select
@@ -2731,7 +2731,7 @@ export function HrView({
                         onChange={(e) =>
                           setEmpInviteRole(e.target.value as WorkspaceRole)
                         }
-                        className="w-full px-4 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                        className="w-full px-4 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                       >
                         {assignableRoles.map((role) => (
                           <option key={role} value={role}>
@@ -2746,13 +2746,13 @@ export function HrView({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'hrAssignedCustomRoleLabel')}
                   </label>
                   <select
                     value={empCustomRoleId}
                     onChange={(e) => setEmpCustomRoleId(e.target.value)}
-                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   >
                     <option value="">{t(locale, 'hrNoCustomRoleOption')}</option>
                     {customRoles.map((r) => (
@@ -2772,7 +2772,7 @@ export function HrView({
                         const r = customRoleMap.get(empCustomRoleId);
                         if (r) setEmpCustomPermissions([...r.permissions]);
                       }}
-                      className="px-3.5 py-2 text-[12px] font-medium text-[#0071e3] bg-[#0071e3]/10 rounded-full hover:bg-[#0071e3]/15"
+                      className="px-3.5 py-2 text-[12px] font-medium text-[#0071e3] bg-[#0071e3]/10 rounded-full hover:bg-[#0071e3]/15 dark:text-[#2997ff]"
                     >
                       {t(locale, 'hrUseRolePermissionsBtn')}
                     </button>
@@ -2781,7 +2781,7 @@ export function HrView({
                     <button
                       type="button"
                       onClick={() => setEmpCustomPermissions([])}
-                      className="px-3.5 py-2 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full hover:bg-[#e8e8ed]"
+                      className="px-3.5 py-2 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full hover:bg-[#e8e8ed] dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a]/70 dark:hover:bg-[#3a3a3c]"
                     >
                       {empCustomRoleId
                         ? t(locale, 'hrFollowRoleLiveBtn')
@@ -2791,14 +2791,14 @@ export function HrView({
                 </div>
               </div>
 
-              <p className="text-[12px] text-[#6e6e73]">
+              <p className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {t(locale, 'hrGranularPermissionsHint')}
               </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#f5f5f7]/60 border border-[#d2d2d7]/60 rounded-[16px] p-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#f5f5f7]/60 border border-[#d2d2d7]/60 rounded-[16px] p-3.5 dark:bg-[#2c2c2e]/60 dark:border-[#38383a]/60">
                 {PERMISSION_GROUPS.map((group) => (
                   <div key={group.groupLabelEn} className="space-y-1.5">
-                    <div className="text-[11.5px] font-semibold text-[#1d1d1f]">
+                    <div className="text-[11.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {locale === 'fa' ? group.groupLabelFa : group.groupLabelEn}
                     </div>
                     <div className="flex flex-wrap gap-1.5">
@@ -2812,7 +2812,7 @@ export function HrView({
                             className={`px-2.5 py-1 text-[11.5px] font-mono rounded-full border transition-all ${
                               checked
                                 ? 'bg-[#0071e3] text-white border-[#0071e3]'
-                                : 'bg-white text-[#424245] border-[#d2d2d7] hover:bg-[#f5f5f7]'
+                                : 'bg-white text-[#424245] border-[#d2d2d7] hover:bg-[#f5f5f7] dark:bg-[#1c1c1e] dark:text-[#d1d1d6] dark:border-[#38383a] dark:hover:bg-[#2c2c2e]'
                             }`}
                           >
                             {perm}
@@ -2828,14 +2828,14 @@ export function HrView({
             })()}
 
             {/* Section 3: Compensation Model & Marginal / Non-Marginal Tiers */}
-            <div className="space-y-4 border-t border-[#d2d2d7]/60 pt-4">
-              <h4 className="text-[13.5px] font-semibold text-[#1d1d1f]">
+            <div className="space-y-4 border-t border-[#d2d2d7]/60 pt-4 dark:border-[#38383a]/60">
+              <h4 className="text-[13.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'hrSectionCompensation')}
               </h4>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'hrSelectCompPlanLabel')}
                   </label>
                   <select
@@ -2843,7 +2843,7 @@ export function HrView({
                     onChange={(e) =>
                       handleApplyCompPlanToEmployeeForm(e.target.value)
                     }
-                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   >
                     <option value="">{t(locale, 'hrCustomCompPlanOption')}</option>
                     {compensationPlans.map((p) => (
@@ -2855,7 +2855,7 @@ export function HrView({
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'hrCompModelTypeLabel')}
                   </label>
                   <select
@@ -2863,7 +2863,7 @@ export function HrView({
                     onChange={(e) =>
                       setEmpCompType(e.target.value as CompensationModelType)
                     }
-                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   >
                     {COMP_TYPES.map((ct) => (
                       <option key={ct} value={ct}>
@@ -2877,7 +2877,7 @@ export function HrView({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 {empCompType !== 'commission_only' && (
                   <div>
-                    <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                    <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                       {t(locale, 'hrBaseSalaryLabel')} (USD)
                     </label>
                     <input
@@ -2889,7 +2889,7 @@ export function HrView({
                       onChange={(e) =>
                         setEmpBaseSalaryUsd(Math.max(0, Number(e.target.value) || 0))
                       }
-                      className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                      className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                     />
                   </div>
                 )}
@@ -2897,7 +2897,7 @@ export function HrView({
                 {empCompType !== 'fixed' && (
                   <>
                     <div>
-                      <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                      <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                         {t(locale, 'hrCommissionModeLabel')}
                       </label>
                       <select
@@ -2905,7 +2905,7 @@ export function HrView({
                         onChange={(e) =>
                           setEmpCommMode(e.target.value as CommissionTierMode)
                         }
-                        className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                        className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                       >
                         {COMM_MODES.map((cm) => (
                           <option key={cm} value={cm}>
@@ -2916,7 +2916,7 @@ export function HrView({
                     </div>
 
                     <div>
-                      <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                      <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                         {t(locale, 'hrMonthlySalesVolumeLabel')} (USD)
                       </label>
                       <input
@@ -2930,7 +2930,7 @@ export function HrView({
                             Math.max(0, Number(e.target.value) || 0),
                           )
                         }
-                        className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                        className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                       />
                     </div>
                   </>
@@ -2939,7 +2939,7 @@ export function HrView({
 
               {empCompType !== 'fixed' && empCommMode === 'flat' && (
                 <div className="max-w-xs">
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'hrFlatCommissionLabel')}
                   </label>
                   <input
@@ -2954,15 +2954,15 @@ export function HrView({
                         Math.max(0, Math.min(100, Number(e.target.value) || 0)),
                       )
                     }
-                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
               )}
 
               {empCompType !== 'fixed' && empCommMode !== 'flat' && (
-                <div className="space-y-2.5 bg-[#f5f5f7]/60 border border-[#d2d2d7]/60 rounded-[16px] p-4">
+                <div className="space-y-2.5 bg-[#f5f5f7]/60 border border-[#d2d2d7]/60 rounded-[16px] p-4 dark:bg-[#2c2c2e]/60 dark:border-[#38383a]/60">
                   <div className="flex items-center justify-between">
-                    <span className="text-[12.5px] font-semibold text-[#1d1d1f]">
+                    <span className="text-[12.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {t(locale, 'hrCommissionTiersTitle')}
                     </span>
                     <button
@@ -2982,7 +2982,7 @@ export function HrView({
                           ];
                         })
                       }
-                      className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#0071e3] bg-white border border-[#d2d2d7] rounded-full hover:bg-[#f5f5f7]"
+                      className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#0071e3] bg-white border border-[#d2d2d7] rounded-full hover:bg-[#f5f5f7] dark:text-[#2997ff] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:bg-[#2c2c2e]"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>{t(locale, 'hrAddTierBtn')}</span>
@@ -2996,7 +2996,7 @@ export function HrView({
                         className="grid grid-cols-12 gap-2 items-center"
                       >
                         <div className="col-span-4">
-                          <label className="block text-[11px] text-[#6e6e73] mb-0.5">
+                          <label className="block text-[11px] text-[#6e6e73] mb-0.5 dark:text-[#a1a1a6]">
                             {t(locale, 'hrTierMinSalesLabel')}
                           </label>
                           <input
@@ -3012,11 +3012,11 @@ export function HrView({
                                 ),
                               );
                             }}
-                            className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full"
+                            className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full dark:bg-[#1c1c1e] dark:border-[#38383a]"
                           />
                         </div>
                         <div className="col-span-4">
-                          <label className="block text-[11px] text-[#6e6e73] mb-0.5">
+                          <label className="block text-[11px] text-[#6e6e73] mb-0.5 dark:text-[#a1a1a6]">
                             {t(locale, 'hrTierMaxSalesLabel')}
                           </label>
                           <input
@@ -3041,11 +3041,11 @@ export function HrView({
                                 ),
                               );
                             }}
-                            className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full"
+                            className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full dark:bg-[#1c1c1e] dark:border-[#38383a]"
                           />
                         </div>
                         <div className="col-span-3">
-                          <label className="block text-[11px] text-[#6e6e73] mb-0.5">
+                          <label className="block text-[11px] text-[#6e6e73] mb-0.5 dark:text-[#a1a1a6]">
                             {t(locale, 'hrTierRatePercentLabel')}
                           </label>
                           <input
@@ -3066,7 +3066,7 @@ export function HrView({
                                 ),
                               );
                             }}
-                            className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full"
+                            className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full dark:bg-[#1c1c1e] dark:border-[#38383a]"
                           />
                         </div>
                         <div className="col-span-1 pt-4 text-end">
@@ -3078,7 +3078,7 @@ export function HrView({
                                   prev.filter((_, i) => i !== idx),
                                 )
                               }
-                              className="p-1 text-[#86868b] hover:text-rose-600"
+                              className="p-1 text-[#86868b] hover:text-rose-600 dark:text-[#8e8e93] dark:hover:text-rose-300"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -3091,11 +3091,11 @@ export function HrView({
               )}
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-[#d2d2d7]/60">
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#d2d2d7]/60 dark:border-[#38383a]/60">
               <button
                 type="button"
                 onClick={() => setEmpModalOpen(false)}
-                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 {t(locale, 'cancel')}
               </button>
@@ -3124,41 +3124,41 @@ export function HrView({
           <form
             onSubmit={handleSubmitInviteEmployeeModal}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6"
+            className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f] flex items-center gap-2">
-                <UserPlus className="h-4.5 w-4.5 text-[#0071e3]" />
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
+              <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f] flex items-center gap-2 dark:text-[#f5f5f7]">
+                <UserPlus className="h-4.5 w-4.5 text-[#0071e3] dark:text-[#2997ff]" />
                 <span>{t(locale, 'hrInviteModalTitle')}</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setInviteModalEmp(null)}
                 aria-label={t(locale, 'close')}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="p-3.5 bg-[#f5f5f7]/70 rounded-[14px] space-y-1">
-              <div className="text-[14px] font-semibold text-[#1d1d1f]">
+            <div className="p-3.5 bg-[#f5f5f7]/70 rounded-[14px] space-y-1 dark:bg-[#2c2c2e]/70">
+              <div className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {pickText(inviteModalEmp.name, locale)}
               </div>
-              <div className="text-[12.5px] font-mono text-[#6e6e73]">
+              <div className="text-[12.5px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
                 {inviteModalEmp.email}
               </div>
-              <div className="text-[12px] text-[#6e6e73]">
+              <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {pickText(inviteModalEmp.role, locale)}
               </div>
             </div>
 
-            <p className="text-[12.5px] text-[#6e6e73] leading-relaxed">
+            <p className="text-[12.5px] text-[#6e6e73] leading-relaxed dark:text-[#a1a1a6]">
               {t(locale, 'hrInviteModalDesc')}
             </p>
 
             <div>
-              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                 {t(locale, 'hrInviteWorkspaceRoleLabel')}
               </label>
               <select
@@ -3166,7 +3166,7 @@ export function HrView({
                 onChange={(e) =>
                   setInviteModalRole(e.target.value as WorkspaceRole)
                 }
-                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
               >
                 {assignableRoles.map((role) => (
                   <option key={role} value={role}>
@@ -3176,11 +3176,11 @@ export function HrView({
               </select>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-[#d2d2d7]/60">
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#d2d2d7]/60 dark:border-[#38383a]/60">
               <button
                 type="button"
                 onClick={() => setInviteModalEmp(null)}
-                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 {t(locale, 'cancel')}
               </button>
@@ -3207,10 +3207,10 @@ export function HrView({
           <form
             onSubmit={handleSaveDepartment}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6"
+            className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
+              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {editingDeptId
                   ? t(locale, 'hrEditDepartmentTitle')
                   : t(locale, 'hrNewDepartmentBtn')}
@@ -3218,7 +3218,7 @@ export function HrView({
               <button
                 type="button"
                 onClick={() => setDeptModalOpen(false)}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -3226,7 +3226,7 @@ export function HrView({
 
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'hrDeptCodeLabel')}
                 </label>
                 <input
@@ -3235,11 +3235,11 @@ export function HrView({
                   value={deptCode}
                   onChange={(e) => setDeptCode(e.target.value)}
                   placeholder={t(locale, 'hrDeptCodePh')}
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full font-mono uppercase"
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full font-mono uppercase dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                 />
               </div>
               <div className="col-span-2">
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'hrDeptNameLabel')}
                 </label>
                 <input
@@ -3247,19 +3247,19 @@ export function HrView({
                   value={deptName}
                   onChange={(e) => setDeptName(e.target.value)}
                   placeholder={t(locale, 'hrDeptPh')}
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                 {t(locale, 'hrDeptManagerLabel')}
               </label>
               <select
                 value={deptManagerId}
                 onChange={(e) => setDeptManagerId(e.target.value)}
-                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
               >
                 <option value="">{t(locale, 'hrNoManagerOption')}</option>
                 {state.employees.map((emp) => (
@@ -3271,7 +3271,7 @@ export function HrView({
             </div>
 
             <div>
-              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                 {t(locale, 'hrDeptDescLabel')}
               </label>
               <textarea
@@ -3279,7 +3279,7 @@ export function HrView({
                 value={deptDesc}
                 onChange={(e) => setDeptDesc(e.target.value)}
                 placeholder={t(locale, 'hrDeptDescPh')}
-                className="w-full px-4 py-2.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] resize-none"
+                className="w-full px-4 py-2.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] resize-none dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
               />
             </div>
 
@@ -3287,7 +3287,7 @@ export function HrView({
               <button
                 type="button"
                 onClick={() => setDeptModalOpen(false)}
-                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73]"
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]"
               >
                 {t(locale, 'cancel')}
               </button>
@@ -3312,10 +3312,10 @@ export function HrView({
           <form
             onSubmit={handleSaveCompPlan}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-2xl bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 max-h-[90vh] overflow-y-auto dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
+              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {editingPlanId
                   ? t(locale, 'hrEditCompPlanTitle')
                   : t(locale, 'hrNewCompPlanBtn')}
@@ -3323,14 +3323,14 @@ export function HrView({
               <button
                 type="button"
                 onClick={() => setPlanModalOpen(false)}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div>
-              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                 {t(locale, 'hrCompPlanNameLabel')}
               </label>
               <input
@@ -3338,13 +3338,13 @@ export function HrView({
                 value={planName}
                 onChange={(e) => setPlanName(e.target.value)}
                 placeholder={t(locale, 'hrCompPlanNamePh')}
-                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'hrCompModelTypeLabel')}
                 </label>
                 <select
@@ -3352,7 +3352,7 @@ export function HrView({
                   onChange={(e) =>
                     setPlanCompType(e.target.value as CompensationModelType)
                   }
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                 >
                   {COMP_TYPES.map((ct) => (
                     <option key={ct} value={ct}>
@@ -3364,7 +3364,7 @@ export function HrView({
 
               {planCompType !== 'commission_only' && (
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'hrBaseSalaryLabel')} (USD)
                   </label>
                   <input
@@ -3376,7 +3376,7 @@ export function HrView({
                     onChange={(e) =>
                       setPlanBaseSalaryUsd(Math.max(0, Number(e.target.value) || 0))
                     }
-                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                   />
                 </div>
               )}
@@ -3385,7 +3385,7 @@ export function HrView({
             {planCompType !== 'fixed' && (
               <>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'hrCommissionModeLabel')}
                   </label>
                   <select
@@ -3393,7 +3393,7 @@ export function HrView({
                     onChange={(e) =>
                       setPlanCommMode(e.target.value as CommissionTierMode)
                     }
-                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                    className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                   >
                     {COMM_MODES.map((cm) => (
                       <option key={cm} value={cm}>
@@ -3405,7 +3405,7 @@ export function HrView({
 
                 {planCommMode === 'flat' ? (
                   <div className="max-w-xs">
-                    <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                    <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                       {t(locale, 'hrFlatCommissionLabel')}
                     </label>
                     <input
@@ -3420,13 +3420,13 @@ export function HrView({
                           Math.max(0, Math.min(100, Number(e.target.value) || 0)),
                         )
                       }
-                      className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                      className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                     />
                   </div>
                 ) : (
-                  <div className="space-y-2.5 bg-[#f5f5f7]/60 border border-[#d2d2d7]/60 rounded-[16px] p-4">
+                  <div className="space-y-2.5 bg-[#f5f5f7]/60 border border-[#d2d2d7]/60 rounded-[16px] p-4 dark:bg-[#2c2c2e]/60 dark:border-[#38383a]/60">
                     <div className="flex items-center justify-between">
-                      <span className="text-[12.5px] font-semibold text-[#1d1d1f]">
+                      <span className="text-[12.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                         {t(locale, 'hrCommissionTiersTitle')}
                       </span>
                       <button
@@ -3447,7 +3447,7 @@ export function HrView({
                             ];
                           })
                         }
-                        className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#0071e3] bg-white border border-[#d2d2d7] rounded-full hover:bg-[#f5f5f7]"
+                        className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#0071e3] bg-white border border-[#d2d2d7] rounded-full hover:bg-[#f5f5f7] dark:text-[#2997ff] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:bg-[#2c2c2e]"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>{t(locale, 'hrAddTierBtn')}</span>
@@ -3461,7 +3461,7 @@ export function HrView({
                           className="grid grid-cols-12 gap-2 items-center"
                         >
                           <div className="col-span-4">
-                            <label className="block text-[11px] text-[#6e6e73] mb-0.5">
+                            <label className="block text-[11px] text-[#6e6e73] mb-0.5 dark:text-[#a1a1a6]">
                               {t(locale, 'hrTierMinSalesLabel')}
                             </label>
                             <input
@@ -3477,11 +3477,11 @@ export function HrView({
                                   ),
                                 );
                               }}
-                              className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full"
+                              className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full dark:bg-[#1c1c1e] dark:border-[#38383a]"
                             />
                           </div>
                           <div className="col-span-4">
-                            <label className="block text-[11px] text-[#6e6e73] mb-0.5">
+                            <label className="block text-[11px] text-[#6e6e73] mb-0.5 dark:text-[#a1a1a6]">
                               {t(locale, 'hrTierMaxSalesLabel')}
                             </label>
                             <input
@@ -3506,11 +3506,11 @@ export function HrView({
                                   ),
                                 );
                               }}
-                              className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full"
+                              className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full dark:bg-[#1c1c1e] dark:border-[#38383a]"
                             />
                           </div>
                           <div className="col-span-3">
-                            <label className="block text-[11px] text-[#6e6e73] mb-0.5">
+                            <label className="block text-[11px] text-[#6e6e73] mb-0.5 dark:text-[#a1a1a6]">
                               {t(locale, 'hrTierRatePercentLabel')}
                             </label>
                             <input
@@ -3531,7 +3531,7 @@ export function HrView({
                                   ),
                                 );
                               }}
-                              className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full"
+                              className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full dark:bg-[#1c1c1e] dark:border-[#38383a]"
                             />
                           </div>
                           <div className="col-span-1 pt-4 text-end">
@@ -3543,7 +3543,7 @@ export function HrView({
                                     prev.filter((_, i) => i !== idx),
                                   )
                                 }
-                                className="p-1 text-[#86868b] hover:text-rose-600"
+                                className="p-1 text-[#86868b] hover:text-rose-600 dark:text-[#8e8e93] dark:hover:text-rose-300"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -3561,7 +3561,7 @@ export function HrView({
               <button
                 type="button"
                 onClick={() => setPlanModalOpen(false)}
-                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73]"
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]"
               >
                 {t(locale, 'cancel')}
               </button>
@@ -3586,30 +3586,30 @@ export function HrView({
           <form
             onSubmit={handleCreateLeave}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6"
+            className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
+              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'hrNewLeaveBtn')}
               </h3>
               <button
                 type="button"
                 onClick={() => setLeaveModalOpen(false)}
                 aria-label={t(locale, 'close')}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div>
-              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                 {t(locale, 'hrEmployeeLabel')}
               </label>
               <select
                 value={leaveEmployeeId}
                 onChange={(e) => setLeaveEmployeeId(e.target.value)}
-                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
               >
                 {state.employees.map((emp) => (
                   <option key={emp.id} value={emp.id}>
@@ -3621,13 +3621,13 @@ export function HrView({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'hrLeaveTypeLabel')}
                 </label>
                 <select
                   value={leaveType}
                   onChange={(e) => setLeaveType(e.target.value as LeaveType)}
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 >
                   {LEAVE_TYPES.map((lt) => (
                     <option key={lt} value={lt}>
@@ -3638,7 +3638,7 @@ export function HrView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'hrLeaveDurationUnitLabel')}
                 </label>
                 <select
@@ -3646,7 +3646,7 @@ export function HrView({
                   onChange={(e) =>
                     setLeaveDurationUnit(e.target.value as LeaveDurationUnit)
                   }
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 >
                   <option value="daily">{t(locale, 'hrLeaveUnit_daily')}</option>
                   <option value="hourly">{t(locale, 'hrLeaveUnit_hourly')}</option>
@@ -3657,44 +3657,44 @@ export function HrView({
             {leaveDurationUnit === 'daily' ? (
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'hrStartDateLabel')}
                   </label>
                   <DatePicker
                     required
                     value={leaveStartDate}
                     onChange={setLeaveStartDate}
-                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'hrEndDateLabel')}
                   </label>
                   <DatePicker
                     required
                     value={leaveEndDate}
                     onChange={setLeaveEndDate}
-                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
               </div>
             ) : (
               <div className="space-y-3">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'hrStartDateLabel')}
                   </label>
                   <DatePicker
                     required
                     value={leaveStartDate}
                     onChange={setLeaveStartDate}
-                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
                 <div className="grid grid-cols-3 gap-2.5">
                   <div>
-                    <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                    <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                       {t(locale, 'hrStartTimeLabel')}
                     </label>
                     <input
@@ -3704,11 +3704,11 @@ export function HrView({
                       onChange={(e) =>
                         handleTimeChange(e.target.value, leaveEndTime)
                       }
-                      className="w-full px-3 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                      className="w-full px-3 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                    <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                       {t(locale, 'hrEndTimeLabel')}
                     </label>
                     <input
@@ -3718,11 +3718,11 @@ export function HrView({
                       onChange={(e) =>
                         handleTimeChange(leaveStartTime, e.target.value)
                       }
-                      className="w-full px-3 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                      className="w-full px-3 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                    <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                       {t(locale, 'hrHoursCountLabel')}
                     </label>
                     <input
@@ -3737,7 +3737,7 @@ export function HrView({
                           Math.max(0.5, Number(e.target.value) || 1),
                         )
                       }
-                      className="w-full px-3 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                      className="w-full px-3 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                     />
                   </div>
                 </div>
@@ -3745,7 +3745,7 @@ export function HrView({
             )}
 
             <div>
-              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                 {t(locale, 'hrLeaveReasonLabel')}
               </label>
               <textarea
@@ -3753,7 +3753,7 @@ export function HrView({
                 rows={3}
                 value={leaveReason}
                 onChange={(e) => setLeaveReason(e.target.value)}
-                className="w-full px-4 py-2.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] focus:bg-white focus:outline-none focus:border-[#0071e3] resize-none"
+                className="w-full px-4 py-2.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] focus:bg-white focus:outline-none focus:border-[#0071e3] resize-none dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
               />
             </div>
 
@@ -3761,7 +3761,7 @@ export function HrView({
               <button
                 type="button"
                 onClick={() => setLeaveModalOpen(false)}
-                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 {t(locale, 'cancel')}
               </button>
@@ -3786,29 +3786,29 @@ export function HrView({
           <form
             onSubmit={handleCreateSalaryAdvance}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6"
+            className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
+              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'hrNewAdvanceBtn')}
               </h3>
               <button
                 type="button"
                 onClick={() => setAdvModalOpen(false)}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div>
-              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                 {t(locale, 'hrEmployeeLabel')}
               </label>
               <select
                 value={advEmployeeId}
                 onChange={(e) => setAdvEmployeeId(e.target.value)}
-                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
               >
                 {state.employees.map((emp) => (
                   <option key={emp.id} value={emp.id}>
@@ -3820,7 +3820,7 @@ export function HrView({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'hrAdvanceAmountLabel')} (USD)
                 </label>
                 <input
@@ -3833,12 +3833,12 @@ export function HrView({
                   onChange={(e) =>
                     setAdvAmountUsd(Math.max(1, Number(e.target.value) || 0))
                   }
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                 />
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'hrAdvanceRepaymentMonthLabel')}
                 </label>
                 <input
@@ -3846,13 +3846,13 @@ export function HrView({
                   value={advRepaymentMonth}
                   onChange={(e) => setAdvRepaymentMonth(e.target.value)}
                   placeholder={t(locale, 'hrAdvanceRepaymentMonthPh')}
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                 {t(locale, 'hrAdvanceReasonLabel')}
               </label>
               <textarea
@@ -3861,7 +3861,7 @@ export function HrView({
                 value={advReason}
                 onChange={(e) => setAdvReason(e.target.value)}
                 placeholder={t(locale, 'hrAdvanceReasonPh')}
-                className="w-full px-4 py-2.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] resize-none"
+                className="w-full px-4 py-2.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] resize-none dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
               />
             </div>
 
@@ -3869,7 +3869,7 @@ export function HrView({
               <button
                 type="button"
                 onClick={() => setAdvModalOpen(false)}
-                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73]"
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]"
               >
                 {t(locale, 'cancel')}
               </button>
@@ -3894,16 +3894,16 @@ export function HrView({
           <form
             onSubmit={handleIssueSinglePayslip}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6"
+            className="w-full max-w-lg bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f]">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
+              <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'hrIssueSinglePayslipBtn')}
               </h3>
               <button
                 type="button"
                 onClick={() => setPayslipModalOpen(false)}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -3911,13 +3911,13 @@ export function HrView({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'hrEmployeeLabel')}
                 </label>
                 <select
                   value={psEmployeeId}
                   onChange={(e) => syncPayslipDraftForEmployee(e.target.value)}
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                 >
                   {state.employees.map((emp) => (
                     <option key={emp.id} value={emp.id}>
@@ -3928,7 +3928,7 @@ export function HrView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'hrPayslipPeriodLabel')}
                 </label>
                 <input
@@ -3936,14 +3936,14 @@ export function HrView({
                   value={psPeriodLabel}
                   onChange={(e) => setPsPeriodLabel(e.target.value)}
                   placeholder="2026-12 / 1405-09"
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'hrPayrollColBaseSalary')}
                 </label>
                 <input
@@ -3955,12 +3955,12 @@ export function HrView({
                   onChange={(e) =>
                     setPsBaseSalaryUsd(Math.max(0, Number(e.target.value) || 0))
                   }
-                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full tabular-nums"
+                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full tabular-nums dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                 />
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'hrPayrollColCommission')}
                 </label>
                 <input
@@ -3972,12 +3972,12 @@ export function HrView({
                   onChange={(e) =>
                     setPsCommissionUsd(Math.max(0, Number(e.target.value) || 0))
                   }
-                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full tabular-nums"
+                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full tabular-nums dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                 />
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'hrPayslipBonusLabel')}
                 </label>
                 <input
@@ -3989,12 +3989,12 @@ export function HrView({
                   onChange={(e) =>
                     setPsBonusUsd(Math.max(0, Number(e.target.value) || 0))
                   }
-                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full tabular-nums"
+                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full tabular-nums dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                 />
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'hrPayrollColAdvanceDeduction')}
                 </label>
                 <input
@@ -4008,12 +4008,12 @@ export function HrView({
                       Math.max(0, Number(e.target.value) || 0),
                     )
                   }
-                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full tabular-nums"
+                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full tabular-nums dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                 />
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'hrPayslipOtherDeductionLabel')}
                 </label>
                 <input
@@ -4027,15 +4027,15 @@ export function HrView({
                       Math.max(0, Number(e.target.value) || 0),
                     )
                   }
-                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full tabular-nums"
+                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full tabular-nums dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                 />
               </div>
 
               <div className="flex flex-col justify-end">
-                <div className="text-[11.5px] text-[#6e6e73]">
+                <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                   {t(locale, 'hrPayrollColNetPayable')}
                 </div>
-                <div className="font-display text-[17px] font-semibold text-[#0071e3] tabular-nums">
+                <div className="font-display text-[17px] font-semibold text-[#0071e3] tabular-nums dark:text-[#2997ff]">
                   {formatMoney(
                     Math.max(
                       0,
@@ -4053,13 +4053,13 @@ export function HrView({
             </div>
 
             <div>
-              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                 {t(locale, 'hrPayslipNotesLabel')}
               </label>
               <input
                 value={psNotes}
                 onChange={(e) => setPsNotes(e.target.value)}
-                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
               />
             </div>
 
@@ -4067,7 +4067,7 @@ export function HrView({
               <button
                 type="button"
                 onClick={() => setPayslipModalOpen(false)}
-                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73]"
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]"
               >
                 {t(locale, 'cancel')}
               </button>

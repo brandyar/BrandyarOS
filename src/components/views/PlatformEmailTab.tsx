@@ -315,8 +315,8 @@ export function PlatformEmailTab() {
 
   if (loading && !settings) {
     return (
-      <div className="py-16 flex items-center justify-center gap-2 text-[#6e6e73] text-[13px]">
-        <Loader2 className="w-4 h-4 animate-spin text-[#0071e3]" />
+      <div className="py-16 flex items-center justify-center gap-2 text-[#6e6e73] text-[13px] dark:text-[#a1a1a6]">
+        <Loader2 className="w-4 h-4 animate-spin text-[#0071e3] dark:text-[#2997ff]" />
         <span>{isFa ? 'در حال بارگذاری تنظیمات ایمیل...' : 'Loading email settings...'}</span>
       </div>
     );
@@ -325,29 +325,29 @@ export function PlatformEmailTab() {
   return (
     <div className="space-y-6 max-w-4xl">
       {error && (
-        <div className="flex items-start gap-2.5 p-4 rounded-[16px] bg-rose-50 border border-rose-200 text-rose-700 text-[13px]">
+        <div className="flex items-start gap-2.5 p-4 rounded-[16px] bg-rose-50 border border-rose-200 text-rose-700 text-[13px] dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-400">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
       )}
 
       {successMsg && (
-        <div className="flex items-start gap-2.5 p-4 rounded-[16px] bg-emerald-50 border border-emerald-200 text-emerald-700 text-[13px]">
+        <div className="flex items-start gap-2.5 p-4 rounded-[16px] bg-emerald-50 border border-emerald-200 text-emerald-700 text-[13px] dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-400">
           <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{successMsg}</span>
         </div>
       )}
 
       {/* Card 1: Master Switch & Provider Selection */}
-      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#f5f5f7]">
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-6 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#f5f5f7] dark:border-[#2c2c2e]">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#0071e3]/10 text-[#0071e3] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#0071e3]/10 text-[#0071e3] flex items-center justify-center shrink-0 dark:text-[#2997ff]">
               <Mail className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-[16px] font-semibold text-[#1d1d1f]">
+                <h3 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {isFa
                     ? 'سرویس ارسال ایمیل‌های سیستمی'
                     : 'Transactional Email Delivery'}
@@ -355,8 +355,8 @@ export function PlatformEmailTab() {
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium ${
                     enabled
-                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                      : 'bg-slate-100 text-slate-600 border border-slate-200'
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30'
+                      : 'bg-slate-100 text-slate-600 border border-slate-200 dark:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:border-[#38383a]'
                   }`}
                 >
                   {enabled
@@ -368,7 +368,7 @@ export function PlatformEmailTab() {
                       : 'Disabled'}
                 </span>
               </div>
-              <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+              <p className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                 {isFa
                   ? 'ارسال خودکار ایمیل بازیابی رمز عبور، دعوت اعضای تیم و ایجاد سازمان‌های جدید از طریق Sender.net یا سایر سرویس‌دهنده‌ها.'
                   : 'Automatically deliver password resets, team invitations, and new organization onboarding emails via Sender.net, Resend, Brevo, or Custom SMTP.'}
@@ -380,14 +380,14 @@ export function PlatformEmailTab() {
             type="button"
             onClick={() => setEnabled((prev) => !prev)}
             className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-              enabled ? 'bg-emerald-500' : 'bg-[#d2d2d7]'
+              enabled ? 'bg-emerald-500' : 'bg-[#d2d2d7] dark:bg-[#38383a]'
             }`}
             role="switch"
             aria-checked={enabled}
             aria-label={isFa ? 'فعال‌سازی ارسال ایمیل' : 'Enable email delivery'}
           >
             <span
-              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform dark:bg-[#1c1c1e] ${
                 enabled
                   ? isFa
                     ? '-translate-x-6'
@@ -402,7 +402,7 @@ export function PlatformEmailTab() {
 
         {/* Provider Cards */}
         <div className="space-y-2.5">
-          <label className="block text-[12.5px] font-semibold text-[#1d1d1f]">
+          <label className="block text-[12.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
             {isFa ? 'انتخاب سرویس‌دهنده ایمیل' : 'Email Service Provider'}
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -416,20 +416,20 @@ export function PlatformEmailTab() {
                   className={`text-start p-4 rounded-[14px] border transition-all ${
                     selected
                       ? 'border-[#0071e3] bg-[#0071e3]/[0.04] ring-2 ring-[#0071e3]/15'
-                      : 'border-[#d2d2d7]/70 bg-white hover:border-[#86868b]'
+                      : 'border-[#d2d2d7]/70 bg-white hover:border-[#86868b] dark:border-[#38383a]/70 dark:bg-[#1c1c1e] dark:hover:border-[#636366]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[14px] font-semibold text-[#1d1d1f]">
+                    <span className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {isFa ? p.nameFa : p.nameEn}
                     </span>
                     {(p.badgeFa || p.badgeEn) && (
-                      <span className="px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-[#0071e3]/10 text-[#0071e3]">
+                      <span className="px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-[#0071e3]/10 text-[#0071e3] dark:text-[#2997ff]">
                         {isFa ? p.badgeFa : p.badgeEn}
                       </span>
                     )}
                   </div>
-                  <p className="text-[12px] text-[#6e6e73] mt-1 leading-relaxed">
+                  <p className="text-[12px] text-[#6e6e73] mt-1 leading-relaxed dark:text-[#a1a1a6]">
                     {isFa ? p.descFa : p.descEn}
                   </p>
                 </button>
@@ -441,7 +441,7 @@ export function PlatformEmailTab() {
         {/* Sender Identity */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
           <div>
-            <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+            <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
               {isFa ? 'نام فرستنده (From Name)' : 'From Name'}
             </label>
             <input
@@ -449,11 +449,11 @@ export function PlatformEmailTab() {
               value={fromName}
               onChange={(e) => setFromName(e.target.value)}
               placeholder="Brandyar"
-              className="w-full h-10 px-3.5 rounded-xl border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15"
+              className="w-full h-10 px-3.5 rounded-xl border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 dark:border-[#38383a]"
             />
           </div>
           <div>
-            <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+            <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
               {isFa ? 'ایمیل فرستنده (From Email)' : 'From Email'}
             </label>
             <input
@@ -462,11 +462,11 @@ export function PlatformEmailTab() {
               value={fromEmail}
               onChange={(e) => setFromEmail(e.target.value)}
               placeholder="noreply@yourdomain.com"
-              className="w-full h-10 px-3.5 rounded-xl border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15"
+              className="w-full h-10 px-3.5 rounded-xl border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 dark:border-[#38383a]"
             />
           </div>
           <div>
-            <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+            <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
               {isFa ? 'ایمیل پاسخ (Reply-To — اختیاری)' : 'Reply-To Email (Optional)'}
             </label>
             <input
@@ -475,18 +475,18 @@ export function PlatformEmailTab() {
               value={replyToEmail}
               onChange={(e) => setReplyToEmail(e.target.value)}
               placeholder="support@yourdomain.com"
-              className="w-full h-10 px-3.5 rounded-xl border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15"
+              className="w-full h-10 px-3.5 rounded-xl border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 dark:border-[#38383a]"
             />
           </div>
         </div>
 
         {/* Provider Credentials */}
-        <div className="p-4 rounded-[14px] bg-[#f5f5f7]/70 border border-[#e5e5ea] space-y-4">
-          <div className="flex items-start gap-2.5 text-[12px] text-[#424245] leading-relaxed">
+        <div className="p-4 rounded-[14px] bg-[#f5f5f7]/70 border border-[#e5e5ea] space-y-4 dark:bg-[#2c2c2e]/70 dark:border-[#2c2c2e]">
+          <div className="flex items-start gap-2.5 text-[12px] text-[#424245] leading-relaxed dark:text-[#d1d1d6]">
             {provider === 'smtp' ? (
-              <Server className="w-4 h-4 text-[#0071e3] shrink-0 mt-0.5" />
+              <Server className="w-4 h-4 text-[#0071e3] shrink-0 mt-0.5 dark:text-[#2997ff]" />
             ) : (
-              <KeyRound className="w-4 h-4 text-[#0071e3] shrink-0 mt-0.5" />
+              <KeyRound className="w-4 h-4 text-[#0071e3] shrink-0 mt-0.5 dark:text-[#2997ff]" />
             )}
             <span>{isFa ? activeProviderMeta.hintFa : activeProviderMeta.hintEn}</span>
           </div>
@@ -494,14 +494,14 @@ export function PlatformEmailTab() {
           {provider !== 'smtp' ? (
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-[12px] font-medium text-[#1d1d1f]">
+                <label className="text-[12px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {isFa ? activeProviderMeta.keyLabelFa : activeProviderMeta.keyLabelEn}
                 </label>
                 {settings?.hasApiKey && (
                   <div className="flex items-center gap-2">
                     <span
                       dir="ltr"
-                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono bg-emerald-50 text-emerald-700 border border-emerald-200"
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30"
                     >
                       <ShieldCheck className="w-3 h-3" />
                       {settings.apiKeyPreview}
@@ -512,7 +512,7 @@ export function PlatformEmailTab() {
                         type="button"
                         disabled={saving}
                         onClick={() => void handleClearSecret('apiKey')}
-                        className="inline-flex items-center gap-1 text-[11px] text-rose-600 hover:text-rose-700"
+                        className="inline-flex items-center gap-1 text-[11px] text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300"
                       >
                         <Trash2 className="w-3 h-3" />
                         <span>{isFa ? 'حذف کلید' : 'Clear'}</span>
@@ -535,12 +535,12 @@ export function PlatformEmailTab() {
                         : 'Leave blank to keep saved key, or paste a new key...'
                       : activeProviderMeta.keyPlaceholder
                   }
-                  className="w-full h-10 ps-3.5 pe-10 rounded-xl border border-[#d2d2d7] bg-white text-[13px] font-mono outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15"
+                  className="w-full h-10 ps-3.5 pe-10 rounded-xl border border-[#d2d2d7] bg-white text-[13px] font-mono outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 dark:border-[#38383a] dark:bg-[#1c1c1e]"
                 />
                 <button
                   type="button"
                   onClick={() => setShowApiKey((prev) => !prev)}
-                  className="absolute inset-y-0 end-0 px-3 text-[#6e6e73] hover:text-[#1d1d1f]"
+                  className="absolute inset-y-0 end-0 px-3 text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                   aria-label={showApiKey ? 'Hide key' : 'Show key'}
                 >
                   {showApiKey ? (
@@ -554,7 +554,7 @@ export function PlatformEmailTab() {
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                   {isFa ? 'آدرس سرور SMTP (Host)' : 'SMTP Host'}
                 </label>
                 <input
@@ -563,12 +563,12 @@ export function PlatformEmailTab() {
                   value={smtpHost}
                   onChange={(e) => setSmtpHost(e.target.value)}
                   placeholder="smtp.sender.net"
-                  className="w-full h-10 px-3.5 rounded-xl border border-[#d2d2d7] bg-white text-[13px] font-mono outline-none focus:border-[#0071e3]"
+                  className="w-full h-10 px-3.5 rounded-xl border border-[#d2d2d7] bg-white text-[13px] font-mono outline-none focus:border-[#0071e3] dark:border-[#38383a] dark:bg-[#1c1c1e]"
                 />
               </div>
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-[12px] font-medium text-[#1d1d1f]">
+                  <label className="text-[12px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {isFa ? 'پورت (Port)' : 'SMTP Port'}
                   </label>
                   <div className="flex items-center gap-1">
@@ -578,7 +578,7 @@ export function PlatformEmailTab() {
                         setSmtpPort('587');
                         setSmtpSecure(false);
                       }}
-                      className="px-2 py-0.5 rounded bg-white border border-[#d2d2d7] text-[10.5px] text-[#424245] hover:border-[#0071e3]"
+                      className="px-2 py-0.5 rounded bg-white border border-[#d2d2d7] text-[10.5px] text-[#424245] hover:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#d1d1d6]"
                     >
                       587
                     </button>
@@ -588,7 +588,7 @@ export function PlatformEmailTab() {
                         setSmtpPort('465');
                         setSmtpSecure(true);
                       }}
-                      className="px-2 py-0.5 rounded bg-white border border-[#d2d2d7] text-[10.5px] text-[#424245] hover:border-[#0071e3]"
+                      className="px-2 py-0.5 rounded bg-white border border-[#d2d2d7] text-[10.5px] text-[#424245] hover:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#d1d1d6]"
                     >
                       465 SSL
                     </button>
@@ -601,12 +601,12 @@ export function PlatformEmailTab() {
                   max={65535}
                   value={smtpPort}
                   onChange={(e) => setSmtpPort(e.target.value)}
-                  className="w-full h-10 px-3.5 rounded-xl border border-[#d2d2d7] bg-white text-[13px] font-mono outline-none focus:border-[#0071e3]"
+                  className="w-full h-10 px-3.5 rounded-xl border border-[#d2d2d7] bg-white text-[13px] font-mono outline-none focus:border-[#0071e3] dark:border-[#38383a] dark:bg-[#1c1c1e]"
                 />
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                   {isFa ? 'نام کاربری SMTP (Username)' : 'SMTP Username'}
                 </label>
                 <input
@@ -615,20 +615,20 @@ export function PlatformEmailTab() {
                   value={smtpUser}
                   onChange={(e) => setSmtpUser(e.target.value)}
                   placeholder="user@yourdomain.com"
-                  className="w-full h-10 px-3.5 rounded-xl border border-[#d2d2d7] bg-white text-[13px] font-mono outline-none focus:border-[#0071e3]"
+                  className="w-full h-10 px-3.5 rounded-xl border border-[#d2d2d7] bg-white text-[13px] font-mono outline-none focus:border-[#0071e3] dark:border-[#38383a] dark:bg-[#1c1c1e]"
                 />
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-[12px] font-medium text-[#1d1d1f]">
+                  <label className="text-[12px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {isFa ? 'رمز عبور SMTP (Password)' : 'SMTP Password'}
                   </label>
                   {settings?.hasSmtpPass && (
                     <div className="flex items-center gap-1.5">
                       <span
                         dir="ltr"
-                        className="text-[10.5px] font-mono text-emerald-700"
+                        className="text-[10.5px] font-mono text-emerald-700 dark:text-emerald-400"
                       >
                         {settings.smtpPassPreview}
                       </span>
@@ -637,7 +637,7 @@ export function PlatformEmailTab() {
                           type="button"
                           disabled={saving}
                           onClick={() => void handleClearSecret('smtpPass')}
-                          className="text-[10.5px] text-rose-600 hover:underline"
+                          className="text-[10.5px] text-rose-600 hover:underline dark:text-rose-400"
                         >
                           {isFa ? 'حذف' : 'Clear'}
                         </button>
@@ -658,12 +658,12 @@ export function PlatformEmailTab() {
                           : 'Leave blank to keep saved password'
                         : '••••••••'
                     }
-                    className="w-full h-10 ps-3.5 pe-10 rounded-xl border border-[#d2d2d7] bg-white text-[13px] font-mono outline-none focus:border-[#0071e3]"
+                    className="w-full h-10 ps-3.5 pe-10 rounded-xl border border-[#d2d2d7] bg-white text-[13px] font-mono outline-none focus:border-[#0071e3] dark:border-[#38383a] dark:bg-[#1c1c1e]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowSmtpPass((prev) => !prev)}
-                    className="absolute inset-y-0 end-0 px-3 text-[#6e6e73] hover:text-[#1d1d1f]"
+                    className="absolute inset-y-0 end-0 px-3 text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                   >
                     {showSmtpPass ? (
                       <EyeOff className="w-4 h-4" />
@@ -675,7 +675,7 @@ export function PlatformEmailTab() {
               </div>
 
               <div className="sm:col-span-2">
-                <label className="inline-flex items-center gap-2 text-[12.5px] text-[#1d1d1f] cursor-pointer select-none">
+                <label className="inline-flex items-center gap-2 text-[12.5px] text-[#1d1d1f] cursor-pointer select-none dark:text-[#f5f5f7]">
                   <input
                     type="checkbox"
                     checked={smtpSecure}
@@ -694,7 +694,7 @@ export function PlatformEmailTab() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-          <span className="text-[11.5px] text-[#6e6e73]">
+          <span className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {isFa
               ? 'کلیدهای API و رمزهای SMTP به‌صورت رمزنگاری‌شده (AES-256-GCM) روی سرور ذخیره می‌شوند.'
               : 'API tokens and SMTP passwords are encrypted at rest with AES-256-GCM.'}
@@ -716,20 +716,20 @@ export function PlatformEmailTab() {
                   ? 'در حال ذخیره...'
                   : 'Saving...'
                 : isFa
-                  ? 'ذخیره تنظیمات ایمیل'
-                  : 'Save Email Settings'}
+                  ? 'ذخیره تنظیمات'
+                  : 'Save Settings'}
             </span>
           </button>
         </div>
       </div>
 
       {/* Card 2: Send Live Test Email */}
-      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
         <div>
-          <h3 className="text-[15.5px] font-semibold text-[#1d1d1f]">
+          <h3 className="text-[15.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
             {isFa ? 'ارسال ایمیل آزمایشی و تست اتصال' : 'Test Email Delivery'}
           </h3>
-          <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+          <p className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
             {isFa
               ? 'پیش از فعال‌سازی نهایی، یک ایمیل واقعی به آدرس دلخواه ارسال کنید تا صحت کلید API و تایید دامنه را بررسی نمایید.'
               : 'Send a live test email to verify your API key, domain verification, or SMTP credentials before enabling delivery.'}
@@ -743,13 +743,13 @@ export function PlatformEmailTab() {
             value={testToEmail}
             onChange={(e) => setTestToEmail(e.target.value)}
             placeholder="you@example.com"
-            className="flex-1 h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15"
+            className="flex-1 h-10 px-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 dark:border-[#38383a]"
           />
           <button
             type="button"
             disabled={testing || !testToEmail.trim()}
             onClick={() => void handleSendTest()}
-            className="inline-flex items-center justify-center gap-2 px-5 h-10 rounded-full bg-[#1d1d1f] hover:bg-[#333336] text-white text-[13px] font-medium disabled:opacity-50 transition-colors shrink-0"
+            className="inline-flex items-center justify-center gap-2 px-5 h-10 rounded-full bg-[#1d1d1f] hover:bg-[#333336] text-white text-[13px] font-medium disabled:opacity-50 transition-colors shrink-0 dark:bg-[#f5f5f7] dark:hover:bg-white dark:text-[#1d1d1f]"
           >
             {testing ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -762,8 +762,8 @@ export function PlatformEmailTab() {
                   ? 'در حال ارسال...'
                   : 'Sending...'
                 : isFa
-                  ? 'ارسال ایمیل آزمایشی'
-                  : 'Send Test Email'}
+                  ? 'ایمیل تست'
+                  : 'Send Test'}
             </span>
           </button>
         </div>
@@ -772,8 +772,8 @@ export function PlatformEmailTab() {
           <div
             className={`p-3.5 rounded-xl border text-[12.5px] flex items-start gap-2.5 ${
               testResult.ok
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-rose-50 border-rose-200 text-rose-800'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-300'
+                : 'bg-rose-50 border-rose-200 text-rose-800 dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-300'
             }`}
           >
             {testResult.ok ? (
@@ -786,7 +786,7 @@ export function PlatformEmailTab() {
         )}
 
         {settings?.lastTestedAt && (
-          <div className="pt-2 border-t border-[#f5f5f7] flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#6e6e73]">
+          <div className="pt-2 border-t border-[#f5f5f7] flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#6e6e73] dark:border-[#2c2c2e] dark:text-[#a1a1a6]">
             <span>
               {isFa ? 'آخرین تست:' : 'Last test:'}{' '}
               {formatDate(settings.lastTestedAt, calendar, locale)}
@@ -795,8 +795,8 @@ export function PlatformEmailTab() {
               dir="ltr"
               className={`font-mono ${
                 settings.lastTestStatus === 'ok'
-                  ? 'text-emerald-700'
-                  : 'text-rose-600'
+                  ? 'text-emerald-700 dark:text-emerald-400'
+                  : 'text-rose-600 dark:text-rose-400'
               }`}
             >
               {settings.lastTestMessage}
@@ -806,38 +806,38 @@ export function PlatformEmailTab() {
       </div>
 
       {/* Card 3: Active Automated Email Flows */}
-      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-3">
-        <h4 className="text-[14px] font-semibold text-[#1d1d1f]">
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-3 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+        <h4 className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
           {isFa
             ? 'ایمیل‌هایی که با فعال شدن این سرویس به‌صورت خودکار ارسال می‌شوند'
             : 'Automated emails powered by this connection'}
         </h4>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[12px]">
-          <div className="p-3.5 rounded-xl bg-[#f5f5f7]/70 border border-[#e5e5ea]/80">
-            <div className="font-semibold text-[#1d1d1f]">
+          <div className="p-3.5 rounded-xl bg-[#f5f5f7]/70 border border-[#e5e5ea]/80 dark:bg-[#2c2c2e]/70 dark:border-[#2c2c2e]/80">
+            <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {isFa ? 'بازیابی رمز عبور' : 'Password Reset'}
             </div>
-            <p className="text-[#6e6e73] mt-1">
+            <p className="text-[#6e6e73] mt-1 dark:text-[#a1a1a6]">
               {isFa
                 ? 'ارسال لینک امن ۲ ساعته هنگام درخواست فراموشی رمز یا ریست توسط مدیر.'
                 : 'Sends a 2-hour secure reset link on forgot-password or admin reset.'}
             </p>
           </div>
-          <div className="p-3.5 rounded-xl bg-[#f5f5f7]/70 border border-[#e5e5ea]/80">
-            <div className="font-semibold text-[#1d1d1f]">
+          <div className="p-3.5 rounded-xl bg-[#f5f5f7]/70 border border-[#e5e5ea]/80 dark:bg-[#2c2c2e]/70 dark:border-[#2c2c2e]/80">
+            <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {isFa ? 'دعوت اعضای تیم' : 'Workspace Invitations'}
             </div>
-            <p className="text-[#6e6e73] mt-1">
+            <p className="text-[#6e6e73] mt-1 dark:text-[#a1a1a6]">
               {isFa
                 ? 'ارسال ایمیل دعوت‌نامه با لینک مستقیم عضویت هنگام دعوت همکار جدید.'
                 : 'Delivers branded invite links automatically when inviting teammates.'}
             </p>
           </div>
-          <div className="p-3.5 rounded-xl bg-[#f5f5f7]/70 border border-[#e5e5ea]/80">
-            <div className="font-semibold text-[#1d1d1f]">
+          <div className="p-3.5 rounded-xl bg-[#f5f5f7]/70 border border-[#e5e5ea]/80 dark:bg-[#2c2c2e]/70 dark:border-[#2c2c2e]/80">
+            <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {isFa ? 'راه‌اندازی سازمان جدید' : 'Organization Onboarding'}
             </div>
-            <p className="text-[#6e6e73] mt-1">
+            <p className="text-[#6e6e73] mt-1 dark:text-[#a1a1a6]">
               {isFa
                 ? 'ارسال خودکار لینک مالکیت به مدیر سازمان جدید هنگام ایجاد از پنل پلتفرم.'
                 : 'Emails the owner setup invite when provisioning a new organization.'}

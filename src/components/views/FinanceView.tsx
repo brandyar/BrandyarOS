@@ -9,12 +9,14 @@ import {
   FileText,
   Link2,
   Pause,
+  Pencil,
   Play,
   Plus,
   Printer,
   RefreshCw,
   RotateCcw,
   Search,
+  ShoppingBag,
   Trash2,
   X,
 } from 'lucide-react';
@@ -29,8 +31,9 @@ import {
   formatMoney,
   formatMoneyAtRate,
   formatNumber,
-  getTaxRateForPack,
+  getTaxRateForConfig,
   pickText,
+  usdToCurrencyInput,
 } from '../../lib/format';
 import {
   t,
@@ -43,6 +46,7 @@ import {
   tVendorBillStatus,
   translateError,
 } from '../../lib/i18n';
+import { computeTaxBreakdownUsd } from '../../lib/internationalTax';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type {
   AccountType,
@@ -85,6 +89,8 @@ interface FinanceViewProps {
   onCloseNewQuoteModal?: () => void;
   initialEntityId?: string | null;
   onClearInitialEntity?: () => void;
+  initialPartyId?: string | null;
+  onClearInitialParty?: () => void;
   onOpenParty?: (partyId: string) => void;
 }
 
@@ -109,11 +115,11 @@ const EDITABLE_QUOTE_STATUSES: Array<Exclude<QuoteStatus, 'converted'>> = [
 ];
 
 const PILL_INPUT =
-  'w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors';
+  'w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]';
 const PILL_SELECT =
-  'w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors';
+  'w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]';
 const ROUNDED_TEXTAREA =
-  'w-full px-4 py-2.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors resize-none';
+  'w-full px-4 py-2.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors resize-none dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]';
 
 function usdToCurrencyDisplayNumber(usd: number, currency: string): string {
   const rate = currency === 'IRT' ? 68000 : currency === 'EUR' ? 0.92 : 1;
@@ -129,6 +135,8 @@ export function FinanceView({
   onCloseNewQuoteModal,
   initialEntityId,
   onClearInitialEntity,
+  initialPartyId,
+  onClearInitialParty,
   onOpenParty,
 }: FinanceViewProps) {
   const {
@@ -136,6 +144,7 @@ export function FinanceView({
     user,
     authToken,
     hasPermission,
+    isModuleEnabled,
     actionError,
     clearActionError,
     recordPartialPayment,
@@ -143,7 +152,9 @@ export function FinanceView({
     createLedgerAccount,
     createQuote,
     updateQuoteStatus,
+    updateQuote,
     convertQuoteToInvoice,
+    convertQuoteToOrder,
     createExpense,
     decideExpense,
     deleteExpense,
@@ -421,9 +432,11 @@ export function FinanceView({
 
   // Quote Modal State
   const [localQuoteOpen, setLocalQuoteOpen] = useState(false);
-  const quoteDialogOpen = newQuoteModalOpen || localQuoteOpen;
+  const [editingQuote, setEditingQuote] = useState<FinanceQuote | null>(null);
+  const quoteDialogOpen = newQuoteModalOpen || localQuoteOpen || Boolean(editingQuote);
   const closeQuoteDialog = () => {
     setLocalQuoteOpen(false);
+    setEditingQuote(null);
     onCloseNewQuoteModal?.();
   };
   const [qtPartyId, setQtPartyId] = useState(state.parties[0]?.id ?? '');
@@ -441,6 +454,33 @@ export function FinanceView({
   const [convertingQuoteId, setConvertingQuoteId] = useState<string | null>(
     null,
   );
+  const [convertingQuoteToOrderId, setConvertingQuoteToOrderId] = useState<string | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!initialPartyId || !newQuoteModalOpen) return;
+    setEditingQuote(null);
+    setQtPartyId(initialPartyId);
+    onClearInitialParty?.();
+  }, [initialPartyId, newQuoteModalOpen]);
+
+  const openEditQuote = (qt: FinanceQuote) => {
+    setEditingQuote(qt);
+    setQtPartyId(qt.partyId);
+    setQtValidUntil(qt.validUntil ? qt.validUntil.slice(0, 10) : '');
+    setQtNotes(qt.notes ?? '');
+    setQtLines(
+      qt.lines.length > 0
+        ? qt.lines.map((l) => ({
+            description: l.description,
+            quantity: String(Math.max(1, l.quantity)),
+            unitPriceInput: String(usdToCurrencyInput(l.unitPriceUsd, currency)),
+            itemId: l.itemId,
+          }))
+        : [{ description: '', quantity: '1', unitPriceInput: '' }],
+    );
+  };
 
   // Standalone Manual Invoice Modal State
   const [manualInvOpen, setManualInvOpen] = useState(false);
@@ -831,20 +871,24 @@ export function FinanceView({
   };
 
   const recPreview = useMemo(() => {
-    const taxRate = getTaxRateForPack(countryPack);
-    const subUsd = recLines.reduce((sum, l) => {
+    const taxRate = getTaxRateForConfig(state.config);
+    const linesSumUsd = recLines.reduce((sum, l) => {
       const qty = Math.max(0, Number(l.quantity) || 0);
       const priceInCurr = Math.max(0, Number(l.unitPriceInput) || 0);
       return sum + qty * currencyInputToUsd(priceInCurr, currency);
     }, 0);
-    const taxUsd = subUsd * taxRate;
-    return {
-      subtotalUsd: Number(subUsd.toFixed(2)),
+    const { subtotalUsd, taxUsd, totalUsd } = computeTaxBreakdownUsd(
+      linesSumUsd,
       taxRate,
-      taxUsd: Number(taxUsd.toFixed(2)),
-      totalUsd: Number((subUsd + taxUsd).toFixed(2)),
+      Boolean(state.config.taxInclusive),
+    );
+    return {
+      subtotalUsd,
+      taxRate,
+      taxUsd,
+      totalUsd,
     };
-  }, [recLines, countryPack, currency]);
+  }, [recLines, state.config, currency]);
 
   const handleCreateRecurringSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -885,20 +929,24 @@ export function FinanceView({
   };
 
   const quotePreview = useMemo(() => {
-    const taxRate = getTaxRateForPack(countryPack);
-    const subUsd = qtLines.reduce((sum, l) => {
+    const taxRate = getTaxRateForConfig(state.config);
+    const linesSumUsd = qtLines.reduce((sum, l) => {
       const qty = Math.max(0, Number(l.quantity) || 0);
       const priceInCurr = Math.max(0, Number(l.unitPriceInput) || 0);
       return sum + qty * currencyInputToUsd(priceInCurr, currency);
     }, 0);
-    const taxUsd = subUsd * taxRate;
-    return {
-      subtotalUsd: Number(subUsd.toFixed(2)),
+    const { subtotalUsd, taxUsd, totalUsd } = computeTaxBreakdownUsd(
+      linesSumUsd,
       taxRate,
-      taxUsd: Number(taxUsd.toFixed(2)),
-      totalUsd: Number((subUsd + taxUsd).toFixed(2)),
+      Boolean(state.config.taxInclusive),
+    );
+    return {
+      subtotalUsd,
+      taxRate,
+      taxUsd,
+      totalUsd,
     };
-  }, [qtLines, countryPack, currency]);
+  }, [qtLines, state.config, currency]);
 
   const handleCreateQuoteSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -917,13 +965,20 @@ export function FinanceView({
     if (validLines.length === 0) return;
 
     setQtBusy(true);
-    const ok = await createQuote({
-      partyId: qtPartyId,
-      ownerUserId: qtOwnerUserId || undefined,
-      lines: validLines,
-      validUntil: qtValidUntil || undefined,
-      notes: qtNotes.trim() || undefined,
-    });
+    const ok = editingQuote
+      ? await updateQuote(editingQuote.id, {
+          partyId: qtPartyId,
+          lines: validLines,
+          validUntil: qtValidUntil || undefined,
+          notes: qtNotes.trim(),
+        })
+      : await createQuote({
+          partyId: qtPartyId,
+          ownerUserId: qtOwnerUserId || undefined,
+          lines: validLines,
+          validUntil: qtValidUntil || undefined,
+          notes: qtNotes.trim() || undefined,
+        });
     setQtBusy(false);
     if (ok) {
       setQtLines([{ description: '', quantity: '1', unitPriceInput: '' }]);
@@ -936,20 +991,24 @@ export function FinanceView({
   };
 
   const manualInvPreview = useMemo(() => {
-    const taxRate = getTaxRateForPack(countryPack);
-    const subUsd = miLines.reduce((sum, l) => {
+    const taxRate = getTaxRateForConfig(state.config);
+    const linesSumUsd = miLines.reduce((sum, l) => {
       const qty = Math.max(0, Number(l.quantity) || 0);
       const priceInCurr = Math.max(0, Number(l.unitPriceInput) || 0);
       return sum + qty * currencyInputToUsd(priceInCurr, currency);
     }, 0);
-    const taxUsd = subUsd * taxRate;
-    return {
-      subtotalUsd: Number(subUsd.toFixed(2)),
+    const { subtotalUsd, taxUsd, totalUsd } = computeTaxBreakdownUsd(
+      linesSumUsd,
       taxRate,
-      taxUsd: Number(taxUsd.toFixed(2)),
-      totalUsd: Number((subUsd + taxUsd).toFixed(2)),
+      Boolean(state.config.taxInclusive),
+    );
+    return {
+      subtotalUsd,
+      taxRate,
+      taxUsd,
+      totalUsd,
     };
-  }, [miLines, countryPack, currency]);
+  }, [miLines, state.config, currency]);
 
   const handleCreateManualInvoiceSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -993,6 +1052,16 @@ export function FinanceView({
     const ok = await convertQuoteToInvoice(quoteId);
     setConvertingQuoteId(null);
     if (ok) setTab('invoices');
+  };
+
+  const handleConvertQuoteToOrder = async (quoteId: string) => {
+    if (convertingQuoteToOrderId) return;
+    setConvertingQuoteToOrderId(quoteId);
+    try {
+      await convertQuoteToOrder(quoteId);
+    } finally {
+      setConvertingQuoteToOrderId(null);
+    }
   };
 
   const handleCreateExpenseSubmit = async (e: FormEvent) => {
@@ -1122,48 +1191,48 @@ export function FinanceView({
     <div className="space-y-6">
       {/* Executive Financial KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5">
-          <div className="text-[12px] font-medium text-[#6e6e73]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
             {t(locale, 'finKpiRevenue')}
           </div>
-          <div className="mt-2 text-[24px] font-semibold tracking-tight text-[#1d1d1f] tabular-nums">
+          <div className="mt-2 text-[24px] font-semibold tracking-tight text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
             {formatMoney(ledgerSummary.totalRevenue, currency, locale)}
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5">
-          <div className="text-[12px] font-medium text-[#6e6e73]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
             {t(locale, 'finKpiExpenses')}
           </div>
-          <div className="mt-2 text-[24px] font-semibold tracking-tight text-[#1d1d1f] tabular-nums">
+          <div className="mt-2 text-[24px] font-semibold tracking-tight text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
             {formatMoney(ledgerSummary.totalExpenses, currency, locale)}
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5">
-          <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
             <span>{t(locale, 'finKpiNetProfit')}</span>
-            <span className="tabular-nums text-[#0066cc]">
+            <span className="tabular-nums text-[#0066cc] dark:text-[#2997ff]">
               {ledgerSummary.profitMargin}%
             </span>
           </div>
           <div
             className={`mt-2 text-[24px] font-semibold tracking-tight tabular-nums ${
-              ledgerSummary.netIncome >= 0 ? 'text-emerald-700' : 'text-rose-600'
+              ledgerSummary.netIncome >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
             }`}
           >
             {formatMoney(ledgerSummary.netIncome, currency, locale)}
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5">
-          <div className="text-[12px] font-medium text-[#6e6e73]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
             {t(locale, 'finKpiCashBalance')}
           </div>
-          <div className="mt-2 text-[24px] font-semibold tracking-tight text-[#0066cc] tabular-nums">
+          <div className="mt-2 text-[24px] font-semibold tracking-tight text-[#0066cc] tabular-nums dark:text-[#2997ff]">
             {formatMoney(ledgerSummary.cashBalance, currency, locale)}
           </div>
-          <div className="mt-1 text-[11.5px] text-[#6e6e73] tabular-nums">
+          <div className="mt-1 text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
             {t(locale, 'finKpiReceivables')}:{' '}
             {formatMoney(ledgerSummary.receivablesBalance, currency, locale)} ·{' '}
             {t(locale, 'finKpiPayables')}:{' '}
@@ -1173,14 +1242,14 @@ export function FinanceView({
       </div>
 
       {actionError && (
-        <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px]">
+        <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px] dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
           {translateError(locale, actionError)}
         </div>
       )}
 
       {/* Active Sub-section Heading & Contextual Action Buttons */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f] tracking-tight">
+        <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f] tracking-tight dark:text-[#f5f5f7]">
           {t(
             locale,
             (
@@ -1215,7 +1284,7 @@ export function FinanceView({
                   tab === 'vendorBills' ? 'vendor_bills' : tab,
                 )
               }
-              className="px-4 py-2 text-[13px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e5e5ea] border border-[#d2d2d7]/70 disabled:opacity-60 rounded-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              className="px-4 py-2 text-[13px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] disabled:opacity-60 rounded-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
             >
               <Download className="w-3.5 h-3.5" />
               {t(locale, 'csvExportBtn')}
@@ -1225,10 +1294,10 @@ export function FinanceView({
             <button
               type="button"
               onClick={() => setFinanceReportOpen(tab)}
-              className="px-4 py-2 text-[13px] font-medium text-[#1d1d1f] bg-white hover:bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              className="px-4 py-2 text-[13px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
             >
-              <Printer className="w-3.5 h-3.5 text-[#0071e3]" />
-              {locale === 'fa' ? 'گزارش چاپی / PDF' : 'Print Report'}
+              <Printer className="w-3.5 h-3.5 text-[#0071e3] dark:text-[#2997ff]" />
+              {locale === 'fa' ? 'چاپ گزارش' : 'Print Report'}
             </button>
           )}
           {tab === 'invoices' && canCreateManualInvoice && (
@@ -1260,7 +1329,7 @@ export function FinanceView({
                 await runDueRecurringInvoices();
                 setRunningDueAll(false);
               }}
-              className="px-4 py-2 text-[13px] font-medium text-[#1d1d1f] bg-amber-100 hover:bg-amber-200 disabled:opacity-60 rounded-full inline-flex items-center gap-1.5 transition-colors"
+              className="px-4 py-2 text-[13px] font-medium text-[#1d1d1f] bg-amber-100 hover:bg-amber-200 disabled:opacity-60 rounded-full inline-flex items-center gap-1.5 transition-colors dark:text-[#f5f5f7] dark:bg-amber-500/20"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               {t(locale, 'finRunDueNowBtn')} ({formatNumber(dueRecurringCount, locale)})
@@ -1318,10 +1387,10 @@ export function FinanceView({
 
       {/* ==================== TAB 1: INVOICES & PARTIAL PAYMENTS ==================== */}
       {tab === 'invoices' && (
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
             <div className="relative flex-1 min-w-[220px] max-w-sm">
-              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
               <input
                 type="text"
                 value={invQuery}
@@ -1330,11 +1399,11 @@ export function FinanceView({
                   setInvPage(1);
                 }}
                 placeholder={t(locale, 'pagSearchRecordsPh')}
-                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
               />
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center p-0.5 bg-[#f5f5f7] rounded-full border border-[#d2d2d7]/60">
+              <div className="inline-flex items-center p-0.5 bg-[#f5f5f7] rounded-full border border-[#d2d2d7]/60 dark:bg-[#2c2c2e] dark:border-[#38383a]/60">
                 {(
                   [
                     { key: 'all', label: t(locale, 'all') },
@@ -1352,8 +1421,8 @@ export function FinanceView({
                     }}
                     className={`px-3 py-1 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
                       invStatus === opt.key
-                        ? 'bg-white text-[#1d1d1f] shadow-xs'
-                        : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                        ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                        : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                     }`}
                   >
                     {opt.label}
@@ -1371,7 +1440,7 @@ export function FinanceView({
                     setInvOwnerFilter(e.target.value);
                     setInvPage(1);
                   }}
-                  className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                  className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                 >
                   <option value="all">
                     {locale === 'fa' ? 'همه کارشناسان' : 'All owners'}
@@ -1434,7 +1503,7 @@ export function FinanceView({
                 }}
                 title={locale === 'fa' ? 'خروجی اکسل (CSV) فاکتورهای فعلی' : 'Export current invoices to CSV'}
                 aria-label={locale === 'fa' ? 'خروجی اکسل (CSV) فاکتورهای فعلی' : 'Export current invoices to CSV'}
-                className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors"
+                className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
               >
                 <Download className="w-3.5 h-3.5" />
               </button>
@@ -1443,11 +1512,11 @@ export function FinanceView({
 
           {invDisplayMode === 'cards' ? (
             invoicesQuery.items.length === 0 ? (
-              <div className="px-6 py-10 text-center text-[13px] text-[#86868b]">
+              <div className="px-6 py-10 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]">
                 {t(locale, 'noResults')}
               </div>
             ) : (
-              <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 bg-[#fbfbfd]/50">
+              <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 bg-[#fbfbfd]/50 dark:bg-[#161618]">
                 {invoicesQuery.items.map((inv) => {
                   const party = state.parties.find((p) => p.id === inv.partyId);
                   const linkedProject = inv.projectId
@@ -1470,33 +1539,33 @@ export function FinanceView({
                   return (
                     <div
                       key={inv.id}
-                      className="rounded-[16px] border border-[#e5e5ea] bg-white p-4 hover:border-[#c7c7cc] hover:shadow-[0_4px_16px_rgba(0,0,0,0.04)] transition-all flex flex-col justify-between gap-3"
+                      className="rounded-[16px] border border-[#e5e5ea] bg-white p-4 hover:border-[#c7c7cc] hover:shadow-[0_4px_16px_rgba(0,0,0,0.04)] transition-all flex flex-col justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#1c1c1e]"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <button
                             type="button"
                             onClick={() => setSelectedInvoiceId(inv.id)}
-                            className="font-mono text-[14px] font-semibold text-[#1d1d1f] hover:text-[#0066cc] transition-colors text-start"
+                            className="font-mono text-[14px] font-semibold text-[#1d1d1f] hover:text-[#0066cc] transition-colors text-start dark:text-[#f5f5f7] dark:hover:text-[#2997ff]"
                           >
                             {inv.number}
                           </button>
-                          <div className="text-[13px] font-medium text-[#424245] truncate mt-0.5">
+                          <div className="text-[13px] font-medium text-[#424245] truncate mt-0.5 dark:text-[#d1d1d6]">
                             {party ? pickText(party.name, locale) : '—'}
                           </div>
                           {inv.ownerDisplayName && (
-                            <div className="text-[11px] text-[#6e6e73] truncate mt-0.5">
+                            <div className="text-[11px] text-[#6e6e73] truncate mt-0.5 dark:text-[#a1a1a6]">
                               {locale === 'fa' ? 'مسئول: ' : 'Owner: '}
                               {inv.ownerDisplayName}
                             </div>
                           )}
                           {linkedProject && (
-                            <div className="text-[11px] text-[#86868b] mt-0.5">
+                            <div className="text-[11px] text-[#86868b] mt-0.5 dark:text-[#8e8e93]">
                               {t(locale, 'projectsSourceProject')} · {linkedProject.code}
                             </div>
                           )}
                           {linkedQuote && (
-                            <div className="text-[11px] text-[#86868b] mt-0.5">
+                            <div className="text-[11px] text-[#86868b] mt-0.5 dark:text-[#8e8e93]">
                               {t(locale, 'finSourceQuote')} · {linkedQuote.number}
                             </div>
                           )}
@@ -1504,13 +1573,13 @@ export function FinanceView({
 
                         <div className="text-end shrink-0 text-[12px] font-medium">
                           {inv.status === 'credited' ? (
-                            <span className="text-rose-700">{t(locale, 'finStatusCredited')}</span>
+                            <span className="text-rose-700 dark:text-rose-400">{t(locale, 'finStatusCredited')}</span>
                           ) : inv.status === 'paid' ? (
-                            <span className="text-emerald-700">{t(locale, 'markPaid')}</span>
+                            <span className="text-emerald-700 dark:text-emerald-400">{t(locale, 'markPaid')}</span>
                           ) : inv.status === 'partial' ? (
-                            <span className="text-[#0066cc]">{t(locale, 'finPartialStatus')}</span>
+                            <span className="text-[#0066cc] dark:text-[#2997ff]">{t(locale, 'finPartialStatus')}</span>
                           ) : (
-                            <span className="text-amber-700">{t(locale, 'unpaid')}</span>
+                            <span className="text-amber-700 dark:text-amber-400">{t(locale, 'unpaid')}</span>
                           )}
                           {inv.payments.length > 0 && (
                             <button
@@ -1518,7 +1587,7 @@ export function FinanceView({
                               onClick={() =>
                                 setExpandedInvoiceId(isExpanded ? null : inv.id)
                               }
-                              className="mt-0.5 flex items-center justify-end gap-0.5 text-[11px] text-[#6e6e73] hover:text-[#1d1d1f] ms-auto"
+                              className="mt-0.5 flex items-center justify-end gap-0.5 text-[11px] text-[#6e6e73] hover:text-[#1d1d1f] ms-auto dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                             >
                               <span>({inv.payments.length})</span>
                               {isExpanded ? (
@@ -1531,16 +1600,16 @@ export function FinanceView({
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-[#f2f2f5] tabular-nums">
+                      <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-[#f2f2f5] tabular-nums dark:border-[#2c2c2e]">
                         <div>
-                          <div className="text-[11px] text-[#86868b]">
+                          <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
                             {t(locale, 'issuedAt')}
                           </div>
-                          <div className="text-[12.5px] text-[#1d1d1f] mt-0.5">
+                          <div className="text-[12.5px] text-[#1d1d1f] mt-0.5 dark:text-[#f5f5f7]">
                             {formatDate(inv.issuedAt, calendar, locale)}
                           </div>
                           {inv.dueDate && (
-                            <div className="text-[11px] text-[#86868b]">
+                            <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
                               {t(locale, 'finPrintDueDate')}:{' '}
                               {formatDate(inv.dueDate, calendar, locale)}
                             </div>
@@ -1548,14 +1617,14 @@ export function FinanceView({
                         </div>
 
                         <div className="text-end">
-                          <div className="text-[11px] text-[#86868b]">
+                          <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
                             {t(locale, 'total')}
                           </div>
-                          <div className="font-mono font-semibold text-[14px] text-[#1d1d1f] mt-0.5">
+                          <div className="font-mono font-semibold text-[14px] text-[#1d1d1f] mt-0.5 dark:text-[#f5f5f7]">
                             {formatMoney(inv.totalUsd, currency, locale)}
                           </div>
                           {inv.currencyCode && inv.currencyCode !== currency && (
-                            <div className="text-[11px] font-mono text-[#0071e3] tabular-nums">
+                            <div className="text-[11px] font-mono text-[#0071e3] tabular-nums dark:text-[#2997ff]">
                               {formatMoneyAtRate(
                                 inv.totalUsd,
                                 inv.currencyCode,
@@ -1570,8 +1639,8 @@ export function FinanceView({
                               <div
                                 className={`text-[11px] font-mono tabular-nums ${
                                   inv.fxGainLossUsd > 0
-                                    ? 'text-emerald-700'
-                                    : 'text-rose-700'
+                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                    : 'text-rose-700 dark:text-rose-400'
                                 }`}
                               >
                                 {locale === 'fa'
@@ -1589,18 +1658,18 @@ export function FinanceView({
                               </div>
                             )}
                           {creditedUsd > 0.005 && (
-                            <div className="text-[11px] text-rose-700">
+                            <div className="text-[11px] text-rose-700 dark:text-rose-400">
                               {t(locale, 'finCreditedAmount')}:{' '}
                               {formatMoney(creditedUsd, currency, locale)}
                             </div>
                           )}
                           {remainingUsd > 0.005 ? (
-                            <div className="text-[11px] text-amber-700">
+                            <div className="text-[11px] text-amber-700 dark:text-amber-400">
                               {t(locale, 'finRemainingBalance')}:{' '}
                               {formatMoney(remainingUsd, currency, locale)}
                             </div>
                           ) : (
-                            <div className="text-[11px] text-[#6e6e73]">
+                            <div className="text-[11px] text-[#6e6e73] dark:text-[#a1a1a6]">
                               {t(locale, 'tax')} {(inv.taxRate * 100).toFixed(1)}%
                             </div>
                           )}
@@ -1608,22 +1677,22 @@ export function FinanceView({
                       </div>
 
                       {isExpanded && inv.payments.length > 0 && (
-                        <div className="pt-2.5 border-t border-[#f2f2f5] space-y-1.5">
-                          <div className="text-[11px] font-semibold text-[#6e6e73]">
+                        <div className="pt-2.5 border-t border-[#f2f2f5] space-y-1.5 dark:border-[#2c2c2e]">
+                          <div className="text-[11px] font-semibold text-[#6e6e73] dark:text-[#a1a1a6]">
                             {t(locale, 'finPaymentHistoryTitle')}
                           </div>
                           {inv.payments.map((pay) => (
                             <div
                               key={pay.id}
-                              className="flex items-center justify-between gap-2 text-[11.5px] bg-[#f5f5f7]/70 rounded-[10px] px-2.5 py-1.5"
+                              className="flex items-center justify-between gap-2 text-[11.5px] bg-[#f5f5f7]/70 rounded-[10px] px-2.5 py-1.5 dark:bg-[#2c2c2e]/70"
                             >
-                              <div className="min-w-0 truncate text-[#424245]">
-                                <span className="font-mono font-medium text-[#1d1d1f]">
+                              <div className="min-w-0 truncate text-[#424245] dark:text-[#d1d1d6]">
+                                <span className="font-mono font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                                   {pay.reference}
                                 </span>{' '}
                                 · {tPaymentMethod(locale, pay.method)}
                               </div>
-                              <span className="font-mono tabular-nums font-semibold text-emerald-700 shrink-0">
+                              <span className="font-mono tabular-nums font-semibold text-emerald-700 shrink-0 dark:text-emerald-400">
                                 {formatMoney(pay.amountUsd, currency, locale)}
                               </span>
                             </div>
@@ -1631,7 +1700,7 @@ export function FinanceView({
                         </div>
                       )}
 
-                      <div className="flex flex-wrap items-center justify-end gap-1.5 pt-2.5 border-t border-[#f2f2f5]">
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 pt-2.5 border-t border-[#f2f2f5] dark:border-[#2c2c2e]">
                         <button
                           type="button"
                           onClick={() =>
@@ -1645,9 +1714,9 @@ export function FinanceView({
                               ? 'ثبت پیگیری یا وظیفه برای این فاکتور'
                               : 'Schedule follow-up task for this invoice'
                           }
-                          className="px-3 py-1.5 text-[11.5px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                          className="px-3 py-1.5 text-[11.5px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
                         >
-                          <CalendarClock className="w-3.5 h-3.5 text-[#0071e3]" />
+                          <CalendarClock className="w-3.5 h-3.5 text-[#0071e3] dark:text-[#2997ff]" />
                           <span>{locale === 'fa' ? 'پیگیری' : 'Task'}</span>
                           {(openTasksByInvoiceId.get(inv.id) ?? 0) > 0 && (
                             <span className="px-1.5 rounded-full bg-[#0071e3] text-white text-[10px] tabular-nums">
@@ -1659,7 +1728,7 @@ export function FinanceView({
                         <button
                           type="button"
                           onClick={() => setPrintTarget({ invoice: inv })}
-                          className="px-3 py-1.5 text-[11.5px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                          className="px-3 py-1.5 text-[11.5px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
                         >
                           <Printer className="w-3.5 h-3.5" />
                           {t(locale, 'finPrintPreviewBtn')}
@@ -1669,7 +1738,7 @@ export function FinanceView({
                           <button
                             type="button"
                             onClick={() => openCreditNoteModal(inv)}
-                            className="px-3 py-1.5 text-[11.5px] font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-full inline-flex items-center gap-1 transition-colors"
+                            className="px-3 py-1.5 text-[11.5px] font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-full inline-flex items-center gap-1 transition-colors dark:text-rose-400 dark:bg-rose-500/15 dark:hover:bg-rose-500/25"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
                             {t(locale, 'finIssueCreditNoteBtn')}
@@ -1699,7 +1768,7 @@ export function FinanceView({
           <div className="overflow-x-auto">
             <table className={`w-full ${invDisplayMode === 'compact' ? 'text-[12.5px]' : 'text-[13.5px]'}`}>
               <thead>
-                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                   <th className={`text-start font-medium ${invDisplayMode === 'compact' ? 'px-4 py-2.5' : 'px-6 py-3.5'}`}>
                     {t(locale, 'invoiceNumber')}
                   </th>
@@ -1720,12 +1789,12 @@ export function FinanceView({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#f5f5f7]">
+              <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                 {invoicesQuery.items.length === 0 ? (
                   <tr>
                     <td
                       colSpan={6}
-                      className="px-6 py-10 text-center text-[13px] text-[#86868b]"
+                      className="px-6 py-10 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]"
                     >
                       {t(locale, 'noResults')}
                     </td>
@@ -1756,39 +1825,39 @@ export function FinanceView({
 
                     return (
                       <Fragment key={inv.id}>
-                        <tr className="hover:bg-[#f5f5f7]/60 transition-colors">
+                        <tr className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60">
                           <td className={`${edgePx} ${cellPy} whitespace-nowrap`}>
                             <button
                               type="button"
                               onClick={() => setSelectedInvoiceId(inv.id)}
-                              className={`font-mono font-semibold text-[#1d1d1f] hover:text-[#0066cc] transition-colors text-start ${isCompact ? 'text-[12px]' : 'text-[13px]'}`}
+                              className={`font-mono font-semibold text-[#1d1d1f] hover:text-[#0066cc] transition-colors text-start dark:text-[#f5f5f7] dark:hover:text-[#2997ff] ${isCompact ? 'text-[12px]' : 'text-[13px]'}`}
                             >
                               {inv.number}
                             </button>
                             {!isCompact && linkedProject && (
-                              <div className="text-[11.5px] text-[#6e6e73] mt-0.5">
+                              <div className="text-[11.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                                 {t(locale, 'projectsSourceProject')} ·{' '}
                                 {linkedProject.code}
                               </div>
                             )}
                             {!isCompact && linkedQuote && (
-                              <div className="text-[11.5px] text-[#6e6e73] mt-0.5">
+                              <div className="text-[11.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                                 {t(locale, 'finSourceQuote')} · {linkedQuote.number}
                               </div>
                             )}
                           </td>
-                          <td className={`${cellPx} ${cellPy} text-[#1d1d1f] font-medium`}>
+                          <td className={`${cellPx} ${cellPy} text-[#1d1d1f] font-medium dark:text-[#f5f5f7]`}>
                             <div>{party ? pickText(party.name, locale) : '—'}</div>
                             {inv.ownerDisplayName && (
-                              <div className="text-[11px] text-[#6e6e73] font-normal mt-0.5">
+                              <div className="text-[11px] text-[#6e6e73] font-normal mt-0.5 dark:text-[#a1a1a6]">
                                 {inv.ownerDisplayName}
                               </div>
                             )}
                           </td>
-                          <td className={`${cellPx} ${cellPy} text-[12px] text-[#6e6e73] tabular-nums whitespace-nowrap`}>
+                          <td className={`${cellPx} ${cellPy} text-[12px] text-[#6e6e73] tabular-nums whitespace-nowrap dark:text-[#a1a1a6]`}>
                             <div>{formatDate(inv.issuedAt, calendar, locale)}</div>
                             {!isCompact && inv.dueDate && (
-                              <div className="text-[11px] text-[#86868b]">
+                              <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
                                 {t(locale, 'finPrintDueDate')}:{' '}
                                 {formatDate(inv.dueDate, calendar, locale)}
                               </div>
@@ -1796,19 +1865,19 @@ export function FinanceView({
                           </td>
                           <td className={`${cellPx} ${cellPy} whitespace-nowrap text-[12px] font-medium`}>
                             {inv.status === 'credited' ? (
-                              <span className="text-rose-700">
+                              <span className="text-rose-700 dark:text-rose-400">
                                 {t(locale, 'finStatusCredited')}
                               </span>
                             ) : inv.status === 'paid' ? (
-                              <span className="text-emerald-700">
+                              <span className="text-emerald-700 dark:text-emerald-400">
                                 {t(locale, 'markPaid')}
                               </span>
                             ) : inv.status === 'partial' ? (
-                              <span className="text-[#0066cc]">
+                              <span className="text-[#0066cc] dark:text-[#2997ff]">
                                 {t(locale, 'finPartialStatus')}
                               </span>
                             ) : (
-                              <span className="text-amber-700">
+                              <span className="text-amber-700 dark:text-amber-400">
                                 {t(locale, 'unpaid')}
                               </span>
                             )}
@@ -1818,7 +1887,7 @@ export function FinanceView({
                                 onClick={() =>
                                   setExpandedInvoiceId(isExpanded ? null : inv.id)
                                 }
-                                className="ms-2 inline-flex items-center gap-0.5 text-[11.5px] text-[#6e6e73] hover:text-[#1d1d1f]"
+                                className="ms-2 inline-flex items-center gap-0.5 text-[11.5px] text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                               >
                                 ({inv.payments.length})
                                 {isExpanded ? (
@@ -1830,11 +1899,11 @@ export function FinanceView({
                             )}
                           </td>
                           <td className={`${cellPx} ${cellPy} text-end tabular-nums whitespace-nowrap`}>
-                            <div className="font-semibold text-[#1d1d1f]">
+                            <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                               {formatMoney(inv.totalUsd, currency, locale)}
                             </div>
                             {inv.currencyCode && inv.currencyCode !== currency && (
-                              <div className="text-[11px] font-mono text-[#0071e3]">
+                              <div className="text-[11px] font-mono text-[#0071e3] dark:text-[#2997ff]">
                                 {formatMoneyAtRate(
                                   inv.totalUsd,
                                   inv.currencyCode,
@@ -1850,8 +1919,8 @@ export function FinanceView({
                                 <div
                                   className={`text-[11px] font-mono ${
                                     inv.fxGainLossUsd > 0
-                                      ? 'text-emerald-700'
-                                      : 'text-rose-700'
+                                      ? 'text-emerald-700 dark:text-emerald-400'
+                                      : 'text-rose-700 dark:text-rose-400'
                                   }`}
                                 >
                                   {locale === 'fa'
@@ -1869,19 +1938,19 @@ export function FinanceView({
                                 </div>
                               )}
                             {!isCompact && creditedUsd > 0.005 && (
-                              <div className="text-[11.5px] text-rose-700">
+                              <div className="text-[11.5px] text-rose-700 dark:text-rose-400">
                                 {t(locale, 'finCreditedAmount')}:{' '}
                                 {formatMoney(creditedUsd, currency, locale)}
                               </div>
                             )}
                             {remainingUsd > 0.005 ? (
-                              <div className="text-[11px] text-amber-700">
+                              <div className="text-[11px] text-amber-700 dark:text-amber-400">
                                 {t(locale, 'finRemainingBalance')}:{' '}
                                 {formatMoney(remainingUsd, currency, locale)}
                               </div>
                             ) : (
                               !isCompact && (
-                                <div className="text-[11.5px] text-[#6e6e73]">
+                                <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                                   {t(locale, 'tax')} {(inv.taxRate * 100).toFixed(1)}%
                                 </div>
                               )
@@ -1902,9 +1971,9 @@ export function FinanceView({
                                     ? 'ثبت پیگیری یا وظیفه برای این فاکتور'
                                     : 'Schedule follow-up task for this invoice'
                                 }
-                                className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors`}
+                                className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]`}
                               >
-                                <CalendarClock className="w-3.5 h-3.5 text-[#0071e3]" />
+                                <CalendarClock className="w-3.5 h-3.5 text-[#0071e3] dark:text-[#2997ff]" />
                                 {!isCompact && (locale === 'fa' ? 'پیگیری' : 'Task')}
                                 {(openTasksByInvoiceId.get(inv.id) ?? 0) > 0 && (
                                   <span className="px-1.5 rounded-full bg-[#0071e3] text-white text-[10px] tabular-nums">
@@ -1917,7 +1986,7 @@ export function FinanceView({
                                 type="button"
                                 onClick={() => setPrintTarget({ invoice: inv })}
                                 title={t(locale, 'finPrintPreviewBtn')}
-                                className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors`}
+                                className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]`}
                               >
                                 <Printer className="w-3.5 h-3.5" />
                                 {!isCompact && t(locale, 'finPrintPreviewBtn')}
@@ -1936,10 +2005,10 @@ export function FinanceView({
                                         ? 'کپی لینک پرداخت آنلاین'
                                         : 'Copy Online Payment Link'
                                     }
-                                    className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-[#0071e3] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full inline-flex items-center gap-1 transition-colors disabled:opacity-60`}
+                                    className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-[#0071e3] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full inline-flex items-center gap-1 transition-colors disabled:opacity-60 dark:text-[#2997ff]`}
                                   >
                                     {copiedPayLinkId === inv.id ? (
-                                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                                     ) : (
                                       <Link2 className="w-3.5 h-3.5" />
                                     )}
@@ -1959,7 +2028,7 @@ export function FinanceView({
                                   type="button"
                                   onClick={() => openCreditNoteModal(inv)}
                                   title={t(locale, 'finIssueCreditNoteBtn')}
-                                  className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-full inline-flex items-center gap-1 transition-colors`}
+                                  className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-full inline-flex items-center gap-1 transition-colors dark:text-rose-400 dark:bg-rose-500/15 dark:hover:bg-rose-500/25`}
                                 >
                                   <RotateCcw className="w-3.5 h-3.5" />
                                   {!isCompact && t(locale, 'finIssueCreditNoteBtn')}
@@ -1984,37 +2053,37 @@ export function FinanceView({
                         </tr>
 
                         {isExpanded && inv.payments.length > 0 && (
-                          <tr key={`${inv.id}-history`} className="bg-[#f5f5f7]/40">
+                          <tr key={`${inv.id}-history`} className="bg-[#f5f5f7]/40 dark:bg-[#2c2c2e]/40">
                             <td colSpan={6} className="px-6 py-3.5">
-                              <div className="text-[12px] font-semibold text-[#6e6e73] mb-2">
+                              <div className="text-[12px] font-semibold text-[#6e6e73] mb-2 dark:text-[#a1a1a6]">
                                 {t(locale, 'finPaymentHistoryTitle')}
                               </div>
                               <div className="space-y-1.5">
                                 {inv.payments.map((pay) => (
                                   <div
                                     key={pay.id}
-                                    className="flex flex-wrap items-center justify-between gap-3 text-[12.5px] bg-white border border-[#d2d2d7]/50 rounded-[12px] px-4 py-2"
+                                    className="flex flex-wrap items-center justify-between gap-3 text-[12.5px] bg-white border border-[#d2d2d7]/50 rounded-[12px] px-4 py-2 dark:bg-[#1c1c1e] dark:border-[#38383a]/50"
                                   >
-                                    <div className="flex flex-wrap items-center gap-2 text-[#424245]">
-                                      <span className="font-mono font-medium text-[#1d1d1f]">
+                                    <div className="flex flex-wrap items-center gap-2 text-[#424245] dark:text-[#d1d1d6]">
+                                      <span className="font-mono font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                                         {pay.reference}
                                       </span>
                                       <span>·</span>
                                       <span>{tPaymentMethod(locale, pay.method)}</span>
                                       <span>·</span>
-                                      <span className="tabular-nums text-[#6e6e73]">
+                                      <span className="tabular-nums text-[#6e6e73] dark:text-[#a1a1a6]">
                                         {formatDate(pay.paidAt, calendar, locale, true)}
                                       </span>
                                       {pay.note && (
                                         <>
                                           <span>·</span>
-                                          <span className="text-[#6e6e73]">
+                                          <span className="text-[#6e6e73] dark:text-[#a1a1a6]">
                                             {pay.note}
                                           </span>
                                         </>
                                       )}
                                     </div>
-                                    <span className="font-mono tabular-nums font-semibold text-emerald-700">
+                                    <span className="font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
                                       {formatMoney(pay.amountUsd, currency, locale)}
                                     </span>
                                   </div>
@@ -2045,10 +2114,10 @@ export function FinanceView({
 
       {/* ==================== TAB 2: QUOTES & ESTIMATES ==================== */}
       {tab === 'quotes' && (
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
             <div className="relative flex-1 min-w-[220px] max-w-sm">
-              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
               <input
                 type="text"
                 value={qtQuery}
@@ -2057,7 +2126,7 @@ export function FinanceView({
                   setQtPage(1);
                 }}
                 placeholder={t(locale, 'pagSearchRecordsPh')}
-                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
               />
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -2067,7 +2136,7 @@ export function FinanceView({
                   setQtStatus(e.target.value as 'all' | QuoteStatus);
                   setQtPage(1);
                 }}
-                className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
               >
                 <option value="all">{t(locale, 'all')}</option>
                 {(['draft', 'sent', 'accepted', 'declined', 'converted'] as const).map(
@@ -2089,7 +2158,7 @@ export function FinanceView({
                     setQtOwnerFilter(e.target.value);
                     setQtPage(1);
                   }}
-                  className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                  className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                 >
                   <option value="all">
                     {locale === 'fa' ? 'همه کارشناسان' : 'All owners'}
@@ -2136,20 +2205,20 @@ export function FinanceView({
                 }}
                 title={locale === 'fa' ? 'خروجی اکسل (CSV) پیش‌فاکتورها' : 'Export quotes to CSV'}
                 aria-label={locale === 'fa' ? 'خروجی اکسل (CSV) پیش‌فاکتورها' : 'Export quotes to CSV'}
-                className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors"
+                className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
               >
                 <Download className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
           {quotesQuery.items.length === 0 ? (
-            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b]">
+            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
               {qtQuery || qtStatus !== 'all' || qtOwnerFilter !== 'all'
                 ? t(locale, 'noResults')
                 : t(locale, 'finNoQuotesYet')}
             </div>
           ) : qtDisplayMode === 'cards' ? (
-            <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 bg-[#fbfbfd]/50">
+            <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 bg-[#fbfbfd]/50 dark:bg-[#161618]">
               {quotesQuery.items.map((qt) => {
                 const party = state.parties.find((p) => p.id === qt.partyId);
                 const linkedInv = qt.linkedInvoiceId
@@ -2158,24 +2227,24 @@ export function FinanceView({
                 return (
                   <div
                     key={qt.id}
-                    className="rounded-[16px] border border-[#e5e5ea] bg-white p-4 hover:border-[#c7c7cc] hover:shadow-[0_4px_16px_rgba(0,0,0,0.04)] transition-all flex flex-col justify-between gap-3"
+                    className="rounded-[16px] border border-[#e5e5ea] bg-white p-4 hover:border-[#c7c7cc] hover:shadow-[0_4px_16px_rgba(0,0,0,0.04)] transition-all flex flex-col justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#1c1c1e]"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="font-mono text-[14px] font-semibold text-[#1d1d1f]">
+                        <div className="font-mono text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {qt.number}
                         </div>
-                        <div className="text-[13px] font-medium text-[#424245] truncate mt-0.5">
+                        <div className="text-[13px] font-medium text-[#424245] truncate mt-0.5 dark:text-[#d1d1d6]">
                           {party ? pickText(party.name, locale) : '—'}
                         </div>
                         {qt.ownerDisplayName && (
-                          <div className="text-[11px] text-[#6e6e73] truncate mt-0.5">
+                          <div className="text-[11px] text-[#6e6e73] truncate mt-0.5 dark:text-[#a1a1a6]">
                             {locale === 'fa' ? 'مسئول: ' : 'Owner: '}
                             {qt.ownerDisplayName}
                           </div>
                         )}
                         {linkedInv && (
-                          <div className="text-[11px] text-emerald-700 font-mono mt-0.5">
+                          <div className="text-[11px] text-emerald-700 font-mono mt-0.5 dark:text-emerald-400">
                             → {linkedInv.number}
                           </div>
                         )}
@@ -2185,10 +2254,10 @@ export function FinanceView({
                           <span
                             className={`text-[12px] font-medium ${
                               qt.status === 'converted'
-                                ? 'text-emerald-700'
+                                ? 'text-emerald-700 dark:text-emerald-400'
                                 : qt.status === 'declined'
-                                  ? 'text-rose-600'
-                                  : 'text-[#0066cc]'
+                                  ? 'text-rose-600 dark:text-rose-400'
+                                  : 'text-[#0066cc] dark:text-[#2997ff]'
                             }`}
                           >
                             {tQuoteStatus(locale, qt.status)}
@@ -2202,7 +2271,7 @@ export function FinanceView({
                                 e.target.value as Exclude<QuoteStatus, 'converted'>,
                               )
                             }
-                            className="px-2.5 py-1 text-[11.5px] bg-[#f5f5f7]/80 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:bg-white focus:border-[#0071e3]"
+                            className="px-2.5 py-1 text-[11.5px] bg-[#f5f5f7]/80 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:bg-white focus:border-[#0071e3] dark:bg-[#2c2c2e]/80 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
                           >
                             {EDITABLE_QUOTE_STATUSES.map((st) => (
                               <option key={st} value={st}>
@@ -2214,43 +2283,78 @@ export function FinanceView({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-[#f2f2f5] tabular-nums">
+                    <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-[#f2f2f5] tabular-nums dark:border-[#2c2c2e]">
                       <div>
-                        <div className="text-[11px] text-[#86868b]">
+                        <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
                           {t(locale, 'finValidUntil')}
                         </div>
-                        <div className="text-[12.5px] text-[#1d1d1f] mt-0.5">
+                        <div className="text-[12.5px] text-[#1d1d1f] mt-0.5 dark:text-[#f5f5f7]">
                           {formatDate(qt.validUntil, calendar, locale)}
                         </div>
                       </div>
                       <div className="text-end">
-                        <div className="text-[11px] text-[#86868b]">
+                        <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
                           {t(locale, 'total')}
                         </div>
-                        <div className="font-mono font-semibold text-[14px] text-[#1d1d1f] mt-0.5">
+                        <div className="font-mono font-semibold text-[14px] text-[#1d1d1f] mt-0.5 dark:text-[#f5f5f7]">
                           {formatMoney(qt.totalUsd, currency, locale)}
                         </div>
-                        <div className="text-[11px] text-[#6e6e73]">
+                        <div className="text-[11px] text-[#6e6e73] dark:text-[#a1a1a6]">
                           {t(locale, 'tax')} {(qt.taxRate * 100).toFixed(1)}%
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-end gap-1.5 pt-2.5 border-t border-[#f2f2f5]">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 pt-2.5 border-t border-[#f2f2f5] dark:border-[#2c2c2e]">
                       <button
                         type="button"
                         onClick={() => setPrintTarget({ quote: qt })}
-                        className="px-3 py-1.5 text-[11.5px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                        className="px-3 py-1.5 text-[11.5px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors whitespace-nowrap dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
                       >
                         <Printer className="w-3.5 h-3.5" />
                         {t(locale, 'finPrintPreviewBtn')}
                       </button>
+                      {canWriteQuotes &&
+                        (qt.status === 'draft' || qt.status === 'sent') && (
+                          <button
+                            type="button"
+                            onClick={() => openEditQuote(qt)}
+                            className="px-2.5 py-1.5 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors whitespace-nowrap dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>{locale === 'fa' ? 'ویرایش' : 'Edit'}</span>
+                          </button>
+                        )}
+                      {canWriteQuotes &&
+                        isModuleEnabled('sales') &&
+                        qt.status !== 'converted' && (
+                          <button
+                            type="button"
+                            disabled={convertingQuoteToOrderId === qt.id}
+                            onClick={() => void handleConvertQuoteToOrder(qt.id)}
+                            title={
+                              locale === 'fa'
+                                ? 'تبدیل پیش‌فاکتور به سفارش فروش (با اتصال به انبار و پروژه)'
+                                : 'Convert quote to sales order (links inventory & projects)'
+                            }
+                            className="px-3 py-1.5 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] disabled:opacity-60 rounded-full inline-flex items-center gap-1 transition-colors whitespace-nowrap dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
+                          >
+                            <ShoppingBag className="w-3.5 h-3.5 text-[#0071e3] dark:text-[#2997ff]" />
+                            <span>
+                              {convertingQuoteToOrderId === qt.id
+                                ? t(locale, 'savingEllipsis')
+                                : locale === 'fa'
+                                  ? 'سفارش فروش'
+                                  : 'To Order'}
+                            </span>
+                          </button>
+                        )}
                       {canConvertQuotes && qt.status !== 'converted' && (
                         <button
                           type="button"
                           disabled={convertingQuoteId === qt.id}
                           onClick={() => handleConvertQuote(qt.id)}
-                          className="px-3 py-1.5 text-[11.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full inline-flex items-center gap-1 transition-colors"
+                          className="px-3 py-1.5 text-[11.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full inline-flex items-center gap-1 transition-colors whitespace-nowrap"
                         >
                           <FileText className="w-3.5 h-3.5" />
                           {t(locale, 'finConvertToInvoiceBtn')}
@@ -2265,7 +2369,7 @@ export function FinanceView({
             <div className="overflow-x-auto">
               <table className={`w-full ${qtDisplayMode === 'compact' ? 'text-[12.5px]' : 'text-[13.5px]'}`}>
                 <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                     <th className={`text-start font-medium ${qtDisplayMode === 'compact' ? 'px-4 py-2.5' : 'px-6 py-3.5'}`}>
                       {t(locale, 'finQuoteNumber')}
                     </th>
@@ -2286,7 +2390,7 @@ export function FinanceView({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f5f5f7]">
+                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                   {quotesQuery.items.map((qt) => {
                     const party = state.parties.find((p) => p.id === qt.partyId);
                     const linkedInv = qt.linkedInvoiceId
@@ -2299,27 +2403,27 @@ export function FinanceView({
                     return (
                       <tr
                         key={qt.id}
-                        className="hover:bg-[#f5f5f7]/60 transition-colors"
+                        className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60"
                       >
                         <td className={`${edgePx} ${cellPy} whitespace-nowrap`}>
-                          <div className={`font-mono font-semibold text-[#1d1d1f] ${isCompact ? 'text-[12px]' : 'text-[13px]'}`}>
+                          <div className={`font-mono font-semibold text-[#1d1d1f] dark:text-[#f5f5f7] ${isCompact ? 'text-[12px]' : 'text-[13px]'}`}>
                             {qt.number}
                           </div>
                           {!isCompact && linkedInv && (
-                            <div className="text-[11.5px] text-emerald-700 font-mono mt-0.5">
+                            <div className="text-[11.5px] text-emerald-700 font-mono mt-0.5 dark:text-emerald-400">
                               → {linkedInv.number}
                             </div>
                           )}
                         </td>
-                        <td className={`${cellPx} ${cellPy} text-[#1d1d1f] font-medium`}>
+                        <td className={`${cellPx} ${cellPy} text-[#1d1d1f] font-medium dark:text-[#f5f5f7]`}>
                           <div>{party ? pickText(party.name, locale) : '—'}</div>
                           {qt.ownerDisplayName && (
-                            <div className="text-[11px] text-[#6e6e73] font-normal mt-0.5">
+                            <div className="text-[11px] text-[#6e6e73] font-normal mt-0.5 dark:text-[#a1a1a6]">
                               {qt.ownerDisplayName}
                             </div>
                           )}
                         </td>
-                        <td className={`${cellPx} ${cellPy} text-[12px] text-[#6e6e73] tabular-nums whitespace-nowrap`}>
+                        <td className={`${cellPx} ${cellPy} text-[12px] text-[#6e6e73] tabular-nums whitespace-nowrap dark:text-[#a1a1a6]`}>
                           {formatDate(qt.validUntil, calendar, locale)}
                         </td>
                         <td className={`${cellPx} ${cellPy} whitespace-nowrap`}>
@@ -2327,10 +2431,10 @@ export function FinanceView({
                             <span
                               className={`text-[12px] font-medium ${
                                 qt.status === 'converted'
-                                  ? 'text-emerald-700'
+                                  ? 'text-emerald-700 dark:text-emerald-400'
                                   : qt.status === 'declined'
-                                    ? 'text-rose-600'
-                                    : 'text-[#0066cc]'
+                                    ? 'text-rose-600 dark:text-rose-400'
+                                    : 'text-[#0066cc] dark:text-[#2997ff]'
                               }`}
                             >
                               {tQuoteStatus(locale, qt.status)}
@@ -2347,7 +2451,7 @@ export function FinanceView({
                                   >,
                                 )
                               }
-                              className={`${isCompact ? 'px-2.5 py-0.5 text-[11.5px]' : 'px-3 py-1 text-[12px]'} bg-[#f5f5f7]/80 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:bg-white focus:border-[#0071e3] transition-colors`}
+                              className={`${isCompact ? 'px-2.5 py-0.5 text-[11.5px]' : 'px-3 py-1 text-[12px]'} bg-[#f5f5f7]/80 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:bg-white focus:border-[#0071e3] transition-colors dark:bg-[#2c2c2e]/80 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]`}
                             >
                               {EDITABLE_QUOTE_STATUSES.map((st) => (
                                 <option key={st} value={st}>
@@ -2358,11 +2462,11 @@ export function FinanceView({
                           )}
                         </td>
                         <td className={`${cellPx} ${cellPy} text-end tabular-nums whitespace-nowrap`}>
-                          <div className="font-semibold text-[#1d1d1f]">
+                          <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                             {formatMoney(qt.totalUsd, currency, locale)}
                           </div>
                           {!isCompact && (
-                            <div className="text-[11.5px] text-[#6e6e73]">
+                            <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                               {t(locale, 'tax')} {(qt.taxRate * 100).toFixed(1)}%
                             </div>
                           )}
@@ -2373,17 +2477,53 @@ export function FinanceView({
                               type="button"
                               onClick={() => setPrintTarget({ quote: qt })}
                               title={t(locale, 'finPrintPreviewBtn')}
-                              className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors`}
+                              className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors whitespace-nowrap dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]`}
                             >
                               <Printer className="w-3.5 h-3.5" />
                               {!isCompact && t(locale, 'finPrintPreviewBtn')}
                             </button>
+                            {canWriteQuotes &&
+                              (qt.status === 'draft' || qt.status === 'sent') && (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditQuote(qt)}
+                                  title={locale === 'fa' ? 'ویرایش پیش‌فاکتور' : 'Edit quote'}
+                                  className={`${isCompact ? 'px-2 py-1 text-[11.5px]' : 'px-2.5 py-1.5 text-[12px]'} font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors whitespace-nowrap dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]`}
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                  {!isCompact && <span>{locale === 'fa' ? 'ویرایش' : 'Edit'}</span>}
+                                </button>
+                              )}
+                            {canWriteQuotes &&
+                              isModuleEnabled('sales') &&
+                              qt.status !== 'converted' && (
+                                <button
+                                  type="button"
+                                  disabled={convertingQuoteToOrderId === qt.id}
+                                  onClick={() => void handleConvertQuoteToOrder(qt.id)}
+                                  title={
+                                    locale === 'fa'
+                                      ? 'تبدیل پیش‌فاکتور به سفارش فروش'
+                                      : 'Convert quote to sales order'
+                                  }
+                                  className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] disabled:opacity-60 rounded-full inline-flex items-center gap-1 transition-colors whitespace-nowrap dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]`}
+                                >
+                                  <ShoppingBag className="w-3.5 h-3.5 text-[#0071e3] dark:text-[#2997ff]" />
+                                  <span>
+                                    {convertingQuoteToOrderId === qt.id
+                                      ? t(locale, 'savingEllipsis')
+                                      : locale === 'fa'
+                                        ? 'سفارش'
+                                        : 'Order'}
+                                  </span>
+                                </button>
+                              )}
                             {canConvertQuotes && qt.status !== 'converted' && (
                               <button
                                 type="button"
                                 disabled={convertingQuoteId === qt.id}
                                 onClick={() => handleConvertQuote(qt.id)}
-                                className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3.5 py-1.5 text-[12px]'} font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full inline-flex items-center gap-1 transition-colors`}
+                                className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3.5 py-1.5 text-[12px]'} font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full inline-flex items-center gap-1 transition-colors whitespace-nowrap`}
                               >
                                 <FileText className="w-3.5 h-3.5" />
                                 {t(locale, 'finConvertToInvoiceBtn')}
@@ -2412,10 +2552,10 @@ export function FinanceView({
 
       {/* ==================== TAB 2B: CREDIT NOTES & REFUNDS ==================== */}
       {tab === 'creditNotes' && (
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
             <div className="relative flex-1 min-w-[220px] max-w-sm">
-              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
               <input
                 type="text"
                 value={cnQuery}
@@ -2424,20 +2564,20 @@ export function FinanceView({
                   setCnPage(1);
                 }}
                 placeholder={t(locale, 'pagSearchRecordsPh')}
-                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
               />
             </div>
           </div>
 
           {creditNotesQuery.items.length === 0 ? (
-            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b]">
+            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
               {cnQuery ? t(locale, 'noResults') : t(locale, 'finNoCreditNotesYet')}
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-[13.5px]">
                 <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                     <th className="text-start font-medium px-6 py-3.5">
                       {t(locale, 'finCreditNoteNumber')}
                     </th>
@@ -2455,32 +2595,32 @@ export function FinanceView({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f5f5f7]">
+                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                   {creditNotesQuery.items.map((cn) => {
                     const party = state.parties.find((p) => p.id === cn.partyId);
                     const inv = state.invoices.find((i) => i.id === cn.invoiceId);
                     return (
                       <tr
                         key={cn.id}
-                        className="hover:bg-[#f5f5f7]/60 transition-colors"
+                        className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60"
                       >
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="font-mono text-[13px] font-semibold text-rose-700">
+                          <div className="font-mono text-[13px] font-semibold text-rose-700 dark:text-rose-400">
                             {cn.number}
                           </div>
-                          <div className="text-[11.5px] text-[#86868b] tabular-nums">
+                          <div className="text-[11.5px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
                             {formatDate(cn.issuedAt, calendar, locale)}
                           </div>
                         </td>
-                        <td className="px-4 py-4 font-mono text-[13px] text-[#1d1d1f] whitespace-nowrap">
+                        <td className="px-4 py-4 font-mono text-[13px] text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
                           {inv?.number ?? cn.invoiceId}
                         </td>
-                        <td className="px-4 py-4 font-medium text-[#1d1d1f]">
+                        <td className="px-4 py-4 font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {party ? pickText(party.name, locale) : '—'}
                         </td>
-                        <td className="px-4 py-4 text-[#424245]">
+                        <td className="px-4 py-4 text-[#424245] dark:text-[#d1d1d6]">
                           <div>{cn.reason}</div>
-                          <div className="text-[11.5px] text-[#86868b] mt-0.5 tabular-nums">
+                          <div className="text-[11.5px] text-[#86868b] mt-0.5 tabular-nums dark:text-[#8e8e93]">
                             {cn.arReducedUsd > 0 && (
                               <span className="me-3">
                                 {t(locale, 'finCreditArHint')}:{' '}
@@ -2496,10 +2636,10 @@ export function FinanceView({
                           </div>
                         </td>
                         <td className="px-6 py-4 text-end tabular-nums whitespace-nowrap">
-                          <div className="font-semibold text-rose-700">
+                          <div className="font-semibold text-rose-700 dark:text-rose-400">
                             -{formatMoney(cn.totalUsd, currency, locale)}
                           </div>
-                          <div className="text-[11px] text-[#86868b]">
+                          <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
                             {cn.createdByName}
                           </div>
                         </td>
@@ -2524,10 +2664,10 @@ export function FinanceView({
 
       {/* ==================== TAB 2C: RECURRING INVOICES ==================== */}
       {tab === 'recurring' && (
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
             <div className="relative flex-1 min-w-[220px] max-w-sm">
-              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
               <input
                 type="text"
                 value={recQuery}
@@ -2536,7 +2676,7 @@ export function FinanceView({
                   setRecPage(1);
                 }}
                 placeholder={t(locale, 'pagSearchRecordsPh')}
-                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
               />
             </div>
             <select
@@ -2547,7 +2687,7 @@ export function FinanceView({
                 );
                 setRecPage(1);
               }}
-              className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+              className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
             >
               <option value="all">{t(locale, 'all')}</option>
               {(['active', 'paused', 'completed'] as const).map((st) => (
@@ -2559,7 +2699,7 @@ export function FinanceView({
           </div>
 
           {recurringQuery.items.length === 0 ? (
-            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b]">
+            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
               {recQuery || recStatus !== 'all'
                 ? t(locale, 'noResults')
                 : t(locale, 'finNoRecurringYet')}
@@ -2568,7 +2708,7 @@ export function FinanceView({
             <div className="overflow-x-auto">
               <table className="w-full text-[13.5px]">
                 <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                     <th className="text-start font-medium px-6 py-3.5">
                       {t(locale, 'finRecurringTitleLabel')}
                     </th>
@@ -2592,7 +2732,7 @@ export function FinanceView({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f5f5f7]">
+                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                   {recurringQuery.items.map((rec) => {
                     const party = state.parties.find((p) => p.id === rec.partyId);
                     const isDue =
@@ -2601,60 +2741,60 @@ export function FinanceView({
                     return (
                       <tr
                         key={rec.id}
-                        className="hover:bg-[#f5f5f7]/60 transition-colors"
+                        className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60"
                       >
                         <td className="px-6 py-4">
-                          <div className="font-semibold text-[#1d1d1f]">
+                          <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                             {rec.title}
                           </div>
-                          <div className="text-[11.5px] text-[#6e6e73] mt-0.5">
+                          <div className="text-[11.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                             {tRecurringFrequency(locale, rec.frequency)} ·{' '}
                             {formatNumber(rec.lines.length, locale)}{' '}
                             {t(locale, 'itemsSummary')}
                           </div>
                         </td>
-                        <td className="px-4 py-4 font-medium text-[#1d1d1f]">
+                        <td className="px-4 py-4 font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {party ? pickText(party.name, locale) : '—'}
                         </td>
                         <td className="px-4 py-4 text-[12.5px] tabular-nums whitespace-nowrap">
                           <div
                             className={
-                              isDue ? 'font-semibold text-amber-700' : 'text-[#424245]'
+                              isDue ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-[#424245] dark:text-[#d1d1d6]'
                             }
                           >
                             {formatDate(rec.nextRunDate, calendar, locale)}
                             {isDue && (
-                              <span className="ms-2 text-[11px] font-semibold text-amber-700">
+                              <span className="ms-2 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
                                 · {t(locale, 'finDueBadge')}
                               </span>
                             )}
                           </div>
                           {rec.endDate && (
-                            <div className="text-[11px] text-[#86868b]">
+                            <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
                               {t(locale, 'finEndDateOptional')}:{' '}
                               {formatDate(rec.endDate, calendar, locale)}
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-4 font-mono tabular-nums text-[#424245]">
+                        <td className="px-4 py-4 font-mono tabular-nums text-[#424245] dark:text-[#d1d1d6]">
                           {formatNumber(rec.generatedCount, locale)}
                         </td>
                         <td className="px-4 py-4 whitespace-nowrap text-[12.5px] font-medium">
                           {rec.status === 'active' ? (
-                            <span className="text-emerald-700">
+                            <span className="text-emerald-700 dark:text-emerald-400">
                               {tRecurringScheduleStatus(locale, rec.status)}
                             </span>
                           ) : rec.status === 'paused' ? (
-                            <span className="text-amber-700">
+                            <span className="text-amber-700 dark:text-amber-400">
                               {tRecurringScheduleStatus(locale, rec.status)}
                             </span>
                           ) : (
-                            <span className="text-[#6e6e73]">
+                            <span className="text-[#6e6e73] dark:text-[#a1a1a6]">
                               {tRecurringScheduleStatus(locale, rec.status)}
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-4 text-end font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap">
+                        <td className="px-4 py-4 text-end font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap dark:text-[#f5f5f7]">
                           {formatMoney(rec.totalUsd, currency, locale)}
                         </td>
                         <td className="px-6 py-4 text-end whitespace-nowrap">
@@ -2683,7 +2823,7 @@ export function FinanceView({
                                     rec.status === 'active' ? 'paused' : 'active',
                                   )
                                 }
-                                className="px-3 py-1.5 text-[12px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                                className="px-3 py-1.5 text-[12px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
                               >
                                 {rec.status === 'active' ? (
                                   <>
@@ -2714,7 +2854,7 @@ export function FinanceView({
                                   <button
                                     type="button"
                                     onClick={() => setConfirmDeleteRecId(null)}
-                                    className="px-2 py-1 text-[11.5px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                                    className="px-2 py-1 text-[11.5px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                                   >
                                     {t(locale, 'cancel')}
                                   </button>
@@ -2723,7 +2863,7 @@ export function FinanceView({
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteRecId(rec.id)}
-                                  className="text-[#86868b] hover:text-rose-600 p-1 transition-colors"
+                                  className="text-[#86868b] hover:text-rose-600 p-1 transition-colors dark:text-[#8e8e93] dark:hover:text-rose-300"
                                   aria-label={t(locale, 'remove')}
                                 >
                                   <Trash2 className="w-4 h-4" />
@@ -2752,10 +2892,10 @@ export function FinanceView({
 
       {/* ==================== TAB 3: EXPENSES ==================== */}
       {tab === 'expenses' && (
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
             <div className="relative flex-1 min-w-[220px] max-w-sm">
-              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
               <input
                 type="text"
                 value={expQuery}
@@ -2764,7 +2904,7 @@ export function FinanceView({
                   setExpPage(1);
                 }}
                 placeholder={t(locale, 'pagSearchRecordsPh')}
-                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
               />
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -2774,7 +2914,7 @@ export function FinanceView({
                   setExpStatus(e.target.value as 'all' | ExpenseStatus);
                   setExpPage(1);
                 }}
-                className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
               >
                 <option value="all">{t(locale, 'all')}</option>
                 <option value="pending">{tExpenseStatus(locale, 'pending')}</option>
@@ -2815,20 +2955,20 @@ export function FinanceView({
                 }}
                 title={locale === 'fa' ? 'خروجی اکسل (CSV) هزینه‌ها' : 'Export expenses to CSV'}
                 aria-label={locale === 'fa' ? 'خروجی اکسل (CSV) هزینه‌ها' : 'Export expenses to CSV'}
-                className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors"
+                className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
               >
                 <Download className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
           {expensesQuery.items.length === 0 ? (
-            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b]">
+            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
               {expQuery || expStatus !== 'all'
                 ? t(locale, 'noResults')
                 : t(locale, 'finNoExpensesYet')}
             </div>
           ) : expDisplayMode === 'cards' ? (
-            <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 bg-[#fbfbfd]/50">
+            <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 bg-[#fbfbfd]/50 dark:bg-[#161618]">
               {expensesQuery.items.map((exp) => {
                 const acc = state.accounts.find((a) => a.code === exp.accountCode);
                 const prj = exp.projectId
@@ -2837,23 +2977,23 @@ export function FinanceView({
                 return (
                   <div
                     key={exp.id}
-                    className="rounded-[16px] border border-[#e5e5ea] bg-white p-4 hover:border-[#c7c7cc] hover:shadow-[0_4px_16px_rgba(0,0,0,0.04)] transition-all flex flex-col justify-between gap-3"
+                    className="rounded-[16px] border border-[#e5e5ea] bg-white p-4 hover:border-[#c7c7cc] hover:shadow-[0_4px_16px_rgba(0,0,0,0.04)] transition-all flex flex-col justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#1c1c1e]"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-[13px] font-semibold text-[#1d1d1f]">
+                          <span className="font-mono text-[13px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                             {exp.number}
                           </span>
-                          <span className="text-[11px] text-[#86868b] tabular-nums">
+                          <span className="text-[11px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
                             {formatDate(exp.expenseDate, calendar, locale)}
                           </span>
                         </div>
-                        <div className="text-[14px] font-semibold text-[#1d1d1f] truncate mt-0.5">
+                        <div className="text-[14px] font-semibold text-[#1d1d1f] truncate mt-0.5 dark:text-[#f5f5f7]">
                           {exp.vendorName}
                         </div>
                         {exp.description && (
-                          <div className="text-[12px] text-[#6e6e73] line-clamp-2 mt-0.5">
+                          <div className="text-[12px] text-[#6e6e73] line-clamp-2 mt-0.5 dark:text-[#a1a1a6]">
                             {exp.description}
                           </div>
                         )}
@@ -2861,50 +3001,50 @@ export function FinanceView({
                       <span
                         className={`text-[12px] font-medium shrink-0 ${
                           exp.status === 'approved'
-                            ? 'text-emerald-700'
+                            ? 'text-emerald-700 dark:text-emerald-400'
                             : exp.status === 'rejected'
-                              ? 'text-rose-600'
-                              : 'text-amber-700'
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : 'text-amber-700 dark:text-amber-400'
                         }`}
                       >
                         {tExpenseStatus(locale, exp.status)}
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-[#f2f2f5] tabular-nums">
+                    <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-[#f2f2f5] tabular-nums dark:border-[#2c2c2e]">
                       <div className="min-w-0">
-                        <div className="text-[11px] text-[#86868b]">
+                        <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
                           {t(locale, 'finExpenseAccountLabel')}
                         </div>
-                        <div className="text-[12px] text-[#424245] truncate mt-0.5">
-                          <span className="font-mono text-[#86868b] me-1">
+                        <div className="text-[12px] text-[#424245] truncate mt-0.5 dark:text-[#d1d1d6]">
+                          <span className="font-mono text-[#86868b] me-1 dark:text-[#8e8e93]">
                             {exp.accountCode}
                           </span>
                           {acc ? pickText(acc.name, locale) : ''}
                         </div>
-                        <div className="text-[11px] text-[#86868b] truncate mt-0.5">
+                        <div className="text-[11px] text-[#86868b] truncate mt-0.5 dark:text-[#8e8e93]">
                           {exp.createdByName}
                           {prj ? ` · ${prj.code}` : ''}
                         </div>
                       </div>
                       <div className="text-end">
-                        <div className="text-[11px] text-[#86868b]">
+                        <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
                           {t(locale, 'total')}
                         </div>
-                        <div className="font-mono font-semibold text-[14.5px] text-[#1d1d1f] mt-0.5">
+                        <div className="font-mono font-semibold text-[14.5px] text-[#1d1d1f] mt-0.5 dark:text-[#f5f5f7]">
                           {formatMoney(exp.amountUsd, currency, locale)}
                         </div>
                       </div>
                     </div>
 
                     {canPay && (exp.status === 'pending' || exp.status !== 'approved') && (
-                      <div className="flex items-center justify-end gap-1.5 pt-2.5 border-t border-[#f2f2f5]">
+                      <div className="flex items-center justify-end gap-1.5 pt-2.5 border-t border-[#f2f2f5] dark:border-[#2c2c2e]">
                         {exp.status === 'pending' ? (
                           <>
                             <button
                               type="button"
                               onClick={() => decideExpense(exp.id, 'rejected')}
-                              className="px-3 py-1.5 text-[11.5px] font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-full transition-colors"
+                              className="px-3 py-1.5 text-[11.5px] font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-full transition-colors dark:text-rose-400 dark:bg-rose-500/15 dark:hover:bg-rose-500/25"
                             >
                               {t(locale, 'finRejectBtn')}
                             </button>
@@ -2921,7 +3061,7 @@ export function FinanceView({
                           <button
                             type="button"
                             onClick={() => setPendingDeleteExpense(exp)}
-                            className="text-[#86868b] hover:text-rose-600 p-1.5 rounded-full hover:bg-rose-50 transition-colors"
+                            className="text-[#86868b] hover:text-rose-600 p-1.5 rounded-full hover:bg-rose-50 transition-colors dark:text-[#8e8e93] dark:hover:text-rose-300 dark:hover:bg-rose-500/15"
                             aria-label={t(locale, 'remove')}
                           >
                             <Trash2 className="w-4 h-4" />
@@ -2937,7 +3077,7 @@ export function FinanceView({
             <div className="overflow-x-auto">
               <table className={`w-full ${expDisplayMode === 'compact' ? 'text-[12.5px]' : 'text-[13.5px]'}`}>
                 <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                     <th className={`text-start font-medium ${expDisplayMode === 'compact' ? 'px-4 py-2.5' : 'px-6 py-3.5'}`}>
                       {t(locale, 'finExpenseNumber')}
                     </th>
@@ -2958,7 +3098,7 @@ export function FinanceView({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f5f5f7]">
+                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                   {expensesQuery.items.map((exp) => {
                     const acc = state.accounts.find(
                       (a) => a.code === exp.accountCode,
@@ -2973,32 +3113,32 @@ export function FinanceView({
                     return (
                       <tr
                         key={exp.id}
-                        className="hover:bg-[#f5f5f7]/60 transition-colors"
+                        className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60"
                       >
                         <td className={`${edgePx} ${cellPy} whitespace-nowrap`}>
-                          <div className={`font-mono font-semibold text-[#1d1d1f] ${isCompact ? 'text-[12px]' : 'text-[13px]'}`}>
+                          <div className={`font-mono font-semibold text-[#1d1d1f] dark:text-[#f5f5f7] ${isCompact ? 'text-[12px]' : 'text-[13px]'}`}>
                             {exp.number}
                           </div>
-                          <div className="text-[11px] text-[#86868b] tabular-nums">
+                          <div className="text-[11px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
                             {formatDate(exp.expenseDate, calendar, locale)}
                           </div>
                         </td>
                         <td className={`${cellPx} ${cellPy}`}>
-                          <div className="font-medium text-[#1d1d1f]">
+                          <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                             {exp.vendorName}
                           </div>
                           {!isCompact && (
-                            <div className="text-[12px] text-[#6e6e73]">
+                            <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                               {exp.description}
                             </div>
                           )}
                           {!isCompact && (
-                            <div className="text-[11.5px] text-[#86868b] mt-0.5 flex flex-wrap items-center gap-1.5">
+                            <div className="text-[11.5px] text-[#86868b] mt-0.5 flex flex-wrap items-center gap-1.5 dark:text-[#8e8e93]">
                               <span>{exp.createdByName}</span>
                               {prj && (
                                 <>
                                   <span>·</span>
-                                  <span className="font-mono text-[#0066cc]">
+                                  <span className="font-mono text-[#0066cc] dark:text-[#2997ff]">
                                     {prj.code}
                                   </span>
                                 </>
@@ -3014,8 +3154,8 @@ export function FinanceView({
                             </div>
                           )}
                         </td>
-                        <td className={`${cellPx} ${cellPy} text-[12px] text-[#424245] whitespace-nowrap`}>
-                          <span className="font-mono text-[#86868b] me-1.5">
+                        <td className={`${cellPx} ${cellPy} text-[12px] text-[#424245] whitespace-nowrap dark:text-[#d1d1d6]`}>
+                          <span className="font-mono text-[#86868b] me-1.5 dark:text-[#8e8e93]">
                             {exp.accountCode}
                           </span>
                           {acc ? pickText(acc.name, locale) : ''}
@@ -3024,16 +3164,16 @@ export function FinanceView({
                           <span
                             className={
                               exp.status === 'approved'
-                                ? 'text-emerald-700'
+                                ? 'text-emerald-700 dark:text-emerald-400'
                                 : exp.status === 'rejected'
-                                  ? 'text-rose-600'
-                                  : 'text-amber-700'
+                                  ? 'text-rose-600 dark:text-rose-400'
+                                  : 'text-amber-700 dark:text-amber-400'
                             }
                           >
                             {tExpenseStatus(locale, exp.status)}
                           </span>
                         </td>
-                        <td className={`${cellPx} ${cellPy} text-end font-mono tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap`}>
+                        <td className={`${cellPx} ${cellPy} text-end font-mono tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]`}>
                           {formatMoney(exp.amountUsd, currency, locale)}
                         </td>
                         <td className={`${edgePx} ${cellPy} text-end whitespace-nowrap`}>
@@ -3050,7 +3190,7 @@ export function FinanceView({
                               <button
                                 type="button"
                                 onClick={() => decideExpense(exp.id, 'rejected')}
-                                className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-full transition-colors`}
+                                className={`${isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'} font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-full transition-colors dark:text-rose-400 dark:bg-rose-500/15 dark:hover:bg-rose-500/25`}
                               >
                                 {t(locale, 'finRejectBtn')}
                               </button>
@@ -3059,7 +3199,7 @@ export function FinanceView({
                             <button
                               type="button"
                               onClick={() => setPendingDeleteExpense(exp)}
-                              className="text-[#86868b] hover:text-rose-600 p-1 transition-colors"
+                              className="text-[#86868b] hover:text-rose-600 p-1 transition-colors dark:text-[#8e8e93] dark:hover:text-rose-300"
                               aria-label={t(locale, 'remove')}
                             >
                               <Trash2 className="w-4 h-4" />
@@ -3089,10 +3229,10 @@ export function FinanceView({
 
       {/* ==================== TAB 3B: VENDOR BILLS & ACCOUNTS PAYABLE ==================== */}
       {tab === 'vendorBills' && (
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
             <div className="relative flex-1 min-w-[220px] max-w-sm">
-              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
               <input
                 type="text"
                 value={billQuery}
@@ -3101,7 +3241,7 @@ export function FinanceView({
                   setBillPage(1);
                 }}
                 placeholder={t(locale, 'pagSearchRecordsPh')}
-                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
               />
             </div>
             <select
@@ -3110,7 +3250,7 @@ export function FinanceView({
                 setBillStatus(e.target.value as 'all' | VendorBillStatus);
                 setBillPage(1);
               }}
-              className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+              className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
             >
               <option value="all">{t(locale, 'all')}</option>
               <option value="unpaid">{tVendorBillStatus(locale, 'unpaid')}</option>
@@ -3120,7 +3260,7 @@ export function FinanceView({
           </div>
 
           {vendorBillsQuery.items.length === 0 ? (
-            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b]">
+            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
               {billQuery || billStatus !== 'all'
                 ? t(locale, 'noResults')
                 : t(locale, 'finNoVendorBillsYet')}
@@ -3129,7 +3269,7 @@ export function FinanceView({
             <div className="overflow-x-auto">
               <table className="w-full text-[13.5px]">
                 <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                     <th className="text-start font-medium px-6 py-3.5">
                       {t(locale, 'finBillNumberCol')}
                     </th>
@@ -3150,7 +3290,7 @@ export function FinanceView({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f5f5f7]">
+                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                   {vendorBillsQuery.items.map((bill) => {
                     const vendor = state.parties.find((p) => p.id === bill.vendorId);
                     const linkedPo = bill.purchaseOrderId
@@ -3164,31 +3304,31 @@ export function FinanceView({
 
                     return (
                       <Fragment key={bill.id}>
-                        <tr className="hover:bg-[#f5f5f7]/60 transition-colors">
+                        <tr className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60">
                           <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="font-mono text-[13px] font-semibold text-[#1d1d1f]">
+                            <div className="font-mono text-[13px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                               {bill.number}
                             </div>
                             {linkedPo && (
-                              <div className="text-[11.5px] text-[#6e6e73] font-mono mt-0.5">
+                              <div className="text-[11.5px] text-[#6e6e73] font-mono mt-0.5 dark:text-[#a1a1a6]">
                                 {t(locale, 'finLinkedPoPrefix')} · {linkedPo.number}
                               </div>
                             )}
                           </td>
                           <td className="px-4 py-4">
-                            <div className="font-medium text-[#1d1d1f]">
+                            <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                               {vendor ? pickText(vendor.name, locale) : '—'}
                             </div>
                             {bill.notes && (
-                              <div className="text-[11.5px] text-[#6e6e73] truncate max-w-[260px]">
+                              <div className="text-[11.5px] text-[#6e6e73] truncate max-w-[260px] dark:text-[#a1a1a6]">
                                 {bill.notes}
                               </div>
                             )}
                           </td>
-                          <td className="px-4 py-4 text-[12.5px] text-[#6e6e73] tabular-nums whitespace-nowrap">
+                          <td className="px-4 py-4 text-[12.5px] text-[#6e6e73] tabular-nums whitespace-nowrap dark:text-[#a1a1a6]">
                             <div>{formatDate(bill.issuedAt, calendar, locale)}</div>
                             {bill.dueDate && (
-                              <div className="text-[11px] text-[#86868b]">
+                              <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
                                 {t(locale, 'finPrintDueDate')}:{' '}
                                 {formatDate(bill.dueDate, calendar, locale)}
                               </div>
@@ -3198,10 +3338,10 @@ export function FinanceView({
                             <span
                               className={
                                 bill.status === 'paid'
-                                  ? 'text-emerald-700'
+                                  ? 'text-emerald-700 dark:text-emerald-400'
                                   : bill.status === 'partial'
-                                    ? 'text-[#0066cc]'
-                                    : 'text-amber-700'
+                                    ? 'text-[#0066cc] dark:text-[#2997ff]'
+                                    : 'text-amber-700 dark:text-amber-400'
                               }
                             >
                               {tVendorBillStatus(locale, bill.status)}
@@ -3212,7 +3352,7 @@ export function FinanceView({
                                 onClick={() =>
                                   setExpandedBillId(isExpanded ? null : bill.id)
                                 }
-                                className="ms-2 inline-flex items-center gap-0.5 text-[11.5px] text-[#6e6e73] hover:text-[#1d1d1f]"
+                                className="ms-2 inline-flex items-center gap-0.5 text-[11.5px] text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                               >
                                 ({bill.payments.length})
                                 {isExpanded ? (
@@ -3224,16 +3364,16 @@ export function FinanceView({
                             )}
                           </td>
                           <td className="px-4 py-4 text-end tabular-nums whitespace-nowrap">
-                            <div className="font-semibold text-[#1d1d1f]">
+                            <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                               {formatMoney(bill.totalUsd, currency, locale)}
                             </div>
                             {remainingUsd > 0.005 ? (
-                              <div className="text-[11.5px] text-amber-700">
+                              <div className="text-[11.5px] text-amber-700 dark:text-amber-400">
                                 {t(locale, 'finRemainingBalance')}:{' '}
                                 {formatMoney(remainingUsd, currency, locale)}
                               </div>
                             ) : (
-                              <div className="text-[11.5px] text-[#6e6e73]">
+                              <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                                 {t(locale, 'tax')} {(bill.taxRate * 100).toFixed(1)}%
                               </div>
                             )}
@@ -3255,35 +3395,35 @@ export function FinanceView({
                         </tr>
 
                         {isExpanded && bill.payments.length > 0 && (
-                          <tr key={`${bill.id}-pay-history`} className="bg-[#f5f5f7]/40">
+                          <tr key={`${bill.id}-pay-history`} className="bg-[#f5f5f7]/40 dark:bg-[#2c2c2e]/40">
                             <td colSpan={6} className="px-6 py-3.5">
-                              <div className="text-[12px] font-semibold text-[#6e6e73] mb-2">
+                              <div className="text-[12px] font-semibold text-[#6e6e73] mb-2 dark:text-[#a1a1a6]">
                                 {t(locale, 'finPaymentHistoryTitle')}
                               </div>
                               <div className="space-y-1.5">
                                 {bill.payments.map((pay) => (
                                   <div
                                     key={pay.id}
-                                    className="flex flex-wrap items-center justify-between gap-3 text-[12.5px] bg-white border border-[#d2d2d7]/50 rounded-[12px] px-4 py-2"
+                                    className="flex flex-wrap items-center justify-between gap-3 text-[12.5px] bg-white border border-[#d2d2d7]/50 rounded-[12px] px-4 py-2 dark:bg-[#1c1c1e] dark:border-[#38383a]/50"
                                   >
-                                    <div className="flex flex-wrap items-center gap-2 text-[#424245]">
-                                      <span className="font-mono font-medium text-[#1d1d1f]">
+                                    <div className="flex flex-wrap items-center gap-2 text-[#424245] dark:text-[#d1d1d6]">
+                                      <span className="font-mono font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                                         {pay.reference}
                                       </span>
                                       <span>·</span>
                                       <span>{tPaymentMethod(locale, pay.method)}</span>
                                       <span>·</span>
-                                      <span className="tabular-nums text-[#6e6e73]">
+                                      <span className="tabular-nums text-[#6e6e73] dark:text-[#a1a1a6]">
                                         {formatDate(pay.paidAt, calendar, locale, true)}
                                       </span>
                                       {pay.note && (
                                         <>
                                           <span>·</span>
-                                          <span className="text-[#6e6e73]">{pay.note}</span>
+                                          <span className="text-[#6e6e73] dark:text-[#a1a1a6]">{pay.note}</span>
                                         </>
                                       )}
                                     </div>
-                                    <span className="font-mono tabular-nums font-semibold text-rose-700">
+                                    <span className="font-mono tabular-nums font-semibold text-rose-700 dark:text-rose-400">
                                       -{formatMoney(pay.amountUsd, currency, locale)}
                                     </span>
                                   </div>
@@ -3313,10 +3453,10 @@ export function FinanceView({
 
       {/* ==================== TAB 4: CHART OF ACCOUNTS ==================== */}
       {tab === 'accounts' && (
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
             <div className="relative flex-1 min-w-[220px] max-w-sm">
-              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
               <input
                 type="text"
                 value={accQuery}
@@ -3325,7 +3465,7 @@ export function FinanceView({
                   setAccPage(1);
                 }}
                 placeholder={t(locale, 'pagSearchRecordsPh')}
-                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
               />
             </div>
             <select
@@ -3334,7 +3474,7 @@ export function FinanceView({
                 setAccTypeFilter(e.target.value as 'all' | AccountType);
                 setAccPage(1);
               }}
-              className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+              className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
             >
               <option value="all">{t(locale, 'all')}</option>
               {ACCOUNT_TYPES.map((tp) => (
@@ -3347,7 +3487,7 @@ export function FinanceView({
           <div className="overflow-x-auto">
             <table className="w-full text-[13.5px]">
               <thead>
-                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                   <th className="text-start font-medium px-6 py-3.5">
                     {t(locale, 'finAccountCodeLabel')}
                   </th>
@@ -3365,12 +3505,12 @@ export function FinanceView({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#f5f5f7]">
+              <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                 {accountsQuery.items.length === 0 ? (
                   <tr>
                     <td
                       colSpan={5}
-                      className="px-6 py-10 text-center text-[13px] text-[#86868b]"
+                      className="px-6 py-10 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]"
                     >
                       {t(locale, 'noResults')}
                     </td>
@@ -3381,23 +3521,23 @@ export function FinanceView({
                     return (
                       <tr
                         key={acc.id}
-                        className="hover:bg-[#f5f5f7]/60 transition-colors"
+                        className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60"
                       >
-                        <td className="px-6 py-3.5 font-mono text-[13px] font-semibold text-[#0066cc] whitespace-nowrap">
+                        <td className="px-6 py-3.5 font-mono text-[13px] font-semibold text-[#0066cc] whitespace-nowrap dark:text-[#2997ff]">
                           {acc.code}
                         </td>
-                        <td className="px-4 py-3.5 text-[#1d1d1f] font-medium">
+                        <td className="px-4 py-3.5 text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
                           {pickText(acc.name, locale)}
                         </td>
-                        <td className="px-4 py-3.5 text-[12.5px] text-[#424245] whitespace-nowrap">
+                        <td className="px-4 py-3.5 text-[12.5px] text-[#424245] whitespace-nowrap dark:text-[#d1d1d6]">
                           {tAccountType(locale, acc.type)}
                         </td>
-                        <td className="px-4 py-3.5 text-[12px] text-[#86868b] whitespace-nowrap">
+                        <td className="px-4 py-3.5 text-[12px] text-[#86868b] whitespace-nowrap dark:text-[#8e8e93]">
                           {acc.isSystem
                             ? t(locale, 'finSystemAccountLabel')
                             : t(locale, 'finCustomAccountLabel')}
                         </td>
-                        <td className="px-6 py-3.5 text-end font-mono tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap">
+                        <td className="px-6 py-3.5 text-end font-mono tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
                           {formatMoney(balance, currency, locale)}
                         </td>
                       </tr>
@@ -3424,37 +3564,37 @@ export function FinanceView({
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
             {/* Profit & Loss Statement */}
-            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-              <div className="px-6 py-5 border-b border-[#f5f5f7]">
-                <h3 className="text-[16px] font-semibold text-[#1d1d1f]">
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+              <div className="px-6 py-5 border-b border-[#f5f5f7] dark:border-[#2c2c2e]">
+                <h3 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'finPnlTitle')}
                 </h3>
-                <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                <p className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {t(locale, 'finPnlSubtitle')}
                 </p>
               </div>
               <div className="p-6 space-y-5 text-[13.5px]">
                 <div className="space-y-2">
-                  <div className="text-[12px] font-semibold text-[#6e6e73]">
+                  <div className="text-[12px] font-semibold text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'finPnlRevenueSection')}
                   </div>
                   {ledgerSummary.revenueAccounts.map(({ account, balance }) => (
                     <div
                       key={account.id}
-                      className="flex items-center justify-between gap-2 text-[#424245]"
+                      className="flex items-center justify-between gap-2 text-[#424245] dark:text-[#d1d1d6]"
                     >
                       <span>
-                        <span className="font-mono text-[12px] text-[#86868b] me-2">
+                        <span className="font-mono text-[12px] text-[#86868b] me-2 dark:text-[#8e8e93]">
                           {account.code}
                         </span>
                         {pickText(account.name, locale)}
                       </span>
-                      <span className="font-mono tabular-nums font-medium text-[#1d1d1f]">
+                      <span className="font-mono tabular-nums font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                         {formatMoney(balance, currency, locale)}
                       </span>
                     </div>
                   ))}
-                  <div className="flex items-center justify-between pt-2 border-t border-[#f5f5f7] font-semibold text-[#1d1d1f]">
+                  <div className="flex items-center justify-between pt-2 border-t border-[#f5f5f7] font-semibold text-[#1d1d1f] dark:border-[#2c2c2e] dark:text-[#f5f5f7]">
                     <span>{t(locale, 'finPnlTotalRevenue')}</span>
                     <span className="font-mono tabular-nums">
                       {formatMoney(ledgerSummary.totalRevenue, currency, locale)}
@@ -3463,26 +3603,26 @@ export function FinanceView({
                 </div>
 
                 <div className="space-y-2">
-                  <div className="text-[12px] font-semibold text-[#6e6e73]">
+                  <div className="text-[12px] font-semibold text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'finPnlExpensesSection')}
                   </div>
                   {ledgerSummary.expenseAccountsList.map(({ account, balance }) => (
                     <div
                       key={account.id}
-                      className="flex items-center justify-between gap-2 text-[#424245]"
+                      className="flex items-center justify-between gap-2 text-[#424245] dark:text-[#d1d1d6]"
                     >
                       <span>
-                        <span className="font-mono text-[12px] text-[#86868b] me-2">
+                        <span className="font-mono text-[12px] text-[#86868b] me-2 dark:text-[#8e8e93]">
                           {account.code}
                         </span>
                         {pickText(account.name, locale)}
                       </span>
-                      <span className="font-mono tabular-nums font-medium text-[#1d1d1f]">
+                      <span className="font-mono tabular-nums font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                         {formatMoney(balance, currency, locale)}
                       </span>
                     </div>
                   ))}
-                  <div className="flex items-center justify-between pt-2 border-t border-[#f5f5f7] font-semibold text-[#1d1d1f]">
+                  <div className="flex items-center justify-between pt-2 border-t border-[#f5f5f7] font-semibold text-[#1d1d1f] dark:border-[#2c2c2e] dark:text-[#f5f5f7]">
                     <span>{t(locale, 'finPnlTotalExpenses')}</span>
                     <span className="font-mono tabular-nums">
                       {formatMoney(ledgerSummary.totalExpenses, currency, locale)}
@@ -3490,20 +3630,20 @@ export function FinanceView({
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-[#d2d2d7]/70 flex items-center justify-between">
+                <div className="pt-4 border-t border-[#d2d2d7]/70 flex items-center justify-between dark:border-[#38383a]/70">
                   <div>
-                    <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                    <div className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {t(locale, 'finPnlNetIncome')}
                     </div>
-                    <div className="text-[12px] text-[#6e6e73] tabular-nums">
+                    <div className="text-[12px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                       {t(locale, 'finPnlMargin')}: {ledgerSummary.profitMargin}%
                     </div>
                   </div>
                   <div
                     className={`font-mono text-[18px] font-semibold tabular-nums ${
                       ledgerSummary.netIncome >= 0
-                        ? 'text-emerald-700'
-                        : 'text-rose-600'
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400'
                     }`}
                   >
                     {formatMoney(ledgerSummary.netIncome, currency, locale)}
@@ -3513,18 +3653,18 @@ export function FinanceView({
             </div>
 
             {/* Balance Sheet */}
-            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-              <div className="px-6 py-5 border-b border-[#f5f5f7] flex items-start justify-between gap-3">
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+              <div className="px-6 py-5 border-b border-[#f5f5f7] flex items-start justify-between gap-3 dark:border-[#2c2c2e]">
                 <div>
-                  <h3 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h3 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {t(locale, 'finBalanceSheetTitle')}
                   </h3>
-                  <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                  <p className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                     {t(locale, 'finBalanceSheetSubtitle')}
                   </p>
                 </div>
                 {ledgerSummary.isBalanced && (
-                  <span className="inline-flex items-center gap-1 text-[12px] font-medium text-emerald-700 shrink-0">
+                  <span className="inline-flex items-center gap-1 text-[12px] font-medium text-emerald-700 shrink-0 dark:text-emerald-400">
                     <CheckCircle2 className="w-4 h-4" />
                     {t(locale, 'finBalancedCheck')}
                   </span>
@@ -3533,26 +3673,26 @@ export function FinanceView({
               <div className="p-6 space-y-5 text-[13.5px]">
                 {/* Assets */}
                 <div className="space-y-2">
-                  <div className="text-[12px] font-semibold text-[#6e6e73]">
+                  <div className="text-[12px] font-semibold text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'finAssetsSection')}
                   </div>
                   {ledgerSummary.assetAccounts.map(({ account, balance }) => (
                     <div
                       key={account.id}
-                      className="flex items-center justify-between gap-2 text-[#424245]"
+                      className="flex items-center justify-between gap-2 text-[#424245] dark:text-[#d1d1d6]"
                     >
                       <span>
-                        <span className="font-mono text-[12px] text-[#86868b] me-2">
+                        <span className="font-mono text-[12px] text-[#86868b] me-2 dark:text-[#8e8e93]">
                           {account.code}
                         </span>
                         {pickText(account.name, locale)}
                       </span>
-                      <span className="font-mono tabular-nums font-medium text-[#1d1d1f]">
+                      <span className="font-mono tabular-nums font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                         {formatMoney(balance, currency, locale)}
                       </span>
                     </div>
                   ))}
-                  <div className="flex items-center justify-between pt-2 border-t border-[#f5f5f7] font-semibold text-[#1d1d1f]">
+                  <div className="flex items-center justify-between pt-2 border-t border-[#f5f5f7] font-semibold text-[#1d1d1f] dark:border-[#2c2c2e] dark:text-[#f5f5f7]">
                     <span>{t(locale, 'finTotalAssets')}</span>
                     <span className="font-mono tabular-nums">
                       {formatMoney(ledgerSummary.totalAssets, currency, locale)}
@@ -3562,21 +3702,21 @@ export function FinanceView({
 
                 {/* Liabilities */}
                 <div className="space-y-2">
-                  <div className="text-[12px] font-semibold text-[#6e6e73]">
+                  <div className="text-[12px] font-semibold text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'finLiabilitiesSection')}
                   </div>
                   {ledgerSummary.liabilityAccounts.map(({ account, balance }) => (
                     <div
                       key={account.id}
-                      className="flex items-center justify-between gap-2 text-[#424245]"
+                      className="flex items-center justify-between gap-2 text-[#424245] dark:text-[#d1d1d6]"
                     >
                       <span>
-                        <span className="font-mono text-[12px] text-[#86868b] me-2">
+                        <span className="font-mono text-[12px] text-[#86868b] me-2 dark:text-[#8e8e93]">
                           {account.code}
                         </span>
                         {pickText(account.name, locale)}
                       </span>
-                      <span className="font-mono tabular-nums font-medium text-[#1d1d1f]">
+                      <span className="font-mono tabular-nums font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                         {formatMoney(balance, currency, locale)}
                       </span>
                     </div>
@@ -3585,34 +3725,34 @@ export function FinanceView({
 
                 {/* Equity */}
                 <div className="space-y-2">
-                  <div className="text-[12px] font-semibold text-[#6e6e73]">
+                  <div className="text-[12px] font-semibold text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'finEquitySection')}
                   </div>
                   {ledgerSummary.equityAccounts.map(({ account, balance }) => (
                     <div
                       key={account.id}
-                      className="flex items-center justify-between gap-2 text-[#424245]"
+                      className="flex items-center justify-between gap-2 text-[#424245] dark:text-[#d1d1d6]"
                     >
                       <span>
-                        <span className="font-mono text-[12px] text-[#86868b] me-2">
+                        <span className="font-mono text-[12px] text-[#86868b] me-2 dark:text-[#8e8e93]">
                           {account.code}
                         </span>
                         {pickText(account.name, locale)}
                       </span>
-                      <span className="font-mono tabular-nums font-medium text-[#1d1d1f]">
+                      <span className="font-mono tabular-nums font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                         {formatMoney(balance, currency, locale)}
                       </span>
                     </div>
                   ))}
-                  <div className="flex items-center justify-between gap-2 text-[#424245]">
+                  <div className="flex items-center justify-between gap-2 text-[#424245] dark:text-[#d1d1d6]">
                     <span>{t(locale, 'finCurrentPeriodEarnings')}</span>
-                    <span className="font-mono tabular-nums font-medium text-[#1d1d1f]">
+                    <span className="font-mono tabular-nums font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {formatMoney(ledgerSummary.netIncome, currency, locale)}
                     </span>
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-[#d2d2d7]/70 flex items-center justify-between font-semibold text-[#1d1d1f]">
+                <div className="pt-4 border-t border-[#d2d2d7]/70 flex items-center justify-between font-semibold text-[#1d1d1f] dark:border-[#38383a]/70 dark:text-[#f5f5f7]">
                   <span className="text-[15px]">
                     {t(locale, 'finTotalLiabEquity')}
                   </span>
@@ -3630,58 +3770,58 @@ export function FinanceView({
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
             {/* Cash Flow Statement (Direct Method from 1010 Cash Ledger) */}
-            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-              <div className="px-6 py-5 border-b border-[#f5f5f7]">
-                <h3 className="text-[16px] font-semibold text-[#1d1d1f]">
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+              <div className="px-6 py-5 border-b border-[#f5f5f7] dark:border-[#2c2c2e]">
+                <h3 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'finCashFlowTitle')}
                 </h3>
-                <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                <p className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {t(locale, 'finCashFlowSubtitle')}
                 </p>
               </div>
               <div className="p-6 space-y-5 text-[13.5px]">
                 <div className="space-y-2">
-                  <div className="text-[12px] font-semibold text-[#6e6e73]">
+                  <div className="text-[12px] font-semibold text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'finCashInflowsLabel')}
                   </div>
-                  <div className="flex items-center justify-between gap-2 text-[#424245]">
+                  <div className="flex items-center justify-between gap-2 text-[#424245] dark:text-[#d1d1d6]">
                     <span>{t(locale, 'finCashCollectionsItem')}</span>
-                    <span className="font-mono tabular-nums font-medium text-emerald-700">
+                    <span className="font-mono tabular-nums font-medium text-emerald-700 dark:text-emerald-400">
                       +{formatMoney(ledgerSummary.cashFlow.collectionsInflowUsd, currency, locale)}
                     </span>
                   </div>
                 </div>
 
                 <div className="space-y-2">
-                  <div className="text-[12px] font-semibold text-[#6e6e73]">
+                  <div className="text-[12px] font-semibold text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'finCashOutflowsLabel')}
                   </div>
-                  <div className="flex items-center justify-between gap-2 text-[#424245]">
+                  <div className="flex items-center justify-between gap-2 text-[#424245] dark:text-[#d1d1d6]">
                     <span>{t(locale, 'finCashExpensesItem')}</span>
-                    <span className="font-mono tabular-nums font-medium text-rose-700">
+                    <span className="font-mono tabular-nums font-medium text-rose-700 dark:text-rose-400">
                       -{formatMoney(ledgerSummary.cashFlow.expensesOutflowUsd, currency, locale)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between gap-2 text-[#424245]">
+                  <div className="flex items-center justify-between gap-2 text-[#424245] dark:text-[#d1d1d6]">
                     <span>{t(locale, 'finCashVendorPaymentsItem')}</span>
-                    <span className="font-mono tabular-nums font-medium text-rose-700">
+                    <span className="font-mono tabular-nums font-medium text-rose-700 dark:text-rose-400">
                       -{formatMoney(ledgerSummary.cashFlow.vendorPaymentsOutflowUsd, currency, locale)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between gap-2 text-[#424245]">
+                  <div className="flex items-center justify-between gap-2 text-[#424245] dark:text-[#d1d1d6]">
                     <span>{t(locale, 'finCashRefundsItem')}</span>
-                    <span className="font-mono tabular-nums font-medium text-rose-700">
+                    <span className="font-mono tabular-nums font-medium text-rose-700 dark:text-rose-400">
                       -{formatMoney(ledgerSummary.cashFlow.refundsOutflowUsd, currency, locale)}
                     </span>
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-[#d2d2d7]/70 flex items-center justify-between">
+                <div className="pt-4 border-t border-[#d2d2d7]/70 flex items-center justify-between dark:border-[#38383a]/70">
                   <div>
-                    <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                    <div className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {t(locale, 'finNetCashFlowLabel')}
                     </div>
-                    <div className="text-[12px] text-[#6e6e73] tabular-nums">
+                    <div className="text-[12px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                       {t(locale, 'finEndingCashCheck')}:{' '}
                       {formatMoney(ledgerSummary.cashBalance, currency, locale)}
                     </div>
@@ -3689,8 +3829,8 @@ export function FinanceView({
                   <div
                     className={`font-mono text-[18px] font-semibold tabular-nums ${
                       ledgerSummary.cashFlow.netCashFlowUsd >= 0
-                        ? 'text-emerald-700'
-                        : 'text-rose-600'
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400'
                     }`}
                   >
                     {formatMoney(ledgerSummary.cashFlow.netCashFlowUsd, currency, locale)}
@@ -3701,12 +3841,12 @@ export function FinanceView({
 
             <div className="space-y-6">
               {/* AR Aging Strip */}
-              <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6">
+              <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
                 <div className="flex items-center justify-between gap-2 mb-4">
-                  <h3 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h3 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {t(locale, 'finArAgingTitle')}
                   </h3>
-                  <span className="font-mono text-[13px] font-semibold text-[#0066cc] tabular-nums">
+                  <span className="font-mono text-[13px] font-semibold text-[#0066cc] tabular-nums dark:text-[#2997ff]">
                     {formatMoney(ledgerSummary.receivablesBalance, currency, locale)}
                   </span>
                 </div>
@@ -3721,12 +3861,12 @@ export function FinanceView({
                   ).map(([labelKey, amount]) => (
                     <div
                       key={labelKey}
-                      className="bg-[#f5f5f7]/70 rounded-[14px] p-4"
+                      className="bg-[#f5f5f7]/70 rounded-[14px] p-4 dark:bg-[#2c2c2e]/70"
                     >
-                      <div className="text-[12px] text-[#6e6e73]">
+                      <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                         {t(locale, labelKey)}
                       </div>
-                      <div className="mt-1.5 font-mono text-[17px] font-semibold text-[#1d1d1f] tabular-nums">
+                      <div className="mt-1.5 font-mono text-[17px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                         {formatMoney(amount, currency, locale)}
                       </div>
                     </div>
@@ -3735,12 +3875,12 @@ export function FinanceView({
               </div>
 
               {/* AP Aging Strip */}
-              <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6">
+              <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
                 <div className="flex items-center justify-between gap-2 mb-4">
-                  <h3 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <h3 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {t(locale, 'finApAgingTitle')}
                   </h3>
-                  <span className="font-mono text-[13px] font-semibold text-amber-700 tabular-nums">
+                  <span className="font-mono text-[13px] font-semibold text-amber-700 tabular-nums dark:text-amber-400">
                     {formatMoney(ledgerSummary.payablesBalance, currency, locale)}
                   </span>
                 </div>
@@ -3755,12 +3895,12 @@ export function FinanceView({
                   ).map(([labelKey, amount]) => (
                     <div
                       key={labelKey}
-                      className="bg-[#f5f5f7]/70 rounded-[14px] p-4"
+                      className="bg-[#f5f5f7]/70 rounded-[14px] p-4 dark:bg-[#2c2c2e]/70"
                     >
-                      <div className="text-[12px] text-[#6e6e73]">
+                      <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                         {t(locale, labelKey)}
                       </div>
-                      <div className="mt-1.5 font-mono text-[17px] font-semibold text-[#1d1d1f] tabular-nums">
+                      <div className="mt-1.5 font-mono text-[17px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                         {formatMoney(amount, currency, locale)}
                       </div>
                     </div>
@@ -3775,9 +3915,9 @@ export function FinanceView({
       {/* ==================== TAB 6: DOUBLE-ENTRY LEDGER ==================== */}
       {tab === 'ledger' && (
         <div className="space-y-4">
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] px-4 py-3 flex items-center justify-between gap-3">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] px-4 py-3 flex items-center justify-between gap-3 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             <div className="relative flex-1 min-w-[220px] max-w-sm">
-              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
               <input
                 type="text"
                 value={ledQuery}
@@ -3786,35 +3926,35 @@ export function FinanceView({
                   setLedPage(1);
                 }}
                 placeholder={t(locale, 'pagSearchRecordsPh')}
-                className="w-full h-9 rounded-full bg-[#f5f5f7]/70 border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                className="w-full h-9 rounded-full bg-[#f5f5f7]/70 border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93] dark:focus:bg-[#1c1c1e]"
               />
             </div>
           </div>
 
           {ledgerQuery.items.length === 0 ? (
-            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] px-6 py-12 text-center text-[13.5px] text-[#86868b]">
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:bg-[#1c1c1e] dark:border-[#38383a]/60 dark:text-[#8e8e93]">
               {t(locale, 'noResults')}
             </div>
           ) : (
             ledgerQuery.items.map((entry) => (
               <div
                 key={entry.id}
-                className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden"
+                className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60"
               >
-                <div className="px-6 py-4 border-b border-[#f5f5f7] flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-[14.5px] font-semibold text-[#1d1d1f]">
-                    <span className="font-mono text-[12.5px] text-[#0066cc] me-2.5 font-medium">
+                <div className="px-6 py-4 border-b border-[#f5f5f7] flex flex-wrap items-center justify-between gap-2 dark:border-[#2c2c2e]">
+                  <div className="text-[14.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                    <span className="font-mono text-[12.5px] text-[#0066cc] me-2.5 font-medium dark:text-[#2997ff]">
                       {entry.reference}
                     </span>
                     {pickText(entry.description, locale)}
                   </div>
-                  <div className="text-[12.5px] text-[#6e6e73] tabular-nums">
+                  <div className="text-[12.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                     {formatDate(entry.createdAt, calendar, locale, true)}
                   </div>
                 </div>
                 <table className="w-full text-[13px]">
                   <thead>
-                    <tr className="text-[#6e6e73] border-b border-[#f5f5f7]">
+                    <tr className="text-[#6e6e73] border-b border-[#f5f5f7] dark:text-[#a1a1a6] dark:border-[#2c2c2e]">
                       <th className="text-start font-medium px-6 py-2.5">
                         {t(locale, 'account')}
                       </th>
@@ -3826,21 +3966,21 @@ export function FinanceView({
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#f5f5f7]">
+                  <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                     {entry.lines.map((line, i) => (
                       <tr key={i}>
-                        <td className="px-6 py-3 text-[#424245]">
-                          <span className="font-mono text-[#86868b] me-2.5">
+                        <td className="px-6 py-3 text-[#424245] dark:text-[#d1d1d6]">
+                          <span className="font-mono text-[#86868b] me-2.5 dark:text-[#8e8e93]">
                             {line.accountCode}
                           </span>
                           {pickText(line.accountName, locale)}
                         </td>
-                        <td className="px-4 py-3 text-end font-mono tabular-nums text-[#1d1d1f] font-medium">
+                        <td className="px-4 py-3 text-end font-mono tabular-nums text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
                           {line.debitUsd > 0
                             ? formatMoney(line.debitUsd, currency, locale)
                             : '—'}
                         </td>
-                        <td className="px-6 py-3 text-end font-mono tabular-nums text-[#1d1d1f] font-medium">
+                        <td className="px-6 py-3 text-end font-mono tabular-nums text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
                           {line.creditUsd > 0
                             ? formatMoney(line.creditUsd, currency, locale)
                             : '—'}
@@ -3853,7 +3993,7 @@ export function FinanceView({
             ))
           )}
 
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             <PaginationBar
               page={ledgerQuery.page}
               pageSize={ledgerQuery.pageSize}
@@ -3870,13 +4010,13 @@ export function FinanceView({
       {/* ==================== MODAL: RECORD PARTIAL / FULL PAYMENT ==================== */}
       {paymentInvoice && (
         <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="bg-white rounded-[24px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/60 overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+          <div className="bg-white rounded-[24px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/60 overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between dark:border-[#2c2c2e]">
               <div>
-                <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'finRecordPaymentBtn')}
                 </h2>
-                <div className="text-[12px] text-[#6e6e73] font-mono">
+                <div className="text-[12px] text-[#6e6e73] font-mono dark:text-[#a1a1a6]">
                   {paymentInvoice.number} · {t(locale, 'finRemainingBalance')}:{' '}
                   {formatMoney(
                     Math.max(
@@ -3893,7 +4033,7 @@ export function FinanceView({
               <button
                 type="button"
                 onClick={() => setPaymentInvoice(null)}
-                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
+                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73] dark:hover:bg-[#2c2c2e] dark:text-[#a1a1a6]"
                 aria-label={t(locale, 'close')}
               >
                 <X className="w-4 h-4" />
@@ -3904,7 +4044,7 @@ export function FinanceView({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-[12px] font-medium text-[#6e6e73]">
+                    <label className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                       {t(locale, 'finPaymentAmountLabel')} ({currency})
                     </label>
                     <button
@@ -3920,7 +4060,7 @@ export function FinanceView({
                           usdToCurrencyDisplayNumber(rem, currency),
                         );
                       }}
-                      className="text-[11.5px] font-medium text-[#0066cc] hover:underline"
+                      className="text-[11.5px] font-medium text-[#0066cc] hover:underline dark:text-[#2997ff]"
                     >
                       {t(locale, 'finPayFullRemainingBtn')}
                     </button>
@@ -3937,7 +4077,7 @@ export function FinanceView({
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {t(locale, 'finPaymentMethodLabel')}
                   </label>
                   <select
@@ -3957,7 +4097,7 @@ export function FinanceView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                   {t(locale, 'finPaymentRefLabel')}
                 </label>
                 <input
@@ -3970,7 +4110,7 @@ export function FinanceView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                   {t(locale, 'finPaymentNoteLabel')}
                 </label>
                 <input
@@ -3986,7 +4126,7 @@ export function FinanceView({
                 <button
                   type="button"
                   onClick={() => setPaymentInvoice(null)}
-                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors"
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors dark:text-[#d1d1d6] dark:hover:bg-[#2c2c2e]"
                 >
                   {t(locale, 'cancel')}
                 </button>
@@ -4008,15 +4148,26 @@ export function FinanceView({
       {/* ==================== MODAL: NEW QUOTE ==================== */}
       {quoteDialogOpen && (
         <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-[24px] w-full max-w-2xl shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
-              <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
-                {t(locale, 'finNewQuoteBtn')}
-              </h2>
+          <div className="bg-white rounded-[24px] w-full max-w-2xl shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between dark:border-[#2c2c2e]">
+              <div>
+                <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                  {editingQuote
+                    ? locale === 'fa'
+                      ? 'ویرایش پیش‌فاکتور'
+                      : 'Edit Quote'
+                    : t(locale, 'finNewQuoteBtn')}
+                </h2>
+                {editingQuote && (
+                  <div className="text-[12px] font-mono text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
+                    {editingQuote.number}
+                  </div>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={closeQuoteDialog}
-                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
+                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73] dark:hover:bg-[#2c2c2e] dark:text-[#a1a1a6]"
                 aria-label={t(locale, 'close')}
               >
                 <X className="w-4 h-4" />
@@ -4026,7 +4177,7 @@ export function FinanceView({
             <form onSubmit={handleCreateQuoteSubmit} className="p-6 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {t(locale, 'selectParty')}
                   </label>
                   <SearchableSelect<Party>
@@ -4048,7 +4199,7 @@ export function FinanceView({
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {t(locale, 'finValidUntil')}
                   </label>
                   <DatePicker
@@ -4061,7 +4212,7 @@ export function FinanceView({
 
               {canManageOwners && (
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {locale === 'fa' ? 'کاربر مسئول' : 'Record Owner'}
                   </label>
                   <select
@@ -4086,7 +4237,7 @@ export function FinanceView({
               {/* Dynamic Line Items */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-[12px] font-medium text-[#6e6e73]">
+                  <label className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'finQuoteLinesLabel')} ({currency})
                   </label>
                   <button
@@ -4097,7 +4248,7 @@ export function FinanceView({
                         { description: '', quantity: '1', unitPriceInput: '' },
                       ])
                     }
-                    className="text-[12px] font-medium text-[#0066cc] hover:underline inline-flex items-center gap-1"
+                    className="text-[12px] font-medium text-[#0066cc] hover:underline inline-flex items-center gap-1 dark:text-[#2997ff]"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     {t(locale, 'addLine')}
@@ -4221,7 +4372,7 @@ export function FinanceView({
                               prev.filter((_, i) => i !== idx),
                             )
                           }
-                          className="text-[#86868b] hover:text-rose-600 p-1"
+                          className="text-[#86868b] hover:text-rose-600 p-1 dark:text-[#8e8e93] dark:hover:text-rose-300"
                           aria-label={t(locale, 'remove')}
                         >
                           <Trash2 className="w-4 h-4" />
@@ -4234,7 +4385,7 @@ export function FinanceView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                   {t(locale, 'notesLabel')}
                 </label>
                 <textarea
@@ -4247,14 +4398,14 @@ export function FinanceView({
               </div>
 
               {/* Totals Preview */}
-              <div className="bg-[#f5f5f7]/70 rounded-[14px] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
-                <div className="text-[#6e6e73] tabular-nums">
+              <div className="bg-[#f5f5f7]/70 rounded-[14px] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[13px] dark:bg-[#2c2c2e]/70">
+                <div className="text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                   {t(locale, 'subtotal')}:{' '}
                   {formatMoney(quotePreview.subtotalUsd, currency, locale)} ·{' '}
                   {t(locale, 'tax')} ({(quotePreview.taxRate * 100).toFixed(1)}%):{' '}
                   {formatMoney(quotePreview.taxUsd, currency, locale)}
                 </div>
-                <div className="font-semibold text-[15px] text-[#1d1d1f] tabular-nums">
+                <div className="font-semibold text-[15px] text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                   {t(locale, 'total')}:{' '}
                   {formatMoney(quotePreview.totalUsd, currency, locale)}
                 </div>
@@ -4264,7 +4415,7 @@ export function FinanceView({
                 <button
                   type="button"
                   onClick={closeQuoteDialog}
-                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors"
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors dark:text-[#d1d1d6] dark:hover:bg-[#2c2c2e]"
                 >
                   {t(locale, 'cancel')}
                 </button>
@@ -4273,7 +4424,13 @@ export function FinanceView({
                   disabled={qtBusy || quotePreview.subtotalUsd <= 0}
                   className="px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full transition-colors"
                 >
-                  {qtBusy ? t(locale, 'savingEllipsis') : t(locale, 'create')}
+                  {qtBusy
+                    ? t(locale, 'savingEllipsis')
+                    : editingQuote
+                      ? locale === 'fa'
+                        ? 'ذخیره تغییرات'
+                        : 'Save Changes'
+                      : t(locale, 'create')}
                 </button>
               </div>
             </form>
@@ -4284,15 +4441,15 @@ export function FinanceView({
       {/* ==================== MODAL: STANDALONE MANUAL INVOICE ==================== */}
       {manualInvOpen && (
         <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-[24px] w-full max-w-2xl shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+          <div className="bg-white rounded-[24px] w-full max-w-2xl shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between dark:border-[#2c2c2e]">
               <div>
-                <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {locale === 'fa'
                     ? 'صدور فاکتور دستی جدید'
                     : 'Issue Standalone Invoice'}
                 </h2>
-                <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                <p className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {locale === 'fa'
                     ? 'بدون نیاز به تعریف قبلی کالا در انبار — می‌توانید شرح خدمات یا ردیف‌ها را مستقیم وارد کنید.'
                     : 'No pre-defined catalog product required — type any service or item line directly.'}
@@ -4301,7 +4458,7 @@ export function FinanceView({
               <button
                 type="button"
                 onClick={() => setManualInvOpen(false)}
-                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
+                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73] dark:hover:bg-[#2c2c2e] dark:text-[#a1a1a6]"
                 aria-label={t(locale, 'close')}
               >
                 <X className="w-4 h-4" />
@@ -4314,7 +4471,7 @@ export function FinanceView({
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {t(locale, 'selectParty')}
                   </label>
                   <SearchableSelect<Party>
@@ -4336,7 +4493,7 @@ export function FinanceView({
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {locale === 'fa' ? 'تاریخ سررسید (اختیاری)' : 'Due Date (Optional)'}
                   </label>
                   <DatePicker
@@ -4349,7 +4506,7 @@ export function FinanceView({
 
               {canManageOwners && (
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {locale === 'fa' ? 'کاربر مسئول' : 'Record Owner'}
                   </label>
                   <select
@@ -4374,7 +4531,7 @@ export function FinanceView({
               {/* Dynamic Line Items (Catalog optional, free-text first-class) */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-[12px] font-medium text-[#6e6e73]">
+                  <label className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'finQuoteLinesLabel')} ({currency})
                   </label>
                   <button
@@ -4385,7 +4542,7 @@ export function FinanceView({
                         { description: '', quantity: '1', unitPriceInput: '' },
                       ])
                     }
-                    className="text-[12px] font-medium text-[#0066cc] hover:underline inline-flex items-center gap-1"
+                    className="text-[12px] font-medium text-[#0066cc] hover:underline inline-flex items-center gap-1 dark:text-[#2997ff]"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     {t(locale, 'addLine')}
@@ -4513,7 +4670,7 @@ export function FinanceView({
                                 prev.filter((_, i) => i !== idx),
                               )
                             }
-                            className="text-[#86868b] hover:text-rose-600 p-1"
+                            className="text-[#86868b] hover:text-rose-600 p-1 dark:text-[#8e8e93] dark:hover:text-rose-300"
                             aria-label={t(locale, 'remove')}
                           >
                             <Trash2 className="w-4 h-4" />
@@ -4526,7 +4683,7 @@ export function FinanceView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                   {t(locale, 'notesLabel')}
                 </label>
                 <textarea
@@ -4539,7 +4696,7 @@ export function FinanceView({
               </div>
 
               {canPay && (
-                <label className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-[14px] bg-emerald-50/70 border border-emerald-200/70 text-[13px] text-[#1d1d1f] cursor-pointer">
+                <label className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-[14px] bg-emerald-50/70 border border-emerald-200/70 text-[13px] text-[#1d1d1f] cursor-pointer dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-[#f5f5f7]">
                   <input
                     type="checkbox"
                     checked={miMarkPaid}
@@ -4555,15 +4712,15 @@ export function FinanceView({
               )}
 
               {/* Totals Preview */}
-              <div className="bg-[#f5f5f7]/70 rounded-[14px] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
-                <div className="text-[#6e6e73] tabular-nums">
+              <div className="bg-[#f5f5f7]/70 rounded-[14px] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[13px] dark:bg-[#2c2c2e]/70">
+                <div className="text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                   {t(locale, 'subtotal')}:{' '}
                   {formatMoney(manualInvPreview.subtotalUsd, currency, locale)}{' '}
                   · {t(locale, 'tax')} (
                   {(manualInvPreview.taxRate * 100).toFixed(1)}%):{' '}
                   {formatMoney(manualInvPreview.taxUsd, currency, locale)}
                 </div>
-                <div className="font-semibold text-[15px] text-[#1d1d1f] tabular-nums">
+                <div className="font-semibold text-[15px] text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                   {t(locale, 'total')}:{' '}
                   {formatMoney(manualInvPreview.totalUsd, currency, locale)}
                 </div>
@@ -4573,7 +4730,7 @@ export function FinanceView({
                 <button
                   type="button"
                   onClick={() => setManualInvOpen(false)}
-                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors"
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors dark:text-[#d1d1d6] dark:hover:bg-[#2c2c2e]"
                 >
                   {t(locale, 'cancel')}
                 </button>
@@ -4597,15 +4754,15 @@ export function FinanceView({
       {/* ==================== MODAL: RECORD EXPENSE ==================== */}
       {expenseModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-[24px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
-              <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+          <div className="bg-white rounded-[24px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between dark:border-[#2c2c2e]">
+              <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'finNewExpenseBtn')}
               </h2>
               <button
                 type="button"
                 onClick={() => setExpenseModalOpen(false)}
-                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
+                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73] dark:hover:bg-[#2c2c2e] dark:text-[#a1a1a6]"
                 aria-label={t(locale, 'close')}
               >
                 <X className="w-4 h-4" />
@@ -4615,7 +4772,7 @@ export function FinanceView({
             <form onSubmit={handleCreateExpenseSubmit} className="p-6 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {t(locale, 'finVendorLabel')}
                   </label>
                   <input
@@ -4628,7 +4785,7 @@ export function FinanceView({
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {t(locale, 'total')} ({currency})
                   </label>
                   <input
@@ -4644,7 +4801,7 @@ export function FinanceView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                   {t(locale, 'finExpenseDescLabel')}
                 </label>
                 <input
@@ -4659,7 +4816,7 @@ export function FinanceView({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {t(locale, 'finExpenseAccountLabel')}
                   </label>
                   <SearchableSelect<LedgerAccount>
@@ -4682,7 +4839,7 @@ export function FinanceView({
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {t(locale, 'finExpenseProjectLabel')}
                   </label>
                   <SearchableSelect<{
@@ -4714,7 +4871,7 @@ export function FinanceView({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {t(locale, 'finExpenseDateLabel')}
                   </label>
                   <DatePicker
@@ -4724,7 +4881,7 @@ export function FinanceView({
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {t(locale, 'finReceiptRefLabel')}
                   </label>
                   <input
@@ -4738,7 +4895,7 @@ export function FinanceView({
               </div>
 
               {canPay && (
-                <label className="inline-flex items-center gap-2 text-[13px] text-[#1d1d1f] cursor-pointer select-none">
+                <label className="inline-flex items-center gap-2 text-[13px] text-[#1d1d1f] cursor-pointer select-none dark:text-[#f5f5f7]">
                   <input
                     type="checkbox"
                     checked={expApproveNow}
@@ -4753,7 +4910,7 @@ export function FinanceView({
                 <button
                   type="button"
                   onClick={() => setExpenseModalOpen(false)}
-                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors"
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors dark:text-[#d1d1d6] dark:hover:bg-[#2c2c2e]"
                 >
                   {t(locale, 'cancel')}
                 </button>
@@ -4773,15 +4930,15 @@ export function FinanceView({
       {/* ==================== MODAL: ADD LEDGER ACCOUNT ==================== */}
       {accountModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="bg-white rounded-[24px] w-full max-w-md shadow-2xl border border-[#d2d2d7]/60 overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
-              <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+          <div className="bg-white rounded-[24px] w-full max-w-md shadow-2xl border border-[#d2d2d7]/60 overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between dark:border-[#2c2c2e]">
+              <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'finNewAccountBtn')}
               </h2>
               <button
                 type="button"
                 onClick={() => setAccountModalOpen(false)}
-                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
+                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73] dark:hover:bg-[#2c2c2e] dark:text-[#a1a1a6]"
                 aria-label={t(locale, 'close')}
               >
                 <X className="w-4 h-4" />
@@ -4791,7 +4948,7 @@ export function FinanceView({
             <form onSubmit={handleCreateAccountSubmit} className="p-6 space-y-4">
               <div className="grid grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {t(locale, 'finAccountCodeLabel')}
                   </label>
                   <input
@@ -4804,7 +4961,7 @@ export function FinanceView({
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {t(locale, 'finAccountTypeLabel')}
                   </label>
                   <select
@@ -4822,7 +4979,7 @@ export function FinanceView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                   {t(locale, 'finAccountNameLabel')}
                 </label>
                 <input
@@ -4839,7 +4996,7 @@ export function FinanceView({
                 <button
                   type="button"
                   onClick={() => setAccountModalOpen(false)}
-                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors"
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors dark:text-[#d1d1d6] dark:hover:bg-[#2c2c2e]"
                 >
                   {t(locale, 'cancel')}
                 </button>
@@ -4859,13 +5016,13 @@ export function FinanceView({
       {/* ==================== MODAL: ISSUE CREDIT NOTE & REFUND ==================== */}
       {creditTargetInvoice && creditNoteImpactPreview && (
         <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="bg-white rounded-[24px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/60 overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+          <div className="bg-white rounded-[24px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/60 overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between dark:border-[#2c2c2e]">
               <div>
-                <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'finCreditNoteTitle')}
                 </h2>
-                <div className="text-[12px] text-[#6e6e73] font-mono">
+                <div className="text-[12px] text-[#6e6e73] font-mono dark:text-[#a1a1a6]">
                   {creditTargetInvoice.number} · {t(locale, 'total')}:{' '}
                   {formatMoney(creditNoteImpactPreview.maxCreditUsd, currency, locale)}
                 </div>
@@ -4873,7 +5030,7 @@ export function FinanceView({
               <button
                 type="button"
                 onClick={() => setCreditTargetInvoice(null)}
-                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
+                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73] dark:hover:bg-[#2c2c2e] dark:text-[#a1a1a6]"
                 aria-label={t(locale, 'close')}
               >
                 <X className="w-4 h-4" />
@@ -4881,7 +5038,7 @@ export function FinanceView({
             </div>
 
             <form onSubmit={handleIssueCreditNoteSubmit} className="p-6 space-y-4">
-              <label className="inline-flex items-center gap-2 text-[13px] text-[#1d1d1f] cursor-pointer select-none">
+              <label className="inline-flex items-center gap-2 text-[13px] text-[#1d1d1f] cursor-pointer select-none dark:text-[#f5f5f7]">
                 <input
                   type="checkbox"
                   checked={cnFullCredit}
@@ -4903,7 +5060,7 @@ export function FinanceView({
               </label>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                   {t(locale, 'finCreditAmountLabel')} ({currency})
                 </label>
                 <input
@@ -4919,7 +5076,7 @@ export function FinanceView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                   {t(locale, 'finCreditReasonLabel')}
                 </label>
                 <textarea
@@ -4932,14 +5089,14 @@ export function FinanceView({
                 />
               </div>
 
-              <div className="bg-[#f5f5f7]/70 rounded-[14px] px-4 py-3 space-y-1.5 text-[12.5px]">
-                <div className="flex items-center justify-between text-[#424245]">
+              <div className="bg-[#f5f5f7]/70 rounded-[14px] px-4 py-3 space-y-1.5 text-[12.5px] dark:bg-[#2c2c2e]/70">
+                <div className="flex items-center justify-between text-[#424245] dark:text-[#d1d1d6]">
                   <span>{t(locale, 'finCreditArHint')}</span>
                   <span className="font-mono tabular-nums font-medium">
                     {formatMoney(creditNoteImpactPreview.arReducedUsd, currency, locale)}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-rose-700 font-medium">
+                <div className="flex items-center justify-between text-rose-700 font-medium dark:text-rose-400">
                   <span>{t(locale, 'finCreditRefundHint')}</span>
                   <span className="font-mono tabular-nums">
                     {formatMoney(creditNoteImpactPreview.refundUsd, currency, locale)}
@@ -4951,7 +5108,7 @@ export function FinanceView({
                 <button
                   type="button"
                   onClick={() => setCreditTargetInvoice(null)}
-                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors"
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors dark:text-[#d1d1d6] dark:hover:bg-[#2c2c2e]"
                 >
                   {t(locale, 'cancel')}
                 </button>
@@ -4971,15 +5128,15 @@ export function FinanceView({
       {/* ==================== MODAL: NEW RECURRING INVOICE SCHEDULE ==================== */}
       {recModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-[24px] w-full max-w-2xl shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
-              <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+          <div className="bg-white rounded-[24px] w-full max-w-2xl shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between dark:border-[#2c2c2e]">
+              <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'finNewRecurringBtn')}
               </h2>
               <button
                 type="button"
                 onClick={() => setRecModalOpen(false)}
-                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
+                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73] dark:hover:bg-[#2c2c2e] dark:text-[#a1a1a6]"
                 aria-label={t(locale, 'close')}
               >
                 <X className="w-4 h-4" />
@@ -4989,7 +5146,7 @@ export function FinanceView({
             <form onSubmit={handleCreateRecurringSubmit} className="p-6 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {t(locale, 'finRecurringTitleLabel')}
                   </label>
                   <input
@@ -5002,7 +5159,7 @@ export function FinanceView({
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {t(locale, 'selectParty')}
                   </label>
                   <SearchableSelect<Party>
@@ -5026,7 +5183,7 @@ export function FinanceView({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {t(locale, 'finRecurringFreqLabel')}
                   </label>
                   <select
@@ -5046,7 +5203,7 @@ export function FinanceView({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {t(locale, 'finNextRunDate')}
                   </label>
                   <DatePicker
@@ -5056,7 +5213,7 @@ export function FinanceView({
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {t(locale, 'finEndDateOptional')}
                   </label>
                   <DatePicker
@@ -5069,7 +5226,7 @@ export function FinanceView({
 
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-[12px] font-medium text-[#6e6e73]">
+                  <label className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'finQuoteLinesLabel')} ({currency})
                   </label>
                   <button
@@ -5080,7 +5237,7 @@ export function FinanceView({
                         { description: '', quantity: '1', unitPriceInput: '' },
                       ])
                     }
-                    className="text-[12px] font-medium text-[#0066cc] hover:underline inline-flex items-center gap-1"
+                    className="text-[12px] font-medium text-[#0066cc] hover:underline inline-flex items-center gap-1 dark:text-[#2997ff]"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     {t(locale, 'addLine')}
@@ -5204,7 +5361,7 @@ export function FinanceView({
                                 prev.filter((_, i) => i !== idx),
                               )
                             }
-                            className="text-[#86868b] hover:text-rose-600 p-1"
+                            className="text-[#86868b] hover:text-rose-600 p-1 dark:text-[#8e8e93] dark:hover:text-rose-300"
                             aria-label={t(locale, 'remove')}
                           >
                             <Trash2 className="w-4 h-4" />
@@ -5217,7 +5374,7 @@ export function FinanceView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                   {t(locale, 'notesLabel')}
                 </label>
                 <textarea
@@ -5229,14 +5386,14 @@ export function FinanceView({
                 />
               </div>
 
-              <div className="bg-[#f5f5f7]/70 rounded-[14px] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
-                <div className="text-[#6e6e73] tabular-nums">
+              <div className="bg-[#f5f5f7]/70 rounded-[14px] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[13px] dark:bg-[#2c2c2e]/70">
+                <div className="text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                   {t(locale, 'subtotal')}:{' '}
                   {formatMoney(recPreview.subtotalUsd, currency, locale)} ·{' '}
                   {t(locale, 'tax')} ({(recPreview.taxRate * 100).toFixed(1)}%):{' '}
                   {formatMoney(recPreview.taxUsd, currency, locale)}
                 </div>
-                <div className="font-semibold text-[15px] text-[#1d1d1f] tabular-nums">
+                <div className="font-semibold text-[15px] text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                   {t(locale, 'total')}:{' '}
                   {formatMoney(recPreview.totalUsd, currency, locale)}
                 </div>
@@ -5246,7 +5403,7 @@ export function FinanceView({
                 <button
                   type="button"
                   onClick={() => setRecModalOpen(false)}
-                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors"
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors dark:text-[#d1d1d6] dark:hover:bg-[#2c2c2e]"
                 >
                   {t(locale, 'cancel')}
                 </button>
@@ -5266,15 +5423,15 @@ export function FinanceView({
       {/* ==================== MODAL: NEW VENDOR BILL ==================== */}
       {billModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-[24px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
-              <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+          <div className="bg-white rounded-[24px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/60 overflow-visible my-6 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between dark:border-[#2c2c2e]">
+              <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'finNewVendorBillBtn')}
               </h2>
               <button
                 type="button"
                 onClick={() => setBillModalOpen(false)}
-                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
+                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73] dark:hover:bg-[#2c2c2e] dark:text-[#a1a1a6]"
                 aria-label={t(locale, 'close')}
               >
                 <X className="w-4 h-4" />
@@ -5284,7 +5441,7 @@ export function FinanceView({
             <form onSubmit={handleCreateVendorBillSubmit} className="p-6 space-y-4">
               {unbilledPurchaseOrders.length > 0 && (
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {t(locale, 'finBillFromPoOptionalLabel')}
                   </label>
                   <select
@@ -5309,7 +5466,7 @@ export function FinanceView({
               {!billPoId && (
                 <>
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                       {t(locale, 'finVendorLabel')}
                     </label>
                     <SearchableSelect<Party>
@@ -5327,7 +5484,7 @@ export function FinanceView({
                   </div>
 
                   <div>
-                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                    <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                       {t(locale, 'subtotal')} ({currency})
                     </label>
                     <input
@@ -5345,7 +5502,7 @@ export function FinanceView({
               )}
 
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                   {t(locale, 'finPrintDueDate')}
                 </label>
                 <DatePicker
@@ -5356,7 +5513,7 @@ export function FinanceView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                   {t(locale, 'notesLabel')}
                 </label>
                 <textarea
@@ -5371,7 +5528,7 @@ export function FinanceView({
                 <button
                   type="button"
                   onClick={() => setBillModalOpen(false)}
-                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors"
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors dark:text-[#d1d1d6] dark:hover:bg-[#2c2c2e]"
                 >
                   {t(locale, 'cancel')}
                 </button>
@@ -5394,13 +5551,13 @@ export function FinanceView({
       {/* ==================== MODAL: RECORD VENDOR BILL PAYMENT ==================== */}
       {payBillTarget && (
         <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="bg-white rounded-[24px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/60 overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+          <div className="bg-white rounded-[24px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/60 overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between dark:border-[#2c2c2e]">
               <div>
-                <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'finRecordVendorPaymentTitle')}
                 </h2>
-                <div className="text-[12px] text-[#6e6e73] font-mono">
+                <div className="text-[12px] text-[#6e6e73] font-mono dark:text-[#a1a1a6]">
                   {payBillTarget.number} · {t(locale, 'finRemainingBalance')}:{' '}
                   {formatMoney(
                     Math.max(0, payBillTarget.totalUsd - payBillTarget.paidUsd),
@@ -5412,7 +5569,7 @@ export function FinanceView({
               <button
                 type="button"
                 onClick={() => setPayBillTarget(null)}
-                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73]"
+                className="w-8 h-8 rounded-full hover:bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73] dark:hover:bg-[#2c2c2e] dark:text-[#a1a1a6]"
                 aria-label={t(locale, 'close')}
               >
                 <X className="w-4 h-4" />
@@ -5423,7 +5580,7 @@ export function FinanceView({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-[12px] font-medium text-[#6e6e73]">
+                    <label className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                       {t(locale, 'finPaymentAmountLabel')} ({currency})
                     </label>
                     <button
@@ -5437,7 +5594,7 @@ export function FinanceView({
                           usdToCurrencyDisplayNumber(rem, currency),
                         );
                       }}
-                      className="text-[11.5px] font-medium text-[#0066cc] hover:underline"
+                      className="text-[11.5px] font-medium text-[#0066cc] hover:underline dark:text-[#2997ff]"
                     >
                       {t(locale, 'finPayFullRemainingBtn')}
                     </button>
@@ -5455,7 +5612,7 @@ export function FinanceView({
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                     {t(locale, 'finPaymentMethodLabel')}
                   </label>
                   <select
@@ -5475,7 +5632,7 @@ export function FinanceView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                   {t(locale, 'finPaymentRefLabel')}
                 </label>
                 <input
@@ -5488,7 +5645,7 @@ export function FinanceView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                   {t(locale, 'finPaymentNoteLabel')}
                 </label>
                 <input
@@ -5504,7 +5661,7 @@ export function FinanceView({
                 <button
                   type="button"
                   onClick={() => setPayBillTarget(null)}
-                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors"
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full transition-colors dark:text-[#d1d1d6] dark:hover:bg-[#2c2c2e]"
                 >
                   {t(locale, 'cancel')}
                 </button>

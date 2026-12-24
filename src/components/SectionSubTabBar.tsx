@@ -45,7 +45,7 @@ export function SectionSubTabBar({
     <div className="mb-6 flex items-center">
       <div
         role="tablist"
-        className="inline-flex max-w-full items-center gap-1 p-1 bg-[#e8e8ed]/80 rounded-full overflow-x-auto"
+        className="inline-flex max-w-full items-center gap-1 p-1 bg-[#e8e8ed]/80 rounded-full overflow-x-auto dark:bg-[#3a3a3c]/80"
       >
         {items.map((item) => {
           const isActive = activeSubTab === item.id;
@@ -58,8 +58,8 @@ export function SectionSubTabBar({
               onClick={() => onSelectSubTab(item.id)}
               className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all whitespace-nowrap shrink-0 ${
                 isActive
-                  ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                  : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                  ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                  : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
               }`}
             >
               {t(locale, item.labelKey)}

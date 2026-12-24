@@ -15,6 +15,7 @@ import {
   LayoutDashboard,
   LogOut,
   Megaphone,
+  Moon,
   MoreHorizontal,
   Package,
   PanelLeftClose,
@@ -24,6 +25,7 @@ import {
   Settings,
   Shield,
   ShoppingCart,
+  Sun,
   Users,
   Workflow,
   X,
@@ -38,6 +40,7 @@ import {
 import { OnboardingSetupFields } from './OnboardingSetupFields';
 import { isTauriDesktop } from '../lib/desktopBridge';
 import { canAccessNavSection } from '../lib/permissions';
+import { useTheme } from '../lib/theme';
 import { useWorkspace } from '../store/useWorkspaceStore';
 import type { ModuleId, NavSection } from '../types/os';
 
@@ -96,6 +99,7 @@ export function Sidebar({
     createWorkspace,
     logout,
   } = useWorkspace();
+  const { isDark, toggleLightDark } = useTheme();
 
   const insideTauri = isTauriDesktop();
   const isDesktopLocal = Boolean(publicPlatformConfig?.isDesktop);
@@ -277,13 +281,13 @@ export function Sidebar({
     isCompact
       ? `w-10 h-10 mx-auto flex items-center justify-center rounded-[10px] transition-colors duration-150 ${
           active
-            ? 'bg-[#1d1d1f] text-white'
-            : 'text-[#424245] hover:bg-[#f5f5f7] hover:text-[#1d1d1f]'
+            ? 'bg-[#1d1d1f] dark:bg-[#0071e3] text-white'
+            : 'text-[#424245] dark:text-[#d1d1d6] hover:bg-[#f5f5f7] dark:hover:bg-[#2c2c2e] hover:text-[#1d1d1f] dark:hover:text-[#f5f5f7]'
         }`
       : `w-full flex items-center gap-3 px-3 py-2 text-[13.5px] rounded-[10px] transition-colors duration-150 text-start whitespace-nowrap ${
           active
-            ? 'bg-[#1d1d1f] text-white font-medium'
-            : 'text-[#424245] hover:bg-[#f5f5f7] hover:text-[#1d1d1f]'
+            ? 'bg-[#1d1d1f] dark:bg-[#0071e3] text-white font-medium'
+            : 'text-[#424245] dark:text-[#d1d1d6] hover:bg-[#f5f5f7] dark:hover:bg-[#2c2c2e] hover:text-[#1d1d1f] dark:hover:text-[#f5f5f7]'
         }`;
 
   const iconClass = (active: boolean) =>
@@ -312,7 +316,7 @@ export function Sidebar({
                 className={`px-1.5 py-0.5 text-[10.5px] font-semibold rounded-full tabular-nums ${
                   active
                     ? 'bg-white/20 text-white'
-                    : 'bg-[#0071e3]/10 text-[#0071e3]'
+                    : 'bg-[#0071e3]/10 dark:bg-[#2997ff]/15 text-[#0071e3] dark:text-[#2997ff]'
                 }`}
               >
                 {badge > 99 ? '99+' : badge}
@@ -339,10 +343,10 @@ export function Sidebar({
   const moreLabel = isFa ? 'بیشتر' : 'More';
 
   const renderSidebarContent = (isCompact: boolean) => (
-    <div className="flex h-full flex-col bg-white border-e border-[#d2d2d7]/70">
+    <div className="flex h-full flex-col bg-white dark:bg-[#1c1c1e] border-e border-[#d2d2d7]/70 dark:border-[#38383a]/80">
       {/* Workspace Switcher Header + Collapse Toggle */}
       <div
-        className={`relative h-[56px] shrink-0 border-b border-[#d2d2d7]/70 flex items-center ${
+        className={`relative h-[56px] shrink-0 border-b border-[#d2d2d7]/70 dark:border-[#38383a]/80 flex items-center ${
           isCompact ? 'px-2 justify-center' : 'px-3 justify-between'
         }`}
       >
@@ -355,7 +359,7 @@ export function Sidebar({
               setUserMenuOpen(false);
               setSwitcherOpen((prev) => !prev);
             }}
-            className="w-9 h-9 rounded-[10px] bg-[#1d1d1f] text-white font-display text-[14px] font-semibold flex items-center justify-center hover:bg-[#3a3a3c] transition-colors"
+            className="w-9 h-9 rounded-[10px] bg-[#1d1d1f] dark:bg-[#2c2c2e] text-white font-display text-[14px] font-semibold flex items-center justify-center hover:bg-[#3a3a3c] transition-colors"
           >
             {workspaceMonogram}
           </button>
@@ -367,19 +371,19 @@ export function Sidebar({
                 setUserMenuOpen(false);
                 setSwitcherOpen((prev) => !prev);
               }}
-              className="flex-1 min-w-0 flex items-center justify-between gap-2 px-2 py-1 rounded-[10px] hover:bg-[#f5f5f7] transition-colors text-start"
+              className="flex-1 min-w-0 flex items-center justify-between gap-2 px-2 py-1 rounded-[10px] hover:bg-[#f5f5f7] dark:hover:bg-[#2c2c2e] transition-colors text-start"
             >
               <div className="min-w-0">
-                <div className="font-display text-[14px] font-semibold tracking-tight text-[#1d1d1f] truncate leading-tight">
+                <div className="font-display text-[14px] font-semibold tracking-tight text-[#1d1d1f] dark:text-[#f5f5f7] truncate leading-tight">
                   {workspaceDisplayName}
                 </div>
-                <div className="text-[11px] text-[#86868b] truncate leading-tight mt-0.5">
+                <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93] truncate leading-tight mt-0.5">
                   {currentWsSummary
                     ? pickText(currentWsSummary.organizationName, locale)
                     : t(locale, 'brand')}
                 </div>
               </div>
-              <ChevronsUpDown className="h-3.5 w-3.5 text-[#86868b] shrink-0" />
+              <ChevronsUpDown className="h-3.5 w-3.5 text-[#86868b] dark:text-[#8e8e93] shrink-0" />
             </button>
 
             <button
@@ -387,7 +391,7 @@ export function Sidebar({
               onClick={onToggleCollapse}
               title={t(locale, 'sidebarCollapse')}
               aria-label={t(locale, 'sidebarCollapse')}
-              className="hidden lg:flex h-8 w-8 items-center justify-center rounded-[9px] text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-[#f5f5f7] shrink-0 transition-colors"
+              className="hidden lg:flex h-8 w-8 items-center justify-center rounded-[9px] text-[#6e6e73] dark:text-[#a1a1a6] hover:text-[#1d1d1f] dark:hover:text-[#f5f5f7] hover:bg-[#f5f5f7] dark:hover:bg-[#2c2c2e] shrink-0 transition-colors"
             >
               <PanelLeftClose className="h-4 w-4 rtl:scale-x-[-1]" />
             </button>
@@ -396,7 +400,7 @@ export function Sidebar({
               type="button"
               onClick={onCloseMobile}
               aria-label={t(locale, 'close')}
-              className="lg:hidden h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f] shrink-0"
+              className="lg:hidden h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] dark:bg-[#2c2c2e] text-[#6e6e73] dark:text-[#a1a1a6] hover:text-[#1d1d1f] dark:hover:text-[#f5f5f7] shrink-0"
             >
               <X className="h-4 w-4" />
             </button>
@@ -407,11 +411,11 @@ export function Sidebar({
           <div
             className={
               isCompact
-                ? 'absolute start-full top-2 ms-2.5 w-64 p-1.5 bg-white border border-[#d2d2d7] rounded-[14px] shadow-[0_18px_48px_rgba(0,0,0,0.14)] space-y-1 z-50'
-                : 'absolute top-full start-2.5 end-2.5 mt-1.5 p-1.5 bg-white border border-[#d2d2d7] rounded-[14px] shadow-[0_18px_48px_rgba(0,0,0,0.14)] space-y-1 z-50'
+                ? 'absolute start-full top-2 ms-2.5 w-64 p-1.5 bg-white dark:bg-[#1c1c1e] border border-[#d2d2d7] dark:border-[#38383a] rounded-[14px] shadow-[0_18px_48px_rgba(0,0,0,0.14)] dark:shadow-[0_18px_48px_rgba(0,0,0,0.45)] space-y-1 z-50'
+                : 'absolute top-full start-2.5 end-2.5 mt-1.5 p-1.5 bg-white dark:bg-[#1c1c1e] border border-[#d2d2d7] dark:border-[#38383a] rounded-[14px] shadow-[0_18px_48px_rgba(0,0,0,0.14)] dark:shadow-[0_18px_48px_rgba(0,0,0,0.45)] space-y-1 z-50'
             }
           >
-            <div className="px-2.5 py-1 text-[11px] font-medium text-[#6e6e73]">
+            <div className="px-2.5 py-1 text-[11px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
               {t(locale, 'yourWorkspaces')}
             </div>
             <div className="max-h-48 overflow-y-auto space-y-0.5">
@@ -427,31 +431,31 @@ export function Sidebar({
                     }}
                     className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[9px] text-start text-[12.5px] transition-colors ${
                       isActive
-                        ? 'bg-[#f5f5f7] text-[#1d1d1f] font-medium'
-                        : 'text-[#424245] hover:bg-[#f5f5f7]/70'
+                        ? 'bg-[#f5f5f7] dark:bg-[#2c2c2e] text-[#1d1d1f] dark:text-[#f5f5f7] font-medium'
+                        : 'text-[#424245] dark:text-[#d1d1d6] hover:bg-[#f5f5f7]/70 dark:hover:bg-[#2c2c2e]/70'
                     }`}
                   >
                     <div className="min-w-0">
                       <div className="truncate">{pickText(ws.name, locale)}</div>
-                      <div className="text-[11px] text-[#6e6e73] truncate">
+                      <div className="text-[11px] text-[#6e6e73] dark:text-[#a1a1a6] truncate">
                         {pickText(ws.organizationName, locale)} · {tRoleName(locale, ws.role)}
                       </div>
                     </div>
-                    {isActive && <Check className="h-3.5 w-3.5 text-[#0071e3] shrink-0" />}
+                    {isActive && <Check className="h-3.5 w-3.5 text-[#0071e3] dark:text-[#2997ff] shrink-0" />}
                   </button>
                 );
               })}
             </div>
 
             {hasPermission('workspaces:create') && (
-              <div className="pt-1 border-t border-[#f5f5f7]">
+              <div className="pt-1 border-t border-[#f5f5f7] dark:border-[#2c2c2e]">
                 <button
                   type="button"
                   onClick={() => {
                     setSwitcherOpen(false);
                     setNewWsModalOpen(true);
                   }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 text-[12.5px] font-medium text-[#0066cc] hover:bg-[#f5f5f7] rounded-[9px] transition-colors"
+                  className="w-full flex items-center gap-2 px-2.5 py-2 text-[12.5px] font-medium text-[#0066cc] dark:text-[#2997ff] hover:bg-[#f5f5f7] dark:hover:bg-[#2c2c2e] rounded-[9px] transition-colors"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>{t(locale, 'newWorkspace')}</span>
@@ -475,7 +479,7 @@ export function Sidebar({
               onClick={onToggleCollapse}
               title={t(locale, 'sidebarExpand')}
               aria-label={t(locale, 'sidebarExpand')}
-              className="w-10 h-9 rounded-[10px] flex items-center justify-center text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-[#f5f5f7] transition-colors"
+              className="w-10 h-9 rounded-[10px] flex items-center justify-center text-[#6e6e73] dark:text-[#a1a1a6] hover:text-[#1d1d1f] dark:hover:text-[#f5f5f7] hover:bg-[#f5f5f7] dark:hover:bg-[#2c2c2e] transition-colors"
             >
               <PanelLeftOpen className="h-4 w-4 rtl:scale-x-[-1]" />
             </button>
@@ -511,7 +515,7 @@ export function Sidebar({
 
         {/* Collapsible Secondary Modules ("More") */}
         {secondaryItems.length > 0 && (
-          <div className="pt-2 mt-2 border-t border-[#d2d2d7]/50 space-y-0.5">
+          <div className="pt-2 mt-2 border-t border-[#d2d2d7]/50 dark:border-[#38383a]/70 space-y-0.5">
             <button
               type="button"
               onClick={() => setMoreOpen((prev) => !prev)}
@@ -519,8 +523,8 @@ export function Sidebar({
               title={isCompact ? moreLabel : undefined}
               className={
                 isCompact
-                  ? 'w-10 h-9 mx-auto flex items-center justify-center rounded-[10px] text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-[#f5f5f7] transition-colors'
-                  : 'w-full flex items-center justify-between gap-2 px-3 py-1.5 text-[12px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] rounded-[8px] transition-colors'
+                  ? 'w-10 h-9 mx-auto flex items-center justify-center rounded-[10px] text-[#6e6e73] dark:text-[#a1a1a6] hover:text-[#1d1d1f] dark:hover:text-[#f5f5f7] hover:bg-[#f5f5f7] dark:hover:bg-[#2c2c2e] transition-colors'
+                  : 'w-full flex items-center justify-between gap-2 px-3 py-1.5 text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6] hover:text-[#1d1d1f] dark:hover:text-[#f5f5f7] rounded-[8px] transition-colors'
               }
             >
               {isCompact ? (
@@ -529,7 +533,7 @@ export function Sidebar({
                 <>
                   <span>{moreLabel}</span>
                   <ChevronDown
-                    className={`h-3.5 w-3.5 text-[#86868b] transition-transform duration-150 ${
+                    className={`h-3.5 w-3.5 text-[#86868b] dark:text-[#8e8e93] transition-transform duration-150 ${
                       moreOpen ? 'rotate-180' : ''
                     }`}
                   />
@@ -547,13 +551,13 @@ export function Sidebar({
       </nav>
 
       {/* Bottom Utility + User Profile Menu */}
-      <div className={`border-t border-[#d2d2d7]/60 ${isCompact ? 'p-2 space-y-1.5' : 'p-3 space-y-1.5'}`}>
+      <div className={`border-t border-[#d2d2d7]/60 dark:border-[#38383a]/80 ${isCompact ? 'p-2 space-y-1.5' : 'p-3 space-y-1.5'}`}>
         <div className="space-y-0.5">
           {footerNavItems.map((item) => renderNavRow(item, isCompact))}
         </div>
 
         {user && (
-          <div className="relative pt-1.5 border-t border-[#d2d2d7]/40">
+          <div className="relative pt-1.5 border-t border-[#d2d2d7]/40 dark:border-[#38383a]/60">
             <button
               type="button"
               onClick={() => {
@@ -565,20 +569,20 @@ export function Sidebar({
               title={isCompact ? `${user.fullName} · ${tRoleName(locale, user.role)}` : undefined}
               className={
                 isCompact
-                  ? 'w-10 h-10 mx-auto rounded-[10px] flex items-center justify-center hover:bg-[#f5f5f7] transition-colors'
-                  : 'w-full flex items-center justify-between gap-2.5 px-2 py-1.5 rounded-[10px] hover:bg-[#f5f5f7] transition-colors text-start'
+                  ? 'w-10 h-10 mx-auto rounded-[10px] flex items-center justify-center hover:bg-[#f5f5f7] dark:hover:bg-[#2c2c2e] transition-colors'
+                  : 'w-full flex items-center justify-between gap-2.5 px-2 py-1.5 rounded-[10px] hover:bg-[#f5f5f7] dark:hover:bg-[#2c2c2e] transition-colors text-start'
               }
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-7 h-7 rounded-full bg-[#f5f5f7] border border-[#d2d2d7]/80 flex items-center justify-center text-[11.5px] font-semibold text-[#1d1d1f] shrink-0">
+                <div className="w-7 h-7 rounded-full bg-[#f5f5f7] dark:bg-[#2c2c2e] border border-[#d2d2d7]/80 dark:border-[#38383a] flex items-center justify-center text-[11.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7] shrink-0">
                   {userMonogram}
                 </div>
                 {!isCompact && (
                   <div className="min-w-0">
-                    <div className="text-[12.5px] font-medium text-[#1d1d1f] truncate leading-tight">
+                    <div className="text-[12.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7] truncate leading-tight">
                       {user.fullName}
                     </div>
-                    <div className="text-[11px] text-[#86868b] truncate leading-tight mt-0.5">
+                    <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93] truncate leading-tight mt-0.5">
                       {tRoleName(locale, user.role)}
                       {effectiveIsPlatformAdmin ? ` · ${t(locale, 'superAdminBadge')}` : ''}
                     </div>
@@ -586,7 +590,7 @@ export function Sidebar({
                 )}
               </div>
               {!isCompact && (
-                <ChevronsUpDown className="h-3.5 w-3.5 text-[#86868b] shrink-0" />
+                <ChevronsUpDown className="h-3.5 w-3.5 text-[#86868b] dark:text-[#8e8e93] shrink-0" />
               )}
             </button>
 
@@ -595,31 +599,55 @@ export function Sidebar({
                 role="menu"
                 className={
                   isCompact
-                    ? 'absolute start-full bottom-0 ms-2.5 w-56 p-1.5 bg-white border border-[#d2d2d7] rounded-[14px] shadow-[0_18px_48px_rgba(0,0,0,0.14)] z-50'
-                    : 'absolute bottom-full start-0 end-0 mb-2 p-1.5 bg-white border border-[#d2d2d7] rounded-[14px] shadow-[0_18px_48px_rgba(0,0,0,0.14)] z-50'
+                    ? 'absolute start-full bottom-0 ms-2.5 w-56 p-1.5 bg-white dark:bg-[#1c1c1e] border border-[#d2d2d7] dark:border-[#38383a] rounded-[14px] shadow-[0_18px_48px_rgba(0,0,0,0.14)] dark:shadow-[0_18px_48px_rgba(0,0,0,0.45)] z-50'
+                    : 'absolute bottom-full start-0 end-0 mb-2 p-1.5 bg-white dark:bg-[#1c1c1e] border border-[#d2d2d7] dark:border-[#38383a] rounded-[14px] shadow-[0_18px_48px_rgba(0,0,0,0.14)] dark:shadow-[0_18px_48px_rgba(0,0,0,0.45)] z-50'
                 }
               >
-                <div className="px-2.5 py-2 border-b border-[#f5f5f7] mb-1">
-                  <div className="text-[12.5px] font-semibold text-[#1d1d1f] truncate">
+                <div className="px-2.5 py-2 border-b border-[#f5f5f7] dark:border-[#2c2c2e] mb-1">
+                  <div className="text-[12.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7] truncate">
                     {user.fullName}
                   </div>
-                  <div className="text-[11px] text-[#6e6e73] truncate">
+                  <div className="text-[11px] text-[#6e6e73] dark:text-[#a1a1a6] truncate">
                     {user.email || tRoleName(locale, user.role)}
                   </div>
                 </div>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={toggleLightDark}
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[9px] text-[12px] text-[#424245] dark:text-[#d1d1d6] hover:bg-[#f5f5f7] dark:hover:bg-[#2c2c2e] transition-colors text-start mb-0.5"
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    {isDark ? (
+                      <Sun className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                    ) : (
+                      <Moon className="h-3.5 w-3.5 text-[#6e6e73] shrink-0" />
+                    )}
+                    <span className="truncate">
+                      {isDark
+                        ? isFa
+                          ? 'حالت روشن'
+                          : 'Light Mode'
+                        : isFa
+                          ? 'حالت تیره'
+                          : 'Dark Mode'}
+                    </span>
+                  </span>
+                </button>
 
                 {showDesktopModeRow && (
                   <button
                     type="button"
                     role="menuitem"
                     onClick={() => handleSelectSection('settings')}
-                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[9px] text-[12px] text-[#424245] hover:bg-[#f5f5f7] transition-colors text-start mb-0.5"
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[9px] text-[12px] text-[#424245] dark:text-[#d1d1d6] hover:bg-[#f5f5f7] dark:hover:bg-[#2c2c2e] transition-colors text-start mb-0.5"
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       {isDesktopLocal ? (
-                        <HardDrive className="h-3.5 w-3.5 text-[#6e6e73] shrink-0" />
+                        <HardDrive className="h-3.5 w-3.5 text-[#6e6e73] dark:text-[#a1a1a6] shrink-0" />
                       ) : (
-                        <Cloud className="h-3.5 w-3.5 text-[#0071e3] shrink-0" />
+                        <Cloud className="h-3.5 w-3.5 text-[#0071e3] dark:text-[#2997ff] shrink-0" />
                       )}
                       <span className="truncate">
                         {isDesktopLocal
@@ -641,7 +669,7 @@ export function Sidebar({
                     setUserMenuOpen(false);
                     void logout();
                   }}
-                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[9px] text-[12.5px] text-rose-600 hover:bg-rose-50 transition-colors text-start"
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-[9px] text-[12.5px] text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-colors text-start"
                 >
                   <LogOut className="h-3.5 w-3.5 shrink-0" />
                   <span>{t(locale, 'signOut')}</span>
@@ -677,27 +705,27 @@ export function Sidebar({
       )}
 
       {newWsModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]">
-          <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-white border border-[#d2d2d7] rounded-[22px] p-6 space-y-5 shadow-[0_20px_50px_rgba(0,0,0,0.18)]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px]">
+          <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-white dark:bg-[#1c1c1e] border border-[#d2d2d7] dark:border-[#38383a] rounded-[22px] p-6 space-y-5 shadow-[0_20px_50px_rgba(0,0,0,0.18)] dark:shadow-[0_20px_50px_rgba(0,0,0,0.5)]">
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
+              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'createWorkspaceTitle')}
               </h3>
               <button
                 type="button"
                 onClick={() => setNewWsModalOpen(false)}
                 aria-label={t(locale, 'close')}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] dark:bg-[#2c2c2e] text-[#6e6e73] dark:text-[#a1a1a6] hover:text-[#1d1d1f] dark:hover:text-[#f5f5f7]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="text-[13px] text-[#6e6e73]">
+            <p className="text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
               {t(locale, 'createWorkspaceDesc')}
             </p>
             <form onSubmit={handleCreateWorkspace} className="space-y-4">
               <div>
-                <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                <label className="block text-[12.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7] mb-1.5">
                   {t(locale, 'workspaceBranchLabel')}
                 </label>
                 <input
@@ -706,7 +734,7 @@ export function Sidebar({
                   value={newWsName}
                   onChange={(e) => setNewWsName(e.target.value)}
                   placeholder={t(locale, 'workspaceBranchPlaceholder')}
-                  className="w-full px-4 py-2.5 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  className="w-full px-4 py-2.5 text-[14px] text-[#1d1d1f] dark:text-[#f5f5f7] bg-[#f5f5f7]/70 dark:bg-[#2c2c2e]/80 border border-[#d2d2d7] dark:border-[#38383a] rounded-[12px] focus:bg-white dark:focus:bg-[#1c1c1e] focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
                 />
               </div>
               <OnboardingSetupFields
@@ -720,7 +748,7 @@ export function Sidebar({
                 compact
               />
               <div className="space-y-1.5">
-                <label className="block text-[12px] font-medium text-[#1d1d1f]">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'wsDataModeLabel')}
                 </label>
                 <div className="grid grid-cols-2 gap-2">
@@ -729,8 +757,8 @@ export function Sidebar({
                     onClick={() => setNewWsIncludeDemo(false)}
                     className={`px-3 py-2 text-[12px] font-medium rounded-full border transition-colors ${
                       !newWsIncludeDemo
-                        ? 'border-[#0071e3] bg-[#0071e3]/5 text-[#0066cc]'
-                        : 'border-[#d2d2d7] text-[#6e6e73] hover:border-[#86868b]'
+                        ? 'border-[#0071e3] bg-[#0071e3]/10 text-[#0066cc] dark:text-[#2997ff]'
+                        : 'border-[#d2d2d7] dark:border-[#38383a] text-[#6e6e73] dark:text-[#a1a1a6] hover:border-[#86868b] dark:hover:border-[#636366]'
                     }`}
                   >
                     {t(locale, 'authDataCleanOption')}
@@ -740,8 +768,8 @@ export function Sidebar({
                     onClick={() => setNewWsIncludeDemo(true)}
                     className={`px-3 py-2 text-[12px] font-medium rounded-full border transition-colors ${
                       newWsIncludeDemo
-                        ? 'border-[#0071e3] bg-[#0071e3]/5 text-[#0066cc]'
-                        : 'border-[#d2d2d7] text-[#6e6e73] hover:border-[#86868b]'
+                        ? 'border-[#0071e3] bg-[#0071e3]/10 text-[#0066cc] dark:text-[#2997ff]'
+                        : 'border-[#d2d2d7] dark:border-[#38383a] text-[#6e6e73] dark:text-[#a1a1a6] hover:border-[#86868b] dark:hover:border-[#636366]'
                     }`}
                   >
                     {t(locale, 'authDataDemoOption')}
@@ -752,7 +780,7 @@ export function Sidebar({
                 <button
                   type="button"
                   onClick={() => setNewWsModalOpen(false)}
-                  className="px-4 py-2 text-[13px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full"
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] dark:text-[#d1d1d6] bg-[#f5f5f7] dark:bg-[#2c2c2e] rounded-full hover:bg-[#e8e8ed] dark:hover:bg-[#3a3a3c] transition-colors"
                 >
                   {t(locale, 'cancel')}
                 </button>

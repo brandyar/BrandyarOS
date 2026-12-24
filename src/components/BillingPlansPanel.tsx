@@ -480,14 +480,14 @@ export function BillingPlansPanel({
   const statusText = (status?: string) => {
     if (status === 'trial') {
       return (
-        <span className="text-[12px] font-medium text-[#0071e3]">
+        <span className="text-[12px] font-medium text-[#0071e3] dark:text-[#2997ff]">
           {isFa ? 'دوره آزمایشی رایگان' : 'Free Trial'}
         </span>
       );
     }
     if (status === 'paid' || status === 'active') {
       return (
-        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-emerald-700">
+        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-emerald-700 dark:text-emerald-400">
           <CheckCircle2 className="w-3.5 h-3.5" />
           {status === 'paid'
             ? isFa
@@ -501,27 +501,27 @@ export function BillingPlansPanel({
     }
     if (status === 'pending') {
       return (
-        <span className="text-[12px] font-medium text-amber-700">
+        <span className="text-[12px] font-medium text-amber-700 dark:text-amber-400">
           {isFa ? 'در انتظار پرداخت' : 'Pending'}
         </span>
       );
     }
     if (status === 'expired') {
       return (
-        <span className="text-[12px] font-medium text-rose-700">
+        <span className="text-[12px] font-medium text-rose-700 dark:text-rose-400">
           {isFa ? 'منقضی‌شده' : 'Expired'}
         </span>
       );
     }
     if (status === 'cancelled') {
       return (
-        <span className="text-[12px] font-medium text-[#6e6e73]">
+        <span className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
           {isFa ? 'لغوشده' : 'Cancelled'}
         </span>
       );
     }
     return (
-      <span className="text-[12px] font-medium text-rose-700">
+      <span className="text-[12px] font-medium text-rose-700 dark:text-rose-400">
         {isFa ? 'ناموفق' : 'Failed'}
       </span>
     );
@@ -543,10 +543,10 @@ export function BillingPlansPanel({
     <div className="space-y-6 max-w-5xl">
       {/* Current Subscription & Seat Usage Summary */}
       {!hideSummaryBanner && (
-        <div className="bg-white border border-[#d2d2d7]/70 rounded-[20px] p-6 space-y-5">
+        <div className="bg-white border border-[#d2d2d7]/70 rounded-[20px] p-6 space-y-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/70">
           <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
             <div className="flex items-start gap-3.5">
-              <div className="w-11 h-11 rounded-2xl bg-[#1d1d1f] text-white flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-2xl bg-[#1d1d1f] text-white flex items-center justify-center shrink-0 dark:bg-[#f5f5f7] dark:text-[#1d1d1f]">
                 {currentSub?.canUseDesktopOnline ? (
                   <Crown className="w-5 h-5 text-amber-400" />
                 ) : (
@@ -555,7 +555,7 @@ export function BillingPlansPanel({
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f]">
+                  <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {isFa ? 'اشتراک فعلی سازمان:' : 'Current Organization Plan:'}{' '}
                     <span>{planTierLabel(currentSub?.plan)}</span>
                   </h3>
@@ -564,7 +564,7 @@ export function BillingPlansPanel({
                   </span>
                   {statusText(currentSub?.status ?? 'active')}
                 </div>
-                <p className="text-[12.5px] text-[#6e6e73] mt-1 leading-relaxed max-w-2xl">
+                <p className="text-[12.5px] text-[#6e6e73] mt-1 leading-relaxed max-w-2xl dark:text-[#a1a1a6]">
                   {currentSub?.canUseDesktopOnline
                     ? isFa
                       ? 'تمامی ماژول‌های ابری، فروشگاه آنلاین و دسترسی دسکتاپ/وب فعال هستند. با تغییر تعداد صندلی‌ها، ظرفیت تیم شما بلافاصله به‌روزرسانی می‌شود.'
@@ -574,13 +574,13 @@ export function BillingPlansPanel({
                       : 'Start is free forever on one computer. Choose Pro (LAN) or Cloud below, or scale above 10 seats in the Enterprise calculator.'}
                 </p>
                 {currentSub?.expiresAt && (
-                  <div className="text-[12px] text-[#424245] mt-1.5 tabular-nums">
+                  <div className="text-[12px] text-[#424245] mt-1.5 tabular-nums dark:text-[#d1d1d6]">
                     {isFa ? 'اعتبار تا: ' : 'Valid until: '}
                     <span className="font-semibold">
                       {formatDate(currentSub.expiresAt, calendar, locale)}
                     </span>
                     {seatUsage?.remainingDays ? (
-                      <span className="text-[#6e6e73]">
+                      <span className="text-[#6e6e73] dark:text-[#a1a1a6]">
                         {' '}
                         · {seatUsage.remainingDays}{' '}
                         {isFa ? 'روز باقیمانده' : 'days left'}
@@ -597,12 +597,12 @@ export function BillingPlansPanel({
                   type="button"
                   disabled={portalBusy}
                   onClick={() => void handleOpenBillingPortal()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-60 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-60 whitespace-nowrap dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
                 >
                   {portalBusy ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
-                    <ExternalLink className="w-3.5 h-3.5 text-[#0071e3]" />
+                    <ExternalLink className="w-3.5 h-3.5 text-[#0071e3] dark:text-[#2997ff]" />
                   )}
                   <span>Manage Billing & Receipts</span>
                 </button>
@@ -611,7 +611,7 @@ export function BillingPlansPanel({
                 type="button"
                 disabled={loading}
                 onClick={() => void loadCatalog()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-60 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-60 whitespace-nowrap dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:hover:border-[#636366]"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
                 <span>{isFa ? 'بروزرسانی وضعیت' : 'Refresh'}</span>
@@ -620,10 +620,10 @@ export function BillingPlansPanel({
           </div>
 
           {/* Seat Meter */}
-          <div className="pt-4 border-t border-[#f5f5f7] space-y-2">
+          <div className="pt-4 border-t border-[#f5f5f7] space-y-2 dark:border-[#2c2c2e]">
             <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
-              <div className="flex items-center gap-2 text-[#1d1d1f] font-medium tabular-nums">
-                <Users className="w-4 h-4 text-[#0071e3]" />
+              <div className="flex items-center gap-2 text-[#1d1d1f] font-medium tabular-nums dark:text-[#f5f5f7]">
+                <Users className="w-4 h-4 text-[#0071e3] dark:text-[#2997ff]" />
                 <span>
                   {isFa
                     ? `${activeMembers} از ${purchasedSeats} صندلی فعال استفاده شده`
@@ -634,7 +634,7 @@ export function BillingPlansPanel({
                 </span>
                 <span
                   className={
-                    freeSeatsRemaining === 0 ? 'text-amber-700' : 'text-[#6e6e73] font-normal'
+                    freeSeatsRemaining === 0 ? 'text-amber-700 dark:text-amber-400' : 'text-[#6e6e73] font-normal dark:text-[#a1a1a6]'
                   }
                 >
                   {freeSeatsRemaining === 0
@@ -646,13 +646,13 @@ export function BillingPlansPanel({
                       : `${freeSeatsRemaining} available`}
                 </span>
               </div>
-              <span className="text-[11.5px] text-[#6e6e73]">
+              <span className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {isFa
                   ? 'با غیرفعال‌کردن هر کارمند، صندلی او بلافاصله آزاد می‌شود.'
                   : 'Deactivating a member immediately frees their seat for reuse.'}
               </span>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-[#f5f5f7] overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-[#f5f5f7] overflow-hidden dark:bg-[#2c2c2e]">
               <div
                 className={`h-full rounded-full transition-all ${
                   seatFillPercent >= 100
@@ -673,7 +673,7 @@ export function BillingPlansPanel({
         <div
           role="tablist"
           aria-label={isFa ? 'انتخاب دوره پرداخت' : 'Select billing cycle'}
-          className="inline-flex items-center p-1.5 bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full shadow-xs"
+          className="inline-flex items-center p-1.5 bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full shadow-xs dark:bg-[#2c2c2e] dark:border-[#38383a]/80"
         >
           <button
             type="button"
@@ -682,8 +682,8 @@ export function BillingPlansPanel({
             onClick={() => setCycle('monthly')}
             className={`px-8 sm:px-10 py-3 sm:py-3.5 text-[15px] sm:text-[16px] font-semibold rounded-full transition-all whitespace-nowrap ${
               cycle === 'monthly'
-                ? 'bg-white text-[#1d1d1f] shadow-sm'
-                : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                ? 'bg-white text-[#1d1d1f] shadow-sm dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
             }`}
           >
             {isFa ? 'ماهانه' : 'Monthly'}
@@ -695,8 +695,8 @@ export function BillingPlansPanel({
             onClick={() => setCycle('annual')}
             className={`px-8 sm:px-10 py-3 sm:py-3.5 text-[15px] sm:text-[16px] font-semibold rounded-full transition-all whitespace-nowrap ${
               cycle === 'annual'
-                ? 'bg-[#1d1d1f] text-white shadow-sm'
-                : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                ? 'bg-[#1d1d1f] text-white shadow-sm dark:bg-[#f5f5f7] dark:text-[#1d1d1f]'
+                : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
             }`}
           >
             {isFa ? 'سالانه' : 'Annual'}
@@ -704,28 +704,28 @@ export function BillingPlansPanel({
         </div>
 
         {isFa ? (
-          <div className="flex items-center gap-1.5 text-[12px] text-[#6e6e73]">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#0071e3] shrink-0" />
+          <div className="flex items-center gap-1.5 text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#0071e3] shrink-0 dark:text-[#2997ff]" />
             <span>پرداخت ریالی با کارت‌های شتاب از طریق درگاه زیبال (تومان)</span>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-center gap-3 text-[12px] text-[#6e6e73]">
+          <div className="flex flex-wrap items-center justify-center gap-3 text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             <div className="relative inline-flex items-center">
               <select
                 aria-label="Select currency"
                 value={effectiveCurrency}
                 onChange={(e) => setCurrency(e.target.value as BillingCurrency)}
-                className="appearance-none bg-[#f5f5f7] border border-[#d2d2d7]/80 hover:border-[#86868b] rounded-full ps-3.5 pe-8 py-1.5 text-[12px] font-medium text-[#1d1d1f] focus:outline-none focus:ring-2 focus:ring-[#0071e3]/25 cursor-pointer transition-colors"
+                className="appearance-none bg-[#f5f5f7] border border-[#d2d2d7]/80 hover:border-[#86868b] rounded-full ps-3.5 pe-8 py-1.5 text-[12px] font-medium text-[#1d1d1f] focus:outline-none focus:ring-2 focus:ring-[#0071e3]/25 cursor-pointer transition-colors dark:bg-[#2c2c2e] dark:border-[#38383a]/80 dark:hover:border-[#636366] dark:text-[#f5f5f7]"
               >
                 <option value="USD">USD ($)</option>
                 <option value="EUR">EUR (€)</option>
                 <option value="GBP">GBP (£)</option>
                 <option value="AED">AED</option>
               </select>
-              <ChevronDown className="w-3.5 h-3.5 text-[#6e6e73] pointer-events-none absolute end-2.5" />
+              <ChevronDown className="w-3.5 h-3.5 text-[#6e6e73] pointer-events-none absolute end-2.5 dark:text-[#a1a1a6]" />
             </div>
             <span className="inline-flex items-center gap-1.5 text-[11.5px]">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#0071e3] shrink-0" />
+              <ShieldCheck className="w-3.5 h-3.5 text-[#0071e3] shrink-0 dark:text-[#2997ff]" />
               Stripe Tax VAT/GST &amp; PDF invoices
             </span>
           </div>
@@ -736,7 +736,7 @@ export function BillingPlansPanel({
         <div
           ref={errorRef}
           role="alert"
-          className="p-4 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-800 text-[13px] flex items-start gap-2.5 leading-relaxed"
+          className="p-4 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-800 text-[13px] flex items-start gap-2.5 leading-relaxed dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-300"
         >
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <span className="break-words">{error}</span>
@@ -748,15 +748,15 @@ export function BillingPlansPanel({
           ref={pendingCheckoutRef}
           className="p-4 rounded-[16px] bg-[#0071e3]/6 border border-[#0071e3]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
-          <div className="flex items-start gap-2.5 text-[13px] text-[#1d1d1f]">
-            <ShieldCheck className="w-4 h-4 text-[#0071e3] shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2.5 text-[13px] text-[#1d1d1f] dark:text-[#f5f5f7]">
+            <ShieldCheck className="w-4 h-4 text-[#0071e3] shrink-0 mt-0.5 dark:text-[#2997ff]" />
             <div>
               <div className="font-semibold">
                 {isFa
                   ? 'صفحه پرداخت امن آماده است'
                   : 'Secure checkout page is ready'}
               </div>
-              <div className="text-[12px] text-[#6e6e73] mt-0.5">
+              <div className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                 {isFa
                   ? 'اگر به‌صورت خودکار به صفحه درگاه هدایت نشدید، روی دکمه زیر کلیک کنید تا در تب جدید باز شود.'
                   : 'If you were not redirected automatically (for example inside an embedded preview), click below to open checkout in a new tab.'}
@@ -780,7 +780,7 @@ export function BillingPlansPanel({
       )}
 
       {notice && (
-        <div className="p-3.5 rounded-[14px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-[13px] flex items-start gap-2">
+        <div className="p-3.5 rounded-[14px] bg-emerald-50 border border-emerald-200 text-emerald-800 text-[13px] flex items-start gap-2 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-300">
           <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{notice}</span>
         </div>
@@ -788,8 +788,8 @@ export function BillingPlansPanel({
 
       {/* 3 Core Plans Side-by-Side: Free · Pro (Offline, 10 seats) · Cloud (10 seats) */}
       {loading && !catalog ? (
-        <div className="py-16 flex items-center justify-center text-[#6e6e73]">
-          <Loader2 className="w-6 h-6 animate-spin text-[#0071e3]" />
+        <div className="py-16 flex items-center justify-center text-[#6e6e73] dark:text-[#a1a1a6]">
+          <Loader2 className="w-6 h-6 animate-spin text-[#0071e3] dark:text-[#2997ff]" />
         </div>
       ) : (
         <div className="space-y-6">
@@ -840,8 +840,8 @@ export function BillingPlansPanel({
                   key={plan.id}
                   className={`rounded-[22px] p-6 flex flex-col justify-between transition-colors ${
                     plan.isFeatured
-                      ? 'bg-[#1d1d1f] text-white border border-[#1d1d1f]'
-                      : 'bg-white text-[#1d1d1f] border border-[#d2d2d7]/70'
+                      ? 'bg-[#1d1d1f] text-white border border-[#1d1d1f] dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:border-[#f5f5f7]'
+                      : 'bg-white text-[#1d1d1f] border border-[#d2d2d7]/70 dark:bg-[#1c1c1e] dark:text-[#f5f5f7] dark:border-[#38383a]/70'
                   }`}
                 >
                   <div className="space-y-4">
@@ -849,7 +849,7 @@ export function BillingPlansPanel({
                       {kicker && (
                         <div
                           className={`text-[11.5px] font-medium mb-1 ${
-                            plan.isFeatured ? 'text-[#2997ff]' : 'text-[#0071e3]'
+                            plan.isFeatured ? 'text-[#2997ff]' : 'text-[#0071e3] dark:text-[#2997ff]'
                           }`}
                         >
                           {kicker}
@@ -860,7 +860,7 @@ export function BillingPlansPanel({
                       </h4>
                       <p
                         className={`text-[12.5px] mt-1 leading-relaxed ${
-                          plan.isFeatured ? 'text-[#a1a1a6]' : 'text-[#6e6e73]'
+                          plan.isFeatured ? 'text-[#a1a1a6] dark:text-[#8e8e93]' : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                         }`}
                       >
                         {isFa ? plan.descriptionFa : plan.descriptionEn}
@@ -876,7 +876,7 @@ export function BillingPlansPanel({
                         {!isFree && (
                           <span
                             className={`text-[13px] ${
-                              plan.isFeatured ? 'text-[#a1a1a6]' : 'text-[#6e6e73]'
+                              plan.isFeatured ? 'text-[#a1a1a6] dark:text-[#8e8e93]' : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                             }`}
                           >
                             {cycle === 'annual'
@@ -893,7 +893,7 @@ export function BillingPlansPanel({
                       {isFree ? (
                         <div
                           className={`text-[12px] ${
-                            plan.isFeatured ? 'text-[#a1a1a6]' : 'text-[#6e6e73]'
+                            plan.isFeatured ? 'text-[#a1a1a6] dark:text-[#8e8e93]' : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                           }`}
                         >
                           {isFa
@@ -904,7 +904,7 @@ export function BillingPlansPanel({
                         <div className="space-y-1">
                           <div
                             className={`text-[12px] leading-snug tabular-nums ${
-                              plan.isFeatured ? 'text-[#d2d2d7]' : 'text-[#424245]'
+                              plan.isFeatured ? 'text-[#d2d2d7]' : 'text-[#424245] dark:text-[#d1d1d6]'
                             }`}
                           >
                             {isFa
@@ -913,7 +913,7 @@ export function BillingPlansPanel({
                           </div>
                           <div
                             className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] tabular-nums ${
-                              plan.isFeatured ? 'text-[#a1a1a6]' : 'text-[#6e6e73]'
+                              plan.isFeatured ? 'text-[#a1a1a6] dark:text-[#8e8e93]' : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                             }`}
                           >
                             <span>
@@ -928,7 +928,7 @@ export function BillingPlansPanel({
                                   className={
                                     plan.isFeatured
                                       ? 'text-emerald-400 font-medium'
-                                      : 'text-emerald-700 font-medium'
+                                      : 'text-emerald-700 font-medium dark:text-emerald-400'
                                   }
                                 >
                                   {isFa ? '۲ ماه رایگان' : '2 months free'}
@@ -943,7 +943,7 @@ export function BillingPlansPanel({
                     {/* Key Specs */}
                     <div
                       className={`space-y-2 text-[12px] ${
-                        plan.isFeatured ? 'text-[#d2d2d7]' : 'text-[#424245]'
+                        plan.isFeatured ? 'text-[#d2d2d7]' : 'text-[#424245] dark:text-[#d1d1d6]'
                       }`}
                     >
                       <div className="flex items-center gap-2">
@@ -1004,7 +1004,7 @@ export function BillingPlansPanel({
                           >
                             <Check
                               className={`w-4 h-4 shrink-0 mt-0.5 ${
-                                plan.isFeatured ? 'text-emerald-400' : 'text-emerald-600'
+                                plan.isFeatured ? 'text-emerald-400' : 'text-emerald-600 dark:text-emerald-400'
                               }`}
                             />
                             <span>{feat}</span>
@@ -1021,7 +1021,7 @@ export function BillingPlansPanel({
                         <button
                           type="button"
                           onClick={onChooseDesktopFree}
-                          className="w-full py-2.5 px-4 rounded-full text-[13px] font-medium transition-colors bg-[#f5f5f7] text-[#1d1d1f] border border-[#d2d2d7] hover:border-[#86868b]"
+                          className="w-full py-2.5 px-4 rounded-full text-[13px] font-medium transition-colors bg-[#f5f5f7] text-[#1d1d1f] border border-[#d2d2d7] hover:border-[#86868b] dark:bg-[#2c2c2e] dark:text-[#f5f5f7] dark:border-[#38383a] dark:hover:border-[#636366]"
                         >
                           {isFa
                             ? 'دریافت نسخه رایگان دسکتاپ'
@@ -1039,7 +1039,7 @@ export function BillingPlansPanel({
                               1,
                             )
                           }
-                          className="w-full py-2.5 px-4 rounded-full text-[13px] font-medium transition-colors disabled:opacity-50 bg-[#f5f5f7] text-[#1d1d1f] border border-[#d2d2d7] hover:border-[#86868b]"
+                          className="w-full py-2.5 px-4 rounded-full text-[13px] font-medium transition-colors disabled:opacity-50 bg-[#f5f5f7] text-[#1d1d1f] border border-[#d2d2d7] hover:border-[#86868b] dark:bg-[#2c2c2e] dark:text-[#f5f5f7] dark:border-[#38383a] dark:hover:border-[#636366]"
                         >
                           {isCurrentTier
                             ? isFa
@@ -1054,8 +1054,8 @@ export function BillingPlansPanel({
                       <div
                         className={`p-3 rounded-[12px] text-[12px] text-center ${
                           plan.isFeatured
-                            ? 'bg-white/10 text-[#d2d2d7]'
-                            : 'bg-[#f5f5f7] text-[#6e6e73]'
+                            ? 'bg-white/10 text-[#d2d2d7] dark:bg-[#1c1c1e]/10'
+                            : 'bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]'
                         }`}
                       >
                         {isFa
@@ -1086,7 +1086,7 @@ export function BillingPlansPanel({
                               className={`w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-full text-[12.5px] font-medium transition-colors disabled:opacity-60 tabular-nums ${
                                 plan.isFeatured
                                   ? 'bg-[#0071e3] text-white hover:bg-[#0077ed]'
-                                  : 'bg-[#1d1d1f] text-white hover:bg-[#333336]'
+                                  : 'bg-[#1d1d1f] text-white hover:bg-[#333336] dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:hover:bg-white'
                               }`}
                             >
                               {busy ? (
@@ -1201,19 +1201,19 @@ export function BillingPlansPanel({
                 : CLOUD_ENTERPRISE_PRESETS;
 
             return (
-              <div className="bg-white border border-[#d2d2d7]/70 rounded-[22px] p-6 sm:p-7 space-y-6">
+              <div className="bg-white border border-[#d2d2d7]/70 rounded-[22px] p-6 sm:p-7 space-y-6 dark:bg-[#1c1c1e] dark:border-[#38383a]/70">
                 {/* Horizontal Enterprise Pricing Row */}
                 <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_1fr] gap-6 items-start">
                   {/* Left: Calculator Controls */}
                   <div className="space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
-                        <div className="text-[11.5px] font-medium text-[#0071e3] mb-1">
+                        <div className="text-[11.5px] font-medium text-[#0071e3] mb-1 dark:text-[#2997ff]">
                           {isFa
                             ? 'سازمانی (Enterprise · ۱۰ کاربر به بالا)'
                             : 'Enterprise (10+ Active Seats)'}
                         </div>
-                        <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f] tracking-tight">
+                        <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f] tracking-tight dark:text-[#f5f5f7]">
                           {isFa
                             ? 'تعداد اعضای فعال تیم شما چقدر است؟'
                             : 'How many active team members?'}
@@ -1221,7 +1221,7 @@ export function BillingPlansPanel({
                       </div>
 
                       {/* Mini Edition Selector (Pro LAN vs Cloud) */}
-                      <div className="inline-flex p-1 bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full self-start shrink-0">
+                      <div className="inline-flex p-1 bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full self-start shrink-0 dark:bg-[#2c2c2e] dark:border-[#38383a]/70">
                         <button
                           type="button"
                           onClick={() => {
@@ -1230,8 +1230,8 @@ export function BillingPlansPanel({
                           }}
                           className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
                             enterpriseMode === 'pro_lan'
-                              ? 'bg-[#1d1d1f] text-white shadow-xs'
-                              : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                              ? 'bg-[#1d1d1f] text-white shadow-xs dark:bg-[#f5f5f7] dark:text-[#1d1d1f]'
+                              : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                           }`}
                         >
                           <HardDrive className="w-3.5 h-3.5" />
@@ -1245,8 +1245,8 @@ export function BillingPlansPanel({
                           }}
                           className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
                             enterpriseMode === 'cloud'
-                              ? 'bg-[#1d1d1f] text-white shadow-xs'
-                              : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                              ? 'bg-[#1d1d1f] text-white shadow-xs dark:bg-[#f5f5f7] dark:text-[#1d1d1f]'
+                              : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                           }`}
                         >
                           <Cloud className="w-3.5 h-3.5" />
@@ -1257,13 +1257,13 @@ export function BillingPlansPanel({
 
                     {/* Stepper + Quick Presets */}
                     <div className="flex flex-wrap items-center gap-3">
-                      <div className="inline-flex items-center bg-[#f5f5f7] border border-[#d2d2d7] rounded-full p-1">
+                      <div className="inline-flex items-center bg-[#f5f5f7] border border-[#d2d2d7] rounded-full p-1 dark:bg-[#2c2c2e] dark:border-[#38383a]">
                         <button
                           type="button"
                           aria-label={isFa ? 'کاهش تعداد کاربر' : 'Decrease seats'}
                           disabled={effectiveSelectedSeats <= effectiveEnterpriseMin}
                           onClick={() => setSelectedSeats((s) => clampSeatInput(s - 1))}
-                          className="w-8 h-8 rounded-full flex items-center justify-center text-[#1d1d1f] hover:bg-white disabled:opacity-35 transition-colors"
+                          className="w-8 h-8 rounded-full flex items-center justify-center text-[#1d1d1f] hover:bg-white disabled:opacity-35 transition-colors dark:text-[#f5f5f7] dark:hover:bg-[#1c1c1e]"
                         >
                           <Minus className="w-3.5 h-3.5" />
                         </button>
@@ -1278,9 +1278,9 @@ export function BillingPlansPanel({
                               const n = Number.parseInt(e.target.value, 10);
                               if (Number.isFinite(n)) setSelectedSeats(clampSeatInput(n));
                             }}
-                            className="w-12 text-center text-[15px] font-bold text-[#1d1d1f] bg-transparent focus:outline-none tabular-nums"
+                            className="w-12 text-center text-[15px] font-bold text-[#1d1d1f] bg-transparent focus:outline-none tabular-nums dark:text-[#f5f5f7]"
                           />
-                          <span className="text-[12px] text-[#6e6e73] whitespace-nowrap">
+                          <span className="text-[12px] text-[#6e6e73] whitespace-nowrap dark:text-[#a1a1a6]">
                             {isFa ? 'کاربر' : 'seats'}
                           </span>
                         </div>
@@ -1289,13 +1289,13 @@ export function BillingPlansPanel({
                           aria-label={isFa ? 'افزایش تعداد کاربر' : 'Increase seats'}
                           disabled={effectiveSelectedSeats >= enterpriseMaxSeats}
                           onClick={() => setSelectedSeats((s) => clampSeatInput(s + 1))}
-                          className="w-8 h-8 rounded-full flex items-center justify-center text-[#1d1d1f] hover:bg-white disabled:opacity-35 transition-colors"
+                          className="w-8 h-8 rounded-full flex items-center justify-center text-[#1d1d1f] hover:bg-white disabled:opacity-35 transition-colors dark:text-[#f5f5f7] dark:hover:bg-[#1c1c1e]"
                         >
                           <Plus className="w-3.5 h-3.5" />
                         </button>
                       </div>
 
-                      <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#f5f5f7] rounded-full">
+                      <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#f5f5f7] rounded-full dark:bg-[#2c2c2e]">
                         {presets
                           .filter((n) => n >= effectiveEnterpriseMin && n <= enterpriseMaxSeats)
                           .map((preset) => (
@@ -1305,8 +1305,8 @@ export function BillingPlansPanel({
                               onClick={() => setSelectedSeats(preset)}
                               className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-colors tabular-nums whitespace-nowrap ${
                                 effectiveSelectedSeats === preset
-                                  ? 'bg-white text-[#1d1d1f] shadow-xs'
-                                  : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                                  ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                                  : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                               }`}
                             >
                               {isFa ? `${preset.toLocaleString('fa-IR')} نفر` : `${preset}`}
@@ -1324,9 +1324,9 @@ export function BillingPlansPanel({
                         value={Math.min(enterpriseSliderMax, effectiveSelectedSeats)}
                         onChange={(e) => setSelectedSeats(clampSeatInput(Number(e.target.value)))}
                         aria-label={isFa ? 'انتخاب تعداد کاربران سازمانی' : 'Select enterprise seat count'}
-                        className="w-full h-1.5 bg-[#e5e5ea] rounded-full appearance-none cursor-pointer accent-[#0071e3]"
+                        className="w-full h-1.5 bg-[#e5e5ea] dark:bg-[#38383a] rounded-full appearance-none cursor-pointer accent-[#0071e3]"
                       />
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#6e6e73] tabular-nums">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                         <span>
                           {enterpriseMode === 'pro_lan'
                             ? isFa
@@ -1343,7 +1343,7 @@ export function BillingPlansPanel({
                               setEnterpriseMode('cloud');
                               setSelectedSeats((s) => Math.max(26, s));
                             }}
-                            className="text-[#0071e3] font-medium hover:underline"
+                            className="text-[#0071e3] font-medium hover:underline dark:text-[#2997ff]"
                           >
                             {isFa ? 'بیش از ۲۵ کاربر؟ کلود را ببینید' : 'Need >25 seats? Switch to Cloud'}
                           </button>
@@ -1353,9 +1353,9 @@ export function BillingPlansPanel({
                   </div>
 
                   {/* Right: Live Price Summary + Direct Action */}
-                  <div className="bg-[#f5f5f7] rounded-[18px] p-5 flex flex-col justify-between gap-4 h-full">
+                  <div className="bg-[#f5f5f7] rounded-[18px] p-5 flex flex-col justify-between gap-4 h-full dark:bg-[#2c2c2e]">
                     <div className="space-y-1.5">
-                      <div className="text-[12px] font-medium text-[#6e6e73]">
+                      <div className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                         {enterpriseMode === 'pro_lan'
                           ? isFa
                             ? `جمع برآورد پرو (LAN) · ${entCalc.effectiveSeats} کاربر`
@@ -1365,10 +1365,10 @@ export function BillingPlansPanel({
                             : `Cloud total · ${entCalc.effectiveSeats} seats`}
                       </div>
                       <div className="flex items-baseline gap-1.5 flex-wrap">
-                        <span className="font-display text-[30px] font-bold tracking-tight text-[#1d1d1f] tabular-nums">
+                        <span className="font-display text-[30px] font-bold tracking-tight text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                           {formatPlanPrice(entCalc.totalMinor, effectiveCurrency, isFa)}
                         </span>
-                        <span className="text-[13px] text-[#6e6e73]">
+                        <span className="text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
                           {cycle === 'annual'
                             ? isFa
                               ? '/ سال'
@@ -1378,7 +1378,7 @@ export function BillingPlansPanel({
                               : '/ mo'}
                         </span>
                       </div>
-                      <div className="text-[12px] text-[#424245] tabular-nums">
+                      <div className="text-[12px] text-[#424245] tabular-nums dark:text-[#d1d1d6]">
                         {entCalc.extraSeats > 0
                           ? isFa
                             ? `پایه ${entCalc.includedSeats} کاربر (${formatPlanPrice(entCalc.baseMinor, effectiveCurrency, true)}) + ${entCalc.extraSeats} کاربر اضافه × ${formatPlanPrice(entCalc.extraSeatUnitMinor, effectiveCurrency, true)}`
@@ -1387,12 +1387,12 @@ export function BillingPlansPanel({
                             ? `شامل ${entCalc.includedSeats} کاربر پایه · هر کاربر اضافه ${formatPlanPrice(entCalc.extraSeatUnitMinor, effectiveCurrency, true)}`
                             : `Includes ${entCalc.includedSeats} base seats · +${formatPlanPrice(entCalc.extraSeatUnitMinor, effectiveCurrency, false)} per extra seat`}
                       </div>
-                      <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
+                      <div className="text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                         {isFa
                           ? `معادل ${formatPlanPrice(entPerSeatMonthly, effectiveCurrency, true)} / کاربر / ماه`
                           : `≈ ${formatPlanPrice(entPerSeatMonthly, effectiveCurrency, false)} / seat / mo`}
                         {entAnnualSavingsPct > 0 && (
-                          <span className="text-emerald-700 font-medium">
+                          <span className="text-emerald-700 font-medium dark:text-emerald-400">
                             {' '}
                             · {isFa ? '۲ ماه رایگان' : '2 months free'}
                           </span>
@@ -1402,7 +1402,7 @@ export function BillingPlansPanel({
 
                     <div className="space-y-2">
                       {activeGatewaysForCurrency.length === 0 ? (
-                        <div className="p-2.5 rounded-[12px] bg-white text-[12px] text-[#6e6e73] text-center">
+                        <div className="p-2.5 rounded-[12px] bg-white text-[12px] text-[#6e6e73] text-center dark:bg-[#1c1c1e] dark:text-[#a1a1a6]">
                           {isFa
                             ? 'درگاه پرداختی برای این ارز فعال نشده است.'
                             : 'No payment gateway enabled for this currency.'}
@@ -1463,8 +1463,8 @@ export function BillingPlansPanel({
                                 }
                                 className={`w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-full text-[12.5px] font-medium transition-colors disabled:opacity-60 tabular-nums ${
                                   isSecondary
-                                    ? 'bg-white text-[#1d1d1f] border border-[#d2d2d7] hover:border-[#86868b]'
-                                    : 'bg-[#1d1d1f] text-white hover:bg-[#333336]'
+                                    ? 'bg-white text-[#1d1d1f] border border-[#d2d2d7] hover:border-[#86868b] dark:bg-[#1c1c1e] dark:text-[#f5f5f7] dark:border-[#38383a] dark:hover:border-[#636366]'
+                                    : 'bg-[#1d1d1f] text-white hover:bg-[#333336] dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:hover:bg-white'
                                 }`}
                               >
                                 {busy ? (
@@ -1492,14 +1492,14 @@ export function BillingPlansPanel({
                 </div>
 
                 {/* Unpriced Self-Hosted / Dedicated Deployment Strip */}
-                <div className="pt-5 border-t border-[#f5f5f7] flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="pt-5 border-t border-[#f5f5f7] flex flex-col md:flex-row md:items-center justify-between gap-4 dark:border-[#2c2c2e]">
                   <div className="space-y-1">
-                    <div className="text-[14px] font-semibold text-[#1d1d1f]">
+                    <div className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {isFa
                         ? 'نیاز به استقرار اختصاصی (Self-Hosted) دارید؟'
                         : 'Need dedicated Self-Hosted deployment?'}
                     </div>
-                    <p className="text-[12.5px] text-[#6e6e73] max-w-2xl leading-relaxed">
+                    <p className="text-[12.5px] text-[#6e6e73] max-w-2xl leading-relaxed dark:text-[#a1a1a6]">
                       {isFa
                         ? 'برای سازمان‌های بزرگ، استقرار اختصاصی روی زیرساخت خودتان یا هر مدل متناسب با نیاز سازمان، با قرارداد و پشتیبانی ویژه ارائه می‌شود.'
                         : 'For larger organizations, dedicated self-hosted deployment on your own infrastructure or any model suited to your needs is available with tailored support.'}
@@ -1516,7 +1516,7 @@ export function BillingPlansPanel({
                         window.location.href = '/contact';
                       }
                     }}
-                    className="inline-flex items-center justify-center gap-2 py-2.5 px-6 rounded-full text-[13px] font-medium bg-[#f5f5f7] text-[#1d1d1f] border border-[#d2d2d7] hover:bg-[#1d1d1f] hover:text-white hover:border-[#1d1d1f] transition-colors whitespace-nowrap shrink-0 self-start md:self-center"
+                    className="inline-flex items-center justify-center gap-2 py-2.5 px-6 rounded-full text-[13px] font-medium bg-[#f5f5f7] text-[#1d1d1f] border border-[#d2d2d7] hover:bg-[#1d1d1f] hover:text-white hover:border-[#1d1d1f] transition-colors whitespace-nowrap shrink-0 self-start md:self-center dark:bg-[#2c2c2e] dark:text-[#f5f5f7] dark:border-[#38383a]"
                   >
                     <span>{isFa ? 'تماس با ما' : 'Contact Us'}</span>
                     <ExternalLink className="w-3.5 h-3.5 opacity-80" />
@@ -1530,36 +1530,36 @@ export function BillingPlansPanel({
 
       {/* Issued Offline Desktop License Keys (Pro LAN) */}
       {desktopLicenses.length > 0 && (
-        <div className="bg-white border border-[#d2d2d7]/70 rounded-[18px] overflow-hidden">
-          <div className="px-6 py-4 border-b border-[#f5f5f7]">
-            <h3 className="font-display text-[15px] font-semibold text-[#1d1d1f]">
+        <div className="bg-white border border-[#d2d2d7]/70 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/70">
+          <div className="px-6 py-4 border-b border-[#f5f5f7] dark:border-[#2c2c2e]">
+            <h3 className="font-display text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {isFa
                 ? 'کلیدهای لایسنس آفلاین (Pro LAN)'
                 : 'Issued Offline Desktop License Keys (Pro LAN)'}
             </h3>
-            <p className="text-[12px] text-[#6e6e73] mt-0.5">
+            <p className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
               {isFa
                 ? 'کلید را کپی کنید و در تنظیمات دسکتاپ ← بخش لایسنس آفلاین وارد نمایید.'
                 : 'Copy your key and paste it into Desktop Settings → Offline License to unlock Office LAN.'}
             </p>
           </div>
-          <div className="divide-y divide-[#f5f5f7]">
+          <div className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
             {desktopLicenses.map((lic) => (
               <div
                 key={lic.licId}
                 className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="min-w-0 space-y-1">
-                  <div className="text-[13px] font-semibold text-[#1d1d1f]">
+                  <div className="text-[13px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {lic.orgName} · {lic.maxSeats}{' '}
                     {isFa ? 'کاربر' : 'seats'}
                   </div>
-                  <div className="text-[12px] text-[#6e6e73] tabular-nums">
+                  <div className="text-[12px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                     {isFa ? 'انقضا:' : 'Expires:'}{' '}
                     {formatDate(lic.expiresAt, calendar, locale)}
                     {lic.machineId ? ` · ${lic.machineId}` : ''}
                   </div>
-                  <code className="block text-[11px] font-mono text-[#6e6e73] bg-[#f5f5f7] px-3 py-1.5 rounded-[8px] truncate max-w-xl dir-ltr">
+                  <code className="block text-[11px] font-mono text-[#6e6e73] bg-[#f5f5f7] px-3 py-1.5 rounded-[8px] truncate max-w-xl dir-ltr dark:text-[#a1a1a6] dark:bg-[#2c2c2e]">
                     {lic.licenseKey}
                   </code>
                 </div>
@@ -1570,7 +1570,7 @@ export function BillingPlansPanel({
                     setCopiedLicenseId(lic.licId);
                     setTimeout(() => setCopiedLicenseId(null), 2000);
                   }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-[12px] font-medium rounded-full bg-[#1d1d1f] text-white hover:bg-[#333336] shrink-0 self-start sm:self-center"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-[12px] font-medium rounded-full bg-[#1d1d1f] text-white hover:bg-[#333336] shrink-0 self-start sm:self-center dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:hover:bg-white"
                 >
                   {copiedLicenseId === lic.licId
                     ? isFa
@@ -1588,15 +1588,15 @@ export function BillingPlansPanel({
 
       {/* Personal Subscription Payment History */}
       {catalog && catalog.payments.length > 0 && (
-        <div className="bg-white border border-[#d2d2d7]/70 rounded-[18px] overflow-hidden">
-          <div className="px-6 py-4 border-b border-[#f5f5f7]">
-            <h3 className="font-display text-[15px] font-semibold text-[#1d1d1f]">
+        <div className="bg-white border border-[#d2d2d7]/70 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/70">
+          <div className="px-6 py-4 border-b border-[#f5f5f7] dark:border-[#2c2c2e]">
+            <h3 className="font-display text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {isFa ? 'سوابق پرداخت اشتراک' : 'Subscription Payment History'}
             </h3>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
-              <thead className="bg-[#f5f5f7]/60 text-[#6e6e73] text-[12px]">
+              <thead className="bg-[#f5f5f7]/60 text-[#6e6e73] text-[12px] dark:bg-[#2c2c2e]/60 dark:text-[#a1a1a6]">
                 <tr>
                   <th className="text-start font-medium px-6 py-3">
                     {isFa ? 'پلن / صندلی' : 'Plan / Seats'}
@@ -1618,12 +1618,12 @@ export function BillingPlansPanel({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#f5f5f7]">
+              <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                 {catalog.payments.map((p) => (
-                  <tr key={p.id} className="hover:bg-[#f5f5f7]/40">
-                    <td className="px-6 py-3 font-medium text-[#1d1d1f] tabular-nums">
+                  <tr key={p.id} className="hover:bg-[#f5f5f7]/40 dark:hover:bg-[#2c2c2e]/40">
+                    <td className="px-6 py-3 font-medium text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                       <span className="uppercase">{p.planCode}</span>
-                      <span className="text-[#6e6e73] text-[12px] font-normal ms-2">
+                      <span className="text-[#6e6e73] text-[12px] font-normal ms-2 dark:text-[#a1a1a6]">
                         · {p.seatCount || 1} {isFa ? 'کاربر' : 'seats'} ·{' '}
                         {p.checkoutMode === 'add_seats'
                           ? isFa
@@ -1638,10 +1638,10 @@ export function BillingPlansPanel({
                               : 'Monthly'}
                       </span>
                     </td>
-                    <td className="px-4 py-3 uppercase text-[12px] text-[#424245]">
+                    <td className="px-4 py-3 uppercase text-[12px] text-[#424245] dark:text-[#d1d1d6]">
                       {p.provider}
                       {p.sandbox && (
-                        <span className="ms-1.5 text-[11px] text-amber-700 normal-case">
+                        <span className="ms-1.5 text-[11px] text-amber-700 normal-case dark:text-amber-400">
                           · Sandbox
                         </span>
                       )}
@@ -1649,11 +1649,11 @@ export function BillingPlansPanel({
                     <td className="px-4 py-3 text-end font-medium tabular-nums">
                       {formatPlanPrice(p.amountMinor, p.currency, isFa)}
                     </td>
-                    <td className="px-4 py-3 font-mono text-[11.5px] text-[#6e6e73]">
+                    <td className="px-4 py-3 font-mono text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                       {p.refId || '—'}
                     </td>
                     <td className="px-4 py-3">{statusText(p.status)}</td>
-                    <td className="px-6 py-3 text-end text-[12px] text-[#6e6e73] tabular-nums">
+                    <td className="px-6 py-3 text-end text-[12px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                       {formatDate(p.createdAt, calendar, locale)}
                     </td>
                   </tr>
@@ -1664,7 +1664,7 @@ export function BillingPlansPanel({
         </div>
       )}
 
-      <div className="pt-2 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6e6e73]">
+      <div className="pt-2 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
         <span>
           {isFa
             ? 'پرداخت اشتراک به معنای پذیرش قوانین استفاده و سیاست حریم خصوصی برندیار است.'
@@ -1690,7 +1690,7 @@ export function BillingPlansPanel({
                   window.location.href = `/${item.slug}`;
                 }
               }}
-              className="text-[#0071e3] hover:underline"
+              className="text-[#0071e3] hover:underline dark:text-[#2997ff]"
             >
               {isFa ? item.fa : item.en}
             </a>

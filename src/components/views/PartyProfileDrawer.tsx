@@ -2,17 +2,23 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   Check,
+  ExternalLink,
+  FileSignature,
   FileText,
+  Link2,
   Mail,
   MessageSquare,
+  Pencil,
   Phone,
   Plus,
   Printer,
   Repeat,
+  ShoppingBag,
   Star,
   Trash2,
   X,
 } from 'lucide-react';
+import { apiIssueCustomerPortalToken } from '../../lib/api';
 import { COUNTRY_PROFILES, SUPPORTED_CURRENCIES } from '../../lib/countries';
 import {
   formatDate,
@@ -48,6 +54,15 @@ interface PartyProfileDrawerProps {
   party: Party;
   onClose: () => void;
   onCreateDealForParty: (partyId: string) => void;
+  onQuickCreateForParty?: (
+    kind: 'order' | 'quote' | 'contract',
+    partyId: string,
+  ) => void;
+  onOpenRecord?: (
+    section: 'sales' | 'contracts' | 'projects' | 'finance',
+    entityId: string,
+    subTab?: string,
+  ) => void;
 }
 
 const PARTY_SOURCES: PartySource[] = [
@@ -87,11 +102,15 @@ export function PartyProfileDrawer({
   party,
   onClose,
   onCreateDealForParty,
+  onQuickCreateForParty,
+  onOpenRecord,
 }: PartyProfileDrawerProps) {
   const {
     state,
+    authToken,
     user,
     hasPermission,
+    isModuleEnabled,
     convertLeadToCustomer,
     updatePartyProfile,
     addPartyNote,
@@ -102,6 +121,8 @@ export function PartyProfileDrawer({
   } = useWorkspace();
   const { locale, calendar, currency } = state.config;
   const canWrite = hasPermission('crm:write');
+  const canWriteSales = hasPermission('sales:write');
+  const canWriteContracts = hasPermission('contracts:write');
   const teamOwners = state.teamOwners ?? [];
   const canManageOwners =
     user?.dataScope !== 'own' &&
@@ -112,6 +133,14 @@ export function PartyProfileDrawer({
     teamOwners.length > 0;
 
   const [statementOpen, setStatementOpen] = useState(false);
+  const [editingBasicInfo, setEditingBasicInfo] = useState(false);
+  const [editName, setEditName] = useState(pickText(party.name, locale));
+  const [editContact, setEditContact] = useState(pickText(party.contactName, locale));
+  const [editEmail, setEditEmail] = useState(party.email === '—' ? '' : party.email);
+  const [editCity, setEditCity] = useState(pickText(party.city, locale));
+  const [savingBasicInfo, setSavingBasicInfo] = useState(false);
+  const [portalBusy, setPortalBusy] = useState(false);
+  const [portalCopied, setPortalCopied] = useState(false);
 
   const partyPhones = useMemo<PartyPhoneContact[]>(() => {
     if (party.phones && party.phones.length > 0) {
@@ -222,7 +251,59 @@ export function PartyProfileDrawer({
   useEffect(() => {
     setSelectedPhoneId(partyPhones[0]?.id ?? '');
     setTaxIdDraft(party.taxId ?? '');
-  }, [party.id, party.taxId, partyPhones]);
+    setEditingBasicInfo(false);
+    setEditName(pickText(party.name, locale));
+    setEditContact(pickText(party.contactName, locale));
+    setEditEmail(party.email === '—' ? '' : party.email);
+    setEditCity(pickText(party.city, locale));
+  }, [party.id, party.taxId, partyPhones, locale]);
+
+  const handleSaveBasicInfo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canWrite || !editName.trim() || savingBasicInfo) return;
+    setSavingBasicInfo(true);
+    try {
+      const trimmedName = editName.trim();
+      const trimmedContact = editContact.trim() || trimmedName;
+      const trimmedCity = editCity.trim() || '—';
+      updatePartyProfile(party.id, {
+        ...(locale === 'fa'
+          ? {
+              nameFa: trimmedName,
+              contactFa: trimmedContact,
+              cityFa: trimmedCity,
+            }
+          : {
+              nameEn: trimmedName,
+              contactEn: trimmedContact,
+              cityEn: trimmedCity,
+            }),
+        email: editEmail.trim(),
+      });
+      setEditingBasicInfo(false);
+    } finally {
+      setSavingBasicInfo(false);
+    }
+  };
+
+  const handleCopyPortalLink = async () => {
+    if (!authToken || portalBusy) return;
+    setPortalBusy(true);
+    try {
+      const res = await apiIssueCustomerPortalToken(authToken, {
+        partyId: party.id,
+        label: pickText(party.name, locale),
+      });
+      const fullUrl = res.portalPath.startsWith('http')
+        ? res.portalPath
+        : `${window.location.origin}${res.portalPath}`;
+      await navigator.clipboard.writeText(fullUrl);
+      setPortalCopied(true);
+      window.setTimeout(() => setPortalCopied(false), 2600);
+    } finally {
+      setPortalBusy(false);
+    }
+  };
 
   const taxPreview = useMemo(
     () =>
@@ -439,48 +520,126 @@ export function PartyProfileDrawer({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl bg-white h-full overflow-y-auto border-s border-[#d2d2d7] p-6 sm:p-7 space-y-5"
+        className="w-full max-w-xl bg-white h-full overflow-y-auto border-s border-[#d2d2d7] p-6 sm:p-7 space-y-5 dark:bg-[#1c1c1e] dark:border-[#38383a]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-[#d2d2d7]/60 pb-4">
-          <div className="min-w-0">
-            <div className="text-[12px] text-[#6e6e73] font-mono">
-              {party.code} · {party.roles.map(roleLabel).join(' / ')} ·{' '}
-              {tPartySource(locale, party.source)}
+        <div className="border-b border-[#d2d2d7]/60 pb-4 space-y-3 dark:border-[#38383a]/60">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <div className="text-[12px] text-[#6e6e73] font-mono dark:text-[#a1a1a6]">
+                {party.code} · {party.roles.map(roleLabel).join(' / ')} ·{' '}
+                {tPartySource(locale, party.source)}
+              </div>
+              <h2 className="font-display text-[22px] font-semibold text-[#1d1d1f] mt-1 leading-snug dark:text-[#f5f5f7]">
+                {pickText(party.name, locale)}
+              </h2>
+              <div className="text-[13px] text-[#6e6e73] mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 dark:text-[#a1a1a6]">
+                <span>{pickText(party.contactName, locale)}</span>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1" dir="ltr">
+                  <Mail className="h-3.5 w-3.5 text-[#86868b] dark:text-[#8e8e93]" />
+                  {party.email}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{pickText(party.city, locale)}</span>
+              </div>
             </div>
-            <h2 className="font-display text-[22px] font-semibold text-[#1d1d1f] mt-1 leading-snug">
-              {pickText(party.name, locale)}
-            </h2>
-            <div className="text-[13px] text-[#6e6e73] mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span>{pickText(party.contactName, locale)}</span>
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1" dir="ltr">
-                <Mail className="h-3.5 w-3.5 text-[#86868b]" />
-                {party.email}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>{pickText(party.city, locale)}</span>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditName(pickText(party.name, locale));
+                    setEditContact(pickText(party.contactName, locale));
+                    setEditEmail(party.email === '—' ? '' : party.email);
+                    setEditCity(pickText(party.city, locale));
+                    setEditingBasicInfo((prev) => !prev);
+                  }}
+                  title={locale === 'fa' ? 'ویرایش اطلاعات پایه' : 'Edit basic profile'}
+                  className={`h-8 px-3 inline-flex items-center gap-1 rounded-full text-[12px] font-medium transition-colors ${
+                    editingBasicInfo
+                      ? 'bg-[#0071e3] text-white'
+                      : 'bg-[#f5f5f7] text-[#424245] hover:bg-[#e8e8ed] dark:bg-[#2c2c2e] dark:text-[#d1d1d6] dark:hover:bg-[#3a3a3c]'
+                  }`}
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  <span>{locale === 'fa' ? 'ویرایش' : 'Edit'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={t(locale, 'close')}
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f] dark:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t(locale, 'close')}
-            className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f] shrink-0"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          {editingBasicInfo && canWrite && (
+            <form
+              onSubmit={handleSaveBasicInfo}
+              className="p-3.5 bg-[#f5f5f7] rounded-[14px] space-y-2.5 dark:bg-[#2c2c2e]"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  required
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  placeholder={locale === 'fa' ? 'نام مشتری / شرکت' : 'Customer / Company name'}
+                  className="w-full px-3.5 py-1.5 text-[13px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
+                />
+                <input
+                  value={editContact}
+                  onChange={(e) => setEditContact(e.target.value)}
+                  placeholder={locale === 'fa' ? 'نام فرد رابط' : 'Contact person'}
+                  className="w-full px-3.5 py-1.5 text-[13px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
+                />
+                <input
+                  type="email"
+                  dir="ltr"
+                  value={editEmail}
+                  onChange={(e) => setEditEmail(e.target.value)}
+                  placeholder="name@company.com"
+                  className="w-full px-3.5 py-1.5 text-[13px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
+                />
+                <input
+                  value={editCity}
+                  onChange={(e) => setEditCity(e.target.value)}
+                  placeholder={locale === 'fa' ? 'شهر' : 'City'}
+                  className="w-full px-3.5 py-1.5 text-[13px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingBasicInfo(false)}
+                  className="px-3 py-1 text-[12px] text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
+                >
+                  {t(locale, 'cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingBasicInfo || !editName.trim()}
+                  className="px-4 py-1 text-[12px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full disabled:opacity-60"
+                >
+                  {t(locale, 'save')}
+                </button>
+              </div>
+            </form>
+          )}
         </div>
 
         {/* Multi-Phone Numbers & Organizational Roles Section */}
-        <div className="p-4 bg-[#f5f5f7] rounded-[16px] space-y-3">
+        <div className="p-4 bg-[#f5f5f7] rounded-[16px] space-y-3 dark:bg-[#2c2c2e]">
           <div className="flex items-center justify-between gap-2">
-            <div className="text-[12.5px] font-semibold text-[#1d1d1f] flex items-center gap-1.5">
-              <Phone className="h-3.5 w-3.5 text-[#0071e3]" />
+            <div className="text-[12.5px] font-semibold text-[#1d1d1f] flex items-center gap-1.5 dark:text-[#f5f5f7]">
+              <Phone className="h-3.5 w-3.5 text-[#0071e3] dark:text-[#2997ff]" />
               <span>{t(locale, 'crmPhoneNumbersTitle')}</span>
-              <span className="text-[#86868b] font-mono text-[11.5px]">
+              <span className="text-[#86868b] font-mono text-[11.5px] dark:text-[#8e8e93]">
                 ({partyPhones.length})
               </span>
             </div>
@@ -488,7 +647,7 @@ export function PartyProfileDrawer({
               <button
                 type="button"
                 onClick={() => setAddingPhone(true)}
-                className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#0066cc] bg-white border border-[#d2d2d7] rounded-full hover:border-[#0071e3] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#0066cc] bg-white border border-[#d2d2d7] rounded-full hover:border-[#0071e3] transition-colors whitespace-nowrap dark:text-[#2997ff] dark:bg-[#1c1c1e] dark:border-[#38383a]"
               >
                 <Plus className="h-3 w-3" />
                 <span>{t(locale, 'crmAddPhoneBtn')}</span>
@@ -506,41 +665,41 @@ export function PartyProfileDrawer({
                     setNoteKind('call');
                     setDrawerTab('timeline');
                   }}
-                  className={`flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 bg-white border rounded-[12px] transition-colors cursor-pointer ${
+                  className={`flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 bg-white border rounded-[12px] transition-colors cursor-pointer dark:bg-[#1c1c1e] ${
                     selectedPhoneId === ph.id
                       ? 'border-[#0071e3]/70 ring-1 ring-[#0071e3]/20'
-                      : 'border-[#d2d2d7]/70 hover:border-[#86868b]'
+                      : 'border-[#d2d2d7]/70 hover:border-[#86868b] dark:border-[#38383a]/70 dark:hover:border-[#636366]'
                   }`}
                 >
                   <div className="flex flex-wrap items-center gap-2 min-w-0">
                     <span
-                      className="font-mono text-[13px] font-semibold text-[#1d1d1f]"
+                      className="font-mono text-[13px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]"
                       dir="ltr"
                     >
                       {ph.number}
                     </span>
                     {ph.role && (
                       <>
-                        <span className="text-[#86868b]" aria-hidden="true">
+                        <span className="text-[#86868b] dark:text-[#8e8e93]" aria-hidden="true">
                           ·
                         </span>
-                        <span className="text-[12px] font-medium text-[#0066cc]">
+                        <span className="text-[12px] font-medium text-[#0066cc] dark:text-[#2997ff]">
                           {ph.role}
                         </span>
                       </>
                     )}
                     {ph.contactPerson && (
                       <>
-                        <span className="text-[#86868b]" aria-hidden="true">
+                        <span className="text-[#86868b] dark:text-[#8e8e93]" aria-hidden="true">
                           ·
                         </span>
-                        <span className="text-[12px] text-[#6e6e73]">
+                        <span className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                           {ph.contactPerson}
                         </span>
                       </>
                     )}
                     {idx === 0 && (
-                      <span className="text-[11px] text-emerald-700 font-medium">
+                      <span className="text-[11px] text-emerald-700 font-medium dark:text-emerald-400">
                         ({t(locale, 'crmPrimaryPhoneBadge')})
                       </span>
                     )}
@@ -556,7 +715,7 @@ export function PartyProfileDrawer({
                           type="button"
                           title={t(locale, 'crmSetPrimaryPhoneBtn')}
                           onClick={() => handleSetPrimaryPhone(ph.id)}
-                          className="p-1 text-[#86868b] hover:text-[#0071e3] rounded-full"
+                          className="p-1 text-[#86868b] hover:text-[#0071e3] rounded-full dark:text-[#8e8e93] dark:hover:text-[#2997ff]"
                         >
                           <Star className="h-3.5 w-3.5" />
                         </button>
@@ -572,7 +731,7 @@ export function PartyProfileDrawer({
                               label: ph.number,
                             })
                           }
-                          className="p-1 text-[#86868b] hover:text-rose-600 rounded-full"
+                          className="p-1 text-[#86868b] hover:text-rose-600 rounded-full dark:text-[#8e8e93] dark:hover:text-rose-300"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -587,7 +746,7 @@ export function PartyProfileDrawer({
           {addingPhone && canWrite && (
             <form
               onSubmit={handleAddPhoneContact}
-              className="p-3 bg-white border border-[#d2d2d7] rounded-[14px] space-y-2.5"
+              className="p-3 bg-white border border-[#d2d2d7] rounded-[14px] space-y-2.5 dark:bg-[#1c1c1e] dark:border-[#38383a]"
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <input
@@ -596,14 +755,14 @@ export function PartyProfileDrawer({
                   value={newPhoneNumber}
                   onChange={(e) => setNewPhoneNumber(e.target.value)}
                   placeholder={t(locale, 'crmPhoneNumberPh')}
-                  className="w-full px-3.5 py-1.5 text-[13px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-3.5 py-1.5 text-[13px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 />
                 <input
                   required
                   value={newPhoneRole}
                   onChange={(e) => setNewPhoneRole(e.target.value)}
                   placeholder={t(locale, 'crmPhoneRolePh')}
-                  className="w-full px-3.5 py-1.5 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-3.5 py-1.5 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 />
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -611,12 +770,12 @@ export function PartyProfileDrawer({
                   value={newPhonePerson}
                   onChange={(e) => setNewPhonePerson(e.target.value)}
                   placeholder={t(locale, 'crmPhonePersonPh')}
-                  className="flex-1 px-3.5 py-1.5 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  className="flex-1 px-3.5 py-1.5 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 />
                 <button
                   type="button"
                   onClick={() => setAddingPhone(false)}
-                  className="px-3 py-1.5 text-[12px] text-[#6e6e73] hover:text-[#1d1d1f]"
+                  className="px-3 py-1.5 text-[12px] text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                 >
                   {t(locale, 'cancel')}
                 </button>
@@ -632,12 +791,12 @@ export function PartyProfileDrawer({
         </div>
 
         {/* Quick Actions */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {canWrite && party.roles.includes('lead') && (
             <button
               type="button"
               onClick={() => convertLeadToCustomer(party.id)}
-              className="px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] whitespace-nowrap"
+              className="px-3.5 py-1.5 text-[12.5px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] whitespace-nowrap transition-colors"
             >
               {t(locale, 'convertToCustomer')}
             </button>
@@ -646,32 +805,90 @@ export function PartyProfileDrawer({
             <button
               type="button"
               onClick={() => onCreateDealForParty(party.id)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-3.5 py-1.5 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full whitespace-nowrap transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
             >
-              <Plus className="h-3.5 w-3.5" />
+              <Plus className="h-3.5 w-3.5 text-[#0071e3] dark:text-[#2997ff]" />
               <span>{t(locale, 'newDeal')}</span>
+            </button>
+          )}
+          {onQuickCreateForParty && canWriteSales && isModuleEnabled('sales') && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onQuickCreateForParty('order', party.id);
+              }}
+              className="inline-flex items-center gap-1 px-3.5 py-1.5 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full whitespace-nowrap transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
+            >
+              <ShoppingBag className="h-3.5 w-3.5 text-[#0071e3] dark:text-[#2997ff]" />
+              <span>{locale === 'fa' ? '+ سفارش' : '+ Order'}</span>
+            </button>
+          )}
+          {onQuickCreateForParty && canWriteSales && isModuleEnabled('finance') && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onQuickCreateForParty('quote', party.id);
+              }}
+              className="inline-flex items-center gap-1 px-3.5 py-1.5 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full whitespace-nowrap transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
+            >
+              <FileText className="h-3.5 w-3.5 text-[#0071e3] dark:text-[#2997ff]" />
+              <span>{locale === 'fa' ? '+ پیش‌فاکتور' : '+ Quote'}</span>
+            </button>
+          )}
+          {onQuickCreateForParty && canWriteContracts && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onQuickCreateForParty('contract', party.id);
+              }}
+              className="inline-flex items-center gap-1 px-3.5 py-1.5 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full whitespace-nowrap transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
+            >
+              <FileSignature className="h-3.5 w-3.5 text-[#0071e3] dark:text-[#2997ff]" />
+              <span>{locale === 'fa' ? '+ قرارداد' : '+ Contract'}</span>
+            </button>
+          )}
+          {authToken && canWrite && (
+            <button
+              type="button"
+              disabled={portalBusy}
+              onClick={() => void handleCopyPortalLink()}
+              className="inline-flex items-center gap-1 px-3.5 py-1.5 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] disabled:opacity-60 rounded-full whitespace-nowrap transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
+            >
+              <Link2 className="h-3.5 w-3.5 text-[#0071e3] dark:text-[#2997ff]" />
+              <span>
+                {portalCopied
+                  ? locale === 'fa'
+                    ? 'لینک پورتال کپی شد'
+                    : 'Portal Link Copied'
+                  : locale === 'fa'
+                    ? 'لینک پورتال'
+                    : 'Portal Link'}
+              </span>
             </button>
           )}
           <button
             type="button"
             onClick={() => setStatementOpen(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:bg-[#f5f5f7] whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-3.5 py-1.5 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full whitespace-nowrap transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
           >
-            <Printer className="h-3.5 w-3.5 text-[#0071e3]" />
-            <span>{locale === 'fa' ? 'صورت‌حساب چاپی' : 'Account Statement'}</span>
+            <Printer className="h-3.5 w-3.5 text-[#0071e3] dark:text-[#2997ff]" />
+            <span>{locale === 'fa' ? 'صورت‌حساب' : 'Statement'}</span>
           </button>
         </div>
 
         {/* 360 Key Metrics + Editable Lead Score, Source, Owner & Preferred Currency */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 p-4 bg-[#f5f5f7] rounded-[14px]">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 p-4 bg-[#f5f5f7] rounded-[14px] dark:bg-[#2c2c2e]">
           <div>
-            <div className="text-[11.5px] text-[#6e6e73]">
+            <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
               {t(locale, 'ltv')}
             </div>
-            <div className="font-display text-[17px] font-semibold text-[#1d1d1f] tabular-nums mt-0.5">
+            <div className="font-display text-[17px] font-semibold text-[#1d1d1f] tabular-nums mt-0.5 dark:text-[#f5f5f7]">
               {formatMoney(party.lifetimeValueUsd, currency, locale)}
             </div>
-            <div className="text-[10.5px] text-[#6e6e73] tabular-nums mt-0.5">
+            <div className="text-[10.5px] text-[#6e6e73] tabular-nums mt-0.5 dark:text-[#a1a1a6]">
               {manualLtvUsd > 0
                 ? locale === 'fa'
                   ? `خریدهای ثبت‌شده: ${formatMoney(systemLtvUsd, currency, locale)} · سابقه قبلی: ${formatMoney(manualLtvUsd, currency, locale)}`
@@ -683,19 +900,19 @@ export function PartyProfileDrawer({
           </div>
 
           <div>
-            <div className="text-[11.5px] text-[#6e6e73]">
+            <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
               {locale === 'fa' ? 'ارزش فرصت‌های باز' : 'Open Pipeline'}
             </div>
-            <div className="font-display text-[17px] font-semibold text-[#0066cc] tabular-nums mt-0.5">
+            <div className="font-display text-[17px] font-semibold text-[#0066cc] tabular-nums mt-0.5 dark:text-[#2997ff]">
               {formatMoney(openPipelineUsd, currency, locale)}
             </div>
-            <div className="text-[10.5px] text-[#6e6e73] mt-0.5">
+            <div className="text-[10.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
               {locale === 'fa' ? 'فرصت‌های جاری در قیف' : 'Active deals in pipeline'}
             </div>
           </div>
 
           <div>
-            <div className="text-[11.5px] text-[#6e6e73]">
+            <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
               {t(locale, 'leadScore')}
             </div>
             {canWrite ? (
@@ -707,7 +924,7 @@ export function PartyProfileDrawer({
                     leadScore: Number(e.target.value),
                   })
                 }
-                className="mt-0.5 text-[14px] font-semibold text-[#1d1d1f] bg-transparent border-b border-[#d2d2d7] focus:outline-none focus:border-[#0071e3] tabular-nums"
+                className="mt-0.5 text-[14px] font-semibold text-[#1d1d1f] bg-transparent border-b border-[#d2d2d7] focus:outline-none focus:border-[#0071e3] tabular-nums dark:text-[#f5f5f7] dark:border-[#38383a]"
               >
                 {[20, 35, 50, 65, 75, 85, 92, 100].map((sc) => (
                   <option key={sc} value={sc}>
@@ -719,14 +936,14 @@ export function PartyProfileDrawer({
                 )}
               </select>
             ) : (
-              <div className="text-[15px] font-semibold text-[#1d1d1f] tabular-nums mt-0.5">
+              <div className="text-[15px] font-semibold text-[#1d1d1f] tabular-nums mt-0.5 dark:text-[#f5f5f7]">
                 {party.leadScore} / 100
               </div>
             )}
           </div>
 
           <div>
-            <div className="text-[11.5px] text-[#6e6e73]">
+            <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
               {t(locale, 'acquisitionSource')}
             </div>
             {canWrite ? (
@@ -738,7 +955,7 @@ export function PartyProfileDrawer({
                     source: e.target.value as PartySource,
                   })
                 }
-                className="mt-0.5 text-[13px] font-medium text-[#1d1d1f] bg-transparent border-b border-[#d2d2d7] focus:outline-none focus:border-[#0071e3]"
+                className="mt-0.5 text-[13px] font-medium text-[#1d1d1f] bg-transparent border-b border-[#d2d2d7] focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:border-[#38383a]"
               >
                 {PARTY_SOURCES.map((src) => (
                   <option key={src} value={src}>
@@ -747,14 +964,14 @@ export function PartyProfileDrawer({
                 ))}
               </select>
             ) : (
-              <div className="text-[13.5px] font-medium text-[#1d1d1f] mt-0.5">
+              <div className="text-[13.5px] font-medium text-[#1d1d1f] mt-0.5 dark:text-[#f5f5f7]">
                 {tPartySource(locale, party.source)}
               </div>
             )}
           </div>
 
           <div>
-            <div className="text-[11.5px] text-[#6e6e73]">
+            <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
               {locale === 'fa' ? 'مسئول پرونده' : 'Record Owner'}
             </div>
             {canManageOwners && canWrite ? (
@@ -766,7 +983,7 @@ export function PartyProfileDrawer({
                     ownerUserId: e.target.value || null,
                   })
                 }
-                className="mt-0.5 max-w-full text-[13px] font-medium text-[#1d1d1f] bg-transparent border-b border-[#d2d2d7] focus:outline-none focus:border-[#0071e3]"
+                className="mt-0.5 max-w-full text-[13px] font-medium text-[#1d1d1f] bg-transparent border-b border-[#d2d2d7] focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:border-[#38383a]"
               >
                 <option value="">
                   {locale === 'fa' ? 'بدون مسئول' : 'Unassigned'}
@@ -778,7 +995,7 @@ export function PartyProfileDrawer({
                 ))}
               </select>
             ) : (
-              <div className="text-[13px] font-medium text-[#1d1d1f] mt-0.5 truncate">
+              <div className="text-[13px] font-medium text-[#1d1d1f] mt-0.5 truncate dark:text-[#f5f5f7]">
                 {party.ownerDisplayName ||
                   (locale === 'fa' ? 'تعیین نشده' : 'Unassigned')}
               </div>
@@ -786,7 +1003,7 @@ export function PartyProfileDrawer({
           </div>
 
           <div>
-            <div className="text-[11.5px] text-[#6e6e73]">
+            <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
               {locale === 'fa' ? 'ارز فاکتور' : 'Billing Currency'}
             </div>
             {canWrite ? (
@@ -800,7 +1017,7 @@ export function PartyProfileDrawer({
                       : null,
                   })
                 }
-                className="mt-0.5 text-[13px] font-medium text-[#1d1d1f] bg-transparent border-b border-[#d2d2d7] focus:outline-none focus:border-[#0071e3] font-mono"
+                className="mt-0.5 text-[13px] font-medium text-[#1d1d1f] bg-transparent border-b border-[#d2d2d7] focus:outline-none focus:border-[#0071e3] font-mono dark:text-[#f5f5f7] dark:border-[#38383a]"
               >
                 <option value="">
                   {locale === 'fa' ? `پیش‌فرض (${currency})` : `Default (${currency})`}
@@ -812,17 +1029,17 @@ export function PartyProfileDrawer({
                 ))}
               </select>
             ) : (
-              <div className="text-[13.5px] font-medium font-mono text-[#1d1d1f] mt-0.5">
+              <div className="text-[13.5px] font-medium font-mono text-[#1d1d1f] mt-0.5 dark:text-[#f5f5f7]">
                 {party.preferredCurrency ?? currency}
               </div>
             )}
           </div>
 
           <div>
-            <div className="text-[11.5px] text-[#6e6e73]">
+            <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
               {t(locale, 'nextFollowUp')}
             </div>
-            <div className="text-[13px] font-medium text-[#1d1d1f] tabular-nums mt-0.5">
+            <div className="text-[13px] font-medium text-[#1d1d1f] tabular-nums mt-0.5 dark:text-[#f5f5f7]">
               {party.nextFollowUpAt
                 ? formatDate(party.nextFollowUpAt, calendar, locale)
                 : '—'}
@@ -831,9 +1048,9 @@ export function PartyProfileDrawer({
         </div>
 
         {/* International Tax & VAT Profile (EU VAT / UAE TRN / KSA ZATCA / Reverse Charge) */}
-        <div className="p-4 bg-[#f5f5f7] rounded-[14px] space-y-3">
+        <div className="p-4 bg-[#f5f5f7] rounded-[14px] space-y-3 dark:bg-[#2c2c2e]">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-[12.5px] font-semibold text-[#1d1d1f]">
+            <div className="text-[12.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {locale === 'fa'
                 ? 'پروفایل مالیاتی بین‌المللی (VAT / TRN / Reverse Charge)'
                 : 'International Tax & VAT Profile'}
@@ -841,8 +1058,8 @@ export function PartyProfileDrawer({
             <div
               className={`text-[11.5px] font-medium ${
                 taxPreview.treatment === 'standard'
-                  ? 'text-[#6e6e73]'
-                  : 'text-[#0066cc]'
+                  ? 'text-[#6e6e73] dark:text-[#a1a1a6]'
+                  : 'text-[#0066cc] dark:text-[#2997ff]'
               }`}
             >
               {getTaxTreatmentLabel(taxPreview.treatment, locale)}
@@ -851,7 +1068,7 @@ export function PartyProfileDrawer({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div>
-              <label className="block text-[11px] text-[#6e6e73] mb-1">
+              <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                 {locale === 'fa' ? 'کشور مالیاتی' : 'Tax Country'}
               </label>
               {canWrite ? (
@@ -863,7 +1080,7 @@ export function PartyProfileDrawer({
                       taxCountryCode: e.target.value || null,
                     })
                   }
-                  className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-[10px] text-[#1d1d1f] focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-[10px] text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                 >
                   <option value="">
                     {locale === 'fa' ? 'پیش‌فرض سازمان' : 'Workspace Default'}
@@ -875,14 +1092,14 @@ export function PartyProfileDrawer({
                   ))}
                 </select>
               ) : (
-                <div className="text-[13px] font-medium text-[#1d1d1f]">
+                <div className="text-[13px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {party.taxCountryCode || state.config.countryCode}
                 </div>
               )}
             </div>
 
             <div>
-              <label className="block text-[11px] text-[#6e6e73] mb-1">
+              <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                 {locale === 'fa' ? 'شناسه مالیاتی / VAT / TRN' : 'VAT / TRN / EIN ID'}
               </label>
               {canWrite ? (
@@ -899,21 +1116,21 @@ export function PartyProfileDrawer({
                     }
                   }}
                   placeholder="DE123456789"
-                  className={`w-full px-3 py-1.5 text-[12.5px] font-mono bg-white border rounded-[10px] text-[#1d1d1f] focus:outline-none ${
+                  className={`w-full px-3 py-1.5 text-[12.5px] font-mono bg-white border rounded-[10px] text-[#1d1d1f] focus:outline-none dark:bg-[#1c1c1e] dark:text-[#f5f5f7] ${
                     taxIdDraft.trim() && !taxIdValidation.valid
                       ? 'border-amber-500 focus:border-amber-600'
-                      : 'border-[#d2d2d7] focus:border-[#0071e3]'
+                      : 'border-[#d2d2d7] focus:border-[#0071e3] dark:border-[#38383a]'
                   }`}
                 />
               ) : (
-                <div className="text-[13px] font-mono font-medium text-[#1d1d1f]" dir="ltr">
+                <div className="text-[13px] font-mono font-medium text-[#1d1d1f] dark:text-[#f5f5f7]" dir="ltr">
                   {party.taxId || '—'}
                 </div>
               )}
             </div>
 
             <div>
-              <label className="block text-[11px] text-[#6e6e73] mb-1">
+              <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                 {locale === 'fa' ? 'قانون مالیات فاکتور' : 'Tax Rule'}
               </label>
               {canWrite ? (
@@ -925,7 +1142,7 @@ export function PartyProfileDrawer({
                       taxExemptReason: e.target.value as TaxExemptReason,
                     })
                   }
-                  className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-[10px] text-[#1d1d1f] focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-[10px] text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                 >
                   <option value="none">
                     {locale === 'fa'
@@ -949,7 +1166,7 @@ export function PartyProfileDrawer({
                   </option>
                 </select>
               ) : (
-                <div className="text-[13px] font-medium text-[#1d1d1f]">
+                <div className="text-[13px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {getTaxTreatmentLabel(taxPreview.treatment, locale)}
                 </div>
               )}
@@ -957,7 +1174,7 @@ export function PartyProfileDrawer({
           </div>
 
           {taxIdDraft.trim() && !taxIdValidation.valid && (
-            <div className="text-[11.5px] text-amber-700">
+            <div className="text-[11.5px] text-amber-700 dark:text-amber-400">
               {locale === 'fa'
                 ? taxIdValidation.expectedHintFa
                 : taxIdValidation.expectedHintEn}
@@ -966,7 +1183,7 @@ export function PartyProfileDrawer({
         </div>
 
         {/* Drawer Segmented Tabs */}
-        <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#e8e8ed]/80 rounded-full">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#e8e8ed]/80 rounded-full dark:bg-[#3a3a3c]/80">
           {(
             [
               ['timeline', `${t(locale, 'drawerTabTimeline')} (${unifiedTimeline.length})`],
@@ -987,8 +1204,8 @@ export function PartyProfileDrawer({
               onClick={() => setDrawerTab(key)}
               className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all whitespace-nowrap ${
                 drawerTab === key
-                  ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                  : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                  ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                  : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
               }`}
             >
               {label}
@@ -1002,11 +1219,11 @@ export function PartyProfileDrawer({
             {canWrite && (
               <form
                 onSubmit={handleCreatePartyTask}
-                className="p-4 bg-[#f5f5f7] rounded-[14px] space-y-3"
+                className="p-4 bg-[#f5f5f7] rounded-[14px] space-y-3 dark:bg-[#2c2c2e]"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-[12.5px] font-semibold text-[#1d1d1f] flex items-center gap-1.5">
-                    <Repeat className="h-3.5 w-3.5 text-[#0071e3]" />
+                  <div className="text-[12.5px] font-semibold text-[#1d1d1f] flex items-center gap-1.5 dark:text-[#f5f5f7]">
+                    <Repeat className="h-3.5 w-3.5 text-[#0071e3] dark:text-[#2997ff]" />
                     <span>
                       {locale === 'fa'
                         ? 'ثبت وظیفه یا تاریخ پیگیری بعدی'
@@ -1018,7 +1235,7 @@ export function PartyProfileDrawer({
                     onChange={(e) =>
                       setNewTaskType(e.target.value as WorkspaceTaskType)
                     }
-                    className="px-3 py-1 text-[12px] bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3]"
+                    className="px-3 py-1 text-[12px] bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                   >
                     <option value="followup">
                       {locale === 'fa' ? 'پیگیری' : 'Follow-up'}
@@ -1048,7 +1265,7 @@ export function PartyProfileDrawer({
                       ? 'مثلاً: تماس برای بررسی نهایی پیش‌فاکتور...'
                       : 'e.g. Call to follow up on proposal...'
                   }
-                  className="w-full px-3.5 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-3.5 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                 />
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1057,7 +1274,7 @@ export function PartyProfileDrawer({
                       <DatePicker
                         value={newTaskDue}
                         onChange={setNewTaskDue}
-                        className="w-full px-3 py-1 text-[12px] bg-white border border-[#d2d2d7] rounded-full tabular-nums"
+                        className="w-full px-3 py-1 text-[12px] bg-white border border-[#d2d2d7] rounded-full tabular-nums dark:bg-[#1c1c1e] dark:border-[#38383a]"
                       />
                     </div>
                     {[
@@ -1069,7 +1286,7 @@ export function PartyProfileDrawer({
                         key={chip.d}
                         type="button"
                         onClick={() => setNewTaskDue(addDays(chip.d))}
-                        className="px-2.5 py-1 text-[11px] font-medium text-[#424245] bg-white border border-[#d2d2d7]/70 hover:border-[#0071e3] rounded-full"
+                        className="px-2.5 py-1 text-[11px] font-medium text-[#424245] bg-white border border-[#d2d2d7]/70 hover:border-[#0071e3] rounded-full dark:text-[#d1d1d6] dark:bg-[#1c1c1e] dark:border-[#38383a]/70"
                       >
                         {chip.label}
                       </button>
@@ -1091,13 +1308,13 @@ export function PartyProfileDrawer({
             )}
 
             {partyTasks.length === 0 ? (
-              <div className="py-6 text-center text-[13px] text-[#6e6e73]">
+              <div className="py-6 text-center text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {locale === 'fa'
                   ? 'هنوز هیچ پیگیری یا وظیفه‌ای برای این طرف حساب ثبت نشده است.'
                   : 'No follow-ups or tasks scheduled for this party yet.'}
               </div>
             ) : (
-              <div className="divide-y divide-[#f5f5f7]">
+              <div className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                 {partyTasks.map((wt) => {
                   const isOverdue = Boolean(
                     wt.status !== 'done' &&
@@ -1130,17 +1347,17 @@ export function PartyProfileDrawer({
                           <div
                             className={`text-[13.5px] font-medium ${
                               wt.status === 'done'
-                                ? 'line-through text-[#86868b]'
-                                : 'text-[#1d1d1f]'
+                                ? 'line-through text-[#86868b] dark:text-[#8e8e93]'
+                                : 'text-[#1d1d1f] dark:text-[#f5f5f7]'
                             }`}
                           >
                             {wt.title}
                           </div>
-                          <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11.5px] text-[#6e6e73] tabular-nums">
+                          <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                             {wt.dueAt && (
                               <span
                                 className={
-                                  isOverdue ? 'text-rose-600 font-medium' : ''
+                                  isOverdue ? 'text-rose-600 font-medium dark:text-rose-400' : ''
                                 }
                               >
                                 {isOverdue
@@ -1169,7 +1386,7 @@ export function PartyProfileDrawer({
                                   ? 'تکمیل و ثبت پیگیری بعدی برای ۳ روز دیگر'
                                   : 'Complete & schedule next in 3 days'
                               }
-                              className="px-2.5 py-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-full whitespace-nowrap"
+                              className="px-2.5 py-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-full whitespace-nowrap dark:text-emerald-400 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25"
                             >
                               {locale === 'fa' ? 'تکمیل + ۳ روز بعد' : 'Done + 3d'}
                             </button>
@@ -1183,7 +1400,7 @@ export function PartyProfileDrawer({
                                 label: wt.title,
                               })
                             }
-                            className="p-1 text-[#86868b] hover:text-rose-600"
+                            className="p-1 text-[#86868b] hover:text-rose-600 dark:text-[#8e8e93] dark:hover:text-rose-300"
                             aria-label={t(locale, 'delete')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1204,17 +1421,17 @@ export function PartyProfileDrawer({
             {canWrite && (
               <form
                 onSubmit={handleAddNote}
-                className="p-4 bg-[#f5f5f7] rounded-[14px] space-y-3"
+                className="p-4 bg-[#f5f5f7] rounded-[14px] space-y-3 dark:bg-[#2c2c2e]"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-[12.5px] font-semibold text-[#1d1d1f] flex items-center gap-1.5">
-                    <MessageSquare className="h-3.5 w-3.5 text-[#0071e3]" />
+                  <div className="text-[12.5px] font-semibold text-[#1d1d1f] flex items-center gap-1.5 dark:text-[#f5f5f7]">
+                    <MessageSquare className="h-3.5 w-3.5 text-[#0071e3] dark:text-[#2997ff]" />
                     <span>{t(locale, 'logInteraction')}</span>
                   </div>
                   <select
                     value={noteKind}
                     onChange={(e) => setNoteKind(e.target.value as PartyNoteKind)}
-                    className="px-3 py-1 text-[12px] bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] transition-colors"
+                    className="px-3 py-1 text-[12px] bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                   >
                     {NOTE_KINDS.map((k) => (
                       <option key={k} value={k}>
@@ -1226,14 +1443,14 @@ export function PartyProfileDrawer({
 
                 {partyPhones.length > 0 && (
                   <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                    <label className="text-[12px] font-medium text-[#6e6e73] inline-flex items-center gap-1 shrink-0">
-                      <Phone className="h-3.5 w-3.5 text-[#0071e3]" />
+                    <label className="text-[12px] font-medium text-[#6e6e73] inline-flex items-center gap-1 shrink-0 dark:text-[#a1a1a6]">
+                      <Phone className="h-3.5 w-3.5 text-[#0071e3] dark:text-[#2997ff]" />
                       <span>{t(locale, 'crmCalledPhoneLabel')}:</span>
                     </label>
                     <select
                       value={selectedPhoneId}
                       onChange={(e) => setSelectedPhoneId(e.target.value)}
-                      className="flex-1 px-3.5 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] transition-colors"
+                      className="flex-1 px-3.5 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                     >
                       <option value="">{t(locale, 'crmSelectCalledPhone')}</option>
                       {partyPhones.map((ph) => (
@@ -1253,18 +1470,18 @@ export function PartyProfileDrawer({
                   value={noteContent}
                   onChange={(e) => setNoteContent(e.target.value)}
                   placeholder={t(locale, 'notePlaceholder')}
-                  className="w-full px-4 py-2.5 text-[13px] bg-white text-[#1d1d1f] border border-[#d2d2d7] rounded-[18px] focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  className="w-full px-4 py-2.5 text-[13px] bg-white text-[#1d1d1f] border border-[#d2d2d7] rounded-[18px] focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:bg-[#1c1c1e] dark:text-[#f5f5f7] dark:border-[#38383a]"
                 />
 
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="inline-flex items-center gap-2 text-[12px] text-[#6e6e73]">
+                  <div className="inline-flex items-center gap-2 text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                     <Calendar className="h-3.5 w-3.5 shrink-0" />
                     <span className="whitespace-nowrap">{t(locale, 'nextFollowUp')}:</span>
                     <div className="w-48">
                       <DatePicker
                         value={followUpDate}
                         onChange={setFollowUpDate}
-                        className="w-full px-3 py-1 text-[12px] bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] transition-colors"
+                        className="w-full px-3 py-1 text-[12px] bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                       />
                     </div>
                   </div>
@@ -1281,9 +1498,9 @@ export function PartyProfileDrawer({
               </form>
             )}
 
-            <div className="divide-y divide-[#f5f5f7]">
+            <div className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
               {unifiedTimeline.length === 0 ? (
-                <div className="py-6 text-[13px] text-[#6e6e73]">
+                <div className="py-6 text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
                   {t(locale, 'noResults')}
                 </div>
               ) : (
@@ -1291,9 +1508,9 @@ export function PartyProfileDrawer({
                   <div key={item.id} className="py-3.5 space-y-1">
                     {item.type === 'note' ? (
                       <>
-                        <div className="flex items-center justify-between gap-2 text-[12px] text-[#6e6e73]">
+                        <div className="flex items-center justify-between gap-2 text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                           <span className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-semibold text-[#1d1d1f]">
+                            <span className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                               {tNoteKind(locale, item.kind)}
                             </span>
                             <span aria-hidden="true">·</span>
@@ -1301,14 +1518,14 @@ export function PartyProfileDrawer({
                             {item.phoneNumber && (
                               <>
                                 <span aria-hidden="true">·</span>
-                                <span className="inline-flex items-center gap-1 text-[#0066cc] font-medium">
+                                <span className="inline-flex items-center gap-1 text-[#0066cc] font-medium dark:text-[#2997ff]">
                                   <Phone className="h-3 w-3" />
                                   <span>{t(locale, 'crmCalledNumberPrefix')}</span>
                                   <span className="font-mono" dir="ltr">
                                     {item.phoneNumber}
                                   </span>
                                   {item.phoneRole && (
-                                    <span className="text-[#6e6e73]">
+                                    <span className="text-[#6e6e73] dark:text-[#a1a1a6]">
                                       ({item.phoneRole})
                                     </span>
                                   )}
@@ -1320,11 +1537,11 @@ export function PartyProfileDrawer({
                             {formatDate(item.createdAt, calendar, locale, true)}
                           </span>
                         </div>
-                        <p className="text-[13.5px] text-[#1d1d1f] leading-relaxed">
+                        <p className="text-[13.5px] text-[#1d1d1f] leading-relaxed dark:text-[#f5f5f7]">
                           {item.content}
                         </p>
                         {item.followUpAt && (
-                          <div className="text-[11.5px] text-[#0066cc] tabular-nums">
+                          <div className="text-[11.5px] text-[#0066cc] tabular-nums dark:text-[#2997ff]">
                             {t(locale, 'nextFollowUp')}:{' '}
                             {formatDate(item.followUpAt, calendar, locale)}
                           </div>
@@ -1332,15 +1549,15 @@ export function PartyProfileDrawer({
                       </>
                     ) : (
                       <>
-                        <div className="flex items-center justify-between gap-2 text-[12px] text-[#6e6e73]">
-                          <span className="font-mono text-[#0066cc]">
+                        <div className="flex items-center justify-between gap-2 text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                          <span className="font-mono text-[#0066cc] dark:text-[#2997ff]">
                             {item.eventName}
                           </span>
                           <span className="tabular-nums whitespace-nowrap">
                             {formatDate(item.createdAt, calendar, locale, true)}
                           </span>
                         </div>
-                        <p className="text-[13px] text-[#424245]">
+                        <p className="text-[13px] text-[#424245] dark:text-[#d1d1d6]">
                           {item.summary}
                         </p>
                       </>
@@ -1356,8 +1573,8 @@ export function PartyProfileDrawer({
         {drawerTab === 'deals' && (
           <div className="space-y-3">
             {linkedDeals.length === 0 ? (
-              <div className="p-6 text-center bg-[#f5f5f7] rounded-[14px] space-y-2.5">
-                <p className="text-[13px] text-[#6e6e73]">
+              <div className="p-6 text-center bg-[#f5f5f7] rounded-[14px] space-y-2.5 dark:bg-[#2c2c2e]">
+                <p className="text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
                   {t(locale, 'noDealsForParty')}
                 </p>
                 {canWrite && (
@@ -1371,27 +1588,27 @@ export function PartyProfileDrawer({
                 )}
               </div>
             ) : (
-              <div className="divide-y divide-[#f5f5f7] border border-[#d2d2d7]/70 rounded-[14px]">
+              <div className="divide-y divide-[#f5f5f7] border border-[#d2d2d7]/70 rounded-[14px] dark:divide-[#2c2c2e] dark:border-[#38383a]/70">
                 {linkedDeals.map((d) => (
                   <div key={d.id} className="px-4 py-3.5 space-y-1">
                     <div className="flex items-start justify-between gap-3">
-                      <div className="font-medium text-[13.5px] text-[#1d1d1f]">
+                      <div className="font-medium text-[13.5px] text-[#1d1d1f] dark:text-[#f5f5f7]">
                         {pickText(d.title, locale)}
                       </div>
-                      <div className="text-[13.5px] font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap">
+                      <div className="text-[13.5px] font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap dark:text-[#f5f5f7]">
                         {formatMoney(d.valueUsd, currency, locale)}
                       </div>
                     </div>
-                    <div className="text-[12px] text-[#6e6e73] flex flex-wrap items-center gap-2 tabular-nums">
+                    <div className="text-[12px] text-[#6e6e73] flex flex-wrap items-center gap-2 tabular-nums dark:text-[#a1a1a6]">
                       <span className="font-mono">{d.code}</span>
                       <span aria-hidden="true">·</span>
                       <span
                         className={
                           d.stage === 'won'
-                            ? 'text-emerald-700 font-medium'
+                            ? 'text-emerald-700 font-medium dark:text-emerald-400'
                             : d.stage === 'lost'
-                              ? 'text-rose-700 font-medium'
-                              : 'text-[#0066cc] font-medium'
+                              ? 'text-rose-700 font-medium dark:text-rose-400'
+                              : 'text-[#0066cc] font-medium dark:text-[#2997ff]'
                         }
                       >
                         {t(locale, STAGE_LABEL_KEYS[d.stage])}
@@ -1414,9 +1631,9 @@ export function PartyProfileDrawer({
         {drawerTab === 'ops' && (
           <div className="space-y-5">
             {/* Lifecycle Chain Summary Strip */}
-            <div className="rounded-[16px] bg-[#f5f5f7] p-4 space-y-3">
+            <div className="rounded-[16px] bg-[#f5f5f7] p-4 space-y-3 dark:bg-[#2c2c2e]">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-[12px] font-semibold text-[#1d1d1f]">
+                <div className="text-[12px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {locale === 'fa'
                     ? 'زنجیره پیوسته فروش ← قرارداد ← پروژه ← مالی'
                     : 'Lifecycle: Sales → Contract → Project → Finance'}
@@ -1424,7 +1641,7 @@ export function PartyProfileDrawer({
                 <button
                   type="button"
                   onClick={() => setStatementOpen(true)}
-                  className="inline-flex items-center gap-1 text-[12px] font-medium text-[#0066cc] hover:underline whitespace-nowrap"
+                  className="inline-flex items-center gap-1 text-[12px] font-medium text-[#0066cc] hover:underline whitespace-nowrap dark:text-[#2997ff]"
                 >
                   <FileText className="w-3.5 h-3.5" />
                   <span>
@@ -1433,42 +1650,42 @@ export function PartyProfileDrawer({
                 </button>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div className="rounded-[12px] bg-white px-3 py-2.5 border border-[#d2d2d7]/50">
-                  <div className="text-[11px] text-[#6e6e73]">
+                <div className="rounded-[12px] bg-white px-3 py-2.5 border border-[#d2d2d7]/50 dark:bg-[#1c1c1e] dark:border-[#38383a]/50">
+                  <div className="text-[11px] text-[#6e6e73] dark:text-[#a1a1a6]">
                     {locale === 'fa' ? '۱. فروش و سفارش' : '1. Sales & Orders'}
                   </div>
-                  <div className="text-[14px] font-semibold text-[#1d1d1f] tabular-nums mt-0.5">
+                  <div className="text-[14px] font-semibold text-[#1d1d1f] tabular-nums mt-0.5 dark:text-[#f5f5f7]">
                     {linkedDeals.length} · {linkedOrders.length}
                   </div>
                 </div>
-                <div className="rounded-[12px] bg-white px-3 py-2.5 border border-[#d2d2d7]/50">
-                  <div className="text-[11px] text-[#6e6e73]">
+                <div className="rounded-[12px] bg-white px-3 py-2.5 border border-[#d2d2d7]/50 dark:bg-[#1c1c1e] dark:border-[#38383a]/50">
+                  <div className="text-[11px] text-[#6e6e73] dark:text-[#a1a1a6]">
                     {locale === 'fa' ? '۲. قراردادها' : '2. Contracts'}
                   </div>
-                  <div className="text-[14px] font-semibold text-[#1d1d1f] tabular-nums mt-0.5">
+                  <div className="text-[14px] font-semibold text-[#1d1d1f] tabular-nums mt-0.5 dark:text-[#f5f5f7]">
                     {linkedContracts.length}
                   </div>
                 </div>
-                <div className="rounded-[12px] bg-white px-3 py-2.5 border border-[#d2d2d7]/50">
-                  <div className="text-[11px] text-[#6e6e73]">
+                <div className="rounded-[12px] bg-white px-3 py-2.5 border border-[#d2d2d7]/50 dark:bg-[#1c1c1e] dark:border-[#38383a]/50">
+                  <div className="text-[11px] text-[#6e6e73] dark:text-[#a1a1a6]">
                     {locale === 'fa' ? '۳. پروژه و ساعت‌کار' : '3. Projects'}
                   </div>
-                  <div className="text-[14px] font-semibold text-[#1d1d1f] tabular-nums mt-0.5">
+                  <div className="text-[14px] font-semibold text-[#1d1d1f] tabular-nums mt-0.5 dark:text-[#f5f5f7]">
                     {linkedProjects.length}
                     {partyFinancialSummary.loggedHours > 0
                       ? ` · ${partyFinancialSummary.loggedHours}h`
                       : ''}
                   </div>
                 </div>
-                <div className="rounded-[12px] bg-white px-3 py-2.5 border border-[#d2d2d7]/50">
-                  <div className="text-[11px] text-[#6e6e73]">
+                <div className="rounded-[12px] bg-white px-3 py-2.5 border border-[#d2d2d7]/50 dark:bg-[#1c1c1e] dark:border-[#38383a]/50">
+                  <div className="text-[11px] text-[#6e6e73] dark:text-[#a1a1a6]">
                     {locale === 'fa' ? '۴. مانده مالی' : '4. Open Balance'}
                   </div>
                   <div
                     className={`text-[13.5px] font-semibold tabular-nums mt-0.5 ${
                       partyFinancialSummary.openBalanceUsd > 0
-                        ? 'text-rose-700'
-                        : 'text-emerald-700'
+                        ? 'text-rose-700 dark:text-rose-400'
+                        : 'text-emerald-700 dark:text-emerald-400'
                     }`}
                   >
                     {formatMoney(
@@ -1479,10 +1696,10 @@ export function PartyProfileDrawer({
                   </div>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-[#6e6e73] tabular-nums pt-1 border-t border-[#d2d2d7]/40">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-[#6e6e73] tabular-nums pt-1 border-t border-[#d2d2d7]/40 dark:text-[#a1a1a6] dark:border-[#38383a]/40">
                 <span>
                   {locale === 'fa' ? 'جمع فاکتورها:' : 'Billed:'}{' '}
-                  <strong className="text-[#1d1d1f]">
+                  <strong className="text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {formatMoney(
                       partyFinancialSummary.totalBilledUsd,
                       currency,
@@ -1492,7 +1709,7 @@ export function PartyProfileDrawer({
                 </span>
                 <span>
                   {locale === 'fa' ? 'وصول‌شده:' : 'Paid:'}{' '}
-                  <strong className="text-emerald-700">
+                  <strong className="text-emerald-700 dark:text-emerald-400">
                     {formatMoney(
                       partyFinancialSummary.totalPaidUsd,
                       currency,
@@ -1503,7 +1720,7 @@ export function PartyProfileDrawer({
                 {partyFinancialSummary.checkPayments.length > 0 && (
                   <span>
                     {locale === 'fa' ? 'چک‌های ثبت‌شده:' : 'Checks:'}{' '}
-                    <strong className="text-[#1d1d1f]">
+                    <strong className="text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {partyFinancialSummary.checkPayments.length}
                     </strong>
                   </span>
@@ -1513,34 +1730,49 @@ export function PartyProfileDrawer({
 
             {/* Stage 1: Sales Orders */}
             <div className="space-y-2">
-              <h3 className="text-[12.5px] font-semibold text-[#1d1d1f]">
+              <h3 className="text-[12.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {locale === 'fa' ? '۱. سفارش‌های فروش' : '1. Sales Orders'} (
                 {linkedOrders.length})
               </h3>
-              <div className="divide-y divide-[#f5f5f7] border border-[#d2d2d7]/70 rounded-[14px]">
+              <div className="divide-y divide-[#f5f5f7] border border-[#d2d2d7]/70 rounded-[14px] overflow-hidden dark:divide-[#2c2c2e] dark:border-[#38383a]/70">
                 {linkedOrders.map((o) => (
-                  <div
+                  <button
                     key={o.id}
-                    className="px-4 py-3 flex items-center justify-between text-[13px] gap-2"
+                    type="button"
+                    onClick={() => {
+                      if (onOpenRecord) {
+                        onClose();
+                        onOpenRecord('sales', o.id);
+                      }
+                    }}
+                    className="w-full text-start px-4 py-3 flex items-center justify-between text-[13px] gap-2 hover:bg-[#f5f5f7]/70 transition-colors dark:hover:bg-[#2c2c2e]/70"
                   >
-                    <div className="min-w-0">
-                      <span className="font-mono font-medium text-[#1d1d1f]">
+                    <div className="min-w-0 flex items-center gap-1.5">
+                      <span className="font-mono font-medium text-[#0066cc] dark:text-[#2997ff]">
                         {o.number}
                       </span>
-                      <span className="ms-2 text-[11.5px] text-[#6e6e73] tabular-nums">
+                      <span className="text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                         {formatDate(o.createdAt, calendar, locale)}
                       </span>
+                      {o.fulfilledAt && (
+                        <span className="text-[10.5px] text-emerald-700 font-medium dark:text-emerald-400">
+                          · {locale === 'fa' ? 'ارسال‌شده' : 'Dispatched'}
+                        </span>
+                      )}
                     </div>
-                    <span className="text-[#6e6e73] shrink-0">
-                      {t(locale, o.status)} ·{' '}
-                      <span className="tabular-nums text-[#1d1d1f] font-semibold">
-                        {formatMoney(o.totalUsd, currency, locale)}
+                    <span className="text-[#6e6e73] shrink-0 inline-flex items-center gap-1.5 dark:text-[#a1a1a6]">
+                      <span>
+                        {t(locale, o.status)} ·{' '}
+                        <span className="tabular-nums text-[#1d1d1f] font-semibold dark:text-[#f5f5f7]">
+                          {formatMoney(o.totalUsd, currency, locale)}
+                        </span>
                       </span>
+                      {onOpenRecord && <ExternalLink className="w-3 h-3 text-[#86868b] dark:text-[#8e8e93]" />}
                     </span>
-                  </div>
+                  </button>
                 ))}
                 {linkedOrders.length === 0 && (
-                  <div className="px-4 py-3.5 text-[12.5px] text-[#6e6e73]">
+                  <div className="px-4 py-3.5 text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'noResults')}
                   </div>
                 )}
@@ -1549,40 +1781,48 @@ export function PartyProfileDrawer({
 
             {/* Stage 2: Contracts */}
             <div className="space-y-2">
-              <h3 className="text-[12.5px] font-semibold text-[#1d1d1f]">
+              <h3 className="text-[12.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {locale === 'fa' ? '۲. قراردادها' : '2. Contracts'} (
                 {linkedContracts.length})
               </h3>
-              <div className="divide-y divide-[#f5f5f7] border border-[#d2d2d7]/70 rounded-[14px]">
+              <div className="divide-y divide-[#f5f5f7] border border-[#d2d2d7]/70 rounded-[14px] overflow-hidden dark:divide-[#2c2c2e] dark:border-[#38383a]/70">
                 {linkedContracts.map((c) => {
                   const paidMs = c.milestones.filter((m) => m.status === 'paid').length;
                   return (
-                    <div
+                    <button
                       key={c.id}
-                      className="px-4 py-3 flex items-center justify-between text-[13px] gap-3"
+                      type="button"
+                      onClick={() => {
+                        if (onOpenRecord) {
+                          onClose();
+                          onOpenRecord('contracts', c.id);
+                        }
+                      }}
+                      className="w-full text-start px-4 py-3 flex items-center justify-between text-[13px] gap-3 hover:bg-[#f5f5f7]/70 transition-colors dark:hover:bg-[#2c2c2e]/70"
                     >
                       <div className="min-w-0">
-                        <div className="font-medium text-[#1d1d1f] truncate">
-                          <span className="font-mono text-[12px] text-[#6e6e73] me-1.5">
+                        <div className="font-medium text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
+                          <span className="font-mono text-[12px] text-[#0066cc] me-1.5 dark:text-[#2997ff]">
                             {c.number}
                           </span>
                           {c.title}
                         </div>
-                        <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
+                        <div className="text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                           {c.status}
                           {c.milestones.length > 0
                             ? ` · ${paidMs}/${c.milestones.length} ${locale === 'fa' ? 'قسط/مرحله' : 'milestones'}`
                             : ''}
                         </div>
                       </div>
-                      <span className="tabular-nums text-[#1d1d1f] font-semibold shrink-0">
-                        {formatMoney(c.totalUsd, currency, locale)}
+                      <span className="tabular-nums text-[#1d1d1f] font-semibold shrink-0 inline-flex items-center gap-1.5 dark:text-[#f5f5f7]">
+                        <span>{formatMoney(c.totalUsd, currency, locale)}</span>
+                        {onOpenRecord && <ExternalLink className="w-3 h-3 text-[#86868b] dark:text-[#8e8e93]" />}
                       </span>
-                    </div>
+                    </button>
                   );
                 })}
                 {linkedContracts.length === 0 && (
-                  <div className="px-4 py-3.5 text-[12.5px] text-[#6e6e73]">
+                  <div className="px-4 py-3.5 text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'noResults')}
                   </div>
                 )}
@@ -1591,38 +1831,46 @@ export function PartyProfileDrawer({
 
             {/* Stage 3: Projects */}
             <div className="space-y-2">
-              <h3 className="text-[12.5px] font-semibold text-[#1d1d1f]">
+              <h3 className="text-[12.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {locale === 'fa' ? '۳. پروژه‌ها و اجرا' : '3. Projects & Delivery'} (
                 {linkedProjects.length})
               </h3>
-              <div className="divide-y divide-[#f5f5f7] border border-[#d2d2d7]/70 rounded-[14px]">
+              <div className="divide-y divide-[#f5f5f7] border border-[#d2d2d7]/70 rounded-[14px] overflow-hidden dark:divide-[#2c2c2e] dark:border-[#38383a]/70">
                 {linkedProjects.map((p) => {
                   const doneCount = p.tasks.filter((tk) => tk.status === 'done').length;
                   return (
-                    <div
+                    <button
                       key={p.id}
-                      className="px-4 py-3 flex items-center justify-between text-[13px] gap-3"
+                      type="button"
+                      onClick={() => {
+                        if (onOpenRecord) {
+                          onClose();
+                          onOpenRecord('projects', p.id);
+                        }
+                      }}
+                      className="w-full text-start px-4 py-3 flex items-center justify-between text-[13px] gap-3 hover:bg-[#f5f5f7]/70 transition-colors dark:hover:bg-[#2c2c2e]/70"
                     >
                       <div className="min-w-0">
-                        <div className="text-[#1d1d1f] font-medium truncate">
-                          <span className="font-mono text-[12px] text-[#6e6e73] me-1.5">
+                        <div className="text-[#1d1d1f] font-medium truncate dark:text-[#f5f5f7]">
+                          <span className="font-mono text-[12px] text-[#0066cc] me-1.5 dark:text-[#2997ff]">
                             {p.code}
                           </span>
                           {pickText(p.title, locale)}
                         </div>
-                        <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
+                        <div className="text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                           {doneCount}/{p.tasks.length}{' '}
                           {locale === 'fa' ? 'وظیفه تکمیل‌شده' : 'tasks done'}
                         </div>
                       </div>
-                      <span className="text-[#6e6e73] shrink-0 text-[12px]">
-                        {t(locale, p.status)}
+                      <span className="text-[#6e6e73] shrink-0 text-[12px] inline-flex items-center gap-1.5 dark:text-[#a1a1a6]">
+                        <span>{t(locale, p.status)}</span>
+                        {onOpenRecord && <ExternalLink className="w-3 h-3 text-[#86868b] dark:text-[#8e8e93]" />}
                       </span>
-                    </div>
+                    </button>
                   );
                 })}
                 {linkedProjects.length === 0 && (
-                  <div className="px-4 py-3.5 text-[12.5px] text-[#6e6e73]">
+                  <div className="px-4 py-3.5 text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'noResults')}
                   </div>
                 )}
@@ -1631,53 +1879,63 @@ export function PartyProfileDrawer({
 
             {/* Stage 4: Invoices, Payments & Checks */}
             <div className="space-y-2">
-              <h3 className="text-[12.5px] font-semibold text-[#1d1d1f]">
+              <h3 className="text-[12.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {locale === 'fa'
                   ? '۴. فاکتورها، پرداخت‌ها و چک‌ها'
                   : '4. Invoices, Payments & Cheques'}{' '}
                 ({linkedInvoices.length})
               </h3>
-              <div className="divide-y divide-[#f5f5f7] border border-[#d2d2d7]/70 rounded-[14px]">
+              <div className="divide-y divide-[#f5f5f7] border border-[#d2d2d7]/70 rounded-[14px] overflow-hidden dark:divide-[#2c2c2e] dark:border-[#38383a]/70">
                 {linkedInvoices.map((inv) => {
                   const rem = Math.max(
                     0,
                     Number((inv.totalUsd - (inv.creditedUsd ?? 0) - inv.paidUsd).toFixed(2)),
                   );
                   return (
-                    <div
+                    <button
                       key={inv.id}
-                      className="px-4 py-3 flex items-center justify-between text-[13px] gap-3"
+                      type="button"
+                      onClick={() => {
+                        if (onOpenRecord) {
+                          onClose();
+                          onOpenRecord('finance', inv.id, 'invoices');
+                        }
+                      }}
+                      className="w-full text-start px-4 py-3 flex items-center justify-between text-[13px] gap-3 hover:bg-[#f5f5f7]/70 transition-colors dark:hover:bg-[#2c2c2e]/70"
                     >
                       <div className="min-w-0">
-                        <div className="font-mono font-medium text-[#1d1d1f]">
+                        <div className="font-mono font-medium text-[#0066cc] dark:text-[#2997ff]">
                           {inv.number}
                         </div>
-                        <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
+                        <div className="text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                           {formatDate(inv.issuedAt, calendar, locale)}
                           {inv.payments.length > 0
                             ? ` · ${inv.payments.length} ${locale === 'fa' ? 'پرداخت' : 'payments'}`
                             : ''}
                         </div>
                       </div>
-                      <div className="text-end shrink-0">
-                        <div className="tabular-nums text-[#1d1d1f] font-semibold">
-                          {formatMoney(inv.totalUsd, currency, locale)}
+                      <div className="text-end shrink-0 flex items-center gap-2">
+                        <div>
+                          <div className="tabular-nums text-[#1d1d1f] font-semibold dark:text-[#f5f5f7]">
+                            {formatMoney(inv.totalUsd, currency, locale)}
+                          </div>
+                          <div
+                            className={`text-[11.5px] tabular-nums font-medium ${
+                              rem <= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'
+                            }`}
+                          >
+                            {rem <= 0
+                              ? t(locale, 'markPaid')
+                              : `${locale === 'fa' ? 'مانده:' : 'Due:'} ${formatMoney(rem, currency, locale)}`}
+                          </div>
                         </div>
-                        <div
-                          className={`text-[11.5px] tabular-nums font-medium ${
-                            rem <= 0 ? 'text-emerald-700' : 'text-amber-700'
-                          }`}
-                        >
-                          {rem <= 0
-                            ? t(locale, 'markPaid')
-                            : `${locale === 'fa' ? 'مانده:' : 'Due:'} ${formatMoney(rem, currency, locale)}`}
-                        </div>
+                        {onOpenRecord && <ExternalLink className="w-3 h-3 text-[#86868b] dark:text-[#8e8e93]" />}
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
                 {linkedInvoices.length === 0 && (
-                  <div className="px-4 py-3.5 text-[12.5px] text-[#6e6e73]">
+                  <div className="px-4 py-3.5 text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                     {t(locale, 'noResults')}
                   </div>
                 )}

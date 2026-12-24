@@ -29,11 +29,28 @@
         rel="stylesheet"
       />
     </noscript>
+    <script>
+      (function () {
+        try {
+          var m = localStorage.getItem('brandyar_theme');
+          var dark =
+            m === 'dark' ||
+            (m === 'system' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (dark) {
+            document.documentElement.classList.add('dark');
+            document.documentElement.style.colorScheme = 'dark';
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="bg-[#f5f5f7] text-[#1d1d1f] antialiased selection:bg-[#0071e3]/15 selection:text-[#0066cc]">
+  <body class="bg-[#f5f5f7] dark:bg-[#111113] text-[#1d1d1f] dark:text-[#f5f5f7] antialiased selection:bg-[#0071e3]/15 selection:text-[#0066cc] dark:selection:bg-[#2997ff]/25 dark:selection:text-[#2997ff]">
     <div id="root">
       <div
-        style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f5f5f7;color:#6e6e73;font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:13px;"
+        class="brandyar-boot-loader"
+        style="min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:13px;"
       >
         <div style="display:flex;flex-direction:column;align-items:center;gap:12px;">
           <div
@@ -42,7 +59,11 @@
           <span>Brandyar</span>
         </div>
       </div>
-      <style>@keyframes bySpin{to{transform:rotate(360deg)}}</style>
+      <style>
+        @keyframes bySpin{to{transform:rotate(360deg)}}
+        .brandyar-boot-loader{background:#f5f5f7;color:#6e6e73}
+        .dark .brandyar-boot-loader{background:#111113;color:#a1a1a6}
+      </style>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -209,15 +209,15 @@ export function NotificationBell({ onNavigate }: NotificationBellProps) {
           unreadNotificationCount > 0 ? 'px-2.5' : 'w-9'
         } ${
           open
-            ? 'bg-[#1d1d1f] text-white border-[#1d1d1f]'
-            : 'bg-[#f5f5f7] text-[#424245] border-[#d2d2d7]/80 hover:border-[#86868b] hover:text-[#1d1d1f]'
+            ? 'bg-[#1d1d1f] text-white border-[#1d1d1f] dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:border-[#f5f5f7]'
+            : 'bg-[#f5f5f7] text-[#424245] border-[#d2d2d7]/80 hover:border-[#86868b] hover:text-[#1d1d1f] dark:bg-[#2c2c2e] dark:text-[#d1d1d6] dark:border-[#38383a]/80 dark:hover:border-[#636366] dark:hover:text-[#f5f5f7]'
         }`}
       >
         <Bell className="h-4 w-4" />
         {unreadNotificationCount > 0 && (
           <span
             className={`text-[11px] font-semibold tabular-nums leading-none ${
-              open ? 'text-white' : 'text-[#0071e3]'
+              open ? 'text-white' : 'text-[#0071e3] dark:text-[#2997ff]'
             }`}
           >
             {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
@@ -226,20 +226,20 @@ export function NotificationBell({ onNavigate }: NotificationBellProps) {
       </button>
 
       {open && (
-        <div className="absolute end-0 mt-2 w-[360px] max-w-[calc(100vw-2rem)] bg-white border border-[#d2d2d7] rounded-[18px] shadow-[0_20px_50px_rgba(0,0,0,0.16)] z-50 overflow-hidden">
+        <div className="absolute end-0 mt-2 w-[360px] max-w-[calc(100vw-2rem)] bg-white border border-[#d2d2d7] rounded-[18px] shadow-[0_20px_50px_rgba(0,0,0,0.16)] z-50 overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]">
           {/* Header */}
-          <div className="px-4 py-3 border-b border-[#e5e5ea] flex items-center justify-between gap-2 bg-[#fbfbfd]">
-            <h3 className="text-[14px] font-semibold text-[#1d1d1f]">
+          <div className="px-4 py-3 border-b border-[#e5e5ea] flex items-center justify-between gap-2 bg-[#fbfbfd] dark:border-[#2c2c2e] dark:bg-[#161618]">
+            <h3 className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {t(locale, 'notifTitle')}
             </h3>
-            <div className="flex items-center gap-1 p-0.5 bg-[#f5f5f7] rounded-full">
+            <div className="flex items-center gap-1 p-0.5 bg-[#f5f5f7] rounded-full dark:bg-[#2c2c2e]">
               <button
                 type="button"
                 onClick={() => setTab('inbox')}
                 className={`px-2.5 py-1 text-[11.5px] font-medium rounded-full transition-colors ${
                   tab === 'inbox'
-                    ? 'bg-white text-[#1d1d1f] shadow-xs'
-                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                    ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                    : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                 }`}
               >
                 {t(locale, 'notifTabInbox')}
@@ -249,8 +249,8 @@ export function NotificationBell({ onNavigate }: NotificationBellProps) {
                 onClick={() => setTab('prefs')}
                 className={`px-2.5 py-1 text-[11.5px] font-medium rounded-full transition-colors flex items-center gap-1 ${
                   tab === 'prefs'
-                    ? 'bg-white text-[#1d1d1f] shadow-xs'
-                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                    ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                    : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                 }`}
               >
                 <SlidersHorizontal className="h-3 w-3" />
@@ -262,15 +262,15 @@ export function NotificationBell({ onNavigate }: NotificationBellProps) {
           {tab === 'inbox' ? (
             <>
               {/* Filter + Mark all read */}
-              <div className="px-4 py-2 border-b border-[#f5f5f7] flex items-center justify-between gap-2">
+              <div className="px-4 py-2 border-b border-[#f5f5f7] flex items-center justify-between gap-2 dark:border-[#2c2c2e]">
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => setFilter('all')}
                     className={`px-2.5 py-1 text-[12px] rounded-full transition-colors ${
                       filter === 'all'
-                        ? 'bg-[#1d1d1f] text-white font-medium'
-                        : 'text-[#6e6e73] hover:bg-[#f5f5f7]'
+                        ? 'bg-[#1d1d1f] text-white font-medium dark:bg-[#f5f5f7] dark:text-[#1d1d1f]'
+                        : 'text-[#6e6e73] hover:bg-[#f5f5f7] dark:text-[#a1a1a6] dark:hover:bg-[#2c2c2e]'
                     }`}
                   >
                     {t(locale, 'notifFilterAll')}
@@ -280,8 +280,8 @@ export function NotificationBell({ onNavigate }: NotificationBellProps) {
                     onClick={() => setFilter('unread')}
                     className={`px-2.5 py-1 text-[12px] rounded-full transition-colors ${
                       filter === 'unread'
-                        ? 'bg-[#1d1d1f] text-white font-medium'
-                        : 'text-[#6e6e73] hover:bg-[#f5f5f7]'
+                        ? 'bg-[#1d1d1f] text-white font-medium dark:bg-[#f5f5f7] dark:text-[#1d1d1f]'
+                        : 'text-[#6e6e73] hover:bg-[#f5f5f7] dark:text-[#a1a1a6] dark:hover:bg-[#2c2c2e]'
                     }`}
                   >
                     {t(locale, 'notifFilterUnread')}
@@ -292,7 +292,7 @@ export function NotificationBell({ onNavigate }: NotificationBellProps) {
                   <button
                     type="button"
                     onClick={() => void handleMarkAllRead()}
-                    className="flex items-center gap-1 text-[12px] font-medium text-[#0066cc] hover:underline"
+                    className="flex items-center gap-1 text-[12px] font-medium text-[#0066cc] hover:underline dark:text-[#2997ff]"
                   >
                     <CheckCheck className="h-3.5 w-3.5" />
                     <span>{t(locale, 'notifMarkAllRead')}</span>
@@ -301,13 +301,13 @@ export function NotificationBell({ onNavigate }: NotificationBellProps) {
               </div>
 
               {/* List */}
-              <div className="max-h-[380px] overflow-y-auto divide-y divide-[#f5f5f7]">
+              <div className="max-h-[380px] overflow-y-auto divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                 {loading ? (
-                  <div className="py-10 flex items-center justify-center text-[#6e6e73]">
-                    <Loader2 className="h-4 w-4 animate-spin text-[#0071e3]" />
+                  <div className="py-10 flex items-center justify-center text-[#6e6e73] dark:text-[#a1a1a6]">
+                    <Loader2 className="h-4 w-4 animate-spin text-[#0071e3] dark:text-[#2997ff]" />
                   </div>
                 ) : items.length === 0 ? (
-                  <div className="py-10 px-6 text-center text-[13px] text-[#6e6e73]">
+                  <div className="py-10 px-6 text-center text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
                     {filter === 'unread'
                       ? t(locale, 'notifEmptyUnread')
                       : t(locale, 'notifEmptyAll')}
@@ -321,15 +321,15 @@ export function NotificationBell({ onNavigate }: NotificationBellProps) {
                           key={item.id}
                           type="button"
                           onClick={() => void handleItemClick(item)}
-                          className={`w-full px-4 py-3 text-start flex items-start gap-3 transition-colors hover:bg-[#f5f5f7]/70 ${
-                            item.isRead ? 'bg-white' : 'bg-[#0071e3]/[0.03]'
+                          className={`w-full px-4 py-3 text-start flex items-start gap-3 transition-colors hover:bg-[#f5f5f7]/70 dark:hover:bg-[#2c2c2e]/70 ${
+                            item.isRead ? 'bg-white dark:bg-[#1c1c1e]' : 'bg-[#0071e3]/[0.03]'
                           }`}
                         >
                           <div
                             className={`mt-0.5 h-8 w-8 rounded-full flex items-center justify-center shrink-0 ${
                               item.isRead
-                                ? 'bg-[#f5f5f7] text-[#6e6e73]'
-                                : 'bg-[#0071e3]/10 text-[#0071e3]'
+                                ? 'bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]'
+                                : 'bg-[#0071e3]/10 text-[#0071e3] dark:text-[#2997ff]'
                             }`}
                           >
                             <Icon className="h-4 w-4" />
@@ -339,8 +339,8 @@ export function NotificationBell({ onNavigate }: NotificationBellProps) {
                               <span
                                 className={`text-[13px] truncate ${
                                   item.isRead
-                                    ? 'font-medium text-[#424245]'
-                                    : 'font-semibold text-[#1d1d1f]'
+                                    ? 'font-medium text-[#424245] dark:text-[#d1d1d6]'
+                                    : 'font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]'
                                 }`}
                               >
                                 {pickText(item.title, locale)}
@@ -349,10 +349,10 @@ export function NotificationBell({ onNavigate }: NotificationBellProps) {
                                 <span className="h-2 w-2 rounded-full bg-[#0071e3] shrink-0" />
                               )}
                             </div>
-                            <p className="text-[12px] text-[#6e6e73] leading-snug line-clamp-2">
+                            <p className="text-[12px] text-[#6e6e73] leading-snug line-clamp-2 dark:text-[#a1a1a6]">
                               {pickText(item.body, locale)}
                             </p>
-                            <div className="text-[11px] text-[#86868b] tabular-nums pt-0.5">
+                            <div className="text-[11px] text-[#86868b] tabular-nums pt-0.5 dark:text-[#8e8e93]">
                               {formatDate(item.createdAt, calendar, locale)}
                             </div>
                           </div>
@@ -366,7 +366,7 @@ export function NotificationBell({ onNavigate }: NotificationBellProps) {
                           type="button"
                           disabled={loadingMore}
                           onClick={() => void handleLoadMore()}
-                          className="px-4 py-1.5 text-[12px] font-medium text-[#0066cc] hover:bg-[#f5f5f7] rounded-full transition-colors disabled:opacity-50"
+                          className="px-4 py-1.5 text-[12px] font-medium text-[#0066cc] hover:bg-[#f5f5f7] rounded-full transition-colors disabled:opacity-50 dark:text-[#2997ff] dark:hover:bg-[#2c2c2e]"
                         >
                           {loadingMore
                             ? t(locale, 'pagLoading')
@@ -380,13 +380,13 @@ export function NotificationBell({ onNavigate }: NotificationBellProps) {
             </>
           ) : (
             <div className="p-4 space-y-3">
-              <p className="text-[12px] text-[#6e6e73] leading-relaxed">
+              <p className="text-[12px] text-[#6e6e73] leading-relaxed dark:text-[#a1a1a6]">
                 {t(locale, 'notifPrefsDesc')}
               </p>
 
               {prefsLoading || !prefs ? (
                 <div className="py-8 flex items-center justify-center">
-                  <Loader2 className="h-4 w-4 animate-spin text-[#0071e3]" />
+                  <Loader2 className="h-4 w-4 animate-spin text-[#0071e3] dark:text-[#2997ff]" />
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -395,9 +395,9 @@ export function NotificationBell({ onNavigate }: NotificationBellProps) {
                     return (
                       <label
                         key={row.field}
-                        className="flex items-center justify-between gap-3 px-3 py-2 rounded-[12px] hover:bg-[#f5f5f7]/70 cursor-pointer"
+                        className="flex items-center justify-between gap-3 px-3 py-2 rounded-[12px] hover:bg-[#f5f5f7]/70 cursor-pointer dark:hover:bg-[#2c2c2e]/70"
                       >
-                        <span className="text-[13px] text-[#1d1d1f]">
+                        <span className="text-[13px] text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {t(locale, row.labelKey)}
                         </span>
                         <input
@@ -412,9 +412,9 @@ export function NotificationBell({ onNavigate }: NotificationBellProps) {
                     );
                   })}
 
-                  <div className="pt-2 border-t border-[#e5e5ea]">
-                    <label className="flex items-center justify-between gap-3 px-3 py-2 rounded-[12px] hover:bg-[#f5f5f7]/70 cursor-pointer">
-                      <span className="text-[12.5px] text-[#424245]">
+                  <div className="pt-2 border-t border-[#e5e5ea] dark:border-[#2c2c2e]">
+                    <label className="flex items-center justify-between gap-3 px-3 py-2 rounded-[12px] hover:bg-[#f5f5f7]/70 cursor-pointer dark:hover:bg-[#2c2c2e]/70">
+                      <span className="text-[12.5px] text-[#424245] dark:text-[#d1d1d6]">
                         {t(locale, 'notifEmailDigestLabel')}
                       </span>
                       <input
@@ -432,7 +432,7 @@ export function NotificationBell({ onNavigate }: NotificationBellProps) {
                   </div>
 
                   {prefsSaved && (
-                    <div className="flex items-center gap-1.5 text-[12px] text-emerald-700 px-3 pt-1">
+                    <div className="flex items-center gap-1.5 text-[12px] text-emerald-700 px-3 pt-1 dark:text-emerald-400">
                       <Check className="h-3.5 w-3.5" />
                       <span>{t(locale, 'notifPrefsSaved')}</span>
                     </div>

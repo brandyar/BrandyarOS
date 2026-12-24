@@ -5,16 +5,19 @@ import {
   FolderKanban,
   Handshake,
   Menu,
+  Moon,
   Plus,
   Receipt,
   Search,
   ShoppingCart,
   Sparkles,
+  Sun,
   Upload,
   UserPlus,
 } from 'lucide-react';
 import { t, tModuleName } from '../lib/i18n';
 import { getSubmenuLabelKey } from '../lib/navigation';
+import { useTheme } from '../lib/theme';
 import { useWorkspace } from '../store/useWorkspaceStore';
 import type { NavSection } from '../types/os';
 import { NotificationBell } from './NotificationBell';
@@ -51,6 +54,7 @@ export function TopBar({
   onToggleAgent,
 }: TopBarProps) {
   const { state, hasPermission, isModuleEnabled } = useWorkspace();
+  const { isDark, toggleLightDark } = useTheme();
   const { locale, uiConfig } = state.config;
   const isFa = locale === 'fa';
   const [menuOpen, setMenuOpen] = useState(false);
@@ -110,7 +114,7 @@ export function TopBar({
   ) {
     availableActions.push({
       target: 'task',
-      label: isFa ? 'وظیفه / پیگیری جدید' : 'New Task / Follow-up',
+      label: isFa ? 'وظیفه جدید' : 'New Task',
       icon: CheckSquare,
     });
   }
@@ -170,18 +174,25 @@ export function TopBar({
       : undefined;
 
   const copilotTooltip = isFa
-    ? 'دستیار هوشمند برندیار (⌘J)'
-    : 'Brandyar Copilot (⌘J)';
+    ? 'دستیار هوشمند (⌘J)'
+    : 'Copilot (⌘J)';
+  const themeTooltip = isDark
+    ? isFa
+      ? 'حالت روشن'
+      : 'Light mode'
+    : isFa
+      ? 'حالت تیره'
+      : 'Dark mode';
   const shortCreateLabel = isFa ? 'جدید' : 'New';
 
   return (
-    <header className="sticky top-0 z-30 h-[56px] bg-white/85 backdrop-blur-xl border-b border-[#d2d2d7]/70 px-4 lg:px-8 flex items-center justify-between gap-4">
+    <header className="sticky top-0 z-30 h-[56px] bg-white/85 dark:bg-[#1c1c1e]/85 backdrop-blur-xl border-b border-[#d2d2d7]/70 dark:border-[#38383a]/80 px-4 lg:px-8 flex items-center justify-between gap-4">
       <div className="flex items-center gap-2.5 min-w-0">
         <button
           type="button"
           onClick={onOpenMobileNav}
           aria-label="Menu"
-          className="lg:hidden h-9 w-9 -ms-1.5 flex items-center justify-center rounded-full text-[#424245] hover:bg-[#f5f5f7] hover:text-[#1d1d1f] transition-colors shrink-0"
+          className="lg:hidden h-9 w-9 -ms-1.5 flex items-center justify-center rounded-full text-[#424245] dark:text-[#d1d1d6] hover:bg-[#f5f5f7] dark:hover:bg-[#2c2c2e] hover:text-[#1d1d1f] dark:hover:text-[#f5f5f7] transition-colors shrink-0"
         >
           <Menu className="h-4.5 w-4.5" />
         </button>
@@ -192,17 +203,19 @@ export function TopBar({
         >
           <span
             className={`whitespace-nowrap shrink-0 ${
-              subLabel ? 'text-[#6e6e73]' : 'font-semibold text-[#1d1d1f] truncate'
+              subLabel
+                ? 'text-[#6e6e73] dark:text-[#a1a1a6]'
+                : 'font-semibold text-[#1d1d1f] dark:text-[#f5f5f7] truncate'
             }`}
           >
             {sectionLabel}
           </span>
           {subLabel && (
             <>
-              <span className="text-[#d2d2d7] shrink-0" aria-hidden="true">
+              <span className="text-[#d2d2d7] dark:text-[#48484a] shrink-0" aria-hidden="true">
                 /
               </span>
-              <span className="font-semibold text-[#1d1d1f] truncate">
+              <span className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7] truncate">
                 {subLabel}
               </span>
             </>
@@ -216,12 +229,23 @@ export function TopBar({
           onClick={onOpenCommand}
           title={`${t(locale, 'searchPlaceholder')} (${t(locale, 'searchShortcut')})`}
           aria-label={t(locale, 'searchPlaceholder')}
-          className="h-9 w-9 sm:w-auto sm:px-3 flex items-center justify-center gap-2 text-[12px] text-[#6e6e73] bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full hover:border-[#86868b] hover:text-[#1d1d1f] transition-colors whitespace-nowrap shrink-0"
+          className="h-9 w-9 sm:w-auto sm:px-3 flex items-center justify-center gap-2 text-[12px] text-[#6e6e73] dark:text-[#a1a1a6] bg-[#f5f5f7] dark:bg-[#2c2c2e] border border-[#d2d2d7]/80 dark:border-[#38383a] rounded-full hover:border-[#86868b] dark:hover:border-[#636366] hover:text-[#1d1d1f] dark:hover:text-[#f5f5f7] transition-colors whitespace-nowrap shrink-0"
         >
           <Search className="h-4 w-4 shrink-0" />
-          <kbd className="hidden sm:inline font-mono text-[11px] text-[#86868b]">
+          <kbd className="hidden sm:inline font-mono text-[11px] text-[#86868b] dark:text-[#8e8e93]">
             {t(locale, 'searchShortcut')}
           </kbd>
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleLightDark}
+          title={themeTooltip}
+          aria-label={themeTooltip}
+          aria-pressed={isDark}
+          className="h-9 w-9 flex items-center justify-center rounded-full bg-[#f5f5f7] dark:bg-[#2c2c2e] text-[#424245] dark:text-[#d1d1d6] border border-[#d2d2d7]/80 dark:border-[#38383a] hover:border-[#86868b] dark:hover:border-[#636366] hover:text-[#1d1d1f] dark:hover:text-[#f5f5f7] transition-colors shrink-0"
+        >
+          {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
         </button>
 
         <NotificationBell onNavigate={onNavigate} />
@@ -235,7 +259,7 @@ export function TopBar({
           className={`h-9 w-9 flex items-center justify-center rounded-full border transition-colors shrink-0 ${
             agentOpen
               ? 'bg-[#0071e3] text-white border-[#0071e3]'
-              : 'bg-[#f5f5f7] text-[#0071e3] border-[#d2d2d7]/80 hover:border-[#86868b] hover:bg-white'
+              : 'bg-[#f5f5f7] dark:bg-[#2c2c2e] text-[#0071e3] dark:text-[#2997ff] border-[#d2d2d7]/80 dark:border-[#38383a] hover:border-[#86868b] dark:hover:border-[#636366] hover:bg-white dark:hover:bg-[#3a3a3c]'
           }`}
         >
           <Sparkles className="h-4 w-4" />
@@ -267,9 +291,9 @@ export function TopBar({
             {menuOpen && (
               <div
                 role="menu"
-                className="absolute end-0 mt-2 w-56 bg-white border border-[#d2d2d7] rounded-[16px] shadow-[0_18px_48px_rgba(0,0,0,0.14)] p-1.5 z-50"
+                className="absolute end-0 mt-2 w-52 bg-white dark:bg-[#1c1c1e] border border-[#d2d2d7] dark:border-[#38383a] rounded-[16px] shadow-[0_18px_48px_rgba(0,0,0,0.14)] dark:shadow-[0_18px_48px_rgba(0,0,0,0.45)] p-1.5 z-50"
               >
-                <div className="px-3 py-1.5 text-[11px] font-medium text-[#6e6e73]">
+                <div className="px-3 py-1.5 text-[11px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                   {t(locale, 'quickCreateTitle')}
                 </div>
                 <div className="space-y-0.5">
@@ -284,9 +308,9 @@ export function TopBar({
                           setMenuOpen(false);
                           onQuickCreate(act.target);
                         }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 text-[13px] text-[#1d1d1f] hover:bg-[#f5f5f7] rounded-[10px] transition-colors text-start"
+                        className="w-full flex items-center gap-2.5 px-3 py-2 text-[13px] text-[#1d1d1f] dark:text-[#f5f5f7] hover:bg-[#f5f5f7] dark:hover:bg-[#2c2c2e] rounded-[10px] transition-colors text-start"
                       >
-                        <Icon className="h-4 w-4 text-[#0071e3] shrink-0" />
+                        <Icon className="h-4 w-4 text-[#0071e3] dark:text-[#2997ff] shrink-0" />
                         <span className="truncate">{act.label}</span>
                       </button>
                     );

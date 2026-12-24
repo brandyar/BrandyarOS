@@ -334,7 +334,7 @@ export function CommandPalette({
   const renderHitIcon = (hit: SearchHit) => {
     if (hit.quickAction) {
       return (
-        <span className="w-6 h-6 rounded-full bg-[#0071e3]/10 text-[#0071e3] inline-flex items-center justify-center shrink-0">
+        <span className="w-6 h-6 rounded-full bg-[#0071e3]/10 text-[#0071e3] inline-flex items-center justify-center shrink-0 dark:text-[#2997ff]">
           {hit.quickAction === 'open_desktop_settings' ? (
             <HardDrive className="w-3.5 h-3.5" />
           ) : (
@@ -344,7 +344,7 @@ export function CommandPalette({
       );
     }
     if (!hit.kind) return null;
-    const iconCls = 'w-3.5 h-3.5 text-[#6e6e73]';
+    const iconCls = 'w-3.5 h-3.5 text-[#6e6e73] dark:text-[#a1a1a6]';
     const iconEl = (() => {
       switch (hit.kind) {
         case 'party':
@@ -370,7 +370,7 @@ export function CommandPalette({
       }
     })();
     return (
-      <span className="w-6 h-6 rounded-full bg-[#f5f5f7] inline-flex items-center justify-center shrink-0">
+      <span className="w-6 h-6 rounded-full bg-[#f5f5f7] inline-flex items-center justify-center shrink-0 dark:bg-[#2c2c2e]">
         {iconEl}
       </span>
     );
@@ -406,14 +406,14 @@ export function CommandPalette({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl bg-white/95 backdrop-blur-xl border border-[#d2d2d7] rounded-[20px] shadow-[0_24px_60px_rgba(0,0,0,0.20)] overflow-hidden"
+        className="w-full max-w-xl bg-white/95 backdrop-blur-xl border border-[#d2d2d7] rounded-[20px] shadow-[0_24px_60px_rgba(0,0,0,0.20)] overflow-hidden dark:bg-[#1c1c1e]/95 dark:border-[#38383a]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-[#d2d2d7]/70">
+        <div className="flex items-center gap-3 px-5 py-4 border-b border-[#d2d2d7]/70 dark:border-[#38383a]/70">
           {searching ? (
-            <Loader2 className="h-4.5 w-4.5 text-[#0071e3] animate-spin shrink-0" />
+            <Loader2 className="h-4.5 w-4.5 text-[#0071e3] animate-spin shrink-0 dark:text-[#2997ff]" />
           ) : (
-            <Search className="h-4.5 w-4.5 text-[#6e6e73] shrink-0" />
+            <Search className="h-4.5 w-4.5 text-[#6e6e73] shrink-0 dark:text-[#a1a1a6]" />
           )}
           <input
             autoFocus
@@ -423,25 +423,25 @@ export function CommandPalette({
               setSelectedIndex(0);
             }}
             placeholder={t(locale, 'searchLivePlaceholder')}
-            className="w-full text-[15px] text-[#1d1d1f] placeholder:text-[#86868b] focus:outline-none bg-transparent"
+            className="w-full text-[15px] text-[#1d1d1f] placeholder:text-[#86868b] focus:outline-none bg-transparent dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
           />
           <button
             type="button"
             onClick={onClose}
             aria-label={t(locale, 'close')}
-            className="h-7 w-7 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f]"
+            className="h-7 w-7 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f] dark:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
           >
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        <div className="max-h-96 overflow-y-auto divide-y divide-[#f5f5f7]">
+        <div className="max-h-96 overflow-y-auto divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
           {searchError ? (
-            <div className="px-5 py-8 text-center text-[13.5px] text-rose-700">
+            <div className="px-5 py-8 text-center text-[13.5px] text-rose-700 dark:text-rose-400">
               {translateError(locale, searchError)}
             </div>
           ) : hits.length === 0 ? (
-            <div className="px-5 py-10 text-center text-[14px] text-[#6e6e73]">
+            <div className="px-5 py-10 text-center text-[14px] text-[#6e6e73] dark:text-[#a1a1a6]">
               {searching
                 ? t(locale, 'searchingDatabase')
                 : t(locale, 'noResults')}
@@ -454,20 +454,20 @@ export function CommandPalette({
                 onMouseEnter={() => setSelectedIndex(idx)}
                 onClick={() => executeHit(hit)}
                 className={`w-full px-5 py-3 flex items-center justify-between gap-4 transition-colors text-start ${
-                  idx === selectedIndex ? 'bg-[#f5f5f7]' : 'hover:bg-[#f5f5f7]/60'
+                  idx === selectedIndex ? 'bg-[#f5f5f7] dark:bg-[#2c2c2e]' : 'hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60'
                 }`}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
                   {renderHitIcon(hit)}
                   <span
                     className={`text-[14px] font-medium truncate transition-colors ${
-                      idx === selectedIndex ? 'text-[#0066cc]' : 'text-[#1d1d1f]'
+                      idx === selectedIndex ? 'text-[#0066cc] dark:text-[#2997ff]' : 'text-[#1d1d1f] dark:text-[#f5f5f7]'
                     }`}
                   >
                     {hit.label}
                   </span>
                 </span>
-                <span className="text-[12px] text-[#6e6e73] truncate tabular-nums shrink-0 max-w-[50%]">
+                <span className="text-[12px] text-[#6e6e73] truncate tabular-nums shrink-0 max-w-[50%] dark:text-[#a1a1a6]">
                   {hit.meta}
                 </span>
               </button>
@@ -475,7 +475,7 @@ export function CommandPalette({
           )}
         </div>
 
-        <div className="px-5 py-2.5 bg-[#f5f5f7]/80 border-t border-[#d2d2d7]/60 flex items-center justify-between text-[11.5px] text-[#6e6e73]">
+        <div className="px-5 py-2.5 bg-[#f5f5f7]/80 border-t border-[#d2d2d7]/60 flex items-center justify-between text-[11.5px] text-[#6e6e73] dark:bg-[#2c2c2e]/80 dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
           <span>{t(locale, 'searchFooterHint')}</span>
           <span className="font-mono">↑↓ · Enter · Esc</span>
         </div>

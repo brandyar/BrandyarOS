@@ -75,11 +75,11 @@ interface InventoryViewProps {
 }
 
 const PILL_INPUT =
-  'w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors';
+  'w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]';
 const PILL_SELECT =
-  'w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors';
+  'w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]';
 const ROUNDED_TEXTAREA =
-  'w-full px-4 py-2.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors resize-none';
+  'w-full px-4 py-2.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors resize-none dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]';
 
 function usdToCurrencyDisplayNumber(usd: number, currency: string): string {
   const rate = currency === 'IRT' ? 68000 : currency === 'EUR' ? 0.92 : 1;
@@ -897,7 +897,7 @@ export function InventoryView({
       {/* Operational Summary & Contextual Sub-section Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
-          <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f] tracking-tight">
+          <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f] tracking-tight dark:text-[#f5f5f7]">
             {t(
               locale,
               tab === 'catalog'
@@ -909,11 +909,11 @@ export function InventoryView({
                     : 'invTabPurchaseOrders',
             )}
           </h2>
-          <div className="text-[12.5px] text-[#6e6e73] tabular-nums">
+          <div className="text-[12.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
             {formatNumber(totalCatalogCount, locale)} {t(locale, 'itemsSummary')} ·{' '}
             {formatNumber(state.categories.length, locale)} {t(locale, 'invTabCategories')} ·{' '}
             {formatNumber(state.warehouses.length, locale)} {t(locale, 'invWarehousesCountLabel')} ·{' '}
-            <span className={lowStockCount > 0 ? 'text-amber-700 font-medium' : ''}>
+            <span className={lowStockCount > 0 ? 'text-amber-700 font-medium dark:text-amber-400' : ''}>
               {formatNumber(lowStockCount, locale)} {t(locale, 'lowStockAlert')}
             </span>
           </div>
@@ -928,7 +928,7 @@ export function InventoryView({
               onClick={() => void handleExportCatalogCsv()}
               title={t(locale, 'csvExportBtn')}
               aria-label={t(locale, 'csvExportBtn')}
-              className="inline-flex items-center justify-center w-9 h-9 text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-50 transition-colors"
+              className="inline-flex items-center justify-center w-9 h-9 text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-50 transition-colors dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
             >
               <Download className="h-4 w-4" />
             </button>
@@ -944,7 +944,7 @@ export function InventoryView({
                 }}
                 title={t(locale, 'csvImportBtn')}
                 aria-label={t(locale, 'csvImportBtn')}
-                className="inline-flex items-center justify-center w-9 h-9 text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] transition-colors"
+                className="inline-flex items-center justify-center w-9 h-9 text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] transition-colors dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
               >
                 <Upload className="h-4 w-4" />
               </button>
@@ -952,7 +952,7 @@ export function InventoryView({
                 <button
                   type="button"
                   onClick={openReorderModal}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[12.5px] font-medium text-amber-900 bg-amber-100 border border-amber-300 rounded-full hover:bg-amber-200 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[12.5px] font-medium text-amber-900 bg-amber-100 border border-amber-300 rounded-full hover:bg-amber-200 transition-colors whitespace-nowrap dark:text-amber-300 dark:bg-amber-500/20 dark:border-amber-500/30"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   <span>
@@ -970,7 +970,7 @@ export function InventoryView({
                     setCatModalOpen(true);
                   }
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[13px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[13px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] transition-colors whitespace-nowrap dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
               >
                 <FolderTree className="h-3.5 w-3.5" />
                 <span>{t(locale, 'invManageCategoriesBtn')}</span>
@@ -993,7 +993,7 @@ export function InventoryView({
             <button
               type="button"
               onClick={() => onTabChange('catalog')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[13px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[13px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] transition-colors whitespace-nowrap dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
             >
               <Package className="h-3.5 w-3.5" />
               <span>{t(locale, 'invTabCatalog')}</span>
@@ -1005,7 +1005,7 @@ export function InventoryView({
                 <button
                   type="button"
                   onClick={() => openMovementModal()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] transition-colors whitespace-nowrap dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
                 >
                   <ArrowLeftRight className="h-3.5 w-3.5" />
                   <span>{t(locale, 'invRecordMovementBtn')}</span>
@@ -1041,7 +1041,7 @@ export function InventoryView({
       </div>
 
       {actionError && (
-        <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px]">
+        <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px] dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
           {translateError(locale, actionError)}
         </div>
       )}
@@ -1051,70 +1051,70 @@ export function InventoryView({
         <div className="space-y-6">
           {/* Executive Inventory & Catalog KPI Summary Strip */}
           <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-col justify-between gap-2">
-              <div className="flex items-center justify-between text-[#6e6e73]">
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-col justify-between gap-2 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+              <div className="flex items-center justify-between text-[#6e6e73] dark:text-[#a1a1a6]">
                 <span className="text-[12px] font-medium">{t(locale, 'invKpiTotalCatalog')}</span>
-                <Package className="w-4 h-4 text-[#0071e3]" />
+                <Package className="w-4 h-4 text-[#0071e3] dark:text-[#2997ff]" />
               </div>
-              <div className="font-display text-[24px] font-semibold text-[#1d1d1f] tabular-nums">
+              <div className="font-display text-[24px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                 {formatNumber(totalCatalogCount, locale)}
               </div>
-              <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
+              <div className="text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                 {formatNumber(physicalItemsCount, locale)} · {formatNumber(serviceItemsCount, locale)} ({t(locale, 'invKpiPhysicalVsService')})
               </div>
             </div>
 
-            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-col justify-between gap-2">
-              <div className="flex items-center justify-between text-[#6e6e73]">
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-col justify-between gap-2 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+              <div className="flex items-center justify-between text-[#6e6e73] dark:text-[#a1a1a6]">
                 <span className="text-[12px] font-medium">{t(locale, 'invKpiAvailableUnits')}</span>
-                <WarehouseIcon className="w-4 h-4 text-emerald-600" />
+                <WarehouseIcon className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               </div>
-              <div className="font-display text-[24px] font-semibold text-[#1d1d1f] tabular-nums">
+              <div className="font-display text-[24px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                 {formatNumber(catalogStockMetrics.availableUnits, locale)}
               </div>
-              <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
+              <div className="text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                 {t(locale, 'invKpiReservedUnits')}: {formatNumber(catalogStockMetrics.reservedUnits, locale)}
               </div>
             </div>
 
-            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-col justify-between gap-2">
-              <div className="flex items-center justify-between text-[#6e6e73]">
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-col justify-between gap-2 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+              <div className="flex items-center justify-between text-[#6e6e73] dark:text-[#a1a1a6]">
                 <span className="text-[12px] font-medium">{t(locale, 'invKpiStockCostValue')}</span>
-                <Layers className="w-4 h-4 text-indigo-600" />
+                <Layers className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
               </div>
-              <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums truncate">
+              <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums truncate dark:text-[#f5f5f7]">
                 {formatMoney(catalogStockMetrics.totalCostValueUsd, currency, locale)}
               </div>
-              <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
+              <div className="text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                 {formatNumber(state.warehouses.length, locale)} · {t(locale, 'invKpiAcrossWarehouses')}
               </div>
             </div>
 
-            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-col justify-between gap-2">
-              <div className="flex items-center justify-between text-[#6e6e73]">
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-col justify-between gap-2 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+              <div className="flex items-center justify-between text-[#6e6e73] dark:text-[#a1a1a6]">
                 <span className="text-[12px] font-medium">{t(locale, 'invKpiLowStockStatus')}</span>
                 <AlertTriangle
-                  className={`w-4 h-4 ${lowStockCount > 0 ? 'text-amber-600' : 'text-emerald-600'}`}
+                  className={`w-4 h-4 ${lowStockCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}
                 />
               </div>
               <div
                 className={`font-display text-[24px] font-semibold tabular-nums ${
-                  lowStockCount > 0 ? 'text-amber-700' : 'text-emerald-700'
+                  lowStockCount > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'
                 }`}
               >
                 {formatNumber(lowStockCount, locale)}
               </div>
-              <div className="text-[11.5px] text-[#6e6e73]">
+              <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {lowStockCount > 0 ? t(locale, 'invKpiNeedsReorder') : t(locale, 'healthyStock')}
               </div>
             </div>
           </section>
 
           {/* Unified Catalog & Multi-Warehouse Stock Table */}
-          <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-            <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3">
+          <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
               <div className="relative flex-1 min-w-[220px] max-w-sm">
-                <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
                 <input
                   type="text"
                   value={catQuery}
@@ -1123,12 +1123,12 @@ export function InventoryView({
                     setCatPage(1);
                   }}
                   placeholder={t(locale, 'invSearchCatalogPh')}
-                  className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                  className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
                 />
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex items-center p-0.5 bg-[#f5f5f7] rounded-full border border-[#d2d2d7]/60">
+                <div className="inline-flex items-center p-0.5 bg-[#f5f5f7] rounded-full border border-[#d2d2d7]/60 dark:bg-[#2c2c2e] dark:border-[#38383a]/60">
                   <button
                     type="button"
                     onClick={() => {
@@ -1137,8 +1137,8 @@ export function InventoryView({
                     }}
                     className={`px-3 py-1 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
                       catStockFilter === 'all'
-                        ? 'bg-white text-[#1d1d1f] shadow-xs'
-                        : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                        ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                        : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                     }`}
                   >
                     {t(locale, 'invFilterAllStock')}
@@ -1151,8 +1151,8 @@ export function InventoryView({
                     }}
                     className={`px-3 py-1 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
                       catStockFilter === 'low_stock'
-                        ? 'bg-white text-amber-700 shadow-xs'
-                        : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                        ? 'bg-white text-amber-700 shadow-xs dark:bg-[#1c1c1e] dark:text-amber-400'
+                        : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                     }`}
                   >
                     {t(locale, 'invFilterLowStockOnly')}
@@ -1165,7 +1165,7 @@ export function InventoryView({
                     setCatCategoryFilter(e.target.value);
                     setCatPage(1);
                   }}
-                  className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                  className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                 >
                   <option value="all">{t(locale, 'invAllCategoriesOption')}</option>
                   <option value="uncategorized">
@@ -1184,7 +1184,7 @@ export function InventoryView({
                     setCatTypeFilter(e.target.value as 'all' | CatalogItemType);
                     setCatPage(1);
                   }}
-                  className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                  className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                 >
                   <option value="all">{t(locale, 'all')}</option>
                   <option value="PHYSICAL_PRODUCT">{t(locale, 'physicalProduct')}</option>
@@ -1233,7 +1233,7 @@ export function InventoryView({
                   }}
                   title={locale === 'fa' ? 'خروجی اکسل (CSV) لیست فعلی' : 'Export current list to CSV'}
                   aria-label={locale === 'fa' ? 'خروجی اکسل (CSV) لیست فعلی' : 'Export current list to CSV'}
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors"
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
                 >
                   <Download className="w-3.5 h-3.5" />
                 </button>
@@ -1242,9 +1242,9 @@ export function InventoryView({
                   onClick={() => setStockReportOpen(true)}
                   title={locale === 'fa' ? 'گزارش چاپی و ارزش موجودی انبار' : 'Print Stock Valuation Report'}
                   aria-label={locale === 'fa' ? 'گزارش چاپی و ارزش موجودی انبار' : 'Print Stock Valuation Report'}
-                  className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] transition-colors whitespace-nowrap dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
                 >
-                  <Printer className="w-3.5 h-3.5 text-[#0071e3]" />
+                  <Printer className="w-3.5 h-3.5 text-[#0071e3] dark:text-[#2997ff]" />
                   <span className="hidden sm:inline">
                     {locale === 'fa' ? 'گزارش موجودی' : 'Stock Report'}
                   </span>
@@ -1259,13 +1259,13 @@ export function InventoryView({
                   <span className="inline-flex items-center justify-center min-w-[24px] h-6 px-2 rounded-full bg-[#0071e3] text-white text-[12px] font-semibold tabular-nums">
                     {formatNumber(selectedItemIds.length, locale)}
                   </span>
-                  <span className="text-[12.5px] font-medium text-[#1d1d1f]">
+                  <span className="text-[12.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {t(locale, 'invBulkSelectedCount')}
                   </span>
                   <button
                     type="button"
                     onClick={() => setSelectedItemIds([])}
-                    className="text-[12px] text-[#6e6e73] hover:text-[#1d1d1f] underline underline-offset-2 ms-1"
+                    className="text-[12px] text-[#6e6e73] hover:text-[#1d1d1f] underline underline-offset-2 ms-1 dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                   >
                     {t(locale, 'invBulkClearSelection')}
                   </button>
@@ -1273,13 +1273,13 @@ export function InventoryView({
 
                 <div className="flex flex-wrap items-center gap-1.5">
                   {/* Bulk Category Assign */}
-                  <div className="inline-flex items-center gap-1 bg-white border border-[#d2d2d7] rounded-full p-0.5 ps-2.5">
-                    <Tag className="w-3.5 h-3.5 text-[#6e6e73] shrink-0" />
+                  <div className="inline-flex items-center gap-1 bg-white border border-[#d2d2d7] rounded-full p-0.5 ps-2.5 dark:bg-[#1c1c1e] dark:border-[#38383a]">
+                    <Tag className="w-3.5 h-3.5 text-[#6e6e73] shrink-0 dark:text-[#a1a1a6]" />
                     <select
                       value={bulkCategoryId}
                       onChange={(e) => setBulkCategoryId(e.target.value)}
                       disabled={bulkBusy}
-                      className="h-7 bg-transparent text-[12px] text-[#1d1d1f] focus:outline-none max-w-[150px]"
+                      className="h-7 bg-transparent text-[12px] text-[#1d1d1f] focus:outline-none max-w-[150px] dark:text-[#f5f5f7]"
                     >
                       <option value="">{t(locale, 'invNoCategoryOption')}</option>
                       {state.categories.map((cat) => (
@@ -1292,7 +1292,7 @@ export function InventoryView({
                       type="button"
                       disabled={bulkBusy}
                       onClick={() => void handleBulkAssignCategory()}
-                      className="h-7 px-2.5 rounded-full bg-[#1d1d1f] hover:bg-[#333336] text-white text-[11.5px] font-medium disabled:opacity-50 transition-colors"
+                      className="h-7 px-2.5 rounded-full bg-[#1d1d1f] hover:bg-[#333336] text-white text-[11.5px] font-medium disabled:opacity-50 transition-colors dark:bg-[#f5f5f7] dark:hover:bg-white dark:text-[#1d1d1f]"
                     >
                       {t(locale, 'invBulkApplyCategory')}
                     </button>
@@ -1307,9 +1307,9 @@ export function InventoryView({
                       setBulkRestockQty('5');
                       setBulkRestockOpen(true);
                     }}
-                    className="h-8 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors"
+                    className="h-8 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
                   >
-                    <PackagePlus className="w-3.5 h-3.5 text-emerald-600" />
+                    <PackagePlus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     <span>{t(locale, 'invBulkRestock')}</span>
                   </button>
 
@@ -1322,9 +1322,9 @@ export function InventoryView({
                       setBulkPricePercent('10');
                       setBulkPriceOpen(true);
                     }}
-                    className="h-8 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors"
+                    className="h-8 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
                   >
-                    <Percent className="w-3.5 h-3.5 text-[#0071e3]" />
+                    <Percent className="w-3.5 h-3.5 text-[#0071e3] dark:text-[#2997ff]" />
                     <span>{t(locale, 'invBulkPriceAdjust')}</span>
                   </button>
 
@@ -1334,7 +1334,7 @@ export function InventoryView({
                     disabled={bulkBusy}
                     onClick={() => void handleBulkPublishToggle(true)}
                     title={t(locale, 'invBulkPublish')}
-                    className="h-8 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-emerald-400 text-[12px] font-medium text-emerald-700 inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors"
+                    className="h-8 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-emerald-400 text-[12px] font-medium text-emerald-700 inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-emerald-400"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">{t(locale, 'invBulkPublish')}</span>
@@ -1344,7 +1344,7 @@ export function InventoryView({
                     disabled={bulkBusy}
                     onClick={() => void handleBulkPublishToggle(false)}
                     title={t(locale, 'invBulkHide')}
-                    className="h-8 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#424245] inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors"
+                    className="h-8 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#424245] inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#d1d1d6]"
                   >
                     <EyeOff className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">{t(locale, 'invBulkHide')}</span>
@@ -1359,7 +1359,7 @@ export function InventoryView({
                       setBulkDeleteConfirmOpen(true);
                     }}
                     title={t(locale, 'invBulkDelete')}
-                    className="h-8 px-3 rounded-full bg-rose-50 border border-rose-200 hover:bg-rose-100 text-[12px] font-medium text-rose-700 inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors"
+                    className="h-8 px-3 rounded-full bg-rose-50 border border-rose-200 hover:bg-rose-100 text-[12px] font-medium text-rose-700 inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors dark:bg-rose-500/15 dark:border-rose-500/30 dark:hover:bg-rose-500/25 dark:text-rose-400"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">{t(locale, 'invBulkDelete')}</span>
@@ -1370,11 +1370,11 @@ export function InventoryView({
 
             {catDisplayMode === 'cards' ? (
               catalogQuery.items.length === 0 ? (
-                <div className="px-6 py-12 text-center text-[13px] text-[#86868b]">
+                <div className="px-6 py-12 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]">
                   {t(locale, 'noResults')}
                 </div>
               ) : (
-                <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 bg-[#fbfbfd]/50">
+                <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 bg-[#fbfbfd]/50 dark:bg-[#161618]">
                   {catalogQuery.items.map((item) => {
                     const available = item.stockOnHand - item.stockReserved;
                     const isLow = item.trackInventory && available <= item.reorderPoint;
@@ -1407,10 +1407,10 @@ export function InventoryView({
                     return (
                       <div
                         key={item.id}
-                        className={`rounded-[16px] border p-4 bg-white transition-all flex flex-col justify-between gap-3 ${
+                        className={`rounded-[16px] border p-4 bg-white transition-all flex flex-col justify-between gap-3 dark:bg-[#1c1c1e] ${
                           isSelected
                             ? 'border-[#0071e3] ring-2 ring-[#0071e3]/15 bg-[#0071e3]/[0.02]'
-                            : 'border-[#e5e5ea] hover:border-[#c7c7cc] hover:shadow-[0_4px_16px_rgba(0,0,0,0.04)]'
+                            : 'border-[#e5e5ea] hover:border-[#c7c7cc] hover:shadow-[0_4px_16px_rgba(0,0,0,0.04)] dark:border-[#2c2c2e]'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2.5">
@@ -1421,34 +1421,34 @@ export function InventoryView({
                                 checked={isSelected}
                                 onChange={() => toggleSelectItem(item.id)}
                                 aria-label={pickText(item.name, locale)}
-                                className="mt-1 w-4 h-4 rounded border-[#d2d2d7] accent-[#0071e3] cursor-pointer shrink-0"
+                                className="mt-1 w-4 h-4 rounded border-[#d2d2d7] accent-[#0071e3] cursor-pointer shrink-0 dark:border-[#38383a]"
                               />
                             )}
                             {item.imageUrl ? (
                               <img
                                 src={item.imageUrl}
                                 alt={pickText(item.name, locale)}
-                                className="w-11 h-11 rounded-xl object-cover border border-[#e5e5ea] bg-[#f5f5f7] shrink-0"
+                                className="w-11 h-11 rounded-xl object-cover border border-[#e5e5ea] bg-[#f5f5f7] shrink-0 dark:border-[#2c2c2e] dark:bg-[#2c2c2e]"
                                 loading="lazy"
                               />
                             ) : (
-                              <div className="w-11 h-11 rounded-xl border border-[#e5e5ea] bg-[#f5f5f7] text-[#86868b] flex items-center justify-center shrink-0">
+                              <div className="w-11 h-11 rounded-xl border border-[#e5e5ea] bg-[#f5f5f7] text-[#86868b] flex items-center justify-center shrink-0 dark:border-[#2c2c2e] dark:bg-[#2c2c2e] dark:text-[#8e8e93]">
                                 <Package className="w-5 h-5" />
                               </div>
                             )}
                             <div className="min-w-0 flex-1">
-                              <div className="font-semibold text-[14px] text-[#1d1d1f] truncate">
+                              <div className="font-semibold text-[14px] text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
                                 {pickText(item.name, locale)}
                               </div>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#6e6e73]">
-                                <span className="font-mono text-[#424245]">{item.sku}</span>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                                <span className="font-mono text-[#424245] dark:text-[#d1d1d6]">{item.sku}</span>
                                 <span>
                                   {item.itemType === 'PHYSICAL_PRODUCT'
                                     ? t(locale, 'physicalProduct')
                                     : t(locale, 'serviceItem')}
                                 </span>
                                 {cat && (
-                                  <span className="text-[#1d1d1f] font-medium">
+                                  <span className="text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
                                     · {pickText(cat.name, locale)}
                                   </span>
                                 )}
@@ -1472,8 +1472,8 @@ export function InventoryView({
                             aria-label={t(locale, 'invToggleStoreVisibilityTooltip')}
                             className={`inline-flex items-center justify-center w-8 h-8 rounded-full border shrink-0 transition-colors ${
                               isPublished
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                                : 'bg-[#f5f5f7] text-[#86868b] border-[#e5e5ea] hover:bg-[#e8e8ed]'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30 dark:hover:bg-emerald-500/25'
+                                : 'bg-[#f5f5f7] text-[#86868b] border-[#e5e5ea] hover:bg-[#e8e8ed] dark:bg-[#2c2c2e] dark:text-[#8e8e93] dark:border-[#2c2c2e] dark:hover:bg-[#3a3a3c]'
                             } disabled:opacity-60`}
                           >
                             {isPublished ? (
@@ -1484,16 +1484,16 @@ export function InventoryView({
                           </button>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-[#f2f2f5] tabular-nums">
+                        <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-[#f2f2f5] tabular-nums dark:border-[#2c2c2e]">
                           <div>
-                            <div className="text-[11px] text-[#86868b]">
+                            <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
                               {t(locale, 'invColPricing')}
                             </div>
-                            <div className="font-mono font-semibold text-[14px] text-[#1d1d1f] mt-0.5">
+                            <div className="font-mono font-semibold text-[14px] text-[#1d1d1f] mt-0.5 dark:text-[#f5f5f7]">
                               {formatMoney(item.unitPriceUsd, currency, locale)}
                             </div>
                             {(item.costPriceUsd ?? 0) > 0 && (
-                              <div className="text-[11px] text-[#86868b] font-mono">
+                              <div className="text-[11px] text-[#86868b] font-mono dark:text-[#8e8e93]">
                                 {t(locale, 'invCostPrefix')}{' '}
                                 {formatMoney(item.costPriceUsd ?? 0, currency, locale)}
                               </div>
@@ -1501,7 +1501,7 @@ export function InventoryView({
                           </div>
 
                           <div>
-                            <div className="text-[11px] text-[#86868b]">
+                            <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
                               {t(locale, 'invColStockWarehouse')}
                             </div>
                             {item.trackInventory ? (
@@ -1515,40 +1515,40 @@ export function InventoryView({
                                   <span
                                     className={
                                       isLow
-                                        ? 'font-semibold text-amber-700'
-                                        : 'font-semibold text-emerald-700'
+                                        ? 'font-semibold text-amber-700 dark:text-amber-400'
+                                        : 'font-semibold text-emerald-700 dark:text-emerald-400'
                                     }
                                   >
                                     {formatNumber(available, locale)}
                                   </span>
-                                  <span className="text-[11px] text-[#86868b]">
+                                  <span className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
                                     / {formatNumber(item.stockOnHand, locale)}
                                   </span>
                                 </div>
                                 {whDistSummary && (
                                   <div
                                     title={whDistSummary}
-                                    className="text-[11px] text-[#86868b] truncate mt-0.5"
+                                    className="text-[11px] text-[#86868b] truncate mt-0.5 dark:text-[#8e8e93]"
                                   >
                                     {whDistSummary}
                                   </div>
                                 )}
                               </div>
                             ) : (
-                              <div className="text-[13px] text-[#86868b] mt-0.5">—</div>
+                              <div className="text-[13px] text-[#86868b] mt-0.5 dark:text-[#8e8e93]">—</div>
                             )}
                           </div>
                         </div>
 
                         {canWriteInventory && (
-                          <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[#f2f2f5]">
-                            <div className="text-[11px] text-[#6e6e73]">
+                          <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[#f2f2f5] dark:border-[#2c2c2e]">
+                            <div className="text-[11px] text-[#6e6e73] dark:text-[#a1a1a6]">
                               {variantCount > 0 ? (
-                                <span className="text-[#0071e3] font-medium tabular-nums">
+                                <span className="text-[#0071e3] font-medium tabular-nums dark:text-[#2997ff]">
                                   {formatNumber(variantCount, locale)} {t(locale, 'invVariantsLabel')}
                                 </span>
                               ) : item.barcode ? (
-                                <span className="font-mono text-[#86868b]">{item.barcode}</span>
+                                <span className="font-mono text-[#86868b] dark:text-[#8e8e93]">{item.barcode}</span>
                               ) : (
                                 <span />
                               )}
@@ -1559,7 +1559,7 @@ export function InventoryView({
                                 onClick={() => openEditModal(item)}
                                 title={t(locale, 'invEditItemBtn')}
                                 aria-label={t(locale, 'invEditItemBtn')}
-                                className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#424245] hover:text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] transition-colors"
+                                className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#424245] hover:text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] transition-colors dark:text-[#d1d1d6] dark:hover:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
                               </button>
@@ -1568,7 +1568,7 @@ export function InventoryView({
                                 onClick={() => openVariantModal(item)}
                                 title={t(locale, 'invVariantsBtn')}
                                 aria-label={t(locale, 'invVariantsBtn')}
-                                className="relative w-8 h-8 rounded-full inline-flex items-center justify-center text-[#424245] hover:text-[#0071e3] bg-[#f5f5f7] hover:bg-[#e8e8ed] transition-colors"
+                                className="relative w-8 h-8 rounded-full inline-flex items-center justify-center text-[#424245] hover:text-[#0071e3] bg-[#f5f5f7] hover:bg-[#e8e8ed] transition-colors dark:text-[#d1d1d6] dark:hover:text-[#2997ff] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
                               >
                                 <Layers className="w-3.5 h-3.5" />
                                 {variantCount > 0 && (
@@ -1583,7 +1583,7 @@ export function InventoryView({
                                   onClick={() => restockItem(item.id, 5)}
                                   title={t(locale, 'invQuickRestockTooltip')}
                                   aria-label={t(locale, 'invQuickRestockTooltip')}
-                                  className="w-8 h-8 rounded-full inline-flex items-center justify-center text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 transition-colors"
+                                  className="w-8 h-8 rounded-full inline-flex items-center justify-center text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 transition-colors dark:text-emerald-400 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 dark:border-emerald-500/30"
                                 >
                                   <PackagePlus className="w-3.5 h-3.5" />
                                 </button>
@@ -1596,7 +1596,7 @@ export function InventoryView({
                                 }}
                                 title={t(locale, 'invDeleteItemTooltip')}
                                 aria-label={t(locale, 'invDeleteItemTooltip')}
-                                className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#86868b] hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#86868b] hover:text-rose-600 hover:bg-rose-50 transition-colors dark:text-[#8e8e93] dark:hover:text-rose-300 dark:hover:bg-rose-500/15"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -1612,7 +1612,7 @@ export function InventoryView({
             <div className="overflow-x-auto">
               <table className={`w-full border-collapse ${catDisplayMode === 'compact' ? 'text-[12px]' : 'text-[13px]'}`}>
                 <thead>
-                  <tr className="border-b border-[#e5e5ea] bg-[#fbfbfd]/70 text-[11.5px] text-[#6e6e73]">
+                  <tr className="border-b border-[#e5e5ea] bg-[#fbfbfd]/70 dark:bg-[#161618]/80 text-[11.5px] text-[#6e6e73] dark:border-[#2c2c2e] dark:text-[#a1a1a6]">
                     {canWriteInventory && (
                       <th className={`w-10 ps-4 pe-2 text-center ${catDisplayMode === 'compact' ? 'py-2' : 'py-3'}`}>
                         <input
@@ -1623,7 +1623,7 @@ export function InventoryView({
                           }}
                           onChange={toggleSelectAllOnPage}
                           aria-label={t(locale, 'all')}
-                          className="w-4 h-4 rounded border-[#d2d2d7] accent-[#0071e3] cursor-pointer align-middle"
+                          className="w-4 h-4 rounded border-[#d2d2d7] accent-[#0071e3] cursor-pointer align-middle dark:border-[#38383a]"
                         />
                       </th>
                     )}
@@ -1647,12 +1647,12 @@ export function InventoryView({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f2f2f5]">
+                <tbody className="divide-y divide-[#f2f2f5] dark:divide-[#2c2c2e]">
                   {catalogQuery.items.length === 0 ? (
                     <tr>
                       <td
                         colSpan={canWriteInventory ? 7 : 6}
-                        className="px-6 py-12 text-center text-[13px] text-[#86868b]"
+                        className="px-6 py-12 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]"
                       >
                         {t(locale, 'noResults')}
                       </td>
@@ -1693,7 +1693,7 @@ export function InventoryView({
                         <tr
                           key={item.id}
                           className={`transition-colors ${
-                            isSelected ? 'bg-[#0071e3]/[0.05]' : 'hover:bg-[#f5f5f7]/60'
+                            isSelected ? 'bg-[#0071e3]/[0.05]' : 'hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60'
                           }`}
                         >
                           {canWriteInventory && (
@@ -1703,7 +1703,7 @@ export function InventoryView({
                                 checked={isSelected}
                                 onChange={() => toggleSelectItem(item.id)}
                                 aria-label={pickText(item.name, locale)}
-                                className="w-4 h-4 rounded border-[#d2d2d7] accent-[#0071e3] cursor-pointer align-middle"
+                                className="w-4 h-4 rounded border-[#d2d2d7] accent-[#0071e3] cursor-pointer align-middle dark:border-[#38383a]"
                               />
                             </td>
                           )}
@@ -1715,11 +1715,11 @@ export function InventoryView({
                                 <img
                                   src={item.imageUrl}
                                   alt={pickText(item.name, locale)}
-                                  className={`${isCompact ? 'w-7 h-7 rounded-md' : 'w-9 h-9 rounded-lg'} object-cover border border-[#e5e5ea] bg-[#f5f5f7] shrink-0`}
+                                  className={`${isCompact ? 'w-7 h-7 rounded-md' : 'w-9 h-9 rounded-lg'} object-cover border border-[#e5e5ea] bg-[#f5f5f7] shrink-0 dark:border-[#2c2c2e] dark:bg-[#2c2c2e]`}
                                   loading="lazy"
                                 />
                               ) : (
-                                <div className={`${isCompact ? 'w-7 h-7 rounded-md' : 'w-9 h-9 rounded-lg'} border border-[#e5e5ea] bg-[#f5f5f7] text-[#86868b] flex items-center justify-center shrink-0`}>
+                                <div className={`${isCompact ? 'w-7 h-7 rounded-md' : 'w-9 h-9 rounded-lg'} border border-[#e5e5ea] bg-[#f5f5f7] text-[#86868b] flex items-center justify-center shrink-0 dark:border-[#2c2c2e] dark:bg-[#2c2c2e] dark:text-[#8e8e93]`}>
                                   <Package className={isCompact ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
                                 </div>
                               )}
@@ -1727,14 +1727,14 @@ export function InventoryView({
                                 <button
                                   type="button"
                                   onClick={() => setSelectedProductId(item.id)}
-                                  className="font-medium text-[#1d1d1f] hover:text-[#0066cc] transition-colors truncate block max-w-full text-start"
+                                  className="font-medium text-[#1d1d1f] hover:text-[#0066cc] transition-colors truncate block max-w-full text-start dark:text-[#f5f5f7] dark:hover:text-[#2997ff]"
                                 >
                                   {pickText(item.name, locale)}
                                 </button>
-                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#6e6e73]">
-                                  <span className="font-mono text-[#424245]">{item.sku}</span>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                                  <span className="font-mono text-[#424245] dark:text-[#d1d1d6]">{item.sku}</span>
                                   {!isCompact && item.barcode && (
-                                    <span className="font-mono text-[#86868b]">{item.barcode}</span>
+                                    <span className="font-mono text-[#86868b] dark:text-[#8e8e93]">{item.barcode}</span>
                                   )}
                                   {!isCompact && (
                                     <span>
@@ -1744,7 +1744,7 @@ export function InventoryView({
                                     </span>
                                   )}
                                   {variantCount > 0 && (
-                                    <span className="text-[#0071e3] font-medium">
+                                    <span className="text-[#0071e3] font-medium dark:text-[#2997ff]">
                                       {formatNumber(variantCount, locale)} {t(locale, 'invVariantsLabel')}
                                     </span>
                                   )}
@@ -1756,21 +1756,21 @@ export function InventoryView({
                           {/* Category */}
                           <td className={`px-3 ${cellPy} align-middle whitespace-nowrap`}>
                             {cat ? (
-                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#f5f5f7] text-[#1d1d1f] border border-[#e5e5ea]">
+                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#f5f5f7] text-[#1d1d1f] border border-[#e5e5ea] dark:bg-[#2c2c2e] dark:text-[#f5f5f7] dark:border-[#2c2c2e]">
                                 {pickText(cat.name, locale)}
                               </span>
                             ) : (
-                              <span className="text-[12px] text-[#86868b]">—</span>
+                              <span className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">—</span>
                             )}
                           </td>
 
                           {/* Selling Price + Cost Price */}
                           <td className={`px-3 ${cellPy} align-middle text-end tabular-nums whitespace-nowrap`}>
-                            <div className={`font-mono font-semibold text-[#1d1d1f] ${isCompact ? 'text-[12px]' : 'text-[13px]'}`}>
+                            <div className={`font-mono font-semibold text-[#1d1d1f] dark:text-[#f5f5f7] ${isCompact ? 'text-[12px]' : 'text-[13px]'}`}>
                               {formatMoney(item.unitPriceUsd, currency, locale)}
                             </div>
                             {!isCompact && (item.costPriceUsd ?? 0) > 0 && (
-                              <div className="text-[11px] text-[#86868b] font-mono mt-0.5">
+                              <div className="text-[11px] text-[#86868b] font-mono mt-0.5 dark:text-[#8e8e93]">
                                 {t(locale, 'invCostPrefix')}{' '}
                                 {formatMoney(item.costPriceUsd ?? 0, currency, locale)}
                               </div>
@@ -1790,27 +1790,27 @@ export function InventoryView({
                                   <span
                                     className={
                                       isLow
-                                        ? 'font-semibold text-amber-700'
-                                        : 'font-semibold text-emerald-700'
+                                        ? 'font-semibold text-amber-700 dark:text-amber-400'
+                                        : 'font-semibold text-emerald-700 dark:text-emerald-400'
                                     }
                                   >
                                     {formatNumber(available, locale)}
                                   </span>
-                                  <span className="text-[11px] text-[#86868b]">
+                                  <span className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
                                     / {formatNumber(item.stockOnHand, locale)}
                                   </span>
                                 </div>
                                 {!isCompact && whDistSummary && (
                                   <div
                                     title={whDistSummary}
-                                    className="text-[11px] text-[#86868b] truncate mt-0.5"
+                                    className="text-[11px] text-[#86868b] truncate mt-0.5 dark:text-[#8e8e93]"
                                   >
                                     {whDistSummary}
                                   </div>
                                 )}
                               </div>
                             ) : (
-                              <span className="text-[#86868b]">—</span>
+                              <span className="text-[#86868b] dark:text-[#8e8e93]">—</span>
                             )}
                           </td>
 
@@ -1832,8 +1832,8 @@ export function InventoryView({
                               aria-label={t(locale, 'invToggleStoreVisibilityTooltip')}
                               className={`inline-flex items-center justify-center ${isCompact ? 'w-7 h-7' : 'w-8 h-8'} rounded-full border transition-colors ${
                                 isPublished
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                                  : 'bg-[#f5f5f7] text-[#86868b] border-[#e5e5ea] hover:bg-[#e8e8ed]'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30 dark:hover:bg-emerald-500/25'
+                                  : 'bg-[#f5f5f7] text-[#86868b] border-[#e5e5ea] hover:bg-[#e8e8ed] dark:bg-[#2c2c2e] dark:text-[#8e8e93] dark:border-[#2c2c2e] dark:hover:bg-[#3a3a3c]'
                               } disabled:opacity-60`}
                             >
                               {isPublished ? (
@@ -1853,7 +1853,7 @@ export function InventoryView({
                                   onClick={() => openEditModal(item)}
                                   title={t(locale, 'invEditItemBtn')}
                                   aria-label={t(locale, 'invEditItemBtn')}
-                                  className={`${isCompact ? 'w-7 h-7' : 'w-8 h-8'} rounded-full inline-flex items-center justify-center text-[#424245] hover:text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] transition-colors`}
+                                  className={`${isCompact ? 'w-7 h-7' : 'w-8 h-8'} rounded-full inline-flex items-center justify-center text-[#424245] hover:text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] transition-colors dark:text-[#d1d1d6] dark:hover:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]`}
                                 >
                                   <Edit3 className="w-3.5 h-3.5" />
                                 </button>
@@ -1862,7 +1862,7 @@ export function InventoryView({
                                   onClick={() => openVariantModal(item)}
                                   title={t(locale, 'invVariantsBtn')}
                                   aria-label={t(locale, 'invVariantsBtn')}
-                                  className={`relative ${isCompact ? 'w-7 h-7' : 'w-8 h-8'} rounded-full inline-flex items-center justify-center text-[#424245] hover:text-[#0071e3] bg-[#f5f5f7] hover:bg-[#e8e8ed] transition-colors`}
+                                  className={`relative ${isCompact ? 'w-7 h-7' : 'w-8 h-8'} rounded-full inline-flex items-center justify-center text-[#424245] hover:text-[#0071e3] bg-[#f5f5f7] hover:bg-[#e8e8ed] transition-colors dark:text-[#d1d1d6] dark:hover:text-[#2997ff] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]`}
                                 >
                                   <Layers className="w-3.5 h-3.5" />
                                   {variantCount > 0 && (
@@ -1877,7 +1877,7 @@ export function InventoryView({
                                     onClick={() => restockItem(item.id, 5)}
                                     title={t(locale, 'invQuickRestockTooltip')}
                                     aria-label={t(locale, 'invQuickRestockTooltip')}
-                                    className={`${isCompact ? 'w-7 h-7' : 'w-8 h-8'} rounded-full inline-flex items-center justify-center text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 transition-colors`}
+                                    className={`${isCompact ? 'w-7 h-7' : 'w-8 h-8'} rounded-full inline-flex items-center justify-center text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 transition-colors dark:text-emerald-400 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 dark:border-emerald-500/30`}
                                   >
                                     <PackagePlus className="w-3.5 h-3.5" />
                                   </button>
@@ -1890,13 +1890,13 @@ export function InventoryView({
                                   }}
                                   title={t(locale, 'invDeleteItemTooltip')}
                                   aria-label={t(locale, 'invDeleteItemTooltip')}
-                                  className={`${isCompact ? 'w-7 h-7' : 'w-8 h-8'} rounded-full inline-flex items-center justify-center text-[#86868b] hover:text-rose-600 hover:bg-rose-50 transition-colors`}
+                                  className={`${isCompact ? 'w-7 h-7' : 'w-8 h-8'} rounded-full inline-flex items-center justify-center text-[#86868b] hover:text-rose-600 hover:bg-rose-50 transition-colors dark:text-[#8e8e93] dark:hover:text-rose-300 dark:hover:bg-rose-500/15`}
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                               </div>
                             ) : (
-                              <span className="text-xs text-[#86868b]">—</span>
+                              <span className="text-xs text-[#86868b] dark:text-[#8e8e93]">—</span>
                             )}
                           </td>
                         </tr>
@@ -1924,8 +1924,8 @@ export function InventoryView({
       {tab === 'categories' && (
         <div className="space-y-5">
           {/* Auto-Sync Notice Banner */}
-          <div className="px-4 py-3.5 rounded-[16px] bg-[#0071e3]/[0.06] border border-[#0071e3]/20 flex items-center gap-3 text-[13px] text-[#1d1d1f]">
-            <Globe className="w-4 h-4 text-[#0071e3] shrink-0" />
+          <div className="px-4 py-3.5 rounded-[16px] bg-[#0071e3]/[0.06] border border-[#0071e3]/20 flex items-center gap-3 text-[13px] text-[#1d1d1f] dark:text-[#f5f5f7]">
+            <Globe className="w-4 h-4 text-[#0071e3] shrink-0 dark:text-[#2997ff]" />
             <span>{t(locale, 'invCategoriesSyncBanner')}</span>
           </div>
 
@@ -1933,7 +1933,7 @@ export function InventoryView({
           {canWriteInventory && (
             <form
               onSubmit={handleCreateCategory}
-              className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-wrap items-center gap-3"
+              className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-wrap items-center gap-3 dark:bg-[#1c1c1e] dark:border-[#38383a]/60"
             >
               <input
                 required
@@ -1954,14 +1954,14 @@ export function InventoryView({
           )}
 
           {/* Categories Table */}
-          <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+          <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             {state.categories.length === 0 ? (
               <div className="px-6 py-12 text-center space-y-2">
-                <FolderTree className="w-8 h-8 text-[#86868b] mx-auto opacity-60" />
-                <div className="text-[14.5px] font-medium text-[#1d1d1f]">
+                <FolderTree className="w-8 h-8 text-[#86868b] mx-auto opacity-60 dark:text-[#8e8e93]" />
+                <div className="text-[14.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'invCategoriesEmptyTitle')}
                 </div>
-                <p className="text-[12.5px] text-[#6e6e73] max-w-md mx-auto">
+                <p className="text-[12.5px] text-[#6e6e73] max-w-md mx-auto dark:text-[#a1a1a6]">
                   {t(locale, 'invCategoriesEmptyDesc')}
                 </p>
               </div>
@@ -1969,7 +1969,7 @@ export function InventoryView({
               <div className="overflow-x-auto">
                 <table className="w-full text-[13px]">
                   <thead>
-                    <tr className="border-b border-[#e5e5ea] bg-[#fbfbfd]/70 text-[11.5px] text-[#6e6e73]">
+                    <tr className="border-b border-[#e5e5ea] bg-[#fbfbfd]/70 dark:bg-[#161618]/80 text-[11.5px] text-[#6e6e73] dark:border-[#2c2c2e] dark:text-[#a1a1a6]">
                       <th className="text-start font-medium px-5 py-3">
                         {t(locale, 'invCategoryCol')}
                       </th>
@@ -1987,7 +1987,7 @@ export function InventoryView({
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#f2f2f5]">
+                  <tbody className="divide-y divide-[#f2f2f5] dark:divide-[#2c2c2e]">
                     {state.categories.map((cat) => {
                       const catItems = state.catalog.filter((i) => i.categoryId === cat.id);
                       const totalCount = cat.itemCount ?? catItems.length;
@@ -1996,30 +1996,30 @@ export function InventoryView({
                       ).length;
 
                       return (
-                        <tr key={cat.id} className="hover:bg-[#f5f5f7]/60 transition-colors">
+                        <tr key={cat.id} className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60">
                           <td className="px-5 py-3.5">
-                            <div className="font-medium text-[#1d1d1f]">
+                            <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                               {pickText(cat.name, locale)}
                             </div>
                             {state.config.countryPack === 'pack-ir-essentials' &&
                               cat.name.fa !== cat.name.en && (
-                                <div className="text-[11.5px] text-[#86868b]" dir="ltr">
+                                <div className="text-[11.5px] text-[#86868b] dark:text-[#8e8e93]" dir="ltr">
                                   {locale === 'fa' ? cat.name.en : cat.name.fa}
                                 </div>
                               )}
                           </td>
-                          <td className="px-4 py-3.5 font-mono text-[12px] text-[#6e6e73]" dir="ltr">
+                          <td className="px-4 py-3.5 font-mono text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]" dir="ltr">
                             {cat.slug}
                           </td>
-                          <td className="px-4 py-3.5 text-center tabular-nums font-medium text-[#1d1d1f]">
+                          <td className="px-4 py-3.5 text-center tabular-nums font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                             {formatNumber(totalCount, locale)}
                           </td>
                           <td className="px-4 py-3.5 text-center tabular-nums">
                             <span
                               className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11.5px] font-medium ${
                                 publishedCount > 0
-                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                  : 'bg-[#f5f5f7] text-[#86868b]'
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30'
+                                  : 'bg-[#f5f5f7] text-[#86868b] dark:bg-[#2c2c2e] dark:text-[#8e8e93]'
                               }`}
                             >
                               <Globe className="w-3 h-3" />
@@ -2037,7 +2037,7 @@ export function InventoryView({
                                 }}
                                 title={t(locale, 'invCategoryViewItemsBtn')}
                                 aria-label={t(locale, 'invCategoryViewItemsBtn')}
-                                className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#424245] hover:text-[#0071e3] bg-[#f5f5f7] hover:bg-[#e8e8ed] transition-colors"
+                                className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#424245] hover:text-[#0071e3] bg-[#f5f5f7] hover:bg-[#e8e8ed] transition-colors dark:text-[#d1d1d6] dark:hover:text-[#2997ff] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
                               >
                                 <Package className="w-3.5 h-3.5" />
                               </button>
@@ -2048,7 +2048,7 @@ export function InventoryView({
                                     onClick={() => openEditCategory(cat)}
                                     title={t(locale, 'invEditCategoryTitle')}
                                     aria-label={t(locale, 'invEditCategoryTitle')}
-                                    className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#424245] hover:text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] transition-colors"
+                                    className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#424245] hover:text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] transition-colors dark:text-[#d1d1d6] dark:hover:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
                                   >
                                     <Edit3 className="w-3.5 h-3.5" />
                                   </button>
@@ -2062,7 +2062,7 @@ export function InventoryView({
                                     }
                                     title={t(locale, 'remove')}
                                     aria-label={t(locale, 'remove')}
-                                    className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#86868b] hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                    className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#86868b] hover:text-rose-600 hover:bg-rose-50 transition-colors dark:text-[#8e8e93] dark:hover:text-rose-300 dark:hover:bg-rose-500/15"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
@@ -2089,34 +2089,34 @@ export function InventoryView({
             {warehouseSummaries.map(({ warehouse, skuCount, totalUnits, totalReserved, totalCostValueUsd }) => (
               <div
                 key={warehouse.id}
-                className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 flex flex-col justify-between gap-4"
+                className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 flex flex-col justify-between gap-4 dark:bg-[#1c1c1e] dark:border-[#38383a]/60"
               >
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 text-[12px] text-[#6e6e73]">
-                    <span className="font-mono font-semibold text-[#0066cc]">
+                  <div className="flex items-center justify-between gap-2 text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                    <span className="font-mono font-semibold text-[#0066cc] dark:text-[#2997ff]">
                       {warehouse.code}
                       {warehouse.isDefault && (
-                        <span className="font-sans text-[#6e6e73] font-normal">
+                        <span className="font-sans text-[#6e6e73] font-normal dark:text-[#a1a1a6]">
                           {' '}· {t(locale, 'invDefaultWarehouseBadge')}
                         </span>
                       )}
                     </span>
                     <span>{pickText(warehouse.city, locale)}</span>
                   </div>
-                  <h3 className="text-[16px] font-semibold text-[#1d1d1f] flex items-center gap-2">
-                    <WarehouseIcon className="w-4 h-4 text-[#6e6e73] shrink-0" />
+                  <h3 className="text-[16px] font-semibold text-[#1d1d1f] flex items-center gap-2 dark:text-[#f5f5f7]">
+                    <WarehouseIcon className="w-4 h-4 text-[#6e6e73] shrink-0 dark:text-[#a1a1a6]" />
                     <span className="truncate">{pickText(warehouse.name, locale)}</span>
                   </h3>
                   {warehouse.address && (
-                    <p className="text-[12px] text-[#86868b] truncate">{warehouse.address}</p>
+                    <p className="text-[12px] text-[#86868b] truncate dark:text-[#8e8e93]">{warehouse.address}</p>
                   )}
                 </div>
 
-                <div className="pt-3 border-t border-[#f5f5f7] flex items-end justify-between gap-3">
-                  <div className="text-[12px] text-[#6e6e73] tabular-nums space-y-0.5">
+                <div className="pt-3 border-t border-[#f5f5f7] flex items-end justify-between gap-3 dark:border-[#2c2c2e]">
+                  <div className="text-[12px] text-[#6e6e73] tabular-nums space-y-0.5 dark:text-[#a1a1a6]">
                     <div>
                       {formatNumber(skuCount, locale)} {t(locale, 'invSkusStoredLabel')} ·{' '}
-                      <span className="font-semibold text-[#1d1d1f]">
+                      <span className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                         {formatNumber(totalUnits, locale)} {t(locale, 'invUnitsLabel')}
                       </span>
                     </div>
@@ -2125,8 +2125,8 @@ export function InventoryView({
                     </div>
                   </div>
                   <div className="text-end">
-                    <div className="text-[11px] text-[#86868b]">{t(locale, 'invWarehouseValueLabel')}</div>
-                    <div className="font-mono text-[14.5px] font-semibold text-[#1d1d1f] tabular-nums">
+                    <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">{t(locale, 'invWarehouseValueLabel')}</div>
+                    <div className="font-mono text-[14.5px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                       {formatMoney(totalCostValueUsd, currency, locale)}
                     </div>
                   </div>
@@ -2136,10 +2136,10 @@ export function InventoryView({
           </section>
 
           {/* Stock Movements Audit Table */}
-          <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-            <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3">
+          <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
               <div className="relative flex-1 min-w-[220px] max-w-sm">
-                <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
                 <input
                   type="text"
                   value={movQuery}
@@ -2148,7 +2148,7 @@ export function InventoryView({
                     setMovPage(1);
                   }}
                   placeholder={t(locale, 'pagSearchRecordsPh')}
-                  className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                  className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
                 />
               </div>
 
@@ -2159,7 +2159,7 @@ export function InventoryView({
                     setMovWhFilter(e.target.value);
                     setMovPage(1);
                   }}
-                  className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                  className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                 >
                   <option value="all">{t(locale, 'invAllWarehousesOption')}</option>
                   {state.warehouses.map((wh) => (
@@ -2175,7 +2175,7 @@ export function InventoryView({
                     setMovTypeFilter(e.target.value as 'all' | StockMovementType);
                     setMovPage(1);
                   }}
-                  className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                  className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                 >
                   <option value="all">{t(locale, 'all')}</option>
                   {(['receipt', 'issue', 'transfer', 'adjustment', 'po_receipt', 'sales_issue'] as const).map(
@@ -2190,14 +2190,14 @@ export function InventoryView({
             </div>
 
             {movementsQuery.items.length === 0 ? (
-              <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b]">
+              <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
                 {t(locale, 'invNoMovementsYet')}
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-[13.5px]">
                   <thead>
-                    <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                    <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                       <th className="text-start font-medium px-6 py-3.5">{t(locale, 'invMovementNumCol')}</th>
                       <th className="text-start font-medium px-4 py-3.5">{t(locale, 'type')}</th>
                       <th className="text-start font-medium px-4 py-3.5">{t(locale, 'invItemCol')}</th>
@@ -2206,7 +2206,7 @@ export function InventoryView({
                       <th className="text-start font-medium px-6 py-3.5">{t(locale, 'notesLabel')}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#f5f5f7]">
+                  <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                     {movementsQuery.items.map((mov) => {
                       const cat = catalogMap.get(mov.catalogItemId);
                       const variant = mov.variantId
@@ -2216,12 +2216,12 @@ export function InventoryView({
                       const toWh = mov.toWarehouseId ? warehouseMap.get(mov.toWarehouseId) : undefined;
 
                       return (
-                        <tr key={mov.id} className="hover:bg-[#f5f5f7]/60 transition-colors">
+                        <tr key={mov.id} className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60">
                           <td className="px-6 py-3.5 whitespace-nowrap">
-                            <div className="font-mono text-[12.5px] font-semibold text-[#1d1d1f]">
+                            <div className="font-mono text-[12.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                               {mov.number}
                             </div>
-                            <div className="text-[11px] text-[#86868b] tabular-nums">
+                            <div className="text-[11px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
                               {formatDate(mov.createdAt, calendar, locale, true)}
                             </div>
                           </td>
@@ -2229,19 +2229,19 @@ export function InventoryView({
                             <span
                               className={
                                 mov.movementType === 'receipt' || mov.movementType === 'po_receipt'
-                                  ? 'text-emerald-700'
+                                  ? 'text-emerald-700 dark:text-emerald-400'
                                   : mov.movementType === 'transfer'
-                                    ? 'text-[#0066cc]'
+                                    ? 'text-[#0066cc] dark:text-[#2997ff]'
                                     : mov.movementType === 'adjustment'
-                                      ? 'text-amber-700'
-                                      : 'text-rose-700'
+                                      ? 'text-amber-700 dark:text-amber-400'
+                                      : 'text-rose-700 dark:text-rose-400'
                               }
                             >
                               {tStockMovementType(locale, mov.movementType)}
                             </span>
                           </td>
                           <td className="px-4 py-3.5">
-                            <div className="font-medium text-[#1d1d1f]">
+                            <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                               {mov.itemName
                                 ? pickText(mov.itemName, locale)
                                 : cat
@@ -2249,7 +2249,7 @@ export function InventoryView({
                                   : mov.catalogItemId}
                             </div>
                             {(mov.variantSku || variant) && (
-                              <div className="text-[11.5px] text-[#6e6e73] font-mono">
+                              <div className="text-[11.5px] text-[#6e6e73] font-mono dark:text-[#a1a1a6]">
                                 {mov.variantSku ?? variant?.sku}
                                 {(mov.variantName || variant?.name) && (
                                   <> · {pickText((mov.variantName ?? variant?.name)!, locale)}</>
@@ -2257,15 +2257,15 @@ export function InventoryView({
                               </div>
                             )}
                           </td>
-                          <td className="px-4 py-3.5 text-[12.5px] text-[#424245] whitespace-nowrap font-mono">
+                          <td className="px-4 py-3.5 text-[12.5px] text-[#424245] whitespace-nowrap font-mono dark:text-[#d1d1d6]">
                             {fromWh ? fromWh.code : '—'} → {toWh ? toWh.code : '—'}
                           </td>
-                          <td className="px-4 py-3.5 text-end font-mono tabular-nums font-semibold text-[#1d1d1f]">
+                          <td className="px-4 py-3.5 text-end font-mono tabular-nums font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                             {formatNumber(mov.quantity, locale)}
                           </td>
-                          <td className="px-6 py-3.5 text-[12.5px] text-[#6e6e73]">
+                          <td className="px-6 py-3.5 text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                             <div>{mov.note || '—'}</div>
-                            <div className="text-[11px] text-[#86868b]">{mov.createdByName}</div>
+                            <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">{mov.createdByName}</div>
                           </td>
                         </tr>
                       );
@@ -2289,10 +2289,10 @@ export function InventoryView({
 
       {/* ==================== TAB 3: PROCUREMENT & PURCHASE ORDERS ==================== */}
       {tab === 'purchaseOrders' && (
-        <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3">
+        <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
             <div className="relative flex-1 min-w-[220px] max-w-sm">
-              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
               <input
                 type="text"
                 value={poQuery}
@@ -2301,7 +2301,7 @@ export function InventoryView({
                   setPoPage(1);
                 }}
                 placeholder={t(locale, 'pagSearchRecordsPh')}
-                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
               />
             </div>
 
@@ -2312,7 +2312,7 @@ export function InventoryView({
                   setPoWhFilter(e.target.value);
                   setPoPage(1);
                 }}
-                className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
               >
                 <option value="all">{t(locale, 'invAllWarehousesOption')}</option>
                 {state.warehouses.map((wh) => (
@@ -2328,7 +2328,7 @@ export function InventoryView({
                   setPoStatusFilter(e.target.value as 'all' | PurchaseOrderStatus);
                   setPoPage(1);
                 }}
-                className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none"
+                className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
               >
                 <option value="all">{t(locale, 'all')}</option>
                 {(['draft', 'ordered', 'partial_received', 'received', 'cancelled'] as const).map(
@@ -2343,14 +2343,14 @@ export function InventoryView({
           </div>
 
           {purchaseOrdersQuery.items.length === 0 ? (
-            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b]">
+            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
               {t(locale, 'invNoPosYet')}
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-[13.5px]">
                 <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                     <th className="text-start font-medium px-6 py-3.5">{t(locale, 'invPoNumberCol')}</th>
                     <th className="text-start font-medium px-4 py-3.5">{t(locale, 'finVendorLabel')}</th>
                     <th className="text-start font-medium px-4 py-3.5">{t(locale, 'invDestWarehouseCol')}</th>
@@ -2360,7 +2360,7 @@ export function InventoryView({
                     <th className="text-end font-medium px-6 py-3.5">{t(locale, 'actions')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f5f5f7]">
+                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                   {purchaseOrdersQuery.items.map((po) => {
                     const vendor = partyMap.get(po.vendorId);
                     const wh = warehouseMap.get(po.warehouseId);
@@ -2371,30 +2371,30 @@ export function InventoryView({
                       : undefined;
 
                     return (
-                      <tr key={po.id} className="hover:bg-[#f5f5f7]/60 transition-colors">
+                      <tr key={po.id} className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60">
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="font-mono text-[13px] font-semibold text-[#1d1d1f]">
+                          <div className="font-mono text-[13px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                             {po.number}
                           </div>
-                          <div className="text-[11px] text-[#86868b] tabular-nums">
+                          <div className="text-[11px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
                             {formatDate(po.createdAt, calendar, locale)}
                             {po.expectedDate && (
                               <> · {t(locale, 'invExpectedPrefix')} {formatDate(po.expectedDate, calendar, locale)}</>
                             )}
                           </div>
                         </td>
-                        <td className="px-4 py-4 font-medium text-[#1d1d1f]">
+                        <td className="px-4 py-4 font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {vendor ? pickText(vendor.name, locale) : '—'}
                         </td>
-                        <td className="px-4 py-4 text-[12.5px] text-[#424245] whitespace-nowrap">
+                        <td className="px-4 py-4 text-[12.5px] text-[#424245] whitespace-nowrap dark:text-[#d1d1d6]">
                           {wh ? `${wh.code} · ${pickText(wh.name, locale)}` : '—'}
                         </td>
                         <td className="px-4 py-4 text-[12.5px] tabular-nums">
-                          <div className="font-medium text-[#1d1d1f]">
+                          <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                             {formatNumber(receivedTotal, locale)} / {formatNumber(orderedTotal, locale)}{' '}
                             {t(locale, 'invUnitsLabel')}
                           </div>
-                          <div className="text-[11.5px] text-[#6e6e73]">
+                          <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                             {formatNumber(po.lines.length, locale)} {t(locale, 'itemsSummary')}
                           </div>
                         </td>
@@ -2402,23 +2402,23 @@ export function InventoryView({
                           <span
                             className={
                               po.status === 'received'
-                                ? 'text-emerald-700'
+                                ? 'text-emerald-700 dark:text-emerald-400'
                                 : po.status === 'partial_received' || po.status === 'ordered'
-                                  ? 'text-[#0066cc]'
+                                  ? 'text-[#0066cc] dark:text-[#2997ff]'
                                   : po.status === 'cancelled'
-                                    ? 'text-rose-600'
-                                    : 'text-[#6e6e73]'
+                                    ? 'text-rose-600 dark:text-rose-400'
+                                    : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                             }
                           >
                             {tPurchaseOrderStatus(locale, po.status)}
                           </span>
                           {linkedBill && (
-                            <div className="font-mono text-[11px] text-emerald-700 mt-0.5">
+                            <div className="font-mono text-[11px] text-emerald-700 mt-0.5 dark:text-emerald-400">
                               → {linkedBill.number}
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-4 text-end font-mono tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap">
+                        <td className="px-4 py-4 text-end font-mono tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
                           {formatMoney(po.totalUsd, currency, locale)}
                         </td>
                         <td className="px-6 py-4 text-end whitespace-nowrap">
@@ -2427,7 +2427,7 @@ export function InventoryView({
                               <button
                                 type="button"
                                 onClick={() => updatePurchaseOrderStatus(po.id, 'ordered')}
-                                className="px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full transition-colors"
+                                className="px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
                               >
                                 {t(locale, 'invMarkOrderedBtn')}
                               </button>
@@ -2449,7 +2449,7 @@ export function InventoryView({
                                 <button
                                   type="button"
                                   onClick={() => createVendorBill({ purchaseOrderId: po.id })}
-                                  className="px-3 py-1.5 text-[12px] font-medium text-[#0066cc] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full inline-flex items-center gap-1 transition-colors"
+                                  className="px-3 py-1.5 text-[12px] font-medium text-[#0066cc] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full inline-flex items-center gap-1 transition-colors dark:text-[#2997ff]"
                                 >
                                   <Receipt className="w-3.5 h-3.5" />
                                   {t(locale, 'invIssueVendorBillBtn')}
@@ -2460,7 +2460,7 @@ export function InventoryView({
                                 <button
                                   type="button"
                                   onClick={() => updatePurchaseOrderStatus(po.id, 'cancelled')}
-                                  className="px-2.5 py-1.5 text-[12px] font-medium text-rose-700 hover:bg-rose-50 rounded-full transition-colors"
+                                  className="px-2.5 py-1.5 text-[12px] font-medium text-rose-700 hover:bg-rose-50 rounded-full transition-colors dark:text-rose-400 dark:hover:bg-rose-500/15"
                                 >
                                   {t(locale, 'invCancelPoBtn')}
                                 </button>
@@ -2494,17 +2494,17 @@ export function InventoryView({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl bg-white border border-[#d2d2d7] rounded-[24px] p-6 sm:p-7 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6"
+            className="w-full max-w-xl bg-white border border-[#d2d2d7] rounded-[24px] p-6 sm:p-7 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
+              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'newCatalogItem')}
               </h3>
               <button
                 type="button"
                 onClick={() => setNewItemOpen(false)}
                 aria-label={t(locale, 'close')}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f] dark:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2513,7 +2513,7 @@ export function InventoryView({
             <form onSubmit={handleCreateItem} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'catalogSkuLabel')}
                   </label>
                   <input
@@ -2529,7 +2529,7 @@ export function InventoryView({
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'invBarcodeLabel')}
                   </label>
                   <input
@@ -2545,7 +2545,7 @@ export function InventoryView({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'catalogTypeLabel')}
                   </label>
                   <select
@@ -2562,7 +2562,7 @@ export function InventoryView({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'invCategoryCol')}
                   </label>
                   <select
@@ -2581,7 +2581,7 @@ export function InventoryView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                   {t(locale, 'catalogItemNameLabel')}
                 </label>
                 <input
@@ -2605,7 +2605,7 @@ export function InventoryView({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'invCostPriceLabel')} ({currency})
                   </label>
                   <input
@@ -2619,7 +2619,7 @@ export function InventoryView({
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'catalogPriceLabel')} ({currency})
                   </label>
                   <input
@@ -2637,12 +2637,12 @@ export function InventoryView({
 
               {itemType === 'PHYSICAL_PRODUCT' && (
                 <div className="space-y-3 pt-1">
-                  <label className="inline-flex items-center gap-2 text-[13px] text-[#1d1d1f]">
+                  <label className="inline-flex items-center gap-2 text-[13px] text-[#1d1d1f] dark:text-[#f5f5f7]">
                     <input
                       type="checkbox"
                       checked={trackInventory}
                       onChange={(e) => setTrackInventory(e.target.checked)}
-                      className="rounded border-[#d2d2d7] text-[#0071e3]"
+                      className="rounded border-[#d2d2d7] text-[#0071e3] dark:border-[#38383a] dark:text-[#2997ff]"
                     />
                     <span>{t(locale, 'catalogTrackInventoryLabel')}</span>
                   </label>
@@ -2650,7 +2650,7 @@ export function InventoryView({
                   {trackInventory && (
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
-                        <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                        <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                           {t(locale, 'catalogInitialStockLabel')}
                         </label>
                         <input
@@ -2663,7 +2663,7 @@ export function InventoryView({
                         />
                       </div>
                       <div>
-                        <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                        <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                           {t(locale, 'catalogReorderPointLabel')}
                         </label>
                         <input
@@ -2676,7 +2676,7 @@ export function InventoryView({
                         />
                       </div>
                       <div>
-                        <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                        <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                           {t(locale, 'invTargetWarehouseLabel')}
                         </label>
                         <select
@@ -2700,7 +2700,7 @@ export function InventoryView({
                 <button
                   type="button"
                   onClick={() => setNewItemOpen(false)}
-                  className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                  className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                 >
                   {t(locale, 'cancel')}
                 </button>
@@ -2725,14 +2725,14 @@ export function InventoryView({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)]"
+            className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
               <div>
-                <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f]">
+                <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'invEditItemTitle')}
                 </h3>
-                <div className="text-[12px] text-[#6e6e73] font-mono">
+                <div className="text-[12px] text-[#6e6e73] font-mono dark:text-[#a1a1a6]">
                   {editItem.sku} · {pickText(editItem.name, locale)}
                 </div>
               </div>
@@ -2740,7 +2740,7 @@ export function InventoryView({
                 type="button"
                 onClick={() => setEditItem(null)}
                 aria-label={t(locale, 'close')}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2748,7 +2748,7 @@ export function InventoryView({
 
             <form onSubmit={handleEditItemSubmit} className="space-y-4">
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                   {t(locale, 'invBarcodeLabel')}
                 </label>
                 <input
@@ -2760,7 +2760,7 @@ export function InventoryView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                   {t(locale, 'invCategoryCol')}
                 </label>
                 <select
@@ -2779,7 +2779,7 @@ export function InventoryView({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'invCostPriceLabel')} ({currency})
                   </label>
                   <input
@@ -2793,7 +2793,7 @@ export function InventoryView({
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'catalogPriceLabel')} ({currency})
                   </label>
                   <input
@@ -2810,7 +2810,7 @@ export function InventoryView({
 
               {editItem.trackInventory && (
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'catalogReorderPointLabel')}
                   </label>
                   <input
@@ -2838,7 +2838,7 @@ export function InventoryView({
                 <button
                   type="button"
                   onClick={() => setEditItem(null)}
-                  className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                  className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                 >
                   {t(locale, 'cancel')}
                 </button>
@@ -2863,25 +2863,25 @@ export function InventoryView({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)]"
+            className="w-full max-w-lg bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f]">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
+              <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'invManageCategoriesBtn')}
               </h3>
               <button
                 type="button"
                 onClick={() => setCatModalOpen(false)}
                 aria-label={t(locale, 'close')}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="max-h-56 overflow-y-auto divide-y divide-[#f5f5f7]">
+            <div className="max-h-56 overflow-y-auto divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
               {state.categories.length === 0 ? (
-                <div className="py-6 text-center text-[13px] text-[#86868b]">
+                <div className="py-6 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]">
                   {t(locale, 'noResults')}
                 </div>
               ) : (
@@ -2891,10 +2891,10 @@ export function InventoryView({
                   return (
                     <div key={cat.id} className="py-2.5 flex items-center justify-between gap-3">
                       <div>
-                        <div className="text-[13.5px] font-medium text-[#1d1d1f]">
+                        <div className="text-[13.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {pickText(cat.name, locale)}
                         </div>
-                        <div className="text-[11.5px] text-[#86868b] font-mono">
+                        <div className="text-[11.5px] text-[#86868b] font-mono dark:text-[#8e8e93]">
                           {cat.slug} · {formatNumber(count, locale)} {t(locale, 'itemsSummary')}
                         </div>
                       </div>
@@ -2907,7 +2907,7 @@ export function InventoryView({
                           })
                         }
                         aria-label={t(locale, 'remove')}
-                        className="p-1.5 text-[#86868b] hover:text-rose-600 transition-colors"
+                        className="p-1.5 text-[#86868b] hover:text-rose-600 transition-colors dark:text-[#8e8e93] dark:hover:text-rose-300"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -2917,7 +2917,7 @@ export function InventoryView({
               )}
             </div>
 
-            <form onSubmit={handleCreateCategory} className="pt-3 border-t border-[#e5e5ea] flex items-center gap-2.5">
+            <form onSubmit={handleCreateCategory} className="pt-3 border-t border-[#e5e5ea] flex items-center gap-2.5 dark:border-[#2c2c2e]">
               <input
                 required
                 value={newCatName}
@@ -2961,17 +2961,17 @@ export function InventoryView({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)]"
+            className="w-full max-w-lg bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f]">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
+              <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'invNewWarehouseBtn')}
               </h3>
               <button
                 type="button"
                 onClick={() => setWhModalOpen(false)}
                 aria-label={t(locale, 'close')}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2980,7 +2980,7 @@ export function InventoryView({
             <form onSubmit={handleCreateWarehouse} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'invWarehouseCodeLabel')}
                   </label>
                   <input
@@ -2996,12 +2996,12 @@ export function InventoryView({
                   />
                 </div>
                 <div className="flex items-end pb-2">
-                  <label className="inline-flex items-center gap-2 text-[13px] text-[#1d1d1f]">
+                  <label className="inline-flex items-center gap-2 text-[13px] text-[#1d1d1f] dark:text-[#f5f5f7]">
                     <input
                       type="checkbox"
                       checked={whIsDefault}
                       onChange={(e) => setWhIsDefault(e.target.checked)}
-                      className="rounded border-[#d2d2d7] text-[#0071e3]"
+                      className="rounded border-[#d2d2d7] text-[#0071e3] dark:border-[#38383a] dark:text-[#2997ff]"
                     />
                     <span>{t(locale, 'invDefaultWarehouseBadge')}</span>
                   </label>
@@ -3010,7 +3010,7 @@ export function InventoryView({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'invWarehouseNameLabel')}
                   </label>
                   <input
@@ -3022,7 +3022,7 @@ export function InventoryView({
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'city')}
                   </label>
                   <input
@@ -3036,7 +3036,7 @@ export function InventoryView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                   {t(locale, 'invAddressOptionalLabel')}
                 </label>
                 <input
@@ -3050,7 +3050,7 @@ export function InventoryView({
                 <button
                   type="button"
                   onClick={() => setWhModalOpen(false)}
-                  className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                  className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                 >
                   {t(locale, 'cancel')}
                 </button>
@@ -3075,17 +3075,17 @@ export function InventoryView({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 overflow-visible"
+            className="w-full max-w-lg bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 overflow-visible dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f]">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
+              <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'invRecordMovementBtn')}
               </h3>
               <button
                 type="button"
                 onClick={() => setMovModalOpen(false)}
                 aria-label={t(locale, 'close')}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -3094,7 +3094,7 @@ export function InventoryView({
             <form onSubmit={handleRecordMovement} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'invMovementTypeLabel')}
                   </label>
                   <select
@@ -3110,7 +3110,7 @@ export function InventoryView({
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'quantity')}
                   </label>
                   <input
@@ -3126,7 +3126,7 @@ export function InventoryView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                   {t(locale, 'invItemCol')}
                 </label>
                 <SearchableSelect<CatalogItem>
@@ -3148,7 +3148,7 @@ export function InventoryView({
 
               {(movSelectedItem?.variants?.length ?? 0) > 0 && (
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'invVariantOptionalLabel')}
                   </label>
                   <select
@@ -3168,7 +3168,7 @@ export function InventoryView({
 
               {movType === 'adjustment' && (
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'invAdjustmentDirLabel')}
                   </label>
                   <select
@@ -3187,7 +3187,7 @@ export function InventoryView({
                   movType === 'issue' ||
                   (movType === 'adjustment' && movAdjDirection === 'remove')) && (
                   <div>
-                    <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                    <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                       {t(locale, 'invFromWarehouseLabel')}
                     </label>
                     <select
@@ -3209,7 +3209,7 @@ export function InventoryView({
                   movType === 'receipt' ||
                   (movType === 'adjustment' && movAdjDirection === 'add')) && (
                   <div>
-                    <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                    <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                       {t(locale, 'invToWarehouseLabel')}
                     </label>
                     <select
@@ -3229,7 +3229,7 @@ export function InventoryView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                   {t(locale, 'notesLabel')}
                 </label>
                 <textarea
@@ -3244,7 +3244,7 @@ export function InventoryView({
                 <button
                   type="button"
                   onClick={() => setMovModalOpen(false)}
-                  className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                  className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                 >
                   {t(locale, 'cancel')}
                 </button>
@@ -3269,17 +3269,17 @@ export function InventoryView({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 overflow-visible"
+            className="w-full max-w-2xl bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 overflow-visible dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f]">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
+              <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'invNewPoBtn')}
               </h3>
               <button
                 type="button"
                 onClick={() => setPoModalOpen(false)}
                 aria-label={t(locale, 'close')}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -3288,7 +3288,7 @@ export function InventoryView({
             <form onSubmit={handleCreatePoSubmit} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'finVendorLabel')}
                   </label>
                   <SearchableSelect<Party>
@@ -3306,7 +3306,7 @@ export function InventoryView({
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'invDestWarehouseCol')}
                   </label>
                   <select
@@ -3326,7 +3326,7 @@ export function InventoryView({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'invExpectedDeliveryLabel')}
                   </label>
                   <DatePicker
@@ -3336,12 +3336,12 @@ export function InventoryView({
                   />
                 </div>
                 <div className="flex items-end pb-2">
-                  <label className="inline-flex items-center gap-2 text-[13px] text-[#1d1d1f]">
+                  <label className="inline-flex items-center gap-2 text-[13px] text-[#1d1d1f] dark:text-[#f5f5f7]">
                     <input
                       type="checkbox"
                       checked={poMarkOrdered}
                       onChange={(e) => setPoMarkOrdered(e.target.checked)}
-                      className="rounded border-[#d2d2d7] text-[#0071e3]"
+                      className="rounded border-[#d2d2d7] text-[#0071e3] dark:border-[#38383a] dark:text-[#2997ff]"
                     />
                     <span>{t(locale, 'invSendOrderImmediatelyLabel')}</span>
                   </label>
@@ -3351,7 +3351,7 @@ export function InventoryView({
               {/* PO Line Items */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-[12px] font-semibold text-[#1d1d1f]">
+                  <label className="text-[12px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {t(locale, 'invPoLinesTitle')}
                   </label>
                   <button
@@ -3362,7 +3362,7 @@ export function InventoryView({
                         { itemId: '', itemLabel: '', variantId: '', description: '', orderedQty: '1', unitCostInput: '' },
                       ])
                     }
-                    className="text-[12px] font-medium text-[#0066cc] hover:underline"
+                    className="text-[12px] font-medium text-[#0066cc] hover:underline dark:text-[#2997ff]"
                   >
                     + {t(locale, 'finAddLineBtn')}
                   </button>
@@ -3494,7 +3494,7 @@ export function InventoryView({
                               setPoLines((prev) => prev.filter((_, i) => i !== idx))
                             }
                             aria-label={t(locale, 'remove')}
-                            className="p-1 text-[#86868b] hover:text-rose-600"
+                            className="p-1 text-[#86868b] hover:text-rose-600 dark:text-[#8e8e93] dark:hover:text-rose-300"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -3506,7 +3506,7 @@ export function InventoryView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                   {t(locale, 'notesLabel')}
                 </label>
                 <textarea
@@ -3517,13 +3517,13 @@ export function InventoryView({
                 />
               </div>
 
-              <div className="bg-[#f5f5f7]/70 rounded-[14px] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
-                <div className="text-[#6e6e73] tabular-nums">
+              <div className="bg-[#f5f5f7]/70 rounded-[14px] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[13px] dark:bg-[#2c2c2e]/70">
+                <div className="text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                   {t(locale, 'subtotal')}: {formatMoney(poPreview.subtotalUsd, currency, locale)} ·{' '}
                   {t(locale, 'tax')} ({(poPreview.taxRate * 100).toFixed(1)}%):{' '}
                   {formatMoney(poPreview.taxUsd, currency, locale)}
                 </div>
-                <div className="font-semibold text-[15px] text-[#1d1d1f] tabular-nums">
+                <div className="font-semibold text-[15px] text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                   {t(locale, 'total')}: {formatMoney(poPreview.totalUsd, currency, locale)}
                 </div>
               </div>
@@ -3532,7 +3532,7 @@ export function InventoryView({
                 <button
                   type="button"
                   onClick={() => setPoModalOpen(false)}
-                  className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                  className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                 >
                   {t(locale, 'cancel')}
                 </button>
@@ -3557,14 +3557,14 @@ export function InventoryView({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6"
+            className="w-full max-w-lg bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
               <div>
-                <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f]">
+                <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'invReceiveGoodsBtn')}
                 </h3>
-                <div className="text-[12px] text-[#6e6e73] font-mono">
+                <div className="text-[12px] text-[#6e6e73] font-mono dark:text-[#a1a1a6]">
                   {receiveTargetPo.number} ·{' '}
                   {warehouseMap.get(receiveTargetPo.warehouseId)?.code ?? receiveTargetPo.warehouseId}
                 </div>
@@ -3573,7 +3573,7 @@ export function InventoryView({
                 type="button"
                 onClick={() => setReceiveTargetPo(null)}
                 aria-label={t(locale, 'close')}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -3588,13 +3588,13 @@ export function InventoryView({
                   return (
                     <div
                       key={key}
-                      className="flex items-center justify-between gap-3 bg-[#f5f5f7]/60 rounded-[14px] px-4 py-2.5"
+                      className="flex items-center justify-between gap-3 bg-[#f5f5f7]/60 rounded-[14px] px-4 py-2.5 dark:bg-[#2c2c2e]/60"
                     >
                       <div className="min-w-0">
-                        <div className="text-[13px] font-medium text-[#1d1d1f] truncate">
+                        <div className="text-[13px] font-medium text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
                           {cat ? pickText(cat.name, locale) : line.description}
                         </div>
-                        <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
+                        <div className="text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                           {t(locale, 'invPoReceiptProgress')}: {formatNumber(line.receivedQty, locale)} /{' '}
                           {formatNumber(line.orderedQty, locale)}
                         </div>
@@ -3608,7 +3608,7 @@ export function InventoryView({
                           setReceiveQtyMap((prev) => ({ ...prev, [key]: e.target.value }))
                         }
                         dir="ltr"
-                        className="w-24 px-3 py-1.5 text-[13px] tabular-nums text-center bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                        className="w-24 px-3 py-1.5 text-[13px] tabular-nums text-center bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                       />
                     </div>
                   );
@@ -3616,7 +3616,7 @@ export function InventoryView({
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                   {t(locale, 'notesLabel')}
                 </label>
                 <textarea
@@ -3631,7 +3631,7 @@ export function InventoryView({
                 <button
                   type="button"
                   onClick={() => setReceiveTargetPo(null)}
-                  className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                  className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                 >
                   {t(locale, 'cancel')}
                 </button>
@@ -3657,17 +3657,17 @@ export function InventoryView({
           <form
             onSubmit={handleSubmitReorderPo}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6"
+            className="w-full max-w-lg bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
+              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'invReorderPoTitle')}
               </h3>
               <button
                 type="button"
                 onClick={() => setReorderModalOpen(false)}
                 aria-label={t(locale, 'close')}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -3675,7 +3675,7 @@ export function InventoryView({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'invVendorLabel')}
                 </label>
                 <select
@@ -3692,7 +3692,7 @@ export function InventoryView({
                 </select>
               </div>
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'invWarehouseLabel')}
                 </label>
                 <select
@@ -3717,7 +3717,7 @@ export function InventoryView({
                 return (
                   <label
                     key={item.id}
-                    className="flex items-center justify-between gap-3 px-4 py-2.5 bg-[#f5f5f7]/70 rounded-[14px] cursor-pointer"
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 bg-[#f5f5f7]/70 rounded-[14px] cursor-pointer dark:bg-[#2c2c2e]/70"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <input
@@ -3733,15 +3733,15 @@ export function InventoryView({
                         className="w-4 h-4 accent-[#0071e3]"
                       />
                       <div className="min-w-0">
-                        <div className="text-[13px] font-medium text-[#1d1d1f] truncate">
+                        <div className="text-[13px] font-medium text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
                           {pickText(item.name, locale)}
                         </div>
-                        <div className="text-[11.5px] font-mono text-[#6e6e73]">
+                        <div className="text-[11.5px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
                           {item.sku}
                         </div>
                       </div>
                     </div>
-                    <span className="text-[12px] text-amber-700 font-medium tabular-nums shrink-0">
+                    <span className="text-[12px] text-amber-700 font-medium tabular-nums shrink-0 dark:text-amber-400">
                       {formatNumber(avail, locale)} / {formatNumber(item.reorderPoint, locale)}
                     </span>
                   </label>
@@ -3750,7 +3750,7 @@ export function InventoryView({
             </div>
 
             <div>
-              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                 {t(locale, 'notesLabel')}
               </label>
               <textarea
@@ -3765,7 +3765,7 @@ export function InventoryView({
               <button
                 type="button"
                 onClick={() => setReorderModalOpen(false)}
-                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 {t(locale, 'cancel')}
               </button>
@@ -3790,23 +3790,23 @@ export function InventoryView({
           <form
             onSubmit={handleImportCatalogCsv}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6"
+            className="w-full max-w-lg bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
+              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'csvImportCatalogTitle')}
               </h3>
               <button
                 type="button"
                 onClick={() => setCsvModalOpen(false)}
                 aria-label={t(locale, 'close')}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="text-[12px] text-[#6e6e73] font-mono bg-[#f5f5f7] p-3 rounded-[12px]" dir="ltr">
+            <div className="text-[12px] text-[#6e6e73] font-mono bg-[#f5f5f7] p-3 rounded-[12px] dark:text-[#a1a1a6] dark:bg-[#2c2c2e]" dir="ltr">
               sku, name, itemType, unitPriceUsd, costPriceUsd, stockOnHand, reorderPoint
             </div>
 
@@ -3819,7 +3819,7 @@ export function InventoryView({
                   if (!file) return;
                   file.text().then((txt) => setCsvText(txt));
                 }}
-                className="text-[12.5px] text-[#424245]"
+                className="text-[12.5px] text-[#424245] dark:text-[#d1d1d6]"
               />
             </div>
 
@@ -3834,13 +3834,13 @@ export function InventoryView({
             />
 
             {csvResult && (
-              <div className="p-3.5 bg-[#f5f5f7] rounded-[14px] space-y-1 text-[12.5px]">
-                <div className="font-semibold text-[#1d1d1f]">
+              <div className="p-3.5 bg-[#f5f5f7] rounded-[14px] space-y-1 text-[12.5px] dark:bg-[#2c2c2e]">
+                <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'csvImportResultLabel')}: {csvResult.importedCount} ·{' '}
                   {t(locale, 'csvSkippedLabel')}: {csvResult.skippedCount}
                 </div>
                 {csvResult.errors.slice(0, 5).map((err, i) => (
-                  <div key={i} className="text-rose-700 font-mono text-[11.5px]">
+                  <div key={i} className="text-rose-700 font-mono text-[11.5px] dark:text-rose-400">
                     #{err.row}: {err.message}
                   </div>
                 ))}
@@ -3851,7 +3851,7 @@ export function InventoryView({
               <button
                 type="button"
                 onClick={() => setCsvModalOpen(false)}
-                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 {t(locale, 'close')}
               </button>
@@ -3876,24 +3876,24 @@ export function InventoryView({
           <form
             onSubmit={handleUpdateCategorySubmit}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)]"
+            className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
+              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'invEditCategoryTitle')}
               </h3>
               <button
                 type="button"
                 onClick={() => setEditingCategoryId(null)}
                 aria-label={t(locale, 'close')}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="space-y-3">
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'invCategoryCol')}
                 </label>
                 <input
@@ -3905,7 +3905,7 @@ export function InventoryView({
                 />
               </div>
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'invCategorySlugLabel')}
                 </label>
                 <input
@@ -3920,7 +3920,7 @@ export function InventoryView({
               <button
                 type="button"
                 onClick={() => setEditingCategoryId(null)}
-                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 {t(locale, 'cancel')}
               </button>
@@ -3945,22 +3945,22 @@ export function InventoryView({
           <form
             onSubmit={handleBulkRestockSubmit}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)]"
+            className="w-full max-w-sm bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3">
-              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3 dark:border-[#38383a]/60">
+              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'invBulkRestockModalTitle')}
               </h3>
               <button
                 type="button"
                 onClick={() => setBulkRestockOpen(false)}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div>
-              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                 {t(locale, 'invBulkRestockQtyLabel')}
               </label>
               <input
@@ -3978,7 +3978,7 @@ export function InventoryView({
               <button
                 type="button"
                 onClick={() => setBulkRestockOpen(false)}
-                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 {t(locale, 'cancel')}
               </button>
@@ -4003,22 +4003,22 @@ export function InventoryView({
           <form
             onSubmit={handleBulkPriceSubmit}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)]"
+            className="w-full max-w-sm bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3">
-              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3 dark:border-[#38383a]/60">
+              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'invBulkPriceModalTitle')}
               </h3>
               <button
                 type="button"
                 onClick={() => setBulkPriceOpen(false)}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div>
-              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5">
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                 {t(locale, 'invBulkPricePercentLabel')}
               </label>
               <input
@@ -4037,7 +4037,7 @@ export function InventoryView({
               <button
                 type="button"
                 onClick={() => setBulkPriceOpen(false)}
-                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 {t(locale, 'cancel')}
               </button>
@@ -4061,20 +4061,20 @@ export function InventoryView({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)]"
+            className="w-full max-w-sm bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+            <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {t(locale, 'invBulkDeleteConfirmTitle')} (
               {formatNumber(selectedItemIds.length, locale)})
             </h3>
-            <p className="text-[13px] text-[#6e6e73] leading-relaxed">
+            <p className="text-[13px] text-[#6e6e73] leading-relaxed dark:text-[#a1a1a6]">
               {t(locale, 'invBulkDeleteConfirmDesc')}
             </p>
             <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setBulkDeleteConfirmOpen(false)}
-                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 {t(locale, 'cancel')}
               </button>
@@ -4099,14 +4099,14 @@ export function InventoryView({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)]"
+            className="w-full max-w-sm bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+            <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {t(locale, 'invSingleDeleteConfirmTitle')}
             </h3>
-            <p className="text-[13px] text-[#6e6e73] leading-relaxed">
+            <p className="text-[13px] text-[#6e6e73] leading-relaxed dark:text-[#a1a1a6]">
               {t(locale, 'invSingleDeleteConfirmDesc')}{' '}
-              <span className="font-medium text-[#1d1d1f]">
+              <span className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                 ({pickText(singleDeleteItem.name, locale)})
               </span>
             </p>
@@ -4114,7 +4114,7 @@ export function InventoryView({
               <button
                 type="button"
                 onClick={() => setSingleDeleteItem(null)}
-                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 {t(locale, 'cancel')}
               </button>

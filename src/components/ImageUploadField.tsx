@@ -246,13 +246,13 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
     <div className="space-y-1.5">
       {label && (
         <div className="flex items-center justify-between gap-2">
-          <label className="text-xs font-medium text-slate-700">{label}</label>
+          <label className="text-xs font-medium text-slate-700 dark:text-[#d1d1d6]">{label}</label>
           <div className="flex items-center gap-1.5">
             {!disabled && (
               <button
                 type="button"
                 onClick={openGallery}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 hover:text-indigo-700 transition-colors"
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 hover:text-indigo-700 transition-colors dark:text-indigo-400 dark:hover:text-indigo-300"
                 title={
                   isFa
                     ? 'انتخاب از گالری تصاویر سازمان'
@@ -269,8 +269,8 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
                 onClick={() => setShowUrlInput((prev) => !prev)}
                 className={`inline-flex items-center gap-1 text-[11px] font-medium transition-colors ${
                   showUrlInput
-                    ? 'text-slate-900'
-                    : 'text-slate-500 hover:text-slate-700'
+                    ? 'text-slate-900 dark:text-[#f5f5f7]'
+                    : 'text-slate-500 hover:text-slate-700 dark:text-[#a1a1a6]'
                 }`}
                 title={isFa ? 'وارد کردن لینک مستقیم تصویر' : 'Paste image URL'}
               >
@@ -301,14 +301,14 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
         onDrop={handleDrop}
         className={`rounded-xl border transition-all ${
           isDragging
-            ? 'border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-200'
-            : 'border-slate-200 bg-slate-50/60 hover:border-slate-300'
+            ? 'border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-200 dark:bg-indigo-500/15'
+            : 'border-slate-200 bg-slate-50/60 hover:border-slate-300 dark:border-[#38383a]'
         } ${compact ? 'p-2' : 'p-2.5'}`}
       >
         {trimmedValue ? (
           <div className="flex items-center gap-3">
             <div
-              className={`shrink-0 rounded-lg border border-slate-200 bg-white overflow-hidden flex items-center justify-center ${
+              className={`shrink-0 rounded-lg border border-slate-200 bg-white overflow-hidden flex items-center justify-center dark:border-[#38383a] dark:bg-[#1c1c1e] ${
                 compact ? 'w-12 h-12' : 'w-16 h-16'
               }`}
             >
@@ -328,7 +328,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <span
                   dir="ltr"
-                  className="text-[11px] text-slate-600 truncate block font-mono"
+                  className="text-[11px] text-slate-600 truncate block font-mono dark:text-[#a1a1a6]"
                   title={trimmedValue}
                 >
                   {trimmedValue.startsWith('/api/public/media/')
@@ -343,12 +343,12 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
                     type="button"
                     disabled={isUploading}
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 transition-colors"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#d1d1d6]"
                   >
                     {isUploading ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600" />
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600 dark:text-indigo-400" />
                     ) : (
-                      <Upload className="w-3.5 h-3.5 text-indigo-600" />
+                      <Upload className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                     )}
                     <span>
                       {isUploading
@@ -365,7 +365,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
                     <button
                       type="button"
                       onClick={openGallery}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-medium text-indigo-600 hover:bg-indigo-50 transition-colors"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-medium text-indigo-600 hover:bg-indigo-50 transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-indigo-400 dark:hover:bg-indigo-500/15"
                     >
                       <FolderOpen className="w-3.5 h-3.5" />
                       <span>{isFa ? 'گالری' : 'Library'}</span>
@@ -379,7 +379,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
                       setPreviewFailed(false);
                       onChange('');
                     }}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors dark:text-rose-400 dark:hover:bg-rose-500/15"
                     title={isFa ? 'حذف تصویر' : 'Remove image'}
                   >
                     <X className="w-3.5 h-3.5" />
@@ -398,15 +398,15 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 shrink-0 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-400">
+              <div className="w-9 h-9 shrink-0 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-400 dark:bg-[#1c1c1e] dark:border-[#38383a]">
                 {isUploading ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+                  <Loader2 className="w-4 h-4 animate-spin text-indigo-600 dark:text-indigo-400" />
                 ) : (
                   <ImageIcon className="w-4 h-4" />
                 )}
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-medium text-slate-700 truncate">
+                <p className="text-xs font-medium text-slate-700 truncate dark:text-[#d1d1d6]">
                   {isUploading
                     ? isFa
                       ? 'در حال آپلود فایل...'
@@ -415,7 +415,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
                       ? 'تصویر را بکشید و رها کنید یا انتخاب نمایید'
                       : 'Drop an image here or upload a file'}
                 </p>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-slate-500 dark:text-[#a1a1a6]">
                   {isFa
                     ? 'JPG، PNG، WebP، GIF یا AVIF (حداکثر ۶ مگابایت)'
                     : 'JPG, PNG, WebP, GIF, AVIF · up to 6 MB'}
@@ -439,15 +439,15 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
                     <button
                       type="button"
                       onClick={openGallery}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#d1d1d6]"
                     >
-                      <FolderOpen className="w-3.5 h-3.5 text-indigo-600" />
+                      <FolderOpen className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                       <span>{isFa ? 'گالری' : 'Library'}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setShowUrlInput((prev) => !prev)}
-                      className="inline-flex items-center justify-center p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                      className="inline-flex items-center justify-center p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#a1a1a6]"
                       title={isFa ? 'وارد کردن لینک مستقیم' : 'Paste URL'}
                     >
                       <Link2 className="w-3.5 h-3.5" />
@@ -470,18 +470,18 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
                 onChange(e.target.value);
               }}
               placeholder={placeholder}
-              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 dark:border-[#38383a] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]"
             />
           </div>
         )}
       </div>
 
       {helperText && !error && (
-        <p className="text-[11px] text-slate-500">{helperText}</p>
+        <p className="text-[11px] text-slate-500 dark:text-[#a1a1a6]">{helperText}</p>
       )}
 
       {error && (
-        <p className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+        <p className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5 dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
           {error}
         </p>
       )}
@@ -493,18 +493,18 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
           onClick={() => setGalleryOpen(false)}
         >
           <div
-            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[82vh] flex flex-col overflow-hidden"
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[82vh] flex flex-col overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 dark:border-[#38383a]">
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-[#f5f5f7]">
                   {isFa ? 'گالری تصاویر سازمان' : 'Organization Media Library'}
                 </h3>
                 {galleryFolder && (
                   <p
                     dir="ltr"
-                    className="text-[11px] text-slate-500 font-mono mt-0.5"
+                    className="text-[11px] text-slate-500 font-mono mt-0.5 dark:text-[#a1a1a6]"
                   >
                     {galleryFolder}
                   </p>
@@ -519,7 +519,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
               </button>
             </div>
 
-            <div className="px-5 py-2.5 border-b border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+            <div className="px-5 py-2.5 border-b border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2 dark:border-[#2c2c2e]">
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -527,7 +527,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
                   className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
                     galleryScope === 'category'
                       ? 'bg-indigo-600 text-white'
-                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#d1d1d6]'
                   }`}
                 >
                   {CATEGORY_LABELS[category][isFa ? 'fa' : 'en']}
@@ -538,7 +538,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
                   className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
                     galleryScope === 'all'
                       ? 'bg-indigo-600 text-white'
-                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#d1d1d6]'
                   }`}
                 >
                   {isFa ? 'همه پوشه‌ها' : 'All Folders'}
@@ -562,23 +562,23 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
 
             <div className="p-4 overflow-y-auto flex-1">
               {galleryLoading ? (
-                <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-500">
-                  <Loader2 className="w-5 h-5 animate-spin text-indigo-600" />
+                <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-500 dark:text-[#a1a1a6]">
+                  <Loader2 className="w-5 h-5 animate-spin text-indigo-600 dark:text-indigo-400" />
                   <span className="text-xs">
                     {isFa ? 'در حال بارگذاری تصاویر...' : 'Loading images...'}
                   </span>
                 </div>
               ) : galleryItems.length === 0 ? (
                 <div className="py-12 text-center space-y-2">
-                  <div className="w-11 h-11 mx-auto rounded-xl bg-slate-100 flex items-center justify-center text-slate-400">
+                  <div className="w-11 h-11 mx-auto rounded-xl bg-slate-100 flex items-center justify-center text-slate-400 dark:bg-[#2c2c2e]">
                     <ImageIcon className="w-5 h-5" />
                   </div>
-                  <p className="text-xs font-medium text-slate-700">
+                  <p className="text-xs font-medium text-slate-700 dark:text-[#d1d1d6]">
                     {isFa
                       ? 'هنوز تصویری در این پوشه آپلود نشده است.'
                       : 'No images uploaded in this folder yet.'}
                   </p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 dark:text-[#a1a1a6]">
                     {isFa
                       ? 'با کلیک روی دکمه آپلود، اولین تصویر سازمان را ذخیره کنید.'
                       : 'Click Upload New to save your first organization image.'}
@@ -593,10 +593,10 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
                     return (
                       <div
                         key={item.storageKey}
-                        className={`group rounded-xl border overflow-hidden bg-white transition-all flex flex-col ${
+                        className={`group rounded-xl border overflow-hidden bg-white transition-all flex flex-col dark:bg-[#1c1c1e] ${
                           isSelected
                             ? 'border-indigo-600 ring-2 ring-indigo-200'
-                            : 'border-slate-200 hover:border-indigo-300'
+                            : 'border-slate-200 hover:border-indigo-300 dark:border-[#38383a]'
                         }`}
                       >
                         <button
@@ -606,7 +606,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
                             onChange(item.url);
                             setGalleryOpen(false);
                           }}
-                          className="relative aspect-square bg-slate-100 overflow-hidden w-full"
+                          className="relative aspect-square bg-slate-100 overflow-hidden w-full dark:bg-[#2c2c2e]"
                         >
                           <img
                             src={item.url}
@@ -621,9 +621,9 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
                           )}
                         </button>
 
-                        <div className="p-2 flex items-center justify-between gap-1 border-t border-slate-100">
+                        <div className="p-2 flex items-center justify-between gap-1 border-t border-slate-100 dark:border-[#2c2c2e]">
                           <div className="min-w-0">
-                            <p className="text-[10px] font-medium text-slate-700 truncate">
+                            <p className="text-[10px] font-medium text-slate-700 truncate dark:text-[#d1d1d6]">
                               {CATEGORY_LABELS[item.category][isFa ? 'fa' : 'en']}
                             </p>
                             <p className="text-[10px] text-slate-400">
@@ -644,7 +644,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteKey(null)}
-                                className="px-1 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px]"
+                                className="px-1 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
                               >
                                 ×
                               </button>
@@ -653,7 +653,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteKey(item.storageKey)}
-                              className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0"
+                              className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0 dark:hover:text-rose-300 dark:hover:bg-rose-500/15"
                               title={isFa ? 'حذف از سرور' : 'Delete from server'}
                             >
                               <Trash2 className="w-3.5 h-3.5" />

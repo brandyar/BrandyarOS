@@ -514,7 +514,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
   const planBadge = (plan: SubscriptionPlan) => {
     if (plan === 'enterprise') {
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11.5px] font-semibold rounded-full bg-purple-50 text-purple-700 border border-purple-200">
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11.5px] font-semibold rounded-full bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-500/15 dark:text-purple-400 dark:border-purple-500/30">
           <Crown className="w-3 h-3" />
           {isFa ? 'سازمانی' : 'Enterprise'}
         </span>
@@ -522,14 +522,14 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
     }
     if (plan === 'pro') {
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11.5px] font-semibold rounded-full bg-[#0071e3]/10 text-[#0071e3] border border-[#0071e3]/25">
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11.5px] font-semibold rounded-full bg-[#0071e3]/10 text-[#0071e3] border border-[#0071e3]/25 dark:text-[#2997ff]">
           <Crown className="w-3 h-3" />
           {isFa ? 'پرو (Pro)' : 'Pro'}
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center px-2.5 py-0.5 text-[11.5px] font-medium rounded-full bg-[#f5f5f7] text-[#6e6e73] border border-[#d2d2d7]/70">
+      <span className="inline-flex items-center px-2.5 py-0.5 text-[11.5px] font-medium rounded-full bg-[#f5f5f7] text-[#6e6e73] border border-[#d2d2d7]/70 dark:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:border-[#38383a]/70">
         {isFa ? 'رایگان' : 'Free'}
       </span>
     );
@@ -538,15 +538,15 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
   const originBadge = (via: RegisteredVia) => {
     if (via === 'desktop_offline') {
       return (
-        <span className="inline-flex items-center gap-1 text-[11.5px] text-[#424245]">
-          <Laptop className="w-3 h-3 text-[#6e6e73]" />
+        <span className="inline-flex items-center gap-1 text-[11.5px] text-[#424245] dark:text-[#d1d1d6]">
+          <Laptop className="w-3 h-3 text-[#6e6e73] dark:text-[#a1a1a6]" />
           {isFa ? 'دسکتاپ آفلاین' : 'Desktop Offline'}
         </span>
       );
     }
     if (via === 'desktop_online') {
       return (
-        <span className="inline-flex items-center gap-1 text-[11.5px] text-[#0071e3]">
+        <span className="inline-flex items-center gap-1 text-[11.5px] text-[#0071e3] dark:text-[#2997ff]">
           <Cloud className="w-3 h-3" />
           {isFa ? 'دسکتاپ آنلاین' : 'Desktop Online'}
         </span>
@@ -554,14 +554,14 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
     }
     if (via === 'admin') {
       return (
-        <span className="inline-flex items-center gap-1 text-[11.5px] text-[#6e6e73]">
+        <span className="inline-flex items-center gap-1 text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
           <Shield className="w-3 h-3" />
           {isFa ? 'پنل مدیریت' : 'Admin'}
         </span>
       );
     }
     return (
-      <span className="text-[11.5px] text-[#6e6e73]">
+      <span className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
         {isFa ? 'وب' : 'Web'}
       </span>
     );
@@ -576,7 +576,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
 
   if (loading && !overview) {
     return (
-      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-8 text-[14px] text-[#6e6e73]">
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-8 text-[14px] text-[#6e6e73] dark:bg-[#1c1c1e] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
         {t(locale, 'platformLoading')}
       </div>
     );
@@ -595,7 +595,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
             <h1 className="font-display text-[26px] sm:text-[32px] font-semibold tracking-tight leading-tight">
               {t(locale, 'platformHeroTitle')}
             </h1>
-            <p className="text-[13.5px] text-[#a1a1a6] max-w-2xl">
+            <p className="text-[13.5px] text-[#a1a1a6] max-w-2xl dark:text-[#8e8e93]">
               {t(locale, 'platformHeroDesc')}
             </p>
           </div>
@@ -632,7 +632,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
               key={stat.label}
               className="bg-[#1d1d1f] rounded-[14px] px-4 py-3.5"
             >
-              <div className="text-[11.5px] text-[#a1a1a6] truncate">{stat.label}</div>
+              <div className="text-[11.5px] text-[#a1a1a6] truncate dark:text-[#8e8e93]">{stat.label}</div>
               <div className="font-display text-[24px] font-semibold tabular-nums mt-1">
                 {stat.value}
               </div>
@@ -642,25 +642,25 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
       </section>
 
       {error && (
-        <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px]">
+        <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px] dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
           {translateError(locale, error)}
         </div>
       )}
 
       {successMsg && (
-        <div className="p-3.5 text-[13px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-[14px] flex items-center justify-between gap-2">
+        <div className="p-3.5 text-[13px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-[14px] flex items-center justify-between gap-2 dark:text-emerald-300 dark:bg-emerald-500/15 dark:border-emerald-500/30">
           <span>{successMsg}</span>
           <button
             type="button"
             onClick={() => setSuccessMsg(null)}
-            className="text-emerald-700 hover:text-emerald-900"
+            className="text-emerald-700 hover:text-emerald-900 dark:text-emerald-400"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
-      <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f] tracking-tight">
+      <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f] tracking-tight dark:text-[#f5f5f7]">
         {t(
           locale,
           (
@@ -680,17 +680,17 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
       {/* Tab 1: Policies + Live Coolify Production Readiness */}
       {tab === 'policies' && overview && (
         <div className="space-y-6 max-w-3xl">
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7]">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]/60 dark:divide-[#2c2c2e]">
             <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                <div className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'policyDeploymentTitle')}
                 </div>
-                <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                <div className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {t(locale, 'policyDeploymentDesc')}
                 </div>
               </div>
-              <div className="inline-flex p-1 bg-[#f5f5f7] rounded-full self-start">
+              <div className="inline-flex p-1 bg-[#f5f5f7] rounded-full self-start dark:bg-[#2c2c2e]">
                 {(
                   [
                     ['self_hosted', 'Self-Hosted'],
@@ -706,8 +706,8 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                     }
                     className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all ${
                       overview.settings.deploymentMode === mode
-                        ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                        : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                        ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                        : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                     }`}
                   >
                     {label}
@@ -718,14 +718,14 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
 
             <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                <div className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'policyRegistrationTitle')}
                 </div>
-                <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                <div className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {t(locale, 'policyRegistrationDesc')}
                 </div>
               </div>
-              <div className="inline-flex p-1 bg-[#f5f5f7] rounded-full self-start">
+              <div className="inline-flex p-1 bg-[#f5f5f7] rounded-full self-start dark:bg-[#2c2c2e]">
                 <button
                   type="button"
                   disabled={savingPolicy}
@@ -734,8 +734,8 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                   }
                   className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all ${
                     overview.settings.allowPublicRegistration
-                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                      : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                   }`}
                 >
                   {t(locale, 'policyOpenSignUp')}
@@ -748,8 +748,8 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                   }
                   className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all ${
                     !overview.settings.allowPublicRegistration
-                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                      : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                   }`}
                 >
                   {t(locale, 'policyInviteOnly')}
@@ -759,14 +759,14 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
 
             <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                <div className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'policyInviteDeliveryTitle')}
                 </div>
-                <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                <div className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {t(locale, 'policyInviteDeliveryDesc')}
                 </div>
               </div>
-              <div className="inline-flex p-1 bg-[#f5f5f7] rounded-full self-start">
+              <div className="inline-flex p-1 bg-[#f5f5f7] rounded-full self-start dark:bg-[#2c2c2e]">
                 <button
                   type="button"
                   disabled={savingPolicy}
@@ -775,8 +775,8 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                   }
                   className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all ${
                     overview.settings.inviteDeliveryMode === 'link_only'
-                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                      : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                   }`}
                 >
                   {t(locale, 'policyLinkOnly')}
@@ -789,8 +789,8 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                   }
                   className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all ${
                     overview.settings.inviteDeliveryMode === 'smtp_optional'
-                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                      : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                   }`}
                 >
                   {t(locale, 'policyLinkAndSmtp')}
@@ -802,20 +802,20 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
           {/* Desktop Installer Download Links Configuration Card */}
           <form
             onSubmit={handleSaveDesktopDownloads}
-            className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5"
+            className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60"
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-[#f5f5f7] border border-[#d2d2d7]/70 flex items-center justify-center shrink-0">
-                  <Download className="w-5 h-5 text-[#1d1d1f]" />
+                <div className="w-10 h-10 rounded-2xl bg-[#f5f5f7] border border-[#d2d2d7]/70 flex items-center justify-center shrink-0 dark:bg-[#2c2c2e] dark:border-[#38383a]/70">
+                  <Download className="w-5 h-5 text-[#1d1d1f] dark:text-[#f5f5f7]" />
                 </div>
                 <div>
-                  <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+                  <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {isFa
                       ? 'لینک دانلود فایل‌های نصبی نسخه دسکتاپ'
                       : 'Desktop Installer Download Links'}
                   </h3>
-                  <p className="text-[12.5px] text-[#6e6e73] mt-0.5 leading-relaxed">
+                  <p className="text-[12.5px] text-[#6e6e73] mt-0.5 leading-relaxed dark:text-[#a1a1a6]">
                     {isFa
                       ? 'لینک‌های زیر در صفحه دانلود نسخه دسکتاپ (برای کاربران رایگان و تنظیمات) نمایش داده می‌شوند. می‌توانید لینک مستقیم فایل‌ها روی سرور خودتان، S3 یا ریلیز گیت‌هاب را وارد کنید.'
                       : 'Configured URLs appear across the Free Desktop download gate and Settings. Paste direct installer URLs (self-hosted, S3, CDN, or GitHub Releases).'}
@@ -827,7 +827,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                   href={overview.settings.resolvedDesktopDownloads.releasesUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-[#0071e3] bg-[#0071e3]/10 rounded-full hover:bg-[#0071e3]/15 shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium text-[#0071e3] bg-[#0071e3]/10 rounded-full hover:bg-[#0071e3]/15 shrink-0 dark:text-[#2997ff]"
                 >
                   <span>{isFa ? 'مشاهده صفحه انتشارها' : 'Open Releases Page'}</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -837,7 +837,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-[12px] font-medium text-[#424245] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#424245] mb-1.5 dark:text-[#d1d1d6]">
                   {isFa ? 'نسخه نمایشی دسکتاپ' : 'Desktop Version'}
                 </label>
                 <input
@@ -848,12 +848,12 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                   placeholder={
                     overview.settings.resolvedDesktopDownloads?.version || '1.0.0'
                   }
-                  className="w-full px-3.5 py-2 text-[13px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-3.5 py-2 text-[13px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block text-[12px] font-medium text-[#424245] mb-1.5">
+                <label className="block text-[12px] font-medium text-[#424245] mb-1.5 dark:text-[#d1d1d6]">
                   {isFa
                     ? 'لینک صفحه انتشارها / دانلود کلی (GitHub Releases یا صفحه دانلود)'
                     : 'Releases / Download Page URL'}
@@ -864,7 +864,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                   value={dlReleasesUrl}
                   onChange={(e) => setDlReleasesUrl(e.target.value)}
                   placeholder="https://github.com/your-org/your-repo/releases/latest"
-                  className="w-full px-3.5 py-2 text-[13px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-3.5 py-2 text-[13px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 />
               </div>
             </div>
@@ -906,7 +906,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
               ].map((field) => (
                 <div key={field.id} className="space-y-1">
                   <div className="flex items-center justify-between gap-2">
-                    <label className="text-[12px] font-medium text-[#424245]">
+                    <label className="text-[12px] font-medium text-[#424245] dark:text-[#d1d1d6]">
                       {field.label}
                     </label>
                     {field.resolved && (
@@ -915,7 +915,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                         target="_blank"
                         rel="noopener noreferrer"
                         title={field.resolved}
-                        className="inline-flex items-center gap-1 text-[11px] text-[#0071e3] hover:underline shrink-0"
+                        className="inline-flex items-center gap-1 text-[11px] text-[#0071e3] hover:underline shrink-0 dark:text-[#2997ff]"
                       >
                         <span>{isFa ? 'تست لینک' : 'Test'}</span>
                         <ExternalLink className="w-3 h-3" />
@@ -928,12 +928,12 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                     value={field.value}
                     onChange={(e) => field.onChange(e.target.value)}
                     placeholder={field.placeholder}
-                    className="w-full px-3.5 py-2 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-3.5 py-2 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                   {!field.value && field.resolved && (
                     <div
                       dir="ltr"
-                      className="text-[11px] font-mono text-[#86868b] truncate px-1"
+                      className="text-[11px] font-mono text-[#86868b] truncate px-1 dark:text-[#8e8e93]"
                     >
                       {isFa ? 'لینک فعال فعلی: ' : 'Active fallback: '}
                       {field.resolved}
@@ -943,8 +943,8 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#f5f5f7]">
-              <p className="text-[11.5px] text-[#6e6e73] max-w-md">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#f5f5f7] dark:border-[#2c2c2e]">
+              <p className="text-[11.5px] text-[#6e6e73] max-w-md dark:text-[#a1a1a6]">
                 {isFa
                   ? 'نکته: اگر فقط لینک صفحه انتشارهای گیت‌هاب را وارد کنید و لینک هر سیستم‌عامل را خالی بگذارید، لینک فایل‌های ویندوز، مک و لینوکس به‌صورت خودکار از همان آدرس ساخته می‌شوند.'
                   : 'Tip: If you only set a GitHub Releases URL and leave OS fields blank, direct installer URLs are automatically derived from it.'}
@@ -954,7 +954,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                   type="button"
                   disabled={savingDownloads}
                   onClick={() => void handleResetDesktopDownloads()}
-                  className="px-3.5 py-2 text-[12.5px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] bg-[#f5f5f7] rounded-full transition-colors disabled:opacity-50"
+                  className="px-3.5 py-2 text-[12.5px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] bg-[#f5f5f7] rounded-full transition-colors disabled:opacity-50 dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7] dark:bg-[#2c2c2e]"
                 >
                   {isFa ? 'بازنشانی پیش‌فرض' : 'Reset Defaults'}
                 </button>
@@ -979,13 +979,13 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
           </form>
 
           {/* Coolify & PostgreSQL Live Production Readiness Card */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+                <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'readinessTitle')}
                 </h3>
-                <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                <p className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {t(locale, 'readinessDesc')}
                 </p>
               </div>
@@ -993,7 +993,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                 type="button"
                 disabled={checkingReadiness}
                 onClick={loadReadiness}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-60 dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:hover:border-[#636366]"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${checkingReadiness ? 'animate-spin' : ''}`}
@@ -1007,7 +1007,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
             </div>
 
             {readiness && (
-              <div className="divide-y divide-[#f5f5f7] border border-[#f5f5f7] rounded-[14px]">
+              <div className="divide-y divide-[#f5f5f7] border border-[#f5f5f7] rounded-[14px] dark:divide-[#2c2c2e] dark:border-[#2c2c2e]">
                 {[
                   {
                     label: t(locale, 'readinessDbCheck'),
@@ -1064,27 +1064,27 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       {item.ok ? (
-                        <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 dark:text-emerald-400" />
                       ) : (
                         <AlertTriangle
-                          className={`h-4 w-4 shrink-0 ${item.warn ? 'text-amber-600' : 'text-rose-600'}`}
+                          className={`h-4 w-4 shrink-0 ${item.warn ? 'text-amber-600 dark:text-amber-400' : 'text-rose-600 dark:text-rose-400'}`}
                         />
                       )}
-                      <span className="text-[#1d1d1f] font-medium truncate">
+                      <span className="text-[#1d1d1f] font-medium truncate dark:text-[#f5f5f7]">
                         {item.label}
                       </span>
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
-                      <span className="font-mono text-[11.5px] text-[#6e6e73] tabular-nums">
+                      <span className="font-mono text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                         {item.detail}
                       </span>
                       <span
                         className={`text-[12px] font-medium ${
                           item.ok
-                            ? 'text-emerald-700'
+                            ? 'text-emerald-700 dark:text-emerald-400'
                             : item.warn
-                              ? 'text-amber-700'
-                              : 'text-rose-700'
+                              ? 'text-amber-700 dark:text-amber-400'
+                              : 'text-rose-700 dark:text-rose-400'
                         }`}
                       >
                         {item.ok
@@ -1099,14 +1099,14 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
               </div>
             )}
 
-            <div className="p-4 bg-[#f5f5f7] rounded-[14px] space-y-2">
-              <div className="text-[13px] font-semibold text-[#1d1d1f]">
+            <div className="p-4 bg-[#f5f5f7] rounded-[14px] space-y-2 dark:bg-[#2c2c2e]">
+              <div className="text-[13px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'readinessBackupHintTitle')}
               </div>
-              <p className="text-[12px] text-[#6e6e73]">
+              <p className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {t(locale, 'readinessBackupHintDesc')}
               </p>
-              <div className="text-[11px] font-medium text-[#6e6e73]">
+              <div className="text-[11px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                 {t(locale, 'readinessBackupCmdLabel')}
               </div>
               <pre
@@ -1124,7 +1124,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
       {tab === 'subscriptions' && overview && (
         <div className="space-y-6">
           {/* Sub-section Switcher: Plans & Pricing / Payment Gateways / Subscribers */}
-          <div className="inline-flex flex-wrap p-1 bg-white border border-[#d2d2d7]/70 rounded-full gap-1">
+          <div className="inline-flex flex-wrap p-1 bg-white border border-[#d2d2d7]/70 rounded-full gap-1 dark:bg-[#1c1c1e] dark:border-[#38383a]/70">
             {(
               [
                 ['plans', isFa ? 'پلن‌ها و قیمت‌گذاری (تومان / جهانی)' : 'Plans & Dual Pricing'],
@@ -1138,8 +1138,8 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                 onClick={() => setSubSection(key)}
                 className={`px-4 py-1.5 text-[12.5px] font-medium rounded-full transition-all ${
                   subSection === key
-                    ? 'bg-[#1d1d1f] text-white shadow-sm'
-                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                    ? 'bg-[#1d1d1f] text-white shadow-sm dark:bg-[#f5f5f7] dark:text-[#1d1d1f]'
+                    : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                 }`}
               >
                 {label}
@@ -1158,30 +1158,30 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
               {
                 label: isFa ? 'کاربران رایگان (آفلاین)' : 'Free (Offline Only)',
                 count: overview.users.filter((u) => u.effectivePlan === 'free').length,
-                tone: 'text-[#1d1d1f]',
+                tone: 'text-[#1d1d1f] dark:text-[#f5f5f7]',
               },
               {
                 label: isFa ? 'اشتراک پرو (Pro)' : 'Pro Subscribers',
                 count: overview.users.filter((u) => u.effectivePlan === 'pro').length,
-                tone: 'text-[#0071e3]',
+                tone: 'text-[#0071e3] dark:text-[#2997ff]',
               },
               {
                 label: isFa ? 'اشتراک سازمانی' : 'Enterprise',
                 count: overview.users.filter((u) => u.effectivePlan === 'enterprise')
                   .length,
-                tone: 'text-purple-700',
+                tone: 'text-purple-700 dark:text-purple-400',
               },
               {
                 label: isFa ? 'دسترسی آنلاین دسکتاپ' : 'Desktop Online Enabled',
                 count: overview.users.filter((u) => u.canUseDesktopOnline).length,
-                tone: 'text-emerald-700',
+                tone: 'text-emerald-700 dark:text-emerald-400',
               },
             ].map((card) => (
               <div
                 key={card.label}
-                className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5"
+                className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60"
               >
-                <div className="text-[12px] text-[#6e6e73]">{card.label}</div>
+                <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">{card.label}</div>
                 <div
                   className={`font-display text-[28px] font-semibold tabular-nums mt-1 ${card.tone}`}
                 >
@@ -1192,9 +1192,9 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
           </div>
 
           {/* Search & Filter Toolbar */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-wrap items-center gap-3">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-wrap items-center gap-3 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             <div className="relative flex-1 min-w-[200px]">
-              <Search className="w-4 h-4 text-[#6e6e73] absolute start-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#6e6e73] absolute start-3.5 top-1/2 -translate-y-1/2 dark:text-[#a1a1a6]" />
               <input
                 value={userSearch}
                 onChange={(e) => setUserSearch(e.target.value)}
@@ -1203,7 +1203,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                     ? 'جستجو بر اساس نام، ایمیل یا یادداشت...'
                     : 'Search by name, email, or notes...'
                 }
-                className="w-full ps-10 pe-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                className="w-full ps-10 pe-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
               />
             </div>
             <select
@@ -1211,7 +1211,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
               onChange={(e) =>
                 setPlanFilter(e.target.value as 'all' | SubscriptionPlan)
               }
-              className="px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+              className="px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
             >
               <option value="all">{isFa ? 'همه پلن‌ها' : 'All Plans'}</option>
               <option value="free">{isFa ? 'رایگان (Free)' : 'Free'}</option>
@@ -1225,7 +1225,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
               onChange={(e) =>
                 setOriginFilter(e.target.value as 'all' | RegisteredVia)
               }
-              className="px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+              className="px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
             >
               <option value="all">{isFa ? 'همه مبادی ثبت‌نام' : 'All Sources'}</option>
               <option value="web">{isFa ? 'وب' : 'Web'}</option>
@@ -1240,20 +1240,20 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
           </div>
 
           {/* User Subscriptions Table */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
-              <h3 className="font-display text-[15.5px] font-semibold text-[#1d1d1f] flex items-center gap-2">
-                <Crown className="w-4 h-4 text-[#0071e3]" />
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between dark:border-[#2c2c2e]">
+              <h3 className="font-display text-[15.5px] font-semibold text-[#1d1d1f] flex items-center gap-2 dark:text-[#f5f5f7]">
+                <Crown className="w-4 h-4 text-[#0071e3] dark:text-[#2997ff]" />
                 <span>{isFa ? 'اشتراک کاربران' : 'User Subscriptions'}</span>
               </h3>
-              <span className="text-[12px] text-[#6e6e73] tabular-nums">
+              <span className="text-[12px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                 {filteredUsers.length} {isFa ? 'کاربر' : 'users'}
               </span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-[13px]">
                 <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                     <th className="text-start font-medium px-6 py-3">
                       {t(locale, 'colUser')}
                     </th>
@@ -1274,16 +1274,16 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f5f5f7]">
+                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                   {filteredUsers.map((u) => (
-                    <tr key={u.id} className="hover:bg-[#f5f5f7]/60">
+                    <tr key={u.id} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
                       <td className="px-6 py-3.5">
-                        <div className="font-medium text-[#1d1d1f]">{u.fullName}</div>
-                        <div className="text-[12px] font-mono text-[#6e6e73]">
+                        <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">{u.fullName}</div>
+                        <div className="text-[12px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
                           {u.email}
                         </div>
                         {u.subscriptionNotes && (
-                          <div className="text-[11.5px] text-[#6e6e73] mt-0.5 truncate max-w-[240px]">
+                          <div className="text-[11.5px] text-[#6e6e73] mt-0.5 truncate max-w-[240px] dark:text-[#a1a1a6]">
                             {u.subscriptionNotes}
                           </div>
                         )}
@@ -1291,24 +1291,24 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                       <td className="px-4 py-3.5">
                         <div className="flex flex-col items-start gap-1">
                           {planBadge(u.effectivePlan)}
-                          <span className="text-[11px] text-[#6e6e73]">
+                          <span className="text-[11px] text-[#6e6e73] dark:text-[#a1a1a6]">
                             {subStatusLabel(u.subscriptionStatus)}
                           </span>
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
                         {u.canUseDesktopOnline ? (
-                          <span className="inline-flex items-center gap-1 text-[12px] font-medium text-emerald-700">
+                          <span className="inline-flex items-center gap-1 text-[12px] font-medium text-emerald-700 dark:text-emerald-400">
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             {isFa ? 'مجاز (آنلاین + آفلاین)' : 'Allowed'}
                           </span>
                         ) : (
-                          <span className="text-[12px] text-[#6e6e73]">
+                          <span className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                             {isFa ? 'فقط آفلاین' : 'Offline Only'}
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 tabular-nums text-[12.5px] text-[#424245]">
+                      <td className="px-4 py-3.5 tabular-nums text-[12.5px] text-[#424245] dark:text-[#d1d1d6]">
                         {u.subscriptionExpiresAt
                           ? formatDate(u.subscriptionExpiresAt, calendar, locale)
                           : isFa
@@ -1319,7 +1319,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                         <div className="space-y-0.5">
                           {originBadge(u.registeredVia)}
                           {u.lastDesktopSyncAt && (
-                            <div className="text-[11px] text-[#86868b] tabular-nums">
+                            <div className="text-[11px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
                               {isFa ? 'همگام‌سازی: ' : 'Sync: '}
                               {formatDate(u.lastDesktopSyncAt, calendar, locale)}
                             </div>
@@ -1351,7 +1351,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                                   desktopOnlineAccess: false,
                                 })
                               }
-                              className="px-3 py-1 text-[12px] font-medium text-[#424245] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b]"
+                              className="px-3 py-1 text-[12px] font-medium text-[#424245] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:hover:border-[#636366]"
                             >
                               {isFa ? 'بازگشت به رایگان' : 'Set Free'}
                             </button>
@@ -1359,7 +1359,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                           <button
                             type="button"
                             onClick={() => openEditUserModal(u)}
-                            className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b]"
+                            className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
                           >
                             <Edit3 className="w-3 h-3" />
                             <span>{isFa ? 'تنظیمات' : 'Configure'}</span>
@@ -1374,10 +1374,10 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
           </div>
 
           {/* Organization Subscriptions Table */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
-              <h3 className="font-display text-[15.5px] font-semibold text-[#1d1d1f] flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-[#0071e3]" />
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between dark:border-[#2c2c2e]">
+              <h3 className="font-display text-[15.5px] font-semibold text-[#1d1d1f] flex items-center gap-2 dark:text-[#f5f5f7]">
+                <Building2 className="w-4 h-4 text-[#0071e3] dark:text-[#2997ff]" />
                 <span>
                   {isFa ? 'اشتراک سازمان‌ها و سقف کاربر' : 'Organization Subscriptions & Seats'}
                 </span>
@@ -1386,7 +1386,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
             <div className="overflow-x-auto">
               <table className="w-full text-[13px]">
                 <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                     <th className="text-start font-medium px-6 py-3">
                       {t(locale, 'colOrganization')}
                     </th>
@@ -1404,29 +1404,29 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f5f5f7]">
+                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                   {overview.organizations.map((org) => (
-                    <tr key={org.id} className="hover:bg-[#f5f5f7]/60">
+                    <tr key={org.id} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
                       <td className="px-6 py-3.5">
-                        <div className="font-medium text-[#1d1d1f]">
+                        <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {pickText(org.name, locale)}
                         </div>
-                        <div className="text-[11.5px] font-mono text-[#6e6e73]">
+                        <div className="text-[11.5px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
                           {org.slug}
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
                         <div className="flex items-center gap-2">
                           {planBadge(org.subscriptionPlan)}
-                          <span className="text-[11.5px] text-[#6e6e73]">
+                          <span className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                             {subStatusLabel(org.subscriptionStatus)}
                           </span>
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 text-end tabular-nums text-[#1d1d1f]">
+                      <td className="px-4 py-3.5 text-end tabular-nums text-[#1d1d1f] dark:text-[#f5f5f7]">
                         {org.memberCount} / {org.maxSeats}
                       </td>
-                      <td className="px-4 py-3.5 tabular-nums text-[12.5px] text-[#424245]">
+                      <td className="px-4 py-3.5 tabular-nums text-[12.5px] text-[#424245] dark:text-[#d1d1d6]">
                         {org.subscriptionExpiresAt
                           ? formatDate(org.subscriptionExpiresAt, calendar, locale)
                           : isFa
@@ -1437,7 +1437,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                         <button
                           type="button"
                           onClick={() => openEditOrgModal(org)}
-                          className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b]"
+                          className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
                         >
                           <Edit3 className="w-3 h-3" />
                           <span>{isFa ? 'مدیریت اشتراک' : 'Manage Plan'}</span>
@@ -1457,13 +1457,13 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
       {/* Tab 3: Organizations & Provisioning */}
       {tab === 'organizations' && overview && (
         <div className="space-y-6">
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             <div>
-              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2">
-                <Building2 className="h-4.5 w-4.5 text-[#0071e3]" />
+              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2 dark:text-[#f5f5f7]">
+                <Building2 className="h-4.5 w-4.5 text-[#0071e3] dark:text-[#2997ff]" />
                 <span>{t(locale, 'provisionOrgTitle')}</span>
               </h3>
-              <p className="text-[13px] text-[#6e6e73] mt-1">
+              <p className="text-[13px] text-[#6e6e73] mt-1 dark:text-[#a1a1a6]">
                 {t(locale, 'provisionOrgDesc')}
               </p>
             </div>
@@ -1478,7 +1478,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                 value={orgName}
                 onChange={(e) => setOrgName(e.target.value)}
                 placeholder={t(locale, 'provisionOrgNamePh')}
-                className="sm:col-span-3 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                className="sm:col-span-3 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
               />
               <input
                 required
@@ -1486,7 +1486,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                 value={wsName}
                 onChange={(e) => setWsName(e.target.value)}
                 placeholder={t(locale, 'provisionWsNamePh')}
-                className="sm:col-span-3 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                className="sm:col-span-3 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
               />
               <input
                 required
@@ -1495,12 +1495,12 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                 onChange={(e) => setOwnerEmail(e.target.value)}
                 placeholder="owner@client.com"
                 dir="ltr"
-                className="sm:col-span-3 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                className="sm:col-span-3 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
               />
               <select
                 value={preset}
                 onChange={(e) => setPreset(e.target.value as 'iran' | 'global')}
-                className="sm:col-span-2 px-3 py-2.5 text-[13px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors"
+                className="sm:col-span-2 px-3 py-2.5 text-[13px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
               >
                 <option value="iran">IR</option>
                 <option value="global">Global</option>
@@ -1508,7 +1508,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
               <select
                 value={provisionIncludeDemo ? 'demo' : 'clean'}
                 onChange={(e) => setProvisionIncludeDemo(e.target.value === 'demo')}
-                className="sm:col-span-2 px-3 py-2.5 text-[13px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors"
+                className="sm:col-span-2 px-3 py-2.5 text-[13px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
               >
                 <option value="clean">{t(locale, 'authDataCleanOption')}</option>
                 <option value="demo">{t(locale, 'authDataDemoOption')}</option>
@@ -1523,9 +1523,9 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
             </form>
 
             {provisionedInvite && (
-              <div className="p-4 bg-[#f5f5f7] border border-[#d2d2d7] rounded-[14px] space-y-2.5">
-                <div className="text-[13px] font-medium text-[#1d1d1f] flex items-center gap-2">
-                  <Link2 className="h-4 w-4 text-[#0071e3]" />
+              <div className="p-4 bg-[#f5f5f7] border border-[#d2d2d7] rounded-[14px] space-y-2.5 dark:bg-[#2c2c2e] dark:border-[#38383a]">
+                <div className="text-[13px] font-medium text-[#1d1d1f] flex items-center gap-2 dark:text-[#f5f5f7]">
+                  <Link2 className="h-4 w-4 text-[#0071e3] dark:text-[#2997ff]" />
                   <span>
                     {t(locale, 'ownerHandoverPrefix')} ({provisionedInvite.email})
                   </span>
@@ -1535,12 +1535,12 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                     readOnly
                     value={provisionedInvite.url}
                     dir="ltr"
-                    className="flex-1 px-4 py-2 text-[12px] font-mono bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                    className="flex-1 px-4 py-2 text-[12px] font-mono bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                   />
                   <button
                     type="button"
                     onClick={() => void copyLink(provisionedInvite.url)}
-                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] rounded-full whitespace-nowrap"
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] rounded-full whitespace-nowrap dark:text-[#1d1d1f] dark:bg-[#f5f5f7]"
                   >
                     {copied ? (
                       <Check className="h-3.5 w-3.5" />
@@ -1558,11 +1558,11 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
             )}
           </div>
 
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             <div className="overflow-x-auto">
               <table className="w-full text-[13px]">
                 <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                     <th className="text-start font-medium px-6 py-3.5">
                       {t(locale, 'colOrganization')}
                     </th>
@@ -1583,34 +1583,34 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f5f5f7]">
+                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                   {overview.organizations.map((org) => (
-                    <tr key={org.id} className="hover:bg-[#f5f5f7]/60">
+                    <tr key={org.id} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
                       <td className="px-6 py-3.5">
-                        <div className="font-medium text-[#1d1d1f]">
+                        <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {pickText(org.name, locale)}
                         </div>
-                        <div className="text-[11.5px] font-mono text-[#6e6e73]">
+                        <div className="text-[11.5px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
                           {org.slug} · {formatDate(org.createdAt, calendar, locale)}
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
                         {planBadge(org.subscriptionPlan)}
                       </td>
-                      <td className="px-4 py-3.5 text-[#424245] font-mono">
+                      <td className="px-4 py-3.5 text-[#424245] font-mono dark:text-[#d1d1d6]">
                         {org.country}
                       </td>
-                      <td className="px-4 py-3.5 text-end tabular-nums text-[#1d1d1f]">
+                      <td className="px-4 py-3.5 text-end tabular-nums text-[#1d1d1f] dark:text-[#f5f5f7]">
                         {org.workspaceCount}
                       </td>
-                      <td className="px-4 py-3.5 text-end tabular-nums text-[#1d1d1f]">
+                      <td className="px-4 py-3.5 text-end tabular-nums text-[#1d1d1f] dark:text-[#f5f5f7]">
                         {org.memberCount} / {org.maxSeats}
                       </td>
                       <td className="px-6 py-3.5 text-end whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => openEditOrgModal(org)}
-                          className="text-[12px] font-medium text-[#0066cc] hover:underline"
+                          className="text-[12px] font-medium text-[#0066cc] hover:underline dark:text-[#2997ff]"
                         >
                           {isFa ? 'تنظیم اشتراک' : 'Configure Plan'}
                         </button>
@@ -1627,17 +1627,17 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
       {/* Tab 4: Users */}
       {tab === 'users' && overview && (
         <div className="space-y-4">
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-wrap items-center justify-between gap-3 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
               <div className="relative flex-1 min-w-[180px] max-w-sm">
-                <Search className="w-4 h-4 text-[#6e6e73] absolute start-3.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-[#6e6e73] absolute start-3.5 top-1/2 -translate-y-1/2 dark:text-[#a1a1a6]" />
                 <input
                   value={userSearch}
                   onChange={(e) => setUserSearch(e.target.value)}
                   placeholder={
                     isFa ? 'جستجوی کاربر (نام یا ایمیل)...' : 'Search users...'
                   }
-                  className="w-full ps-10 pe-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  className="w-full ps-10 pe-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 />
               </div>
               <select
@@ -1645,7 +1645,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                 onChange={(e) =>
                   setPlanFilter(e.target.value as 'all' | SubscriptionPlan)
                 }
-                className="px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                className="px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
               >
                 <option value="all">{isFa ? 'همه اشتراک‌ها' : 'All Plans'}</option>
                 <option value="free">{isFa ? 'رایگان' : 'Free'}</option>
@@ -1657,7 +1657,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                 onChange={(e) =>
                   setOriginFilter(e.target.value as 'all' | RegisteredVia)
                 }
-                className="px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                className="px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
               >
                 <option value="all">{isFa ? 'همه مبادی' : 'All Sources'}</option>
                 <option value="web">{isFa ? 'وب' : 'Web'}</option>
@@ -1682,8 +1682,8 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
           </div>
 
           {userResetLink && (
-            <div className="p-4 bg-white border border-[#d2d2d7] rounded-[18px] space-y-2.5">
-              <div className="flex items-center justify-between gap-2 text-[13px] font-medium text-[#1d1d1f]">
+            <div className="p-4 bg-white border border-[#d2d2d7] rounded-[18px] space-y-2.5 dark:bg-[#1c1c1e] dark:border-[#38383a]">
+              <div className="flex items-center justify-between gap-2 text-[13px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                 <span>
                   {t(locale, 'resetLinkReadyPrefix')} ({userResetLink.fullName} ·{' '}
                   {userResetLink.email})
@@ -1691,7 +1691,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                 <button
                   type="button"
                   onClick={() => setUserResetLink(null)}
-                  className="text-[12px] text-[#6e6e73] hover:text-[#1d1d1f]"
+                  className="text-[12px] text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                 >
                   {t(locale, 'close')}
                 </button>
@@ -1701,12 +1701,12 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                   readOnly
                   value={userResetLink.url}
                   dir="ltr"
-                  className="flex-1 px-4 py-2 text-[12px] font-mono bg-[#f5f5f7] border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                  className="flex-1 px-4 py-2 text-[12px] font-mono bg-[#f5f5f7] border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e] dark:border-[#38383a]"
                 />
                 <button
                   type="button"
                   onClick={() => void copyLink(userResetLink.url)}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] rounded-full whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] rounded-full whitespace-nowrap dark:text-[#1d1d1f] dark:bg-[#f5f5f7]"
                 >
                   {copied ? (
                     <Check className="h-3.5 w-3.5" />
@@ -1721,11 +1721,11 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
             </div>
           )}
 
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             <div className="overflow-x-auto">
               <table className="w-full text-[13px]">
                 <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                     <th className="text-start font-medium px-6 py-3.5">
                       {t(locale, 'colUser')}
                     </th>
@@ -1746,21 +1746,21 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f5f5f7]">
+                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                   {filteredUsers.map((u) => {
                     const isSelf = u.id === user?.id;
                     return (
-                      <tr key={u.id} className="hover:bg-[#f5f5f7]/60">
+                      <tr key={u.id} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
                         <td className="px-6 py-3.5">
-                          <div className="font-medium text-[#1d1d1f]">
+                          <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                             {u.fullName}
                             {isSelf && (
-                              <span className="text-[11.5px] text-[#0066cc] ms-2">
+                              <span className="text-[11.5px] text-[#0066cc] ms-2 dark:text-[#2997ff]">
                                 ({t(locale, 'youLabel')})
                               </span>
                             )}
                           </div>
-                          <div className="text-[12px] font-mono text-[#6e6e73]">
+                          <div className="text-[12px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
                             {u.email}
                           </div>
                         </td>
@@ -1774,8 +1774,8 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                           <span
                             className={
                               u.isPlatformAdmin
-                                ? 'text-[#0066cc] font-medium'
-                                : 'text-[#6e6e73]'
+                                ? 'text-[#0066cc] font-medium dark:text-[#2997ff]'
+                                : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                             }
                           >
                             {u.isPlatformAdmin
@@ -1783,15 +1783,15 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                               : t(locale, 'standardUserLabel')}
                           </span>
                         </td>
-                        <td className="px-4 py-3.5 text-end tabular-nums text-[#1d1d1f]">
+                        <td className="px-4 py-3.5 text-end tabular-nums text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {u.workspaceCount}
                         </td>
                         <td className="px-4 py-3.5">
                           <span
                             className={
                               u.status === 'active'
-                                ? 'text-emerald-700 font-medium'
-                                : 'text-rose-700 font-medium'
+                                ? 'text-emerald-700 font-medium dark:text-emerald-400'
+                                : 'text-rose-700 font-medium dark:text-rose-400'
                             }
                           >
                             {u.status === 'active'
@@ -1804,7 +1804,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                             <button
                               type="button"
                               onClick={() => openEditUserModal(u)}
-                              className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b]"
+                              className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:hover:border-[#636366]"
                             >
                               <Edit3 className="w-3 h-3" />
                               <span>{isFa ? 'ویرایش / اشتراک' : 'Edit / Plan'}</span>
@@ -1834,7 +1834,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                                     setIssuingResetUserId(null);
                                   }
                                 }}
-                                className="text-[12px] font-medium text-[#424245] hover:text-[#0066cc] hover:underline disabled:opacity-50"
+                                className="text-[12px] font-medium text-[#424245] hover:text-[#0066cc] hover:underline disabled:opacity-50 dark:text-[#d1d1d6] dark:hover:text-[#2997ff]"
                               >
                                 {t(locale, 'resetLinkBtn')}
                               </button>
@@ -1850,7 +1850,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                                         : 'active',
                                   })
                                 }
-                                className="text-[12px] font-medium text-rose-700 hover:underline"
+                                className="text-[12px] font-medium text-rose-700 hover:underline dark:text-rose-400"
                               >
                                 {u.status === 'active'
                                   ? t(locale, 'suspendAccountBtn')
@@ -1893,20 +1893,20 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
       {/* Modal: Edit User & Subscription */}
       {editingUser && (
         <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-[22px] border border-[#d2d2d7] w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+          <div className="bg-white rounded-[22px] border border-[#d2d2d7] w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl dark:bg-[#1c1c1e] dark:border-[#38383a]">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between dark:border-[#2c2c2e]">
               <div>
-                <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+                <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {isFa ? 'ویرایش کاربر و تنظیم اشتراک' : 'Edit User & Subscription'}
                 </h3>
-                <p className="text-[12px] font-mono text-[#6e6e73]">
+                <p className="text-[12px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
                   {editingUser.email}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingUser(null)}
-                className="p-1.5 rounded-full text-[#6e6e73] hover:bg-[#f5f5f7]"
+                className="p-1.5 rounded-full text-[#6e6e73] hover:bg-[#f5f5f7] dark:text-[#a1a1a6] dark:hover:bg-[#2c2c2e]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1914,7 +1914,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
 
             <form onSubmit={handleSaveUserEdit} className="p-6 space-y-4">
               <div>
-                <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                   {isFa ? 'نام و نام خانوادگی' : 'Full Name'}
                 </label>
                 <input
@@ -1922,13 +1922,13 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                   minLength={2}
                   value={editFullName}
                   onChange={(e) => setEditFullName(e.target.value)}
-                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'طرح اشتراک' : 'Subscription Plan'}
                   </label>
                   <select
@@ -1938,7 +1938,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                       setEditPlan(next);
                       setEditDesktopOnline(next === 'pro' || next === 'enterprise');
                     }}
-                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   >
                     <option value="free">{isFa ? 'رایگان (Free — فقط آفلاین)' : 'Free (Offline Only)'}</option>
                     <option value="pro">{isFa ? 'پرو (Pro — آفلاین + آنلاین)' : 'Pro (Offline + Online)'}</option>
@@ -1949,7 +1949,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'وضعیت اشتراک' : 'Subscription Status'}
                   </label>
                   <select
@@ -1957,7 +1957,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                     onChange={(e) =>
                       setEditSubStatus(e.target.value as SubscriptionStatus)
                     }
-                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   >
                     <option value="active">{isFa ? 'فعال' : 'Active'}</option>
                     <option value="trial">{isFa ? 'آزمایشی (Trial)' : 'Trial'}</option>
@@ -1969,7 +1969,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'تاریخ انقضای اشتراک (اختیاری)' : 'Expiration Date (Optional)'}
                   </label>
                   <input
@@ -1977,27 +1977,27 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                     dir="ltr"
                     value={editExpiresDate}
                     onChange={(e) => setEditExpiresDate(e.target.value)}
-                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                   <div className="flex flex-wrap gap-1.5 mt-1.5">
                     <button
                       type="button"
                       onClick={() => setEditExpiresDate(addDaysIsoDate(30))}
-                      className="px-2 py-0.5 text-[11px] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full text-[#424245]"
+                      className="px-2 py-0.5 text-[11px] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full text-[#424245] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:text-[#d1d1d6]"
                     >
                       +30 {isFa ? 'روز' : 'd'}
                     </button>
                     <button
                       type="button"
                       onClick={() => setEditExpiresDate(addDaysIsoDate(365))}
-                      className="px-2 py-0.5 text-[11px] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full text-[#424245]"
+                      className="px-2 py-0.5 text-[11px] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full text-[#424245] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:text-[#d1d1d6]"
                     >
                       +1 {isFa ? 'سال' : 'yr'}
                     </button>
                     <button
                       type="button"
                       onClick={() => setEditExpiresDate('')}
-                      className="px-2 py-0.5 text-[11px] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full text-[#424245]"
+                      className="px-2 py-0.5 text-[11px] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full text-[#424245] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:text-[#d1d1d6]"
                     >
                       {isFa ? 'نامحدود' : 'Unlimited'}
                     </button>
@@ -2005,7 +2005,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'سقف کاربر اختصاصی (اختیاری)' : 'Custom Max Seats'}
                   </label>
                   <input
@@ -2016,14 +2016,14 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                     value={editMaxSeats}
                     onChange={(e) => setEditMaxSeats(e.target.value)}
                     placeholder={isFa ? 'پیش‌فرض طرح' : 'Plan default'}
-                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
               </div>
 
-              <div className="space-y-2.5 p-3.5 rounded-[14px] bg-[#f5f5f7]/70">
+              <div className="space-y-2.5 p-3.5 rounded-[14px] bg-[#f5f5f7]/70 dark:bg-[#2c2c2e]/70">
                 <label className="flex items-center justify-between gap-3 cursor-pointer">
-                  <span className="text-[13px] text-[#1d1d1f] font-medium">
+                  <span className="text-[13px] text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
                     {isFa
                       ? 'اجازه اتصال آنلاین در نسخه دسکتاپ (Pro Online)'
                       : 'Allow Desktop Online Cloud Mode'}
@@ -2037,7 +2037,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                 </label>
 
                 <label className="flex items-center justify-between gap-3 cursor-pointer">
-                  <span className="text-[13px] text-[#1d1d1f] font-medium">
+                  <span className="text-[13px] text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
                     {isFa ? 'دسترسی مدیر کل پلتفرم (Super Admin)' : 'Platform Super Admin'}
                   </span>
                   <input
@@ -2050,7 +2050,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
 
                 {editingUser.id !== user?.id && (
                   <div className="flex items-center justify-between gap-3 pt-1">
-                    <span className="text-[13px] text-[#1d1d1f] font-medium">
+                    <span className="text-[13px] text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
                       {isFa ? 'وضعیت حساب کاربری' : 'Account Status'}
                     </span>
                     <select
@@ -2058,7 +2058,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                       onChange={(e) =>
                         setEditStatus(e.target.value as 'active' | 'suspended')
                       }
-                      className="px-3 py-1 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full"
+                      className="px-3 py-1 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full dark:bg-[#1c1c1e] dark:border-[#38383a]"
                     >
                       <option value="active">{t(locale, 'active')}</option>
                       <option value="suspended">{t(locale, 'suspended')}</option>
@@ -2068,7 +2068,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                   {isFa ? 'یادداشت مدیریتی اشتراک (اختیاری)' : 'Admin Subscription Notes'}
                 </label>
                 <textarea
@@ -2078,7 +2078,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                   placeholder={
                     isFa ? 'مثلاً شماره فاکتور یا قرارداد...' : 'Invoice ref or notes...'
                   }
-                  className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[14px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[14px] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 />
               </div>
 
@@ -2086,7 +2086,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                 <button
                   type="button"
                   onClick={() => setEditingUser(null)}
-                  className="px-4 py-2 text-[13px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full hover:bg-[#e8e8ed]"
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full hover:bg-[#e8e8ed] dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
                 >
                   {t(locale, 'cancel')}
                 </button>
@@ -2110,16 +2110,16 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
       {/* Modal: Create New User */}
       {showCreateUser && (
         <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-[22px] border border-[#d2d2d7] w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
-              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2">
-                <Users className="w-4.5 h-4.5 text-[#0071e3]" />
+          <div className="bg-white rounded-[22px] border border-[#d2d2d7] w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl dark:bg-[#1c1c1e] dark:border-[#38383a]">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between dark:border-[#2c2c2e]">
+              <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2 dark:text-[#f5f5f7]">
+                <Users className="w-4.5 h-4.5 text-[#0071e3] dark:text-[#2997ff]" />
                 <span>{isFa ? 'ایجاد کاربر و اشتراک جدید' : 'Create New User'}</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setShowCreateUser(false)}
-                className="p-1.5 rounded-full text-[#6e6e73] hover:bg-[#f5f5f7]"
+                className="p-1.5 rounded-full text-[#6e6e73] hover:bg-[#f5f5f7] dark:text-[#a1a1a6] dark:hover:bg-[#2c2c2e]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2128,7 +2128,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
             <form onSubmit={handleCreateUserSubmit} className="p-6 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'نام و نام خانوادگی' : 'Full Name'}
                   </label>
                   <input
@@ -2136,11 +2136,11 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                     minLength={2}
                     value={newFullName}
                     onChange={(e) => setNewFullName(e.target.value)}
-                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'ایمیل' : 'Email'}
                   </label>
                   <input
@@ -2149,14 +2149,14 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                     dir="ltr"
                     value={newEmail}
                     onChange={(e) => setNewEmail(e.target.value)}
-                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'رمز عبور (حداقل ۸ کاراکتر)' : 'Password (min 8 chars)'}
                   </label>
                   <input
@@ -2165,11 +2165,11 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                     type="password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'بسته منطقه‌ای' : 'Region Preset'}
                   </label>
                   <select
@@ -2177,7 +2177,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                     onChange={(e) =>
                       setNewPreset(e.target.value as 'iran' | 'global')
                     }
-                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                   >
                     <option value="iran">{isFa ? 'ایران (ریال/تومان + جلالی)' : 'Iran'}</option>
                     <option value="global">{isFa ? 'جهانی (USD + میلادی)' : 'Global'}</option>
@@ -2187,30 +2187,30 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'نام سازمان (اختیاری)' : 'Organization Name'}
                   </label>
                   <input
                     value={newOrgName}
                     onChange={(e) => setNewOrgName(e.target.value)}
-                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'نام فضای کاری (اختیاری)' : 'Workspace Name'}
                   </label>
                   <input
                     value={newWsName}
                     onChange={(e) => setNewWsName(e.target.value)}
-                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'طرح اشتراک' : 'Plan'}
                   </label>
                   <select
@@ -2220,7 +2220,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                       setNewPlan(next);
                       setNewDesktopOnline(next === 'pro' || next === 'enterprise');
                     }}
-                    className="w-full px-3 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                    className="w-full px-3 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                   >
                     <option value="free">{isFa ? 'رایگان' : 'Free'}</option>
                     <option value="pro">{isFa ? 'پرو (Pro)' : 'Pro'}</option>
@@ -2228,7 +2228,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'وضعیت' : 'Status'}
                   </label>
                   <select
@@ -2236,14 +2236,14 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                     onChange={(e) =>
                       setNewSubStatus(e.target.value as SubscriptionStatus)
                     }
-                    className="w-full px-3 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                    className="w-full px-3 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                   >
                     <option value="active">{isFa ? 'فعال' : 'Active'}</option>
                     <option value="trial">{isFa ? 'آزمایشی' : 'Trial'}</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'انقضا' : 'Expires'}
                   </label>
                   <input
@@ -2251,14 +2251,14 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                     dir="ltr"
                     value={newExpiresDate}
                     onChange={(e) => setNewExpiresDate(e.target.value)}
-                    className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                    className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                   />
                 </div>
               </div>
 
-              <div className="space-y-2 p-3.5 rounded-[14px] bg-[#f5f5f7]/70">
+              <div className="space-y-2 p-3.5 rounded-[14px] bg-[#f5f5f7]/70 dark:bg-[#2c2c2e]/70">
                 <label className="flex items-center justify-between gap-3 cursor-pointer">
-                  <span className="text-[13px] text-[#1d1d1f]">
+                  <span className="text-[13px] text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {isFa
                       ? 'اجازه حالت آنلاین دسکتاپ (Pro Online)'
                       : 'Enable Desktop Online Mode'}
@@ -2271,7 +2271,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                   />
                 </label>
                 <label className="flex items-center justify-between gap-3 cursor-pointer">
-                  <span className="text-[13px] text-[#1d1d1f]">
+                  <span className="text-[13px] text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {isFa ? 'مدیر کل پلتفرم (Super Admin)' : 'Platform Super Admin'}
                   </span>
                   <input
@@ -2284,13 +2284,13 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
               </div>
 
               <div>
-                <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                   {isFa ? 'یادداشت (اختیاری)' : 'Notes'}
                 </label>
                 <input
                   value={newNotes}
                   onChange={(e) => setNewNotes(e.target.value)}
-                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 />
               </div>
 
@@ -2298,7 +2298,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                 <button
                   type="button"
                   onClick={() => setShowCreateUser(false)}
-                  className="px-4 py-2 text-[13px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full"
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full dark:text-[#d1d1d6] dark:bg-[#2c2c2e]"
                 >
                   {t(locale, 'cancel')}
                 </button>
@@ -2318,20 +2318,20 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
       {/* Modal: Edit Organization Subscription */}
       {editingOrg && (
         <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-[22px] border border-[#d2d2d7] w-full max-w-md shadow-2xl">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
+          <div className="bg-white rounded-[22px] border border-[#d2d2d7] w-full max-w-md shadow-2xl dark:bg-[#1c1c1e] dark:border-[#38383a]">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between dark:border-[#2c2c2e]">
               <div>
-                <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+                <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {isFa ? 'تنظیم اشتراک سازمان' : 'Organization Subscription'}
                 </h3>
-                <p className="text-[12px] text-[#6e6e73]">
+                <p className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                   {pickText(editingOrg.name, locale)}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingOrg(null)}
-                className="p-1.5 rounded-full text-[#6e6e73] hover:bg-[#f5f5f7]"
+                className="p-1.5 rounded-full text-[#6e6e73] hover:bg-[#f5f5f7] dark:text-[#a1a1a6] dark:hover:bg-[#2c2c2e]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2340,7 +2340,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
             <form onSubmit={handleSaveOrgEdit} className="p-6 space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'طرح سازمان' : 'Plan'}
                   </label>
                   <select
@@ -2354,7 +2354,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                         setOrgEditMaxSeats('15');
                       }
                     }}
-                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                   >
                     <option value="free">{isFa ? 'رایگان (Free)' : 'Free'}</option>
                     <option value="pro">{isFa ? 'پرو (Pro)' : 'Pro'}</option>
@@ -2364,7 +2364,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'وضعیت اشتراک' : 'Status'}
                   </label>
                   <select
@@ -2372,7 +2372,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                     onChange={(e) =>
                       setOrgEditSubStatus(e.target.value as SubscriptionStatus)
                     }
-                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                   >
                     <option value="active">{isFa ? 'فعال' : 'Active'}</option>
                     <option value="trial">{isFa ? 'آزمایشی' : 'Trial'}</option>
@@ -2384,7 +2384,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'سقف کاربران مجاز' : 'Max Seats'}
                   </label>
                   <input
@@ -2394,11 +2394,11 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                     dir="ltr"
                     value={orgEditMaxSeats}
                     onChange={(e) => setOrgEditMaxSeats(e.target.value)}
-                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'تاریخ انقضا' : 'Expires'}
                   </label>
                   <input
@@ -2406,13 +2406,13 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                     dir="ltr"
                     value={orgEditExpiresDate}
                     onChange={(e) => setOrgEditExpiresDate(e.target.value)}
-                    className="w-full px-3.5 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full"
+                    className="w-full px-3.5 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                   />
                 </div>
               </div>
 
-              <label className="flex items-center justify-between gap-3 p-3.5 rounded-[14px] bg-[#f5f5f7]/70 cursor-pointer">
-                <span className="text-[12.5px] text-[#1d1d1f]">
+              <label className="flex items-center justify-between gap-3 p-3.5 rounded-[14px] bg-[#f5f5f7]/70 cursor-pointer dark:bg-[#2c2c2e]/70">
+                <span className="text-[12.5px] text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {isFa
                     ? 'اعمال خودکار این اشتراک و دسترسی آنلاین روی تمام اعضای سازمان'
                     : 'Propagate plan & Desktop Online access to all org members'}
@@ -2431,7 +2431,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                   onChange={(e) =>
                     setOrgEditStatus(e.target.value as 'active' | 'suspended')
                   }
-                  className="px-3 py-1.5 text-[12.5px] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full"
+                  className="px-3 py-1.5 text-[12.5px] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full dark:bg-[#2c2c2e] dark:border-[#38383a]"
                 >
                   <option value="active">{t(locale, 'active')}</option>
                   <option value="suspended">{t(locale, 'suspended')}</option>
@@ -2440,7 +2440,7 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                   <button
                     type="button"
                     onClick={() => setEditingOrg(null)}
-                    className="px-4 py-2 text-[13px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full"
+                    className="px-4 py-2 text-[13px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full dark:text-[#d1d1d6] dark:bg-[#2c2c2e]"
                   >
                     {t(locale, 'cancel')}
                   </button>

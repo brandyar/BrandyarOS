@@ -32,6 +32,7 @@ import {
   type StoredSectionBlock,
   type StoredShippingMethod,
 } from '../db/schema.ts';
+import { computeTaxBreakdownCents } from '../lib/internationalTax.ts';
 import {
   createDefaultHomeSections,
   createStarterPageSections,
@@ -2604,8 +2605,16 @@ export async function checkoutPublicStorefront(
 
     const taxRateBps = resolveTaxRateBps(ws);
     const taxableBaseCents = subtotalCents + shippingCents;
-    const taxCents = Math.round((taxableBaseCents * taxRateBps) / 10000);
-    const totalCents = taxableBaseCents + taxCents;
+    const {
+      subtotalCents: netSubtotalCents,
+      taxCents,
+      totalCents,
+    } = computeTaxBreakdownCents(
+      taxableBaseCents,
+      taxRateBps,
+      Boolean(ws.taxInclusive),
+    );
+    subtotalCents = netSubtotalCents;
 
     // Match existing CRM party by email or phone, or create a new customer party
     const normalizedEmail =

@@ -13,6 +13,7 @@ import {
 } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
+  activities,
   catalogItems,
   contractMilestones,
   contracts,
@@ -813,6 +814,53 @@ export async function queryPaginatedRecords(
         resolveUserNameMap(workspaceId),
       ]);
 
+      const orderIds = rows.map((o) => o.id);
+      const fulfilledAtByOrderId = new Map<string, string>();
+      if (orderIds.length > 0) {
+        const [dispatchRows, fulfillActs] = await Promise.all([
+          db
+            .select({
+              referenceId: stockMovements.referenceId,
+              createdAt: stockMovements.createdAt,
+            })
+            .from(stockMovements)
+            .where(
+              and(
+                eq(stockMovements.workspaceId, workspaceId),
+                eq(stockMovements.movementType, 'sales_dispatch'),
+                eq(stockMovements.referenceType, 'sales_order'),
+                inArray(stockMovements.referenceId, orderIds),
+              ),
+            )
+            .orderBy(desc(stockMovements.createdAt)),
+          db
+            .select({
+              entityId: activities.entityId,
+              createdAt: activities.createdAt,
+            })
+            .from(activities)
+            .where(
+              and(
+                eq(activities.workspaceId, workspaceId),
+                eq(activities.entityType, 'order'),
+                eq(activities.eventName, 'sales.order.fulfilled'),
+                inArray(activities.entityId, orderIds),
+              ),
+            )
+            .orderBy(desc(activities.createdAt)),
+        ]);
+        for (const m of dispatchRows) {
+          if (m.referenceId && !fulfilledAtByOrderId.has(m.referenceId)) {
+            fulfilledAtByOrderId.set(m.referenceId, m.createdAt.toISOString());
+          }
+        }
+        for (const a of fulfillActs) {
+          if (a.entityId && !fulfilledAtByOrderId.has(a.entityId)) {
+            fulfilledAtByOrderId.set(a.entityId, a.createdAt.toISOString());
+          }
+        }
+      }
+
       const items: SalesOrder[] = rows.map((o) => ({
         id: o.id,
         number: o.number,
@@ -835,6 +883,7 @@ export async function queryPaginatedRecords(
           : undefined,
         createdAt: o.createdAt.toISOString(),
         confirmedAt: o.confirmedAt ? o.confirmedAt.toISOString() : undefined,
+        fulfilledAt: fulfilledAtByOrderId.get(o.id),
         linkedInvoiceId: o.linkedInvoiceId ?? undefined,
         linkedProjectId: o.linkedProjectId ?? undefined,
       }));

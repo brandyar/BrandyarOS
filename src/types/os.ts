@@ -490,6 +490,7 @@ export interface SalesOrder {
   totalUsd: number;
   createdAt: string;
   confirmedAt?: string;
+  fulfilledAt?: string;
   linkedInvoiceId?: string;
   linkedProjectId?: string;
   ownerUserId?: string;

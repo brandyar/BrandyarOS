@@ -125,6 +125,26 @@ interface CreateOrderInput {
   confirmImmediately: boolean;
 }
 
+interface UpdateDraftOrderInput {
+  partyId?: string;
+  warehouseId?: string | null;
+  ownerUserId?: string | null;
+  lines: OrderLine[];
+}
+
+interface UpdateQuoteInput {
+  partyId?: string;
+  status?: Exclude<QuoteStatus, 'converted'>;
+  lines?: Array<{
+    description: string;
+    quantity: number;
+    unitPriceUsd: number;
+    itemId?: string;
+  }>;
+  validUntil?: string;
+  notes?: string;
+}
+
 interface CreatePartyInput {
   nameFa: string;
   nameEn: string;
@@ -196,6 +216,12 @@ interface AddPartyNoteInput {
 }
 
 interface UpdatePartyPatch {
+  nameFa?: string;
+  nameEn?: string;
+  contactFa?: string;
+  contactEn?: string;
+  cityFa?: string;
+  cityEn?: string;
   source?: PartySource;
   leadScore?: number;
   nextFollowUpAt?: string | null;
@@ -722,7 +748,12 @@ interface WorkspaceContextValue {
   updateWorkspaceUiConfig: (patch: Partial<WorkspaceUiConfig>) => Promise<boolean>;
   applyBusinessMode: (mode: BusinessMode) => Promise<boolean>;
   createOrder: (input: CreateOrderInput) => Promise<boolean>;
+  updateDraftOrder: (
+    orderId: string,
+    input: UpdateDraftOrderInput,
+  ) => Promise<boolean>;
   confirmOrder: (orderId: string) => void;
+  fulfillOrder: (orderId: string, trackingNote?: string) => Promise<boolean>;
   markOrderPaid: (orderId: string) => Promise<boolean>;
   createCatalogItem: (input: CreateCatalogItemInput) => Promise<boolean>;
   updateCatalogItem: (itemId: string, patch: UpdateCatalogItemInput) => Promise<boolean>;
@@ -863,7 +894,9 @@ interface WorkspaceContextValue {
     quoteId: string,
     status: Exclude<QuoteStatus, 'converted'>,
   ) => void;
+  updateQuote: (quoteId: string, input: UpdateQuoteInput) => Promise<boolean>;
   convertQuoteToInvoice: (quoteId: string) => Promise<boolean>;
+  convertQuoteToOrder: (quoteId: string) => Promise<boolean>;
   createExpense: (input: CreateExpenseInput) => Promise<boolean>;
   decideExpense: (
     expenseId: string,
@@ -2472,8 +2505,28 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const updateDraftOrder = (orderId: string, input: UpdateDraftOrderInput) => {
+    return runMutation(`/api/workspace/orders/${orderId}`, 'PATCH', {
+      partyId: input.partyId,
+      warehouseId: input.warehouseId,
+      ownerUserId: input.ownerUserId,
+      lines: input.lines.map((l) => ({
+        itemId: l.itemId || undefined,
+        description: l.description || undefined,
+        quantity: l.quantity,
+        unitPriceUsd: l.unitPriceUsd,
+      })),
+    });
+  };
+
   const confirmOrder = (orderId: string) => {
     void runMutation(`/api/workspace/orders/${orderId}/confirm`, 'POST');
+  };
+
+  const fulfillOrder = (orderId: string, trackingNote?: string) => {
+    return runMutation(`/api/workspace/orders/${orderId}/fulfill`, 'POST', {
+      trackingNote: trackingNote?.trim() || undefined,
+    });
   };
 
   const markOrderPaid = (orderId: string) => {
@@ -2820,9 +2873,20 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const updateQuote = (quoteId: string, input: UpdateQuoteInput) => {
+    return runMutation(`/api/workspace/finance/quotes/${quoteId}`, 'PATCH', input);
+  };
+
   const convertQuoteToInvoice = (quoteId: string) => {
     return runMutation(
       `/api/workspace/finance/quotes/${quoteId}/convert`,
+      'POST',
+    );
+  };
+
+  const convertQuoteToOrder = (quoteId: string) => {
+    return runMutation(
+      `/api/workspace/finance/quotes/${quoteId}/convert-order`,
       'POST',
     );
   };
@@ -3830,7 +3894,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         updateWorkspaceUiConfig,
         applyBusinessMode,
         createOrder,
+        updateDraftOrder,
         confirmOrder,
+        fulfillOrder,
         markOrderPaid,
         cancelOrder,
         returnOrder,
@@ -3875,7 +3941,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         createLedgerAccount,
         createQuote,
         updateQuoteStatus,
+        updateQuote,
         convertQuoteToInvoice,
+        convertQuoteToOrder,
         createExpense,
         decideExpense,
         deleteExpense,

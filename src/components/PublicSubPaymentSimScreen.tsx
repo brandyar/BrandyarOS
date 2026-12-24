@@ -100,18 +100,18 @@ export function PublicSubPaymentSimScreen({ paymentId, onDone }: Props) {
   return (
     <div
       dir={isIr ? 'rtl' : 'ltr'}
-      className="min-h-screen bg-[#f5f5f7] flex items-center justify-center p-4"
+      className="min-h-screen bg-[#f5f5f7] flex items-center justify-center p-4 dark:bg-[#111113]"
     >
-      <div className="w-full max-w-md bg-white border border-[#d2d2d7]/70 rounded-[24px] p-7 shadow-sm space-y-6">
+      <div className="w-full max-w-md bg-white border border-[#d2d2d7]/70 rounded-[24px] p-7 shadow-sm space-y-6 dark:bg-[#1c1c1e] dark:border-[#38383a]/70">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-[#1d1d1f] text-white flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-2xl bg-[#1d1d1f] text-white flex items-center justify-center shrink-0 dark:bg-[#f5f5f7] dark:text-[#1d1d1f]">
             <CreditCard className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-amber-700">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-400">
               {isIr ? 'شبیه‌ساز درگاه آزمایشی (Sandbox)' : 'Sandbox Checkout Simulator'}
             </div>
-            <h1 className="text-[18px] font-semibold text-[#1d1d1f]">
+            <h1 className="text-[18px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {info
                 ? info.provider === 'zibal'
                   ? 'درگاه پرداخت زیبال (تست)'
@@ -126,13 +126,13 @@ export function PublicSubPaymentSimScreen({ paymentId, onDone }: Props) {
         </div>
 
         {loading && (
-          <div className="py-10 flex items-center justify-center text-[#6e6e73]">
-            <Loader2 className="w-6 h-6 animate-spin text-[#0071e3]" />
+          <div className="py-10 flex items-center justify-center text-[#6e6e73] dark:text-[#a1a1a6]">
+            <Loader2 className="w-6 h-6 animate-spin text-[#0071e3] dark:text-[#2997ff]" />
           </div>
         )}
 
         {error && (
-          <div className="p-3.5 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-800 text-[13px] flex items-start gap-2">
+          <div className="p-3.5 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-800 text-[13px] flex items-start gap-2 dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-300">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
@@ -140,28 +140,28 @@ export function PublicSubPaymentSimScreen({ paymentId, onDone }: Props) {
 
         {info && !loading && (
           <>
-            <div className="p-4 rounded-[16px] bg-[#f5f5f7] space-y-2.5 text-[13px]">
+            <div className="p-4 rounded-[16px] bg-[#f5f5f7] space-y-2.5 text-[13px] dark:bg-[#2c2c2e]">
               <div className="flex items-center justify-between">
-                <span className="text-[#6e6e73]">
+                <span className="text-[#6e6e73] dark:text-[#a1a1a6]">
                   {isIr ? 'پلن انتخابی:' : 'Selected Plan:'}
                 </span>
-                <span className="font-semibold text-[#1d1d1f]">
+                <span className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {isIr ? info.planNameFa : info.planNameEn}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-[#6e6e73]">
+                <span className="text-[#6e6e73] dark:text-[#a1a1a6]">
                   {isIr ? 'تعداد کاربران فعال (صندلی):' : 'Active Seats:'}
                 </span>
-                <span className="font-medium text-[#1d1d1f] tabular-nums">
+                <span className="font-medium text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                   {info.seatCount ?? 3} {isIr ? 'کاربر' : 'seats'}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-[#6e6e73]">
+                <span className="text-[#6e6e73] dark:text-[#a1a1a6]">
                   {isIr ? 'دوره / نوع پرداخت:' : 'Cycle / Type:'}
                 </span>
-                <span className="font-medium text-[#1d1d1f]">
+                <span className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {info.checkoutMode === 'add_seats'
                     ? isIr
                       ? 'افزایش ظرفیت کاربر (روزشمار)'
@@ -175,18 +175,18 @@ export function PublicSubPaymentSimScreen({ paymentId, onDone }: Props) {
                         : 'Monthly'}
                 </span>
               </div>
-              <div className="flex items-center justify-between pt-2 border-t border-[#d2d2d7]/70">
-                <span className="text-[#6e6e73]">
+              <div className="flex items-center justify-between pt-2 border-t border-[#d2d2d7]/70 dark:border-[#38383a]/70">
+                <span className="text-[#6e6e73] dark:text-[#a1a1a6]">
                   {isIr ? 'مبلغ قابل پرداخت:' : 'Amount Due:'}
                 </span>
-                <span className="text-[17px] font-bold text-[#1d1d1f] tabular-nums">
+                <span className="text-[17px] font-bold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                   {formatAmount(info.amountMinor, info.currency)}
                 </span>
               </div>
             </div>
 
-            <div className="flex items-start gap-2 text-[12px] text-[#6e6e73] leading-relaxed">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2 text-[12px] text-[#6e6e73] leading-relaxed dark:text-[#a1a1a6]">
+              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5 dark:text-emerald-400" />
               <span>
                 {isIr
                   ? 'این صفحه صرفاً برای تست درگاه در حالت Sandbox نمایش داده شده و هیچ مبلغ واقعی از حساب شما کسر نمی‌شود.'
@@ -217,7 +217,7 @@ export function PublicSubPaymentSimScreen({ paymentId, onDone }: Props) {
                 type="button"
                 disabled={submitting !== null}
                 onClick={() => void handleAction('fail')}
-                className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-full bg-white text-[#424245] border border-[#d2d2d7] text-[13px] font-medium hover:border-[#86868b] disabled:opacity-60"
+                className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-full bg-white text-[#424245] border border-[#d2d2d7] text-[13px] font-medium hover:border-[#86868b] disabled:opacity-60 dark:bg-[#1c1c1e] dark:text-[#d1d1d6] dark:border-[#38383a] dark:hover:border-[#636366]"
               >
                 {submitting === 'fail' ? (
                   <Loader2 className="w-4 h-4 animate-spin" />

@@ -26,7 +26,7 @@ import { useWorkspace } from '../../../store/useWorkspaceStore';
 import { DatePicker } from '../../ui/DatePicker';
 
 const INPUT_CLASS =
-  'w-full px-3.5 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors';
+  'w-full px-3.5 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]';
 
 function checkStatusLabel(status: CheckStatus, isFa: boolean): string {
   switch (status) {
@@ -48,17 +48,17 @@ function checkStatusLabel(status: CheckStatus, isFa: boolean): string {
 function checkStatusColor(status: CheckStatus): string {
   switch (status) {
     case 'cleared':
-      return 'text-emerald-700';
+      return 'text-emerald-700 dark:text-emerald-400';
     case 'bounced':
-      return 'text-rose-700';
+      return 'text-rose-700 dark:text-rose-400';
     case 'in_bank':
-      return 'text-[#0071e3]';
+      return 'text-[#0071e3] dark:text-[#2997ff]';
     case 'endorsed':
-      return 'text-amber-700';
+      return 'text-amber-700 dark:text-amber-400';
     case 'cancelled':
-      return 'text-[#86868b]';
+      return 'text-[#86868b] dark:text-[#8e8e93]';
     default:
-      return 'text-[#424245]';
+      return 'text-[#424245] dark:text-[#d1d1d6]';
   }
 }
 
@@ -206,7 +206,7 @@ export function ChecksPanel() {
 
   if (loading && !data) {
     return (
-      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-12 flex items-center justify-center gap-2.5 text-[13.5px] text-[#6e6e73]">
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-12 flex items-center justify-center gap-2.5 text-[13.5px] text-[#6e6e73] dark:bg-[#1c1c1e] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
         <Loader2 className="w-4 h-4 animate-spin" />
         <span>{isFa ? 'در حال بارگذاری چک‌ها...' : 'Loading checks...'}</span>
       </div>
@@ -219,12 +219,12 @@ export function ChecksPanel() {
   return (
     <div className="space-y-6">
       {error && (
-        <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px] flex items-center justify-between gap-3">
+        <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px] flex items-center justify-between gap-3 dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
           <span>{error}</span>
           <button
             type="button"
             onClick={() => setError(null)}
-            className="text-rose-700 hover:text-rose-900"
+            className="text-rose-700 hover:text-rose-900 dark:text-rose-400"
           >
             <X className="w-4 h-4" />
           </button>
@@ -233,9 +233,9 @@ export function ChecksPanel() {
 
       {/* Due-soon & Overdue Alert */}
       {(overdueCount > 0 || dueSoonCount > 0) && (
-        <div className="p-4 bg-amber-50 border border-amber-200 rounded-[16px] flex flex-wrap items-center justify-between gap-3 text-[13px] text-amber-900">
+        <div className="p-4 bg-amber-50 border border-amber-200 rounded-[16px] flex flex-wrap items-center justify-between gap-3 text-[13px] text-amber-900 dark:bg-amber-500/15 dark:border-amber-500/30 dark:text-amber-300">
           <div className="flex items-center gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 dark:text-amber-400" />
             <span>
               {isFa
                 ? `هشدار سررسید چک‌ها: ${formatNumber(overdueCount, locale)} چک سررسید گذشته و ${formatNumber(dueSoonCount, locale)} چک در ۷ روز آینده سررسید می‌شوند.`
@@ -254,62 +254,62 @@ export function ChecksPanel() {
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5">
-          <div className="text-[12px] text-[#6e6e73]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {isFa ? 'چک‌های دریافتنی در جریان' : 'Receivable Checks Pending'}
           </div>
-          <div className="font-display text-[22px] font-semibold text-emerald-700 tabular-nums">
+          <div className="font-display text-[22px] font-semibold text-emerald-700 tabular-nums dark:text-emerald-400">
             {formatMoney(data?.summary.receivablePendingUsd ?? 0, currency, locale)}
           </div>
-          <div className="text-[12px] text-[#86868b]">
+          <div className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
             {isFa ? 'نزد صندوق یا واگذار شده به بانک' : 'In hand or deposited'}
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5">
-          <div className="text-[12px] text-[#6e6e73]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {isFa ? 'چک‌های پرداختنی در جریان' : 'Payable Checks Pending'}
           </div>
-          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums">
+          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
             {formatMoney(data?.summary.payablePendingUsd ?? 0, currency, locale)}
           </div>
-          <div className="text-[12px] text-[#86868b]">
+          <div className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
             {isFa ? 'تعهدات سررسید پیش رو' : 'Upcoming payment commitments'}
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5">
-          <div className="text-[12px] text-[#6e6e73]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {isFa ? 'سررسید نزدیک / گذشته' : 'Due ≤ 7d / Overdue'}
           </div>
-          <div className="font-display text-[22px] font-semibold text-amber-700 tabular-nums">
+          <div className="font-display text-[22px] font-semibold text-amber-700 tabular-nums dark:text-amber-400">
             {formatNumber(dueSoonCount + overdueCount, locale)}
           </div>
-          <div className="text-[12px] text-[#86868b] tabular-nums">
+          <div className="text-[12px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
             {isFa
               ? `${formatNumber(overdueCount, locale)} گذشته · ${formatNumber(dueSoonCount, locale)} نزدیک`
               : `${overdueCount} overdue · ${dueSoonCount} soon`}
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5">
-          <div className="text-[12px] text-[#6e6e73]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {isFa ? 'چک‌های برگشتی' : 'Bounced Checks'}
           </div>
-          <div className="font-display text-[22px] font-semibold text-rose-700 tabular-nums">
+          <div className="font-display text-[22px] font-semibold text-rose-700 tabular-nums dark:text-rose-400">
             {formatNumber(data?.summary.bouncedCount ?? 0, locale)}
           </div>
-          <div className="text-[12px] text-[#86868b]">
+          <div className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
             {isFa ? 'نیازمند پیگیری حقوقی یا جایگزینی' : 'Requires follow-up'}
           </div>
         </div>
       </div>
 
       {/* Checks Table */}
-      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+        <div className="px-5 py-3.5 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex p-1 bg-[#f5f5f7] rounded-[10px]">
+            <div className="inline-flex p-1 bg-[#f5f5f7] rounded-[10px] dark:bg-[#2c2c2e]">
               {(
                 [
                   ['all', isFa ? 'همه چک‌ها' : 'All'],
@@ -323,8 +323,8 @@ export function ChecksPanel() {
                   onClick={() => setDirFilter(key)}
                   className={`px-3 py-1 text-[12px] font-medium rounded-[8px] transition-colors whitespace-nowrap ${
                     dirFilter === key
-                      ? 'bg-white text-[#1d1d1f] shadow-xs'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                      ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                      : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                   }`}
                 >
                   {label}
@@ -335,7 +335,7 @@ export function ChecksPanel() {
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as 'all' | CheckStatus)}
-              className="px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-[10px] text-[#1d1d1f]"
+              className="px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-[10px] text-[#1d1d1f] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
             >
               <option value="all">{isFa ? 'همه وضعیت‌ها' : 'All statuses'}</option>
               <option value="registered">{checkStatusLabel('registered', isFa)}</option>
@@ -349,7 +349,7 @@ export function ChecksPanel() {
 
           <div className="flex items-center gap-2 flex-1 justify-end min-w-[240px]">
             <div className="relative flex-1 max-w-xs">
-              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
               <input
                 type="text"
                 value={search}
@@ -359,7 +359,7 @@ export function ChecksPanel() {
                     ? 'شماره چک، شناسه صیادی، بانک یا صادرکننده...'
                     : 'Check #, bank, issuer...'
                 }
-                className="w-full ps-8 pe-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-[10px] focus:outline-none focus:border-[#0071e3]"
+                className="w-full ps-8 pe-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-[10px] focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
               />
             </div>
 
@@ -378,7 +378,7 @@ export function ChecksPanel() {
 
         {filteredChecks.length === 0 ? (
           <div className="p-10 text-center space-y-3">
-            <p className="text-[13.5px] text-[#6e6e73]">
+            <p className="text-[13.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
               {isFa
                 ? 'چکی برای نمایش وجود ندارد. با ثبت چک، سررسیدها و پاس شدن خودکار در بانک و دفتر کل مدیریت می‌شود.'
                 : 'No checks registered yet. Register receivable or payable checks to track maturity and auto-post bank clearances.'}
@@ -398,7 +398,7 @@ export function ChecksPanel() {
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
               <thead>
-                <tr className="border-b border-[#e5e5ea] text-[#6e6e73] text-[12px] bg-[#fbfbfd]">
+                <tr className="border-b border-[#e5e5ea] text-[#6e6e73] text-[12px] bg-[#fbfbfd] dark:border-[#2c2c2e] dark:text-[#a1a1a6] dark:bg-[#161618]">
                   <th className="py-2.5 px-4 text-start font-medium">
                     {isFa ? 'شماره چک / صیادی' : 'Check # / Ref'}
                   </th>
@@ -419,25 +419,25 @@ export function ChecksPanel() {
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#f5f5f7]">
+              <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                 {filteredChecks.map((ch) => {
                   const isFinal = ch.status === 'cleared' || ch.status === 'cancelled';
                   return (
-                    <tr key={ch.id} className="hover:bg-[#fbfbfd]">
+                    <tr key={ch.id} className="hover:bg-[#fbfbfd] dark:hover:bg-[#242426]">
                       <td className="py-3 px-4 whitespace-nowrap tabular-nums">
-                        <div className="font-mono font-medium text-[#1d1d1f]">
+                        <div className="font-mono font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {ch.checkNumber}
                         </div>
-                        <div className="text-[11.5px] text-[#6e6e73]">
+                        <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                           {ch.bankName}
                           {ch.sayadId ? ` · صیاد ${ch.sayadId}` : ''}
                         </div>
                       </td>
                       <td className="py-3 px-4">
-                        <div className="text-[#1d1d1f] font-medium">
+                        <div className="text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
                           {ch.issuerName}
                         </div>
-                        <div className="text-[11.5px] text-[#6e6e73]">
+                        <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                           {ch.direction === 'receivable'
                             ? isFa
                               ? 'چک دریافتنی'
@@ -453,16 +453,16 @@ export function ChecksPanel() {
                         <div
                           className={`font-medium ${
                             ch.isOverdue
-                              ? 'text-rose-700'
+                              ? 'text-rose-700 dark:text-rose-400'
                               : ch.isDueSoon
-                                ? 'text-amber-700'
-                                : 'text-[#1d1d1f]'
+                                ? 'text-amber-700 dark:text-amber-400'
+                                : 'text-[#1d1d1f] dark:text-[#f5f5f7]'
                           }`}
                         >
                           {formatDate(ch.dueDate, calendar, locale)}
                         </div>
                         {(ch.status === 'registered' || ch.status === 'in_bank') && (
-                          <div className="text-[11.5px] text-[#86868b]">
+                          <div className="text-[11.5px] text-[#86868b] dark:text-[#8e8e93]">
                             {ch.isOverdue
                               ? isFa
                                 ? `${formatNumber(Math.abs(ch.daysUntilDue), locale)} روز تأخیر`
@@ -477,7 +477,7 @@ export function ChecksPanel() {
                           </div>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-end whitespace-nowrap font-semibold text-[#1d1d1f] tabular-nums">
+                      <td className="py-3 px-4 text-end whitespace-nowrap font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                         {formatMoney(ch.amountUsd, currency, locale)}
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
@@ -495,7 +495,7 @@ export function ChecksPanel() {
                                 type="button"
                                 disabled={busyId === ch.id}
                                 onClick={() => void handleTransition(ch.id, 'in_bank')}
-                                className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e5e5ea] rounded-full transition-colors"
+                                className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e5e5ea] dark:hover:bg-[#3a3a3c] rounded-full transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]"
                               >
                                 {isFa ? 'واگذاری به بانک' : 'Deposit'}
                               </button>
@@ -513,13 +513,13 @@ export function ChecksPanel() {
                               type="button"
                               disabled={busyId === ch.id}
                               onClick={() => void handleTransition(ch.id, 'bounced')}
-                              className="px-2.5 py-1 text-[11.5px] font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-full transition-colors"
+                              className="px-2.5 py-1 text-[11.5px] font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-full transition-colors dark:text-rose-400 dark:bg-rose-500/15 dark:hover:bg-rose-500/25"
                             >
                               {isFa ? 'برگشتی' : 'Bounce'}
                             </button>
                           </div>
                         ) : (
-                          <span className="text-[11.5px] text-[#86868b]">
+                          <span className="text-[11.5px] text-[#86868b] dark:text-[#8e8e93]">
                             {ch.clearedAt
                               ? formatDate(ch.clearedAt, calendar, locale)
                               : '—'}
@@ -540,22 +540,22 @@ export function ChecksPanel() {
         <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={(e) => void handleCreateCheck(e)}
-            className="bg-white rounded-[20px] border border-[#d2d2d7] w-full max-w-xl p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto"
+            className="bg-white rounded-[20px] border border-[#d2d2d7] w-full max-w-xl p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-[16px] font-semibold text-[#1d1d1f]">
+              <h3 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {isFa ? 'ثبت چک دریافتنی یا پرداختنی' : 'Register Check'}
               </h3>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-1 text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="p-1 text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-1 p-1 bg-[#f5f5f7] rounded-[12px]">
+            <div className="grid grid-cols-2 gap-1 p-1 bg-[#f5f5f7] rounded-[12px] dark:bg-[#2c2c2e]">
               {(
                 [
                   ['receivable', isFa ? 'چک دریافتنی (از مشتری)' : 'Receivable Check'],
@@ -568,8 +568,8 @@ export function ChecksPanel() {
                   onClick={() => setDirection(dir)}
                   className={`py-2 text-[12.5px] font-medium rounded-[9px] transition-colors ${
                     direction === dir
-                      ? 'bg-white text-[#1d1d1f] shadow-xs'
-                      : 'text-[#6e6e73]'
+                      ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                      : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                   }`}
                 >
                   {label}
@@ -579,7 +579,7 @@ export function ChecksPanel() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? 'شماره سریال چک *' : 'Check Number *'}
                 </label>
                 <input
@@ -593,7 +593,7 @@ export function ChecksPanel() {
 
               {isIran && (
                 <div>
-                  <label className="block text-[12px] text-[#6e6e73] mb-1">
+                  <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                     {isFa ? 'شناسه ۱۶ رقمی صیادی' : 'Sayad 16-Digit ID'}
                   </label>
                   <input
@@ -607,7 +607,7 @@ export function ChecksPanel() {
               )}
 
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? 'نام بانک *' : 'Bank Name *'}
                 </label>
                 <input
@@ -620,7 +620,7 @@ export function ChecksPanel() {
               </div>
 
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? 'نام صادرکننده / ذینفع *' : 'Issuer / Payee Name *'}
                 </label>
                 <input
@@ -632,7 +632,7 @@ export function ChecksPanel() {
               </div>
 
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? `مبلغ چک (${currency}) *` : `Amount (${currency}) *`}
                 </label>
                 <input
@@ -647,14 +647,14 @@ export function ChecksPanel() {
               </div>
 
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? 'تاریخ سررسید *' : 'Due Date *'}
                 </label>
                 <DatePicker value={dueDate} onChange={setDueDate} />
               </div>
 
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? 'حساب بانکی هدف برای وصول / پاس' : 'Settlement Bank Account'}
                 </label>
                 <select
@@ -671,7 +671,7 @@ export function ChecksPanel() {
               </div>
 
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? 'طرف حساب (اختیاری)' : 'Customer / Vendor'}
                 </label>
                 <select
@@ -690,7 +690,7 @@ export function ChecksPanel() {
 
               {direction === 'receivable' && (
                 <div className="sm:col-span-2">
-                  <label className="block text-[12px] text-[#6e6e73] mb-1">
+                  <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                     {isFa
                       ? 'اتصال به فاکتور (با پاس شدن چک، فاکتور خودکار تسویه می‌شود)'
                       : 'Link to Invoice (auto-settles when check clears)'}
@@ -713,7 +713,7 @@ export function ChecksPanel() {
               )}
 
               <div className="sm:col-span-2">
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? 'توضیحات / شعبه' : 'Notes / Branch'}
                 </label>
                 <input
@@ -729,7 +729,7 @@ export function ChecksPanel() {
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="px-4 py-2 text-[12.5px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full"
+                className="px-4 py-2 text-[12.5px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full dark:text-[#d1d1d6] dark:bg-[#2c2c2e]"
               >
                 {isFa ? 'انصراف' : 'Cancel'}
               </button>

@@ -67,6 +67,15 @@ interface CrmViewProps {
   onCloseNewDealModal?: () => void;
   initialDealId?: string | null;
   onClearInitialDeal?: () => void;
+  onQuickCreateForParty?: (
+    kind: 'order' | 'quote' | 'contract',
+    partyId: string,
+  ) => void;
+  onOpenRecord?: (
+    section: 'sales' | 'contracts' | 'projects' | 'finance',
+    entityId: string,
+    subTab?: string,
+  ) => void;
 }
 
 const OPEN_PIPELINE_STAGES: DealStage[] = [
@@ -134,6 +143,8 @@ export function CrmView({
   onCloseNewDealModal,
   initialDealId,
   onClearInitialDeal,
+  onQuickCreateForParty,
+  onOpenRecord,
 }: CrmViewProps) {
   const {
     state,
@@ -780,13 +791,13 @@ export function CrmView({
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
           {viewMode === 'pipeline' && (
-            <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f] tracking-tight">
+            <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f] tracking-tight dark:text-[#f5f5f7]">
               {t(locale, 'crmPipelineTab')}
             </h2>
           )}
 
           {viewMode === 'directory' && (
-            <div className="inline-flex items-center gap-1 p-1 bg-[#e8e8ed]/80 rounded-full">
+            <div className="inline-flex items-center gap-1 p-1 bg-[#e8e8ed]/80 rounded-full dark:bg-[#3a3a3c]/80">
               {(
                 [
                   ['all', t(locale, 'all')],
@@ -804,8 +815,8 @@ export function CrmView({
                   }}
                   className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all whitespace-nowrap shrink-0 ${
                     roleFilter === key
-                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                      : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                   }`}
                 >
                   {label}
@@ -817,7 +828,7 @@ export function CrmView({
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex-1 sm:flex-initial sm:w-52 lg:w-60">
-            <Search className="h-4 w-4 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="h-4 w-4 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 dark:text-[#8e8e93]" />
             <input
               value={query}
               onChange={(e) => {
@@ -825,7 +836,7 @@ export function CrmView({
                 setDirPage(1);
               }}
               placeholder={t(locale, 'searchPlaceholder')}
-              className="w-full h-9 ps-10 pe-4 text-[13px] bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] placeholder:text-[#86868b] focus:outline-none focus:border-[#0071e3]"
+              className="w-full h-9 ps-10 pe-4 text-[13px] bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] placeholder:text-[#86868b] focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
             />
           </div>
 
@@ -839,7 +850,7 @@ export function CrmView({
                 setOwnerFilter(e.target.value);
                 setDirPage(1);
               }}
-              className="h-9 rounded-full bg-white border border-[#d2d2d7] px-3.5 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:outline-none"
+              className="h-9 rounded-full bg-white border border-[#d2d2d7] px-3.5 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
             >
               <option value="all">
                 {locale === 'fa' ? 'همه کارشناسان' : 'All owners'}
@@ -878,7 +889,7 @@ export function CrmView({
                 <button
                   type="button"
                   onClick={() => setToolsMenuOpen((o) => !o)}
-                  className="inline-flex items-center gap-1.5 h-9 px-3 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 h-9 px-3 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] whitespace-nowrap shrink-0 dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
                 >
                   <MoreHorizontal className="h-4 w-4" />
                   <span className="hidden xl:inline">
@@ -891,7 +902,7 @@ export function CrmView({
                       className="fixed inset-0 z-20"
                       onClick={() => setToolsMenuOpen(false)}
                     />
-                    <div className="absolute end-0 mt-1.5 z-30 w-52 bg-white border border-[#d2d2d7] rounded-[14px] shadow-[0_12px_32px_rgba(0,0,0,0.12)] py-1.5 text-[12.5px]">
+                    <div className="absolute end-0 mt-1.5 z-30 w-52 bg-white border border-[#d2d2d7] rounded-[14px] shadow-[0_12px_32px_rgba(0,0,0,0.12)] py-1.5 text-[12.5px] dark:bg-[#1c1c1e] dark:border-[#38383a]">
                       <button
                         type="button"
                         disabled={exportingCsv}
@@ -899,9 +910,9 @@ export function CrmView({
                           setToolsMenuOpen(false);
                           void handleExportPartiesCsv();
                         }}
-                        className="w-full px-3.5 py-2 flex items-center gap-2 text-start text-[#1d1d1f] hover:bg-[#f5f5f7] disabled:opacity-50"
+                        className="w-full px-3.5 py-2 flex items-center gap-2 text-start text-[#1d1d1f] hover:bg-[#f5f5f7] disabled:opacity-50 dark:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
                       >
-                        <Download className="h-3.5 w-3.5 text-[#6e6e73]" />
+                        <Download className="h-3.5 w-3.5 text-[#6e6e73] dark:text-[#a1a1a6]" />
                         <span>{t(locale, 'csvExportBtn')}</span>
                       </button>
                       {canWriteCrm && (
@@ -913,9 +924,9 @@ export function CrmView({
                               setCsvResult(null);
                               setCsvModalOpen(true);
                             }}
-                            className="w-full px-3.5 py-2 flex items-center gap-2 text-start text-[#1d1d1f] hover:bg-[#f5f5f7]"
+                            className="w-full px-3.5 py-2 flex items-center gap-2 text-start text-[#1d1d1f] hover:bg-[#f5f5f7] dark:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
                           >
-                            <Upload className="h-3.5 w-3.5 text-[#6e6e73]" />
+                            <Upload className="h-3.5 w-3.5 text-[#6e6e73] dark:text-[#a1a1a6]" />
                             <span>{t(locale, 'csvImportBtn')}</span>
                           </button>
                           <button
@@ -924,9 +935,9 @@ export function CrmView({
                               setToolsMenuOpen(false);
                               void openDuplicatesModal();
                             }}
-                            className="w-full px-3.5 py-2 flex items-center gap-2 text-start text-[#1d1d1f] hover:bg-[#f5f5f7]"
+                            className="w-full px-3.5 py-2 flex items-center gap-2 text-start text-[#1d1d1f] hover:bg-[#f5f5f7] dark:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
                           >
-                            <GitMerge className="h-3.5 w-3.5 text-[#6e6e73]" />
+                            <GitMerge className="h-3.5 w-3.5 text-[#6e6e73] dark:text-[#a1a1a6]" />
                             <span>{t(locale, 'crmFindDuplicatesBtn')}</span>
                           </button>
                         </>
@@ -953,9 +964,9 @@ export function CrmView({
 
       {/* Clear Deal Conversion Success Banner with One-Click Navigation */}
       {viewMode === 'pipeline' && conversionFeedback && (
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-emerald-50 border border-emerald-200 rounded-[14px] text-[13px] text-emerald-900">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-emerald-50 border border-emerald-200 rounded-[14px] text-[13px] text-emerald-900 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-300">
           <div className="flex items-center gap-2 min-w-0">
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 dark:text-emerald-400" />
             <span className="font-medium truncate">
               {locale === 'fa'
                 ? conversionFeedback.kind === 'quote'
@@ -1003,7 +1014,7 @@ export function CrmView({
               type="button"
               onClick={() => setConversionFeedback(null)}
               aria-label={t(locale, 'close')}
-              className="p-1 text-emerald-700 hover:text-emerald-900 rounded-full"
+              className="p-1 text-emerald-700 hover:text-emerald-900 rounded-full dark:text-emerald-400"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -1019,31 +1030,31 @@ export function CrmView({
             <button
               type="button"
               onClick={() => setPipelineScope('open')}
-              className={`text-start bg-white border rounded-[18px] p-5 transition-all ${
+              className={`text-start bg-white border rounded-[18px] p-5 transition-all dark:bg-[#1c1c1e] ${
                 pipelineScope === 'open'
                   ? 'border-[#0071e3]/50 ring-2 ring-[#0071e3]/10'
-                  : 'border-[#d2d2d7]/60 hover:border-[#0071e3]/40'
+                  : 'border-[#d2d2d7]/60 hover:border-[#0071e3]/40 dark:border-[#38383a]/60'
               }`}
             >
-              <div className="text-[12.5px] text-[#6e6e73]">
+              <div className="text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {t(locale, 'openPipeline')}
               </div>
-              <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums mt-1">
+              <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums mt-1 dark:text-[#f5f5f7]">
                 {formatMoney(pipelineStats.openTotalUsd, currency, locale)}
               </div>
-              <div className="text-[12px] text-[#6e6e73] mt-1 tabular-nums">
+              <div className="text-[12px] text-[#6e6e73] mt-1 tabular-nums dark:text-[#a1a1a6]">
                 {pipelineStats.openCount} {t(locale, 'openOpportunitiesLabel')}
               </div>
             </button>
 
-            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5">
-              <div className="text-[12.5px] text-[#6e6e73]">
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+              <div className="text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {t(locale, 'weightedForecast')}
               </div>
-              <div className="font-display text-[22px] font-semibold text-[#0066cc] tabular-nums mt-1">
+              <div className="font-display text-[22px] font-semibold text-[#0066cc] tabular-nums mt-1 dark:text-[#2997ff]">
                 {formatMoney(pipelineStats.weightedUsd, currency, locale)}
               </div>
-              <div className="text-[12px] text-[#6e6e73] mt-1">
+              <div className="text-[12px] text-[#6e6e73] mt-1 dark:text-[#a1a1a6]">
                 {t(locale, 'weightedForecastHint')}
               </div>
             </div>
@@ -1054,19 +1065,19 @@ export function CrmView({
                 setPipelineScope('closed');
                 setClosedOutcomeFilter('won');
               }}
-              className={`text-start bg-white border rounded-[18px] p-5 transition-all ${
+              className={`text-start bg-white border rounded-[18px] p-5 transition-all dark:bg-[#1c1c1e] ${
                 pipelineScope === 'closed' && closedOutcomeFilter === 'won'
                   ? 'border-emerald-500/60 ring-2 ring-emerald-500/10'
-                  : 'border-[#d2d2d7]/60 hover:border-emerald-500/40'
+                  : 'border-[#d2d2d7]/60 hover:border-emerald-500/40 dark:border-[#38383a]/60'
               }`}
             >
-              <div className="text-[12.5px] text-[#6e6e73]">
+              <div className="text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {t(locale, 'wonRevenue')}
               </div>
-              <div className="font-display text-[22px] font-semibold text-emerald-700 tabular-nums mt-1">
+              <div className="font-display text-[22px] font-semibold text-emerald-700 tabular-nums mt-1 dark:text-emerald-400">
                 {formatMoney(pipelineStats.wonTotalUsd, currency, locale)}
               </div>
-              <div className="text-[12px] text-[#6e6e73] mt-1 tabular-nums">
+              <div className="text-[12px] text-[#6e6e73] mt-1 tabular-nums dark:text-[#a1a1a6]">
                 {pipelineStats.wonCount} {t(locale, 'dealsClosedWonLabel')}
               </div>
             </button>
@@ -1077,21 +1088,21 @@ export function CrmView({
                 setPipelineScope('closed');
                 setClosedOutcomeFilter('all');
               }}
-              className={`text-start bg-white border rounded-[18px] p-5 flex flex-col justify-between transition-all ${
+              className={`text-start bg-white border rounded-[18px] p-5 flex flex-col justify-between transition-all dark:bg-[#1c1c1e] ${
                 pipelineScope === 'closed' && closedOutcomeFilter !== 'won'
                   ? 'border-[#0071e3]/50 ring-2 ring-[#0071e3]/10'
-                  : 'border-[#d2d2d7]/60 hover:border-[#0071e3]/40'
+                  : 'border-[#d2d2d7]/60 hover:border-[#0071e3]/40 dark:border-[#38383a]/60'
               }`}
             >
               <div>
-                <div className="text-[12.5px] text-[#6e6e73]">
+                <div className="text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                   {t(locale, 'winRate')}
                 </div>
-                <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums mt-1">
+                <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums mt-1 dark:text-[#f5f5f7]">
                   {pipelineStats.winRatePct}%
                 </div>
               </div>
-              <div className="text-[12px] text-[#6e6e73] mt-1 tabular-nums">
+              <div className="text-[12px] text-[#6e6e73] mt-1 tabular-nums dark:text-[#a1a1a6]">
                 {locale === 'fa'
                   ? `${pipelineStats.wonCount} موفق · ${pipelineStats.lostCount} ناموفق`
                   : `${pipelineStats.wonCount} Won · ${pipelineStats.lostCount} Lost`}
@@ -1101,18 +1112,18 @@ export function CrmView({
 
           {/* Pipeline Scope Switcher: Active Pipeline (Open) vs Closed Deals Archive */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex items-center gap-1 p-1 bg-[#e8e8ed]/80 rounded-full">
+            <div className="inline-flex items-center gap-1 p-1 bg-[#e8e8ed]/80 rounded-full dark:bg-[#3a3a3c]/80">
               <button
                 type="button"
                 onClick={() => setPipelineScope('open')}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all whitespace-nowrap ${
                   pipelineScope === 'open'
-                    ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                    ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                    : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                 }`}
               >
                 <span>{locale === 'fa' ? 'قیف فعال' : 'Active Pipeline'}</span>
-                <span className="px-1.5 py-0.5 text-[11px] rounded-full bg-[#f5f5f7] text-[#424245] tabular-nums">
+                <span className="px-1.5 py-0.5 text-[11px] rounded-full bg-[#f5f5f7] text-[#424245] tabular-nums dark:bg-[#2c2c2e] dark:text-[#d1d1d6]">
                   {pipelineStats.openCount}
                 </span>
               </button>
@@ -1121,20 +1132,20 @@ export function CrmView({
                 onClick={() => setPipelineScope('closed')}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all whitespace-nowrap ${
                   pipelineScope === 'closed'
-                    ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                    ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                    : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                 }`}
               >
                 <Archive className="w-3.5 h-3.5" />
                 <span>{locale === 'fa' ? 'بایگانی بسته‌شده‌ها' : 'Closed Deals'}</span>
-                <span className="px-1.5 py-0.5 text-[11px] rounded-full bg-[#f5f5f7] text-[#424245] tabular-nums">
+                <span className="px-1.5 py-0.5 text-[11px] rounded-full bg-[#f5f5f7] text-[#424245] tabular-nums dark:bg-[#2c2c2e] dark:text-[#d1d1d6]">
                   {pipelineStats.wonCount + pipelineStats.lostCount}
                 </span>
               </button>
             </div>
 
             {pipelineScope === 'closed' ? (
-              <div className="inline-flex items-center gap-1 p-1 bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full">
+              <div className="inline-flex items-center gap-1 p-1 bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full dark:bg-[#2c2c2e] dark:border-[#38383a]/70">
                 {(
                   [
                     ['all', locale === 'fa' ? 'همه' : 'All'],
@@ -1152,8 +1163,8 @@ export function CrmView({
                           ? 'bg-emerald-600 text-white'
                           : key === 'lost'
                             ? 'bg-rose-600 text-white'
-                            : 'bg-[#1d1d1f] text-white'
-                        : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                            : 'bg-[#1d1d1f] text-white dark:bg-[#f5f5f7] dark:text-[#1d1d1f]'
+                        : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                     }`}
                   >
                     {label}
@@ -1161,7 +1172,7 @@ export function CrmView({
                 ))}
               </div>
             ) : (
-              <div className="text-[12px] text-[#6e6e73]">
+              <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {locale === 'fa'
                   ? 'فرصت‌های موفق و ناموفق پس از بسته‌شدن از قیف فعال خارج و به بایگانی منتقل می‌شوند.'
                   : 'Won & Lost deals automatically exit the active pipeline into Closed Deals.'}
@@ -1174,15 +1185,15 @@ export function CrmView({
             <div
               className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-[14px] border text-[13px] ${
                 closedFeedback.outcome === 'won'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                  : 'bg-[#f5f5f7] border-[#d2d2d7] text-[#1d1d1f]'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-300'
+                  : 'bg-[#f5f5f7] border-[#d2d2d7] text-[#1d1d1f] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:text-[#f5f5f7]'
               }`}
             >
               <div className="flex items-center gap-2 min-w-0">
                 {closedFeedback.outcome === 'won' ? (
-                  <Trophy className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <Trophy className="w-4 h-4 text-emerald-600 shrink-0 dark:text-emerald-400" />
                 ) : (
-                  <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <XCircle className="w-4 h-4 text-rose-600 shrink-0 dark:text-rose-400" />
                 )}
                 <span className="truncate">
                   {closedFeedback.outcome === 'won'
@@ -1202,7 +1213,7 @@ export function CrmView({
                     setClosedOutcomeFilter(closedFeedback.outcome);
                     setClosedFeedback(null);
                   }}
-                  className="px-3 py-1 text-[12px] font-medium bg-white border border-[#d2d2d7] rounded-full hover:border-[#0071e3] text-[#1d1d1f]"
+                  className="px-3 py-1 text-[12px] font-medium bg-white border border-[#d2d2d7] rounded-full hover:border-[#0071e3] text-[#1d1d1f] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                 >
                   {locale === 'fa' ? 'مشاهده در بایگانی' : 'View in Archive'}
                 </button>
@@ -1210,7 +1221,7 @@ export function CrmView({
                   type="button"
                   aria-label={t(locale, 'close')}
                   onClick={() => setClosedFeedback(null)}
-                  className="p-1 text-[#6e6e73] hover:text-[#1d1d1f]"
+                  className="p-1 text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1255,21 +1266,21 @@ export function CrmView({
                     }}
                     className={`rounded-[18px] p-3.5 transition-all flex flex-col gap-3 min-h-[380px] border-2 ${
                       isDropTarget
-                        ? 'bg-[#0071e3]/8 border-dashed border-[#0071e3]'
-                        : 'bg-[#ebebef]/70 border-transparent'
+                        ? 'bg-[#0071e3]/8 dark:bg-[#2997ff]/12 border-dashed border-[#0071e3] dark:border-[#2997ff]'
+                        : 'bg-[#ebebef]/70 border-transparent dark:bg-[#161618] dark:border-[#2c2c2e]/80'
                     }`}
                   >
                     {/* Column Header */}
-                    <div className="px-1 pb-2.5 border-b border-[#d2d2d7]/70 flex items-baseline justify-between gap-2">
+                    <div className="px-1 pb-2.5 border-b border-[#d2d2d7]/70 flex items-baseline justify-between gap-2 dark:border-[#38383a]/70">
                       <div>
-                        <h3 className="text-[13.5px] font-semibold text-[#1d1d1f]">
+                        <h3 className="text-[13.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {t(locale, STAGE_LABEL_KEYS[stage])}
                         </h3>
-                        <div className="text-[11.5px] text-[#6e6e73] tabular-nums mt-0.5">
+                        <div className="text-[11.5px] text-[#6e6e73] tabular-nums mt-0.5 dark:text-[#a1a1a6]">
                           {formatMoney(stageTotalUsd, currency, locale)}
                         </div>
                       </div>
-                      <span className="text-[12px] font-medium text-[#6e6e73] tabular-nums">
+                      <span className="text-[12px] font-medium text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                         {stageDeals.length}
                       </span>
                     </div>
@@ -1305,16 +1316,16 @@ export function CrmView({
                               setDragOverStage(null);
                             }}
                             onClick={() => setSelectedDealId(deal.id)}
-                            className={`bg-white border border-[#d2d2d7]/70 rounded-[14px] p-2.5 space-y-1.5 transition-all cursor-pointer hover:border-[#0071e3]/60 hover:shadow-xs ${
+                            className={`bg-white border border-[#d2d2d7]/70 rounded-[14px] p-2.5 space-y-1.5 transition-all cursor-pointer hover:border-[#0071e3]/60 hover:shadow-xs dark:bg-[#1c1c1e] dark:border-[#38383a]/70 ${
                               draggedDealId === deal.id
                                 ? 'opacity-45 scale-[0.98] ring-2 ring-[#0071e3]/40'
                                 : ''
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <div className="inline-flex items-center gap-1 text-[11px] font-mono text-[#6e6e73] tabular-nums whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1 text-[11px] font-mono text-[#6e6e73] tabular-nums whitespace-nowrap dark:text-[#a1a1a6]">
                                 {canWriteCrm && (
-                                  <GripVertical className="h-3 w-3 text-[#a1a1a6] shrink-0 cursor-grab active:cursor-grabbing" />
+                                  <GripVertical className="h-3 w-3 text-[#a1a1a6] shrink-0 cursor-grab active:cursor-grabbing dark:text-[#8e8e93]" />
                                 )}
                                 <span>
                                   {deal.code} · {deal.probability}%
@@ -1331,14 +1342,14 @@ export function CrmView({
                                       title: pickText(deal.title, locale),
                                     });
                                   }}
-                                  className="text-[#86868b] hover:text-rose-600 p-0.5 shrink-0"
+                                  className="text-[#86868b] hover:text-rose-600 p-0.5 shrink-0 dark:text-[#8e8e93] dark:hover:text-rose-300"
                                 >
                                   <Trash2 className="h-3 w-3" />
                                 </button>
                               )}
                             </div>
 
-                            <div className="text-[13px] font-semibold text-[#1d1d1f] leading-snug line-clamp-2">
+                            <div className="text-[13px] font-semibold text-[#1d1d1f] leading-snug line-clamp-2 dark:text-[#f5f5f7]">
                               {pickText(deal.title, locale)}
                             </div>
 
@@ -1349,17 +1360,17 @@ export function CrmView({
                                   e.stopPropagation();
                                   onSelectParty(party.id);
                                 }}
-                                className="text-[11.5px] text-[#0066cc] hover:underline text-start block truncate max-w-full"
+                                className="text-[11.5px] text-[#0066cc] hover:underline text-start block truncate max-w-full dark:text-[#2997ff]"
                               >
                                 {pickText(party.name, locale)}
                               </button>
                             )}
 
                             <div className="flex items-center justify-between gap-1.5 pt-0.5 text-[11.5px] tabular-nums">
-                              <span className="font-semibold text-[#1d1d1f] truncate">
+                              <span className="font-semibold text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
                                 {formatMoney(deal.valueUsd, currency, locale)}
                               </span>
-                              <span className="text-[#6e6e73] whitespace-nowrap shrink-0 text-[11px]">
+                              <span className="text-[#6e6e73] whitespace-nowrap shrink-0 text-[11px] dark:text-[#a1a1a6]">
                                 {formatDate(
                                   deal.expectedCloseAt,
                                   calendar,
@@ -1386,7 +1397,7 @@ export function CrmView({
 
                               return (
                                 <div
-                                  className="pt-1 border-t border-[#f5f5f7] space-y-1.5"
+                                  className="pt-1 border-t border-[#f5f5f7] space-y-1.5 dark:border-[#2c2c2e]"
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   <div className="flex items-center justify-between gap-1.5">
@@ -1396,8 +1407,8 @@ export function CrmView({
                                         onClick={() => onNavigateSubTab?.('tasks', 'list')}
                                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium truncate max-w-full ${
                                           isOverdue
-                                            ? 'bg-rose-50 text-rose-700'
-                                            : 'bg-emerald-50 text-emerald-700'
+                                            ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400'
+                                            : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
                                         }`}
                                         title={nextFu.title}
                                       >
@@ -1416,7 +1427,7 @@ export function CrmView({
                                         </span>
                                       </button>
                                     ) : (
-                                      <span className="text-[10.5px] text-[#86868b]">
+                                      <span className="text-[10.5px] text-[#86868b] dark:text-[#8e8e93]">
                                         {locale === 'fa'
                                           ? 'بدون پیگیری بعدی'
                                           : 'No follow-up'}
@@ -1434,7 +1445,7 @@ export function CrmView({
                                             setFollowUpDate(defaultFollowUpIso);
                                           }
                                         }}
-                                        className="text-[10.5px] font-medium text-[#0066cc] hover:underline shrink-0"
+                                        className="text-[10.5px] font-medium text-[#0066cc] hover:underline shrink-0 dark:text-[#2997ff]"
                                       >
                                         {isEditingThis
                                           ? t(locale, 'cancel')
@@ -1446,7 +1457,7 @@ export function CrmView({
                                   </div>
 
                                   {isEditingThis && (
-                                    <div className="p-2 rounded-[10px] bg-[#f5f5f7] space-y-1.5">
+                                    <div className="p-2 rounded-[10px] bg-[#f5f5f7] space-y-1.5 dark:bg-[#2c2c2e]">
                                       <input
                                         type="text"
                                         value={followUpTitle}
@@ -1456,14 +1467,14 @@ export function CrmView({
                                             ? `پیگیری: ${pickText(deal.title, locale)}`
                                             : `Follow-up: ${pickText(deal.title, locale)}`
                                         }
-                                        className="w-full px-2.5 py-1 text-[11.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                                        className="w-full px-2.5 py-1 text-[11.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                                       />
                                       <div className="flex items-center gap-1.5">
                                         <div className="flex-1">
                                           <DatePicker
                                             value={followUpDate}
                                             onChange={setFollowUpDate}
-                                            className="w-full px-2.5 py-1 text-[11px] bg-white border border-[#d2d2d7] rounded-full tabular-nums"
+                                            className="w-full px-2.5 py-1 text-[11px] bg-white border border-[#d2d2d7] rounded-full tabular-nums dark:bg-[#1c1c1e] dark:border-[#38383a]"
                                           />
                                         </div>
                                         <button
@@ -1493,14 +1504,14 @@ export function CrmView({
                               deal.linkedQuoteId ||
                               deal.linkedContractId) && (
                               <div
-                                className="text-[11px] font-mono pt-1 border-t border-[#f5f5f7] flex flex-wrap gap-1.5"
+                                className="text-[11px] font-mono pt-1 border-t border-[#f5f5f7] flex flex-wrap gap-1.5 dark:border-[#2c2c2e]"
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 {linkedOrder && (
                                   <button
                                     type="button"
                                     onClick={() => openLinkedTarget('order')}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 whitespace-nowrap transition-colors"
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 whitespace-nowrap transition-colors dark:bg-emerald-500/15 dark:text-emerald-400 dark:hover:bg-emerald-500/25"
                                   >
                                     <span>
                                       {t(locale, 'linkedOrderPrefix')} {linkedOrder.number}
@@ -1512,7 +1523,7 @@ export function CrmView({
                                   <button
                                     type="button"
                                     onClick={() => openLinkedTarget('project')}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 whitespace-nowrap transition-colors"
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 whitespace-nowrap transition-colors dark:bg-emerald-500/15 dark:text-emerald-400 dark:hover:bg-emerald-500/25"
                                   >
                                     <span>
                                       {t(locale, 'linkedProjectPrefix')}{' '}
@@ -1526,7 +1537,7 @@ export function CrmView({
                                   <button
                                     type="button"
                                     onClick={() => openLinkedTarget('quote')}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 whitespace-nowrap transition-colors"
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 whitespace-nowrap transition-colors dark:bg-emerald-500/15 dark:text-emerald-400 dark:hover:bg-emerald-500/25"
                                   >
                                     <span>
                                       {t(locale, 'linkedQuotePrefix')}{' '}
@@ -1540,7 +1551,7 @@ export function CrmView({
                                   <button
                                     type="button"
                                     onClick={() => openLinkedTarget('contract')}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 whitespace-nowrap transition-colors"
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 whitespace-nowrap transition-colors dark:bg-emerald-500/15 dark:text-emerald-400 dark:hover:bg-emerald-500/25"
                                   >
                                     <span>
                                       {t(locale, 'linkedContractPrefix')}{' '}
@@ -1555,7 +1566,7 @@ export function CrmView({
                             {/* Compact Stage Selector + Collapsible Deal Conversion Actions */}
                             {canWriteCrm && (
                               <div
-                                className="pt-1.5 border-t border-[#f5f5f7] space-y-1.5"
+                                className="pt-1.5 border-t border-[#f5f5f7] space-y-1.5 dark:border-[#2c2c2e]"
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 <div className="flex items-center gap-1.5">
@@ -1568,7 +1579,7 @@ export function CrmView({
                                           e.target.value as DealStage,
                                         )
                                       }
-                                      className="flex-1 min-w-0 px-2.5 py-1 text-[11.5px] bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors"
+                                      className="flex-1 min-w-0 px-2.5 py-1 text-[11.5px] bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors dark:bg-[#2c2c2e] dark:border-[#38383a]/70 dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
                                     >
                                     {ALL_STAGES.map((st) => (
                                       <option key={st} value={st}>
@@ -1589,7 +1600,7 @@ export function CrmView({
                                         className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-full border transition-colors whitespace-nowrap shrink-0 ${
                                           isActionsOpen
                                             ? 'bg-[#0071e3] text-white border-[#0071e3]'
-                                            : 'bg-[#0071e3]/10 text-[#0066cc] border-[#0071e3]/25 hover:bg-[#0071e3]/15'
+                                            : 'bg-[#0071e3]/10 text-[#0066cc] border-[#0071e3]/25 hover:bg-[#0071e3]/15 dark:text-[#2997ff]'
                                         }`}
                                       >
                                         <span>{t(locale, 'actions')}</span>
@@ -1613,7 +1624,7 @@ export function CrmView({
                                           ownerUserId: e.target.value || null,
                                         })
                                       }
-                                      className="w-full px-2.5 py-1 text-[11px] bg-[#f5f5f7]/70 border border-[#d2d2d7]/60 rounded-full text-[#424245] focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors"
+                                      className="w-full px-2.5 py-1 text-[11px] bg-[#f5f5f7]/70 border border-[#d2d2d7]/60 rounded-full text-[#424245] focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors dark:bg-[#2c2c2e]/70 dark:border-[#38383a]/60 dark:text-[#d1d1d6] dark:focus:bg-[#1c1c1e]"
                                     >
                                       <option value="">
                                         {locale === 'fa' ? 'بدون مسئول' : 'Unassigned'}
@@ -1625,7 +1636,7 @@ export function CrmView({
                                       ))}
                                     </select>
                                   ) : deal.ownerDisplayName ? (
-                                    <div className="text-[11px] text-[#6e6e73] truncate px-1">
+                                    <div className="text-[11px] text-[#6e6e73] truncate px-1 dark:text-[#a1a1a6]">
                                       {deal.ownerDisplayName}
                                     </div>
                                   ) : null}
@@ -1643,7 +1654,7 @@ export function CrmView({
                                             'project',
                                           )
                                         }
-                                        className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium text-[#0066cc] bg-[#0071e3]/8 rounded-full hover:bg-[#0071e3]/15 disabled:opacity-50 transition-colors whitespace-nowrap"
+                                        className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium text-[#0066cc] bg-[#0071e3]/8 rounded-full hover:bg-[#0071e3]/15 disabled:opacity-50 transition-colors whitespace-nowrap dark:text-[#2997ff]"
                                       >
                                         <FolderKanban className="h-3 w-3 shrink-0" />
                                         <span className="truncate">
@@ -1662,7 +1673,7 @@ export function CrmView({
                                             'contract',
                                           )
                                         }
-                                        className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] rounded-full hover:bg-[#e8e8ed] disabled:opacity-50 transition-colors whitespace-nowrap"
+                                        className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] rounded-full hover:bg-[#e8e8ed] disabled:opacity-50 transition-colors whitespace-nowrap dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
                                       >
                                         <FileSignature className="h-3 w-3 shrink-0" />
                                         <span className="truncate">
@@ -1681,7 +1692,7 @@ export function CrmView({
                                             'quote',
                                           )
                                         }
-                                        className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] rounded-full hover:bg-[#e8e8ed] disabled:opacity-50 transition-colors whitespace-nowrap"
+                                        className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] rounded-full hover:bg-[#e8e8ed] disabled:opacity-50 transition-colors whitespace-nowrap dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
                                       >
                                         <Receipt className="h-3 w-3 shrink-0" />
                                         <span className="truncate">
@@ -1700,7 +1711,7 @@ export function CrmView({
                                             'order',
                                           )
                                         }
-                                        className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium text-[#0066cc] bg-[#0071e3]/8 rounded-full hover:bg-[#0071e3]/15 disabled:opacity-50 transition-colors whitespace-nowrap"
+                                        className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11.5px] font-medium text-[#0066cc] bg-[#0071e3]/8 rounded-full hover:bg-[#0071e3]/15 disabled:opacity-50 transition-colors whitespace-nowrap dark:text-[#2997ff]"
                                       >
                                         <ArrowRightLeft className="h-3 w-3 shrink-0" />
                                         <span className="truncate">
@@ -1717,7 +1728,7 @@ export function CrmView({
                       })}
 
                       {stageDeals.length === 0 && (
-                        <div className="py-8 text-center text-[12px] text-[#86868b]">
+                        <div className="py-8 text-center text-[12px] text-[#86868b] dark:text-[#8e8e93]">
                           {t(locale, 'noDealsInStage')}
                         </div>
                       )}
@@ -1752,10 +1763,10 @@ export function CrmView({
                 }}
                 className={`rounded-[16px] px-4 py-3.5 border-2 border-dashed flex items-center justify-center gap-2 text-[13px] font-medium transition-all ${
                   dragOverStage === 'won'
-                    ? 'bg-emerald-100 border-emerald-600 text-emerald-900 scale-[1.01]'
+                    ? 'bg-emerald-100 border-emerald-600 text-emerald-900 scale-[1.01] dark:bg-emerald-500/20 dark:text-emerald-300'
                     : draggedDealId
-                      ? 'bg-emerald-50/90 border-emerald-400 text-emerald-800'
-                      : 'bg-emerald-50/40 border-emerald-300/70 text-emerald-700'
+                      ? 'bg-emerald-50/90 border-emerald-400 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300'
+                      : 'bg-emerald-50/40 border-emerald-300/70 text-emerald-700 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-400'
                 }`}
               >
                 <Trophy className="w-4 h-4 shrink-0" />
@@ -1787,10 +1798,10 @@ export function CrmView({
                 }}
                 className={`rounded-[16px] px-4 py-3.5 border-2 border-dashed flex items-center justify-center gap-2 text-[13px] font-medium transition-all ${
                   dragOverStage === 'lost'
-                    ? 'bg-rose-100 border-rose-600 text-rose-900 scale-[1.01]'
+                    ? 'bg-rose-100 border-rose-600 text-rose-900 scale-[1.01] dark:bg-rose-500/20 dark:text-rose-300'
                     : draggedDealId
-                      ? 'bg-rose-50/90 border-rose-400 text-rose-800'
-                      : 'bg-rose-50/40 border-rose-300/70 text-rose-700'
+                      ? 'bg-rose-50/90 border-rose-400 text-rose-800 dark:bg-rose-500/15 dark:text-rose-300'
+                      : 'bg-rose-50/40 border-rose-300/70 text-rose-700 dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-400'
                 }`}
               >
                 <XCircle className="w-4 h-4 shrink-0" />
@@ -1805,9 +1816,9 @@ export function CrmView({
             </>
           ) : (
             /* CLOSED DEALS ARCHIVE TABLE (WON / LOST) */
-            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
               {closedDeals.length === 0 ? (
-                <div className="px-6 py-12 text-center text-[13.5px] text-[#6e6e73]">
+                <div className="px-6 py-12 text-center text-[13.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                   {locale === 'fa'
                     ? 'هنوز هیچ فرصت بسته‌شده‌ای (موفق یا ناموفق) ثبت نشده است.'
                     : 'No closed deals (Won or Lost) yet.'}
@@ -1816,7 +1827,7 @@ export function CrmView({
                 <div className="overflow-x-auto">
                   <table className="w-full text-[13.5px]">
                     <thead>
-                      <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                      <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                         <th className="text-start font-medium px-5 py-3.5">
                           {locale === 'fa' ? 'فرصت / مشتری' : 'Deal / Party'}
                         </th>
@@ -1834,7 +1845,7 @@ export function CrmView({
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#f5f5f7]">
+                    <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                       {closedDeals.map((deal) => {
                         const party = partyById.get(deal.partyId);
                         const linkedOrder = deal.linkedOrderId
@@ -1849,13 +1860,13 @@ export function CrmView({
                           <tr
                             key={deal.id}
                             onClick={() => setSelectedDealId(deal.id)}
-                            className="hover:bg-[#f5f5f7]/60 cursor-pointer transition-colors"
+                            className="hover:bg-[#f5f5f7]/60 cursor-pointer transition-colors dark:hover:bg-[#2c2c2e]/60"
                           >
                             <td className="px-5 py-3.5 align-top">
-                              <div className="font-semibold text-[#1d1d1f]">
+                              <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                                 {pickText(deal.title, locale)}
                               </div>
-                              <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[12px] text-[#6e6e73]">
+                              <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                                 <span className="font-mono">{deal.code}</span>
                                 {party && (
                                   <>
@@ -1866,7 +1877,7 @@ export function CrmView({
                                         e.stopPropagation();
                                         onSelectParty(party.id);
                                       }}
-                                      className="text-[#0066cc] hover:underline"
+                                      className="text-[#0066cc] hover:underline dark:text-[#2997ff]"
                                     >
                                       {pickText(party.name, locale)}
                                     </button>
@@ -1884,8 +1895,8 @@ export function CrmView({
                               <span
                                 className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold ${
                                   deal.stage === 'won'
-                                    ? 'bg-emerald-50 text-emerald-700'
-                                    : 'bg-rose-50 text-rose-700'
+                                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
+                                    : 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400'
                                 }`}
                               >
                                 {deal.stage === 'won' ? (
@@ -1895,11 +1906,11 @@ export function CrmView({
                                 )}
                                 <span>{t(locale, STAGE_LABEL_KEYS[deal.stage])}</span>
                               </span>
-                              <div className="text-[11px] text-[#86868b] tabular-nums mt-1">
+                              <div className="text-[11px] text-[#86868b] tabular-nums mt-1 dark:text-[#8e8e93]">
                                 {formatDate(deal.updatedAt || deal.expectedCloseAt, calendar, locale)}
                               </div>
                             </td>
-                            <td className="px-4 py-3.5 align-top text-end font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap">
+                            <td className="px-4 py-3.5 align-top text-end font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap dark:text-[#f5f5f7]">
                               {formatMoney(deal.valueUsd, currency, locale)}
                             </td>
                             <td
@@ -1907,7 +1918,7 @@ export function CrmView({
                               onClick={(e) => e.stopPropagation()}
                             >
                               {deal.stage === 'lost' && lostReasonText && (
-                                <div className="text-[12px] text-rose-700 bg-rose-50/70 border border-rose-200/70 rounded-[10px] px-2.5 py-1 mb-1.5 inline-block">
+                                <div className="text-[12px] text-rose-700 bg-rose-50/70 border border-rose-200/70 rounded-[10px] px-2.5 py-1 mb-1.5 inline-block dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
                                   {lostReasonText}
                                 </div>
                               )}
@@ -1916,7 +1927,7 @@ export function CrmView({
                                   <button
                                     type="button"
                                     onClick={() => openLinkedTarget('order')}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-400 dark:hover:bg-emerald-500/25"
                                   >
                                     <span>
                                       {t(locale, 'linkedOrderPrefix')} {linkedOrder.number}
@@ -1928,7 +1939,7 @@ export function CrmView({
                                   <button
                                     type="button"
                                     onClick={() => openLinkedTarget('project')}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-400 dark:hover:bg-emerald-500/25"
                                   >
                                     <span>
                                       {t(locale, 'linkedProjectPrefix')}{' '}
@@ -1942,7 +1953,7 @@ export function CrmView({
                                   <button
                                     type="button"
                                     onClick={() => openLinkedTarget('quote')}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-400 dark:hover:bg-emerald-500/25"
                                   >
                                     <span>
                                       {t(locale, 'linkedQuotePrefix')}{' '}
@@ -1956,7 +1967,7 @@ export function CrmView({
                                   <button
                                     type="button"
                                     onClick={() => openLinkedTarget('contract')}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-400 dark:hover:bg-emerald-500/25"
                                   >
                                     <span>
                                       {t(locale, 'linkedContractPrefix')}{' '}
@@ -1970,7 +1981,7 @@ export function CrmView({
                                   !deal.linkedQuoteId &&
                                   !deal.linkedContractId &&
                                   !lostReasonText && (
-                                    <span className="text-[#86868b] font-sans">—</span>
+                                    <span className="text-[#86868b] font-sans dark:text-[#8e8e93]">—</span>
                                   )}
                               </div>
                             </td>
@@ -1993,7 +2004,7 @@ export function CrmView({
                                             'order',
                                           )
                                         }
-                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#0066cc] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full disabled:opacity-50"
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#0066cc] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full disabled:opacity-50 dark:text-[#2997ff]"
                                       >
                                         <ArrowRightLeft className="w-3 h-3" />
                                         <span>{t(locale, 'convertDealToOrder')}</span>
@@ -2012,7 +2023,7 @@ export function CrmView({
                                             'project',
                                           )
                                         }
-                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full disabled:opacity-50"
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full disabled:opacity-50 dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
                                       >
                                         <FolderKanban className="w-3 h-3" />
                                         <span>{t(locale, 'convertDealToProject')}</span>
@@ -2024,7 +2035,7 @@ export function CrmView({
                                       updateDeal(deal.id, { stage: 'negotiation' });
                                       setPipelineScope('open');
                                     }}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] border border-[#d2d2d7] rounded-full"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] border border-[#d2d2d7] rounded-full dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:border-[#38383a]"
                                   >
                                     <RotateCcw className="w-3 h-3" />
                                     <span>
@@ -2048,27 +2059,27 @@ export function CrmView({
 
       {/* VIEW 2: UNIFIED PARTIES DIRECTORY */}
       {viewMode === 'directory' && (
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
           {dirDisplayMode === 'cards' ? (
             partiesQuery.items.length === 0 ? (
-              <div className="px-6 py-12 text-center text-[14px] text-[#6e6e73]">
+              <div className="px-6 py-12 text-center text-[14px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {t(locale, 'noResults')}
               </div>
             ) : (
-              <div className="p-5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 bg-[#f5f5f7]/40">
+              <div className="p-5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 bg-[#f5f5f7]/40 dark:bg-[#2c2c2e]/40">
                 {partiesQuery.items.map((party) => (
                   <div
                     key={party.id}
                     onClick={() => onSelectParty(party.id)}
-                    className="bg-white border border-[#d2d2d7]/70 hover:border-[#0071e3]/60 rounded-[16px] p-4 flex flex-col justify-between gap-3.5 cursor-pointer transition-all hover:shadow-[0_6px_20px_rgba(0,0,0,0.06)]"
+                    className="bg-white border border-[#d2d2d7]/70 hover:border-[#0071e3]/60 rounded-[16px] p-4 flex flex-col justify-between gap-3.5 cursor-pointer transition-all hover:shadow-[0_6px_20px_rgba(0,0,0,0.06)] dark:bg-[#1c1c1e] dark:border-[#38383a]/70"
                   >
                     <div className="space-y-2">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="font-semibold text-[14.5px] text-[#1d1d1f] truncate">
+                          <div className="font-semibold text-[14.5px] text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
                             {pickText(party.name, locale)}
                           </div>
-                          <div className="text-[11.5px] text-[#6e6e73] font-mono truncate mt-0.5">
+                          <div className="text-[11.5px] text-[#6e6e73] font-mono truncate mt-0.5 dark:text-[#a1a1a6]">
                             {party.code}
                             {party.email && party.email !== '—' ? ` · ${party.email}` : ''}
                           </div>
@@ -2076,30 +2087,30 @@ export function CrmView({
                         <span
                           className={`text-[12px] font-semibold tabular-nums shrink-0 ${
                             party.leadScore >= 80
-                              ? 'text-emerald-700'
+                              ? 'text-emerald-700 dark:text-emerald-400'
                               : party.leadScore >= 50
-                                ? 'text-[#0066cc]'
-                                : 'text-[#6e6e73]'
+                                ? 'text-[#0066cc] dark:text-[#2997ff]'
+                                : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                           }`}
                         >
                           {party.leadScore}/100
                         </span>
                       </div>
 
-                      <div className="text-[12.5px] text-[#424245] space-y-1 pt-1 border-t border-[#f5f5f7]">
+                      <div className="text-[12.5px] text-[#424245] space-y-1 pt-1 border-t border-[#f5f5f7] dark:text-[#d1d1d6] dark:border-[#2c2c2e]">
                         <div className="truncate">
                           {pickText(party.contactName, locale)}
                           {pickText(party.city, locale) && pickText(party.city, locale) !== '—'
                             ? ` · ${pickText(party.city, locale)}`
                             : ''}
                         </div>
-                        <div className="flex items-center gap-1.5 text-[12px] text-[#6e6e73]">
+                        <div className="flex items-center gap-1.5 text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                           <Phone className="h-3 w-3 shrink-0" />
                           <span className="font-mono" dir="ltr">
                             {party.phones?.[0]?.number || party.phone}
                           </span>
                         </div>
-                        <div className="text-[11.5px] text-[#6e6e73] truncate">
+                        <div className="text-[11.5px] text-[#6e6e73] truncate dark:text-[#a1a1a6]">
                           {party.roles.map(roleLabel).join(' · ')} ·{' '}
                           {tPartySource(locale, party.source)}
                           {party.ownerDisplayName ? ` · ${party.ownerDisplayName}` : ''}
@@ -2107,12 +2118,12 @@ export function CrmView({
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[#f5f5f7]">
+                    <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[#f5f5f7] dark:border-[#2c2c2e]">
                       <div className="min-w-0">
-                        <div className="text-[10.5px] text-[#86868b]">
+                        <div className="text-[10.5px] text-[#86868b] dark:text-[#8e8e93]">
                           {t(locale, 'ltv')}
                         </div>
-                        <div className="font-semibold text-[13.5px] text-[#1d1d1f] tabular-nums truncate">
+                        <div className="font-semibold text-[13.5px] text-[#1d1d1f] tabular-nums truncate dark:text-[#f5f5f7]">
                           {formatMoney(party.lifetimeValueUsd, currency, locale)}
                         </div>
                       </div>
@@ -2123,7 +2134,7 @@ export function CrmView({
                             e.stopPropagation();
                             openNewDealModal(party.id);
                           }}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#0066cc] bg-[#0071e3]/8 rounded-full hover:bg-[#0071e3]/15 transition-colors whitespace-nowrap shrink-0"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#0066cc] bg-[#0071e3]/8 rounded-full hover:bg-[#0071e3]/15 transition-colors whitespace-nowrap shrink-0 dark:text-[#2997ff]"
                         >
                           <Plus className="h-3 w-3" />
                           <span>{t(locale, 'crmQuickAddDealBtn')}</span>
@@ -2142,7 +2153,7 @@ export function CrmView({
                 }`}
               >
                 <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                     <th
                       className={`text-start font-medium ${
                         dirDisplayMode === 'compact' ? 'px-4 py-2' : 'px-6 py-3.5'
@@ -2196,26 +2207,26 @@ export function CrmView({
                     )}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f5f5f7]">
+                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                   {partiesQuery.items.map((party) => {
                     const isCompact = dirDisplayMode === 'compact';
                     return (
                       <tr
                         key={party.id}
                         onClick={() => onSelectParty(party.id)}
-                        className="hover:bg-[#f5f5f7]/70 cursor-pointer transition-colors"
+                        className="hover:bg-[#f5f5f7]/70 cursor-pointer transition-colors dark:hover:bg-[#2c2c2e]/70"
                       >
                         <td className={isCompact ? 'px-4 py-2' : 'px-6 py-4'}>
-                          <div className="font-semibold text-[#1d1d1f]">
+                          <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                             {pickText(party.name, locale)}
                             {isCompact && (
-                              <span className="ms-2 text-[11px] font-mono font-normal text-[#86868b]">
+                              <span className="ms-2 text-[11px] font-mono font-normal text-[#86868b] dark:text-[#8e8e93]">
                                 {party.code}
                               </span>
                             )}
                           </div>
                           {!isCompact && (
-                            <div className="text-[12px] text-[#6e6e73] font-mono mt-0.5">
+                            <div className="text-[12px] text-[#6e6e73] font-mono mt-0.5 dark:text-[#a1a1a6]">
                               {party.code}
                               {party.email && party.email !== '—' ? ` · ${party.email}` : ''}
                               {party.ownerDisplayName ? (
@@ -2230,14 +2241,14 @@ export function CrmView({
                         <td
                           className={`${
                             isCompact ? 'px-3 py-2' : 'px-4 py-4'
-                          } text-[#424245]`}
+                          } text-[#424245] dark:text-[#d1d1d6]`}
                         >
                           {isCompact ? (
                             <div className="flex items-center gap-2 whitespace-nowrap">
                               <span className="truncate max-w-[140px]">
                                 {pickText(party.contactName, locale)}
                               </span>
-                              <span className="font-mono text-[11.5px] text-[#6e6e73]" dir="ltr">
+                              <span className="font-mono text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]" dir="ltr">
                                 {party.phones?.[0]?.number || party.phone}
                               </span>
                             </div>
@@ -2249,23 +2260,23 @@ export function CrmView({
                                 pickText(party.city, locale) !== '—' ? (
                                   <>
                                     {' · '}
-                                    <span className="text-[12px] text-[#6e6e73]">
+                                    <span className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                                       {pickText(party.city, locale)}
                                     </span>
                                   </>
                                 ) : null}
                               </div>
-                              <div className="text-[12px] text-[#6e6e73] mt-0.5 flex flex-wrap items-center gap-1.5">
+                              <div className="text-[12px] text-[#6e6e73] mt-0.5 flex flex-wrap items-center gap-1.5 dark:text-[#a1a1a6]">
                                 <span className="font-mono" dir="ltr">
                                   {party.phones?.[0]?.number || party.phone}
                                 </span>
                                 {party.phones?.[0]?.role && (
-                                  <span className="text-[#0066cc]">
+                                  <span className="text-[#0066cc] dark:text-[#2997ff]">
                                     ({party.phones[0].role})
                                   </span>
                                 )}
                                 {(party.phones?.length ?? 0) > 1 && (
-                                  <span className="text-[11px] text-[#86868b]">
+                                  <span className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
                                     +{(party.phones?.length ?? 1) - 1}{' '}
                                     {t(locale, 'crmMorePhonesCount')}
                                   </span>
@@ -2277,14 +2288,14 @@ export function CrmView({
                         <td
                           className={`${
                             isCompact ? 'px-3 py-2 text-[12px]' : 'px-4 py-4 text-[13px]'
-                          } text-[#6e6e73] whitespace-nowrap`}
+                          } text-[#6e6e73] whitespace-nowrap dark:text-[#a1a1a6]`}
                         >
                           {party.roles.map(roleLabel).join(' · ')}
                         </td>
                         <td
                           className={`${
                             isCompact ? 'px-3 py-2 text-[12px]' : 'px-4 py-4 text-[13px]'
-                          } text-[#6e6e73] whitespace-nowrap`}
+                          } text-[#6e6e73] whitespace-nowrap dark:text-[#a1a1a6]`}
                         >
                           {tPartySource(locale, party.source)}
                         </td>
@@ -2296,20 +2307,20 @@ export function CrmView({
                           <span
                             className={
                               party.leadScore >= 80
-                                ? 'text-emerald-700'
+                                ? 'text-emerald-700 dark:text-emerald-400'
                                 : party.leadScore >= 50
-                                  ? 'text-[#0066cc]'
-                                  : 'text-[#6e6e73]'
+                                  ? 'text-[#0066cc] dark:text-[#2997ff]'
+                                  : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                             }
                           >
                             {party.leadScore}
                           </span>
-                          <span className="text-[#86868b]"> / 100</span>
+                          <span className="text-[#86868b] dark:text-[#8e8e93]"> / 100</span>
                         </td>
                         <td
                           className={`${
                             isCompact ? 'px-4 py-2' : 'px-6 py-4'
-                          } text-end font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap`}
+                          } text-end font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap dark:text-[#f5f5f7]`}
                         >
                           {formatMoney(party.lifetimeValueUsd, currency, locale)}
                         </td>
@@ -2321,7 +2332,7 @@ export function CrmView({
                                 e.stopPropagation();
                                 openNewDealModal(party.id);
                               }}
-                              className={`inline-flex items-center gap-1 font-medium text-[#0066cc] bg-[#0071e3]/8 rounded-full hover:bg-[#0071e3]/15 transition-colors whitespace-nowrap ${
+                              className={`inline-flex items-center gap-1 font-medium text-[#0066cc] bg-[#0071e3]/8 rounded-full hover:bg-[#0071e3]/15 transition-colors whitespace-nowrap dark:text-[#2997ff] ${
                                 isCompact ? 'px-2.5 py-1 text-[11.5px]' : 'px-3 py-1.5 text-[12px]'
                               }`}
                             >
@@ -2337,7 +2348,7 @@ export function CrmView({
                     <tr>
                       <td
                         colSpan={canWriteCrm ? 7 : 6}
-                        className="px-6 py-12 text-center text-[14px] text-[#6e6e73]"
+                        className="px-6 py-12 text-center text-[14px] text-[#6e6e73] dark:text-[#a1a1a6]"
                       >
                         {t(locale, 'noResults')}
                       </td>
@@ -2368,6 +2379,8 @@ export function CrmView({
             onSelectParty(null);
             openNewDealModal(pid);
           }}
+          onQuickCreateForParty={onQuickCreateForParty}
+          onOpenRecord={onOpenRecord}
         />
       )}
 
@@ -2380,17 +2393,17 @@ export function CrmView({
           <form
             onSubmit={handleSubmitDeal}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white border border-[#d2d2d7] rounded-[24px] p-6 sm:p-7 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-auto"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white border border-[#d2d2d7] rounded-[24px] p-6 sm:p-7 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-auto dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <h3 className="font-display text-[20px] font-semibold text-[#1d1d1f]">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
+              <h3 className="font-display text-[20px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'newDeal')}
               </h3>
               <button
                 type="button"
                 onClick={() => setNewDealModalOpen(false)}
                 aria-label={t(locale, 'close')}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f] dark:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2398,7 +2411,7 @@ export function CrmView({
 
             <div className="space-y-3.5">
               <div>
-                <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'dealTitleLabel')}
                 </label>
                 <input
@@ -2406,24 +2419,24 @@ export function CrmView({
                   value={dealTitle}
                   onChange={(e) => setDealTitle(e.target.value)}
                   placeholder={t(locale, 'dealTitlePlaceholder')}
-                  className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 />
               </div>
 
               {/* Contact Mode Switcher: Existing Contact vs Quick New Caller */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="text-[12.5px] font-medium text-[#1d1d1f]">
+                  <label className="text-[12.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {t(locale, 'selectParty')}
                   </label>
-                  <div className="inline-flex items-center gap-0.5 p-0.5 bg-[#ebebef] rounded-full">
+                  <div className="inline-flex items-center gap-0.5 p-0.5 bg-[#ebebef] dark:bg-[#2c2c2e] rounded-full">
                     <button
                       type="button"
                       onClick={() => setDealPartyMode('existing')}
                       className={`px-3 py-1 text-[11.5px] font-medium rounded-full transition-all whitespace-nowrap ${
                         dealPartyMode === 'existing'
-                          ? 'bg-white text-[#1d1d1f] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                          : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                          ? 'bg-white text-[#1d1d1f] shadow-[0_1px_3px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                          : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                       }`}
                     >
                       {t(locale, 'crmExistingPartyTab')}
@@ -2433,8 +2446,8 @@ export function CrmView({
                       onClick={() => setDealPartyMode('new')}
                       className={`inline-flex items-center gap-1 px-3 py-1 text-[11.5px] font-medium rounded-full transition-all whitespace-nowrap ${
                         dealPartyMode === 'new'
-                          ? 'bg-white text-[#0066cc] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
-                          : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                          ? 'bg-white text-[#0066cc] shadow-[0_1px_3px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#2997ff]'
+                          : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                       }`}
                     >
                       <UserPlus className="h-3 w-3" />
@@ -2461,8 +2474,8 @@ export function CrmView({
                     }
                   />
                 ) : (
-                  <div className="p-3.5 bg-[#f5f5f7]/80 border border-[#d2d2d7]/70 rounded-[18px] space-y-2.5">
-                    <p className="text-[11.5px] text-[#6e6e73]">
+                  <div className="p-3.5 bg-[#f5f5f7]/80 border border-[#d2d2d7]/70 rounded-[18px] space-y-2.5 dark:bg-[#2c2c2e]/80 dark:border-[#38383a]/70">
+                    <p className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                       {t(locale, 'crmQuickPartyHint')}
                     </p>
                     <input
@@ -2470,7 +2483,7 @@ export function CrmView({
                       value={quickPartyName}
                       onChange={(e) => setQuickPartyName(e.target.value)}
                       placeholder={t(locale, 'crmQuickPartyNamePh')}
-                      className="w-full px-3.5 py-2 text-[13.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                      className="w-full px-3.5 py-2 text-[13.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                     />
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <input
@@ -2478,14 +2491,14 @@ export function CrmView({
                         value={quickPartyPhone}
                         onChange={(e) => setQuickPartyPhone(e.target.value)}
                         placeholder={t(locale, 'crmQuickPartyPhonePh')}
-                        className="w-full px-3.5 py-2 text-[13px] font-mono text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                        className="w-full px-3.5 py-2 text-[13px] font-mono text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                       />
                       <select
                         value={quickPartySource}
                         onChange={(e) =>
                           setQuickPartySource(e.target.value as PartySource)
                         }
-                        className="w-full px-3.5 py-2 text-[13px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                        className="w-full px-3.5 py-2 text-[13px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                       >
                         {PARTY_SOURCES.map((src) => (
                           <option key={src} value={src}>
@@ -2498,7 +2511,7 @@ export function CrmView({
                       value={quickPartyContact}
                       onChange={(e) => setQuickPartyContact(e.target.value)}
                       placeholder={t(locale, 'contact')}
-                      className="w-full px-3.5 py-1.5 text-[13px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                      className="w-full px-3.5 py-1.5 text-[13px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                     />
                   </div>
                 )}
@@ -2506,7 +2519,7 @@ export function CrmView({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'dealValueLabel')} ({currency})
                   </label>
                   <input
@@ -2517,11 +2530,11 @@ export function CrmView({
                     value={dealAmount}
                     onChange={(e) => setDealAmount(e.target.value)}
                     placeholder={t(locale, 'crmOptionalValuePh')}
-                    className="w-full px-4 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 tabular-nums transition-colors"
+                    className="w-full px-4 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 tabular-nums transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'dealProbabilityLabel')}
                   </label>
                   <input
@@ -2535,14 +2548,14 @@ export function CrmView({
                       setDealProbability(e.target.value);
                       setDealProbTouched(true);
                     }}
-                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 tabular-nums transition-colors"
+                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 tabular-nums transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'pipelineStageLabel')}
                   </label>
                   <select
@@ -2554,7 +2567,7 @@ export function CrmView({
                         setDealProbability(String(STAGE_DEFAULT_PROB[nextStage]));
                       }
                     }}
-                    className="w-full px-3.5 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                    className="w-full px-3.5 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   >
                     {ALL_STAGES.map((st) => (
                       <option key={st} value={st}>
@@ -2564,27 +2577,27 @@ export function CrmView({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'expectedCloseLabel')}
                   </label>
                   <DatePicker
                     value={dealCloseDate}
                     onChange={setDealCloseDate}
                     required
-                    className="w-full px-3.5 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                    className="w-full px-3.5 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
               </div>
 
               {canManageOwners && (
                 <div>
-                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {locale === 'fa' ? 'کاربر مسئول' : 'Record Owner'}
                   </label>
                   <select
                     value={dealOwnerUserId}
                     onChange={(e) => setDealOwnerUserId(e.target.value)}
-                    className="w-full px-3.5 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                    className="w-full px-3.5 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   >
                     <option value="">
                       {locale === 'fa'
@@ -2601,7 +2614,7 @@ export function CrmView({
               )}
 
               <div>
-                <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'notesLabel')}
                 </label>
                 <textarea
@@ -2609,7 +2622,7 @@ export function CrmView({
                   value={dealNotes}
                   onChange={(e) => setDealNotes(e.target.value)}
                   placeholder={t(locale, 'notePlaceholder')}
-                  className="w-full px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  className="w-full px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 />
               </div>
             </div>
@@ -2618,7 +2631,7 @@ export function CrmView({
               <button
                 type="button"
                 onClick={() => setNewDealModalOpen(false)}
-                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 {t(locale, 'cancel')}
               </button>
@@ -2645,17 +2658,17 @@ export function CrmView({
           <form
             onSubmit={handleSubmitParty}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white border border-[#d2d2d7] rounded-[24px] p-6 sm:p-7 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-auto"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white border border-[#d2d2d7] rounded-[24px] p-6 sm:p-7 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-auto dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <h3 className="font-display text-[20px] font-semibold text-[#1d1d1f]">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
+              <h3 className="font-display text-[20px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'newParty')}
               </h3>
               <button
                 type="button"
                 onClick={onCloseNewPartyModal}
                 aria-label={t(locale, 'close')}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f] dark:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2663,7 +2676,7 @@ export function CrmView({
 
             <div className="space-y-3.5">
               <div>
-                <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                   {t(locale, 'partyNameLabel')}
                 </label>
                 <input
@@ -2674,35 +2687,35 @@ export function CrmView({
                       ? setNameFa(e.target.value)
                       : setNameEn(e.target.value)
                   }
-                  className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'contact')}
                   </label>
                   <input
                     value={contactName}
                     onChange={(e) => setContactName(e.target.value)}
-                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'city')}
                   </label>
                   <input
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                   {t(locale, 'emailLabel')}
                 </label>
                 <input
@@ -2710,14 +2723,14 @@ export function CrmView({
                   dir="ltr"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                  className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 />
               </div>
 
-              <div className="space-y-2 p-3.5 bg-[#f5f5f7]/80 rounded-[16px]">
+              <div className="space-y-2 p-3.5 bg-[#f5f5f7]/80 rounded-[16px] dark:bg-[#2c2c2e]/80">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="text-[12.5px] font-medium text-[#1d1d1f] inline-flex items-center gap-1.5">
-                    <Phone className="h-3.5 w-3.5 text-[#0071e3]" />
+                  <label className="text-[12.5px] font-medium text-[#1d1d1f] inline-flex items-center gap-1.5 dark:text-[#f5f5f7]">
+                    <Phone className="h-3.5 w-3.5 text-[#0071e3] dark:text-[#2997ff]" />
                     <span>{t(locale, 'crmPhoneNumbersTitle')}</span>
                   </label>
                   <button
@@ -2728,7 +2741,7 @@ export function CrmView({
                         { number: '', role: '', contactPerson: '' },
                       ])
                     }
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#0066cc] bg-white border border-[#d2d2d7] rounded-full hover:border-[#0071e3] whitespace-nowrap"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#0066cc] bg-white border border-[#d2d2d7] rounded-full hover:border-[#0071e3] whitespace-nowrap dark:text-[#2997ff] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                   >
                     <Plus className="h-3 w-3" />
                     <span>{t(locale, 'crmAddPhoneBtn')}</span>
@@ -2753,7 +2766,7 @@ export function CrmView({
                           );
                         }}
                         placeholder={t(locale, 'crmPhoneNumberPh')}
-                        className="col-span-5 px-3 py-1.5 text-[12.5px] font-mono text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                        className="col-span-5 px-3 py-1.5 text-[12.5px] font-mono text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                       />
                       <input
                         value={row.role}
@@ -2766,7 +2779,7 @@ export function CrmView({
                           );
                         }}
                         placeholder={t(locale, 'crmPhoneRolePh')}
-                        className="col-span-6 px-3 py-1.5 text-[12.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                        className="col-span-6 px-3 py-1.5 text-[12.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                       />
                       {phoneRows.length > 1 ? (
                         <button
@@ -2777,7 +2790,7 @@ export function CrmView({
                             )
                           }
                           aria-label={t(locale, 'cancel')}
-                          className="col-span-1 flex items-center justify-center text-[#86868b] hover:text-rose-600"
+                          className="col-span-1 flex items-center justify-center text-[#86868b] hover:text-rose-600 dark:text-[#8e8e93] dark:hover:text-rose-300"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -2791,13 +2804,13 @@ export function CrmView({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'roles')}
                   </label>
                   <select
                     value={role}
                     onChange={(e) => setRole(e.target.value as PartyRole)}
-                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   >
                     <option value="lead">{t(locale, 'roleLead')}</option>
                     <option value="customer">{t(locale, 'roleCustomer')}</option>
@@ -2806,7 +2819,7 @@ export function CrmView({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {t(locale, 'acquisitionSource')}
                   </label>
                   <select
@@ -2814,7 +2827,7 @@ export function CrmView({
                     onChange={(e) =>
                       setPartySource(e.target.value as PartySource)
                     }
-                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   >
                     {PARTY_SOURCES.map((src) => (
                       <option key={src} value={src}>
@@ -2827,13 +2840,13 @@ export function CrmView({
 
               {canManageOwners && (
                 <div>
-                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5">
+                  <label className="block text-[12.5px] font-medium text-[#1d1d1f] mb-1.5 dark:text-[#f5f5f7]">
                     {locale === 'fa' ? 'کاربر مسئول' : 'Record Owner'}
                   </label>
                   <select
                     value={partyOwnerUserId}
                     onChange={(e) => setPartyOwnerUserId(e.target.value)}
-                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                    className="w-full px-4 py-2 text-[14px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   >
                     <option value="">
                       {locale === 'fa' ? 'خودکار (شما)' : 'Auto (You)'}
@@ -2848,7 +2861,7 @@ export function CrmView({
               )}
 
               {/* Optional: Also open a Sales Opportunity in Pipeline */}
-              <div className="pt-1 border-t border-[#e8e8ed]">
+              <div className="pt-1 border-t border-[#e8e8ed] dark:border-[#2c2c2e]">
                 <label className="flex items-start gap-2.5 cursor-pointer select-none py-1.5">
                   <input
                     type="checkbox"
@@ -2857,19 +2870,19 @@ export function CrmView({
                     className="mt-0.5 h-4 w-4 rounded accent-[#0071e3] cursor-pointer"
                   />
                   <span className="min-w-0">
-                    <span className="block text-[13px] font-medium text-[#1d1d1f]">
+                    <span className="block text-[13px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {t(locale, 'crmAlsoCreateDealToggle')}
                     </span>
-                    <span className="block text-[11.5px] text-[#6e6e73] mt-0.5">
+                    <span className="block text-[11.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                       {t(locale, 'crmAlsoCreateDealHint')}
                     </span>
                   </span>
                 </label>
 
                 {alsoCreateDeal && (
-                  <div className="mt-2.5 p-3.5 bg-[#f5f5f7]/80 border border-[#d2d2d7]/70 rounded-[18px] space-y-3">
+                  <div className="mt-2.5 p-3.5 bg-[#f5f5f7]/80 border border-[#d2d2d7]/70 rounded-[18px] space-y-3 dark:bg-[#2c2c2e]/80 dark:border-[#38383a]/70">
                     <div>
-                      <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                      <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                         {t(locale, 'dealTitleLabel')}
                       </label>
                       <input
@@ -2877,13 +2890,13 @@ export function CrmView({
                         value={partyDealTitle}
                         onChange={(e) => setPartyDealTitle(e.target.value)}
                         placeholder={t(locale, 'dealTitlePlaceholder')}
-                        className="w-full px-3.5 py-2 text-[13.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                        className="w-full px-3.5 py-2 text-[13.5px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                       />
                     </div>
 
                     <div className="grid grid-cols-2 gap-2.5">
                       <div>
-                        <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                        <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                           {t(locale, 'dealValueLabel')} ({currency})
                         </label>
                         <input
@@ -2894,11 +2907,11 @@ export function CrmView({
                           value={partyDealAmount}
                           onChange={(e) => setPartyDealAmount(e.target.value)}
                           placeholder={t(locale, 'crmOptionalValuePh')}
-                          className="w-full px-3.5 py-2 text-[13px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] tabular-nums"
+                          className="w-full px-3.5 py-2 text-[13px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] tabular-nums dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                         />
                       </div>
                       <div>
-                        <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                        <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                           {t(locale, 'pipelineStageLabel')}
                         </label>
                         <select
@@ -2906,7 +2919,7 @@ export function CrmView({
                           onChange={(e) =>
                             setPartyDealStage(e.target.value as DealStage)
                           }
-                          className="w-full px-3 py-2 text-[13px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                          className="w-full px-3 py-2 text-[13px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                         >
                           {ALL_STAGES.map((st) => (
                             <option key={st} value={st}>
@@ -2918,18 +2931,18 @@ export function CrmView({
                     </div>
 
                     <div>
-                      <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                      <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                         {t(locale, 'expectedCloseLabel')}
                       </label>
                       <DatePicker
                         value={partyDealCloseDate}
                         onChange={setPartyDealCloseDate}
-                        className="w-full px-3.5 py-2 text-[13px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                        className="w-full px-3.5 py-2 text-[13px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                      <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                         {t(locale, 'notesLabel')}
                       </label>
                       <textarea
@@ -2937,7 +2950,7 @@ export function CrmView({
                         value={partyDealNotes}
                         onChange={(e) => setPartyDealNotes(e.target.value)}
                         placeholder={t(locale, 'notePlaceholder')}
-                        className="w-full px-3.5 py-2 text-[13px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-[14px] focus:outline-none focus:border-[#0071e3]"
+                        className="w-full px-3.5 py-2 text-[13px] text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-[14px] focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                       />
                     </div>
                   </div>
@@ -2949,7 +2962,7 @@ export function CrmView({
               <button
                 type="button"
                 onClick={onCloseNewPartyModal}
-                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 {t(locale, 'cancel')}
               </button>
@@ -2975,14 +2988,14 @@ export function CrmView({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6"
+            className="w-full max-w-2xl bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
               <div>
-                <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
+                <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'crmFindDuplicatesBtn')}
                 </h3>
-                <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                <p className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {t(locale, 'crmDuplicatesDesc')}
                 </p>
               </div>
@@ -2990,18 +3003,18 @@ export function CrmView({
                 type="button"
                 onClick={() => setDupModalOpen(false)}
                 aria-label={t(locale, 'close')}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {dupLoading ? (
-              <div className="py-10 text-center text-[13px] text-[#6e6e73]">
+              <div className="py-10 text-center text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {t(locale, 'loadingMembers')}
               </div>
             ) : dupGroups.length === 0 ? (
-              <div className="py-10 text-center text-[13.5px] text-emerald-700 bg-emerald-50/70 rounded-[16px]">
+              <div className="py-10 text-center text-[13.5px] text-emerald-700 bg-emerald-50/70 rounded-[16px] dark:text-emerald-400 dark:bg-emerald-500/15">
                 {t(locale, 'crmNoDuplicatesFound')}
               </div>
             ) : (
@@ -3012,13 +3025,13 @@ export function CrmView({
                   return (
                     <div
                       key={`${group.reason}-${group.matchValue}-${idx}`}
-                      className="border border-[#d2d2d7]/70 rounded-[16px] p-4 space-y-3"
+                      className="border border-[#d2d2d7]/70 rounded-[16px] p-4 space-y-3 dark:border-[#38383a]/70"
                     >
                       <div className="flex items-center justify-between text-[12px]">
-                        <span className="font-semibold text-[#0066cc]">
+                        <span className="font-semibold text-[#0066cc] dark:text-[#2997ff]">
                           {t(locale, `crmDupReason_${group.reason}` as UiKey)}
                         </span>
-                        <span className="font-mono text-[#6e6e73]" dir="ltr">
+                        <span className="font-mono text-[#6e6e73] dark:text-[#a1a1a6]" dir="ltr">
                           {group.matchValue}
                         </span>
                       </div>
@@ -3032,24 +3045,24 @@ export function CrmView({
                               className={`flex flex-wrap items-center justify-between gap-2 p-3 rounded-[12px] border ${
                                 isPrimary
                                   ? 'bg-[#0071e3]/[0.05] border-[#0071e3]/50'
-                                  : 'bg-[#f5f5f7]/60 border-[#d2d2d7]/50'
+                                  : 'bg-[#f5f5f7]/60 border-[#d2d2d7]/50 dark:bg-[#2c2c2e]/60 dark:border-[#38383a]/50'
                               }`}
                             >
                               <div className="min-w-0">
-                                <div className="text-[13.5px] font-semibold text-[#1d1d1f]">
+                                <div className="text-[13.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                                   {pickText(party.name, locale)}{' '}
-                                  <span className="font-mono text-[11.5px] text-[#6e6e73]">
+                                  <span className="font-mono text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                                     ({party.code})
                                   </span>
                                 </div>
-                                <div className="text-[12px] text-[#6e6e73] font-mono">
+                                <div className="text-[12px] text-[#6e6e73] font-mono dark:text-[#a1a1a6]">
                                   {party.email} · {party.phone}
                                 </div>
                               </div>
 
                               <div className="flex items-center gap-2">
                                 {isPrimary ? (
-                                  <span className="px-3 py-1 text-[11.5px] font-medium text-[#0066cc] bg-white border border-[#0071e3]/40 rounded-full">
+                                  <span className="px-3 py-1 text-[11.5px] font-medium text-[#0066cc] bg-white border border-[#0071e3]/40 rounded-full dark:text-[#2997ff] dark:bg-[#1c1c1e]">
                                     {t(locale, 'crmPrimaryRecordBadge')}
                                   </span>
                                 ) : (
@@ -3062,7 +3075,7 @@ export function CrmView({
                                           [idx]: party.id,
                                         }))
                                       }
-                                      className="px-3 py-1 text-[11.5px] font-medium text-[#424245] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b]"
+                                      className="px-3 py-1 text-[11.5px] font-medium text-[#424245] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] dark:text-[#d1d1d6] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
                                     >
                                       {t(locale, 'crmKeepAsPrimaryBtn')}
                                     </button>
@@ -3101,23 +3114,23 @@ export function CrmView({
           <form
             onSubmit={handleImportPartiesCsv}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6"
+            className="w-full max-w-lg bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
+              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'csvImportPartiesTitle')}
               </h3>
               <button
                 type="button"
                 onClick={() => setCsvModalOpen(false)}
                 aria-label={t(locale, 'close')}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="text-[12px] text-[#6e6e73] font-mono bg-[#f5f5f7] p-3 rounded-[12px]" dir="ltr">
+            <div className="text-[12px] text-[#6e6e73] font-mono bg-[#f5f5f7] p-3 rounded-[12px] dark:text-[#a1a1a6] dark:bg-[#2c2c2e]" dir="ltr">
               name, contactName, email, phone, city, roles, source
             </div>
 
@@ -3130,7 +3143,7 @@ export function CrmView({
                   if (!file) return;
                   file.text().then((txt) => setCsvText(txt));
                 }}
-                className="text-[12.5px] text-[#424245]"
+                className="text-[12.5px] text-[#424245] dark:text-[#d1d1d6]"
               />
             </div>
 
@@ -3141,17 +3154,17 @@ export function CrmView({
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
               placeholder={t(locale, 'csvPastePlaceholder')}
-              className="w-full px-4 py-2.5 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] focus:bg-white focus:outline-none focus:border-[#0071e3] resize-none"
+              className="w-full px-4 py-2.5 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[18px] focus:bg-white focus:outline-none focus:border-[#0071e3] resize-none dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
             />
 
             {csvResult && (
-              <div className="p-3.5 bg-[#f5f5f7] rounded-[14px] space-y-1 text-[12.5px]">
-                <div className="font-semibold text-[#1d1d1f]">
+              <div className="p-3.5 bg-[#f5f5f7] rounded-[14px] space-y-1 text-[12.5px] dark:bg-[#2c2c2e]">
+                <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'csvImportResultLabel')}: {csvResult.importedCount} ·{' '}
                   {t(locale, 'csvSkippedLabel')}: {csvResult.skippedCount}
                 </div>
                 {csvResult.errors.slice(0, 5).map((err, i) => (
-                  <div key={i} className="text-rose-700 font-mono text-[11.5px]">
+                  <div key={i} className="text-rose-700 font-mono text-[11.5px] dark:text-rose-400">
                     #{err.row}: {err.message}
                   </div>
                 ))}
@@ -3162,7 +3175,7 @@ export function CrmView({
               <button
                 type="button"
                 onClick={() => setCsvModalOpen(false)}
-                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 {t(locale, 'close')}
               </button>
@@ -3211,16 +3224,16 @@ export function CrmView({
           <form
             onSubmit={handleConfirmLostDeal}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)]"
+            className="w-full max-w-md bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-start justify-between gap-3 border-b border-[#d2d2d7]/60 pb-3.5">
+            <div className="flex items-start justify-between gap-3 border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
               <div className="min-w-0">
-                <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f]">
+                <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {locale === 'fa'
                     ? 'ثبت علت عدم موفقیت فرصت'
                     : 'Close Deal as Lost'}
                 </h3>
-                <div className="text-[12.5px] text-[#6e6e73] truncate mt-0.5">
+                <div className="text-[12.5px] text-[#6e6e73] truncate mt-0.5 dark:text-[#a1a1a6]">
                   {lostReasonTarget.title}
                 </div>
               </div>
@@ -3228,14 +3241,14 @@ export function CrmView({
                 type="button"
                 onClick={() => setLostReasonTarget(null)}
                 aria-label={t(locale, 'close')}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] shrink-0"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] shrink-0 dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div className="space-y-2">
-              <div className="text-[12px] font-medium text-[#6e6e73]">
+              <div className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                 {locale === 'fa' ? 'علت اصلی (اختیاری)' : 'Primary reason (optional)'}
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -3253,7 +3266,7 @@ export function CrmView({
                       className={`px-3 py-1.5 text-[12px] font-medium rounded-full border transition-colors ${
                         active
                           ? 'bg-rose-600 text-white border-rose-600'
-                          : 'bg-[#f5f5f7] text-[#424245] border-[#d2d2d7] hover:border-rose-400'
+                          : 'bg-[#f5f5f7] text-[#424245] border-[#d2d2d7] hover:border-rose-400 dark:bg-[#2c2c2e] dark:text-[#d1d1d6] dark:border-[#38383a]'
                       }`}
                     >
                       {locale === 'fa' ? preset.fa : preset.en}
@@ -3264,7 +3277,7 @@ export function CrmView({
             </div>
 
             <div>
-              <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+              <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                 {locale === 'fa' ? 'توضیح تکمیلی (اختیاری)' : 'Additional note (optional)'}
               </label>
               <textarea
@@ -3276,7 +3289,7 @@ export function CrmView({
                     ? 'مثلاً مشتری برای فصل آینده درخواست پیگیری مجدد داد...'
                     : 'e.g., Client asked to revisit next quarter...'
                 }
-                className="w-full px-3.5 py-2.5 text-[13px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[16px] focus:bg-white focus:outline-none focus:border-[#0071e3] resize-none"
+                className="w-full px-3.5 py-2.5 text-[13px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[16px] focus:bg-white focus:outline-none focus:border-[#0071e3] resize-none dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
               />
             </div>
 
@@ -3284,7 +3297,7 @@ export function CrmView({
               <button
                 type="button"
                 onClick={() => setLostReasonTarget(null)}
-                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 {t(locale, 'cancel')}
               </button>
@@ -3292,7 +3305,7 @@ export function CrmView({
                 type="submit"
                 className="px-5 py-2 text-[13px] font-medium text-white bg-rose-600 rounded-full hover:bg-rose-700"
               >
-                {locale === 'fa' ? 'بستن به‌عنوان ناموفق' : 'Mark as Lost'}
+                {locale === 'fa' ? 'ثبت ناموفق' : 'Mark Lost'}
               </button>
             </div>
           </form>

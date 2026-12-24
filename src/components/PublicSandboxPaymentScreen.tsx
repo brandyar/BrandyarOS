@@ -93,8 +93,8 @@ export function PublicSandboxPaymentScreen({
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#f5f5f7] flex items-center justify-center p-6">
-        <Loader2 className="w-6 h-6 animate-spin text-[#0071e3]" />
+      <div className="min-h-screen bg-[#f5f5f7] flex items-center justify-center p-6 dark:bg-[#111113]">
+        <Loader2 className="w-6 h-6 animate-spin text-[#0071e3] dark:text-[#2997ff]" />
       </div>
     );
   }
@@ -103,15 +103,15 @@ export function PublicSandboxPaymentScreen({
     return (
       <div
         dir={locale === 'fa' ? 'rtl' : 'ltr'}
-        className="min-h-screen bg-[#f5f5f7] flex items-center justify-center p-6"
+        className="min-h-screen bg-[#f5f5f7] flex items-center justify-center p-6 dark:bg-[#111113]"
       >
-        <div className="max-w-md w-full bg-white rounded-[24px] border border-[#e5e5ea] p-8 text-center space-y-4">
+        <div className="max-w-md w-full bg-white rounded-[24px] border border-[#e5e5ea] p-8 text-center space-y-4 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
           <AlertCircle className="w-10 h-10 text-rose-500 mx-auto" />
-          <p className="text-[14px] text-[#1d1d1f] font-medium">{error}</p>
+          <p className="text-[14px] text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">{error}</p>
           <button
             type="button"
             onClick={onExit}
-            className="h-10 px-5 rounded-full bg-[#1d1d1f] text-white text-[13px] font-medium"
+            className="h-10 px-5 rounded-full bg-[#1d1d1f] text-white text-[13px] font-medium dark:bg-[#f5f5f7] dark:text-[#1d1d1f]"
           >
             {t(locale, 'back')}
           </button>
@@ -134,9 +134,9 @@ export function PublicSandboxPaymentScreen({
   return (
     <div
       dir={locale === 'fa' ? 'rtl' : 'ltr'}
-      className="min-h-screen bg-[#f5f5f7] flex items-center justify-center p-4 sm:p-6"
+      className="min-h-screen bg-[#f5f5f7] flex items-center justify-center p-4 sm:p-6 dark:bg-[#111113]"
     >
-      <div className="max-w-md w-full bg-white rounded-[24px] border border-[#e5e5ea] shadow-sm overflow-hidden">
+      <div className="max-w-md w-full bg-white rounded-[24px] border border-[#e5e5ea] shadow-sm overflow-hidden dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
         <div
           className="px-6 py-5 text-white flex items-center justify-between gap-3"
           style={{ backgroundColor: tx.accentColor || '#0071e3' }}
@@ -153,7 +153,7 @@ export function PublicSandboxPaymentScreen({
           <button
             type="button"
             onClick={() => setLocale(locale === 'fa' ? 'en' : 'fa')}
-            className="h-7 px-2.5 rounded-full bg-white/15 hover:bg-white/25 text-[11px] font-medium shrink-0"
+            className="h-7 px-2.5 rounded-full bg-white/15 hover:bg-white/25 text-[11px] font-medium shrink-0 dark:bg-[#1c1c1e]/15"
           >
             {locale === 'fa' ? 'EN' : 'فا'}
           </button>
@@ -161,29 +161,29 @@ export function PublicSandboxPaymentScreen({
 
         <div className="p-6 space-y-5">
           <div>
-            <h1 className="text-[17px] font-semibold text-[#1d1d1f]">
+            <h1 className="text-[17px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {t(locale, 'storeSandboxPayTitle')}
             </h1>
-            <p className="text-[12px] text-[#6e6e73] mt-1 leading-relaxed">
+            <p className="text-[12px] text-[#6e6e73] mt-1 leading-relaxed dark:text-[#a1a1a6]">
               {t(locale, 'storeSandboxPayDesc')}
             </p>
           </div>
 
-          <div className="rounded-[16px] bg-[#f5f5f7] border border-[#e5e5ea] p-4 space-y-2.5 text-[13px]">
+          <div className="rounded-[16px] bg-[#f5f5f7] border border-[#e5e5ea] p-4 space-y-2.5 text-[13px] dark:bg-[#2c2c2e] dark:border-[#2c2c2e]">
             <div className="flex items-center justify-between">
-              <span className="text-[#6e6e73]">{t(locale, 'storeOrderNumberLabel')}</span>
-              <span className="font-mono font-semibold text-[#1d1d1f]">{tx.orderNumber}</span>
+              <span className="text-[#6e6e73] dark:text-[#a1a1a6]">{t(locale, 'storeOrderNumberLabel')}</span>
+              <span className="font-mono font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">{tx.orderNumber}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[#6e6e73]">{t(locale, 'storeGrandTotalRow')}</span>
-              <span className="text-[16px] font-semibold tabular-nums text-[#1d1d1f]">
+              <span className="text-[#6e6e73] dark:text-[#a1a1a6]">{t(locale, 'storeGrandTotalRow')}</span>
+              <span className="text-[16px] font-semibold tabular-nums text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {formatMoney(tx.amountUsd, tx.currency, locale)}
               </span>
             </div>
           </div>
 
           {error && (
-            <div className="p-3 rounded-[12px] bg-rose-50 border border-rose-200 text-rose-700 text-[12px]">
+            <div className="p-3 rounded-[12px] bg-rose-50 border border-rose-200 text-rose-700 text-[12px] dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-400">
               {error}
             </div>
           )}
@@ -207,14 +207,14 @@ export function PublicSandboxPaymentScreen({
               type="button"
               disabled={submitting}
               onClick={() => handleAction('cancel')}
-              className="w-full h-10 rounded-full border border-[#d2d2d7] hover:bg-[#f5f5f7] text-[#1d1d1f] text-[13px] font-medium inline-flex items-center justify-center gap-2 disabled:opacity-50 transition-colors"
+              className="w-full h-10 rounded-full border border-[#d2d2d7] hover:bg-[#f5f5f7] text-[#1d1d1f] text-[13px] font-medium inline-flex items-center justify-center gap-2 disabled:opacity-50 transition-colors dark:border-[#38383a] dark:hover:bg-[#2c2c2e] dark:text-[#f5f5f7]"
             >
-              <XCircle className="w-4 h-4 text-rose-600" />
+              <XCircle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
               <span>{t(locale, 'storeSandboxCancelBtn')}</span>
             </button>
           </div>
 
-          <div className="flex items-center justify-center gap-1.5 text-[11px] text-[#86868b] pt-1">
+          <div className="flex items-center justify-center gap-1.5 text-[11px] text-[#86868b] pt-1 dark:text-[#8e8e93]">
             <ShieldCheck className="w-3.5 h-3.5" />
             <span>Sandbox Mode · Automatic Invoice & Double-Entry Settlement</span>
           </div>

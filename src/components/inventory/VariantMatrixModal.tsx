@@ -90,11 +90,11 @@ interface VariantMatrixModalProps {
 }
 
 const PILL_INPUT =
-  'w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7] border border-transparent rounded-full focus:bg-white focus:border-[#0071e3] focus:outline-none transition-colors';
+  'w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7] border border-transparent rounded-full focus:bg-white focus:border-[#0071e3] focus:outline-none transition-colors dark:bg-[#2c2c2e] dark:focus:bg-[#1c1c1e]';
 const PILL_SELECT =
-  'w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7] border border-transparent rounded-full focus:bg-white focus:border-[#0071e3] focus:outline-none transition-colors';
+  'w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7] border border-transparent rounded-full focus:bg-white focus:border-[#0071e3] focus:outline-none transition-colors dark:bg-[#2c2c2e] dark:focus:bg-[#1c1c1e]';
 const COMPACT_INPUT =
-  'w-full px-2.5 py-1.5 text-[12px] bg-[#f5f5f7] border border-transparent rounded-full focus:bg-white focus:border-[#0071e3] focus:outline-none transition-colors';
+  'w-full px-2.5 py-1.5 text-[12px] bg-[#f5f5f7] border border-transparent rounded-full focus:bg-white focus:border-[#0071e3] focus:outline-none transition-colors dark:bg-[#2c2c2e] dark:focus:bg-[#1c1c1e]';
 
 function attrSignature(attrs: Record<string, string>): string {
   return Object.entries(attrs)
@@ -583,16 +583,16 @@ export function VariantMatrixModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-5xl bg-white border border-[#d2d2d7] rounded-[24px] p-5 sm:p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 max-h-[92vh] flex flex-col"
+        className="w-full max-w-5xl bg-white border border-[#d2d2d7] rounded-[24px] p-5 sm:p-6 space-y-5 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 max-h-[92vh] flex flex-col dark:bg-[#1c1c1e] dark:border-[#38383a]"
       >
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#d2d2d7]/60 pb-3.5 shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#d2d2d7]/60 pb-3.5 shrink-0 dark:border-[#38383a]/60">
           <div>
-            <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f] flex items-center gap-2">
-              <Boxes className="w-4.5 h-4.5 text-[#0071e3]" />
+            <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f] flex items-center gap-2 dark:text-[#f5f5f7]">
+              <Boxes className="w-4.5 h-4.5 text-[#0071e3] dark:text-[#2997ff]" />
               <span>{t(locale, 'invVariantsManagerTitle')}</span>
             </h3>
-            <div className="text-[12px] text-[#6e6e73] mt-0.5 flex flex-wrap items-center gap-2">
+            <div className="text-[12px] text-[#6e6e73] mt-0.5 flex flex-wrap items-center gap-2 dark:text-[#a1a1a6]">
               <span className="font-mono" dir="ltr">
                 {item.sku}
               </span>
@@ -608,14 +608,14 @@ export function VariantMatrixModal({
 
           <div className="flex items-center gap-2">
             {/* Mode Switcher */}
-            <div className="inline-flex items-center p-1 bg-[#f5f5f7] rounded-full border border-[#d2d2d7]/60">
+            <div className="inline-flex items-center p-1 bg-[#f5f5f7] rounded-full border border-[#d2d2d7]/60 dark:bg-[#2c2c2e] dark:border-[#38383a]/60">
               <button
                 type="button"
                 onClick={() => setMode('matrix')}
                 className={`inline-flex items-center gap-1.5 px-3 py-1 text-[12px] font-medium rounded-full transition-colors ${
                   mode === 'matrix'
-                    ? 'bg-white text-[#1d1d1f] shadow-xs'
-                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                    ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                    : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                 }`}
               >
                 <Grid2x2 className="w-3.5 h-3.5" />
@@ -626,8 +626,8 @@ export function VariantMatrixModal({
                 onClick={() => setMode('single')}
                 className={`inline-flex items-center gap-1.5 px-3 py-1 text-[12px] font-medium rounded-full transition-colors ${
                   mode === 'single'
-                    ? 'bg-white text-[#1d1d1f] shadow-xs'
-                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                    ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                    : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                 }`}
               >
                 <Layers className="w-3.5 h-3.5" />
@@ -639,7 +639,7 @@ export function VariantMatrixModal({
               type="button"
               onClick={onClose}
               aria-label={t(locale, 'close')}
-              className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f]"
+              className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f] dark:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -647,13 +647,13 @@ export function VariantMatrixModal({
         </div>
 
         {(localError || actionError) && (
-          <div className="px-4 py-2.5 text-[12.5px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px] shrink-0">
+          <div className="px-4 py-2.5 text-[12.5px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px] shrink-0 dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
             {localError ?? translateError(locale, actionError ?? '')}
           </div>
         )}
 
         {localNotice && (
-          <div className="px-4 py-2.5 text-[12.5px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-[14px] flex items-center gap-2 shrink-0">
+          <div className="px-4 py-2.5 text-[12.5px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-[14px] flex items-center gap-2 shrink-0 dark:text-emerald-400 dark:bg-emerald-500/15 dark:border-emerald-500/30">
             <Check className="w-4 h-4 shrink-0" />
             <span>{localNotice}</span>
           </div>
@@ -664,13 +664,13 @@ export function VariantMatrixModal({
           {mode === 'matrix' ? (
             <>
               {/* Step 1: Matrix Option Axes */}
-              <div className="bg-[#fbfbfd] border border-[#d2d2d7]/70 rounded-[18px] p-4 space-y-3.5">
+              <div className="bg-[#fbfbfd] border border-[#d2d2d7]/70 rounded-[18px] p-4 space-y-3.5 dark:bg-[#161618] dark:border-[#38383a]/70">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <div className="text-[13.5px] font-semibold text-[#1d1d1f]">
+                    <div className="text-[13.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {t(locale, 'invMatrixAxesTitle')}
                     </div>
-                    <p className="text-[12px] text-[#6e6e73]">
+                    <p className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                       {t(locale, 'invMatrixAxesDesc')}
                     </p>
                   </div>
@@ -678,14 +678,14 @@ export function VariantMatrixModal({
                     <button
                       type="button"
                       onClick={() => applyQuickPreset('color_size')}
-                      className="px-3 py-1 text-[11.5px] font-medium text-[#0071e3] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full"
+                      className="px-3 py-1 text-[11.5px] font-medium text-[#0071e3] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full dark:text-[#2997ff]"
                     >
                       {t(locale, 'invMatrixPresetColorSize')}
                     </button>
                     <button
                       type="button"
                       onClick={() => applyQuickPreset('capacity_color')}
-                      className="px-3 py-1 text-[11.5px] font-medium text-[#0071e3] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full"
+                      className="px-3 py-1 text-[11.5px] font-medium text-[#0071e3] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full dark:text-[#2997ff]"
                     >
                       {t(locale, 'invMatrixPresetCapacityColor')}
                     </button>
@@ -693,7 +693,7 @@ export function VariantMatrixModal({
                       <button
                         type="button"
                         onClick={addNewAxis}
-                        className="inline-flex items-center gap-1 px-3 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] hover:bg-[#f5f5f7] rounded-full"
+                        className="inline-flex items-center gap-1 px-3 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] hover:bg-[#f5f5f7] rounded-full dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:bg-[#2c2c2e]"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>{t(locale, 'invMatrixAddAxisBtn')}</span>
@@ -706,10 +706,10 @@ export function VariantMatrixModal({
                   {axes.map((ax, axisIdx) => (
                     <div
                       key={ax.id}
-                      className="bg-white border border-[#d2d2d7]/70 rounded-[16px] p-3.5 space-y-2.5"
+                      className="bg-white border border-[#d2d2d7]/70 rounded-[16px] p-3.5 space-y-2.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/70"
                     >
                       <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="text-[11.5px] font-semibold text-[#6e6e73] min-w-[64px]">
+                        <span className="text-[11.5px] font-semibold text-[#6e6e73] min-w-[64px] dark:text-[#a1a1a6]">
                           {t(locale, 'invMatrixAxisLabel')} {formatNumber(axisIdx + 1, locale)}
                         </span>
                         <input
@@ -722,7 +722,7 @@ export function VariantMatrixModal({
                             )
                           }
                           placeholder={t(locale, 'invMatrixAxisNamePh')}
-                          className="w-40 sm:w-48 px-3.5 py-1.5 text-[12.5px] font-medium bg-[#f5f5f7] border border-transparent rounded-full focus:bg-white focus:border-[#0071e3] focus:outline-none"
+                          className="w-40 sm:w-48 px-3.5 py-1.5 text-[12.5px] font-medium bg-[#f5f5f7] border border-transparent rounded-full focus:bg-white focus:border-[#0071e3] focus:outline-none dark:bg-[#2c2c2e] dark:focus:bg-[#1c1c1e]"
                         />
 
                         <div className="flex-1 min-w-[200px] flex items-center gap-1.5">
@@ -744,12 +744,12 @@ export function VariantMatrixModal({
                               }
                             }}
                             placeholder={t(locale, 'invMatrixAddValuePh')}
-                            className="flex-1 px-3.5 py-1.5 text-[12.5px] bg-[#f5f5f7] border border-transparent rounded-full focus:bg-white focus:border-[#0071e3] focus:outline-none"
+                            className="flex-1 px-3.5 py-1.5 text-[12.5px] bg-[#f5f5f7] border border-transparent rounded-full focus:bg-white focus:border-[#0071e3] focus:outline-none dark:bg-[#2c2c2e] dark:focus:bg-[#1c1c1e]"
                           />
                           <button
                             type="button"
                             onClick={() => addAxisValue(ax.id)}
-                            className="px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full shrink-0"
+                            className="px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full shrink-0 dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
                           >
                             {t(locale, 'add')}
                           </button>
@@ -760,7 +760,7 @@ export function VariantMatrixModal({
                             type="button"
                             onClick={() => removeAxis(ax.id)}
                             aria-label={t(locale, 'remove')}
-                            className="p-1.5 text-[#86868b] hover:text-rose-600"
+                            className="p-1.5 text-[#86868b] hover:text-rose-600 dark:text-[#8e8e93] dark:hover:text-rose-300"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -772,13 +772,13 @@ export function VariantMatrixModal({
                           {ax.values.map((val) => (
                             <span
                               key={val}
-                              className="inline-flex items-center gap-1.5 px-3 py-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full"
+                              className="inline-flex items-center gap-1.5 px-3 py-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a]/70"
                             >
                               <span>{val}</span>
                               <button
                                 type="button"
                                 onClick={() => removeAxisValue(ax.id, val)}
-                                className="text-[#86868b] hover:text-rose-600"
+                                className="text-[#86868b] hover:text-rose-600 dark:text-[#8e8e93] dark:hover:text-rose-300"
                                 aria-label={t(locale, 'remove')}
                               >
                                 <X className="w-3 h-3" />
@@ -792,12 +792,12 @@ export function VariantMatrixModal({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                  <div className="text-[12px] text-[#6e6e73]">
+                  <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
                     {activeAxes.length > 0 ? (
                       <span className="tabular-nums">
                         {activeAxes.map((a) => `${a.name} (${formatNumber(a.values.length, locale)})`).join(' × ')}
                         {' = '}
-                        <strong className="text-[#1d1d1f]">
+                        <strong className="text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {formatNumber(
                             activeAxes.reduce((acc, a) => acc * a.values.length, 1),
                             locale,
@@ -812,7 +812,7 @@ export function VariantMatrixModal({
                   <button
                     type="button"
                     onClick={generateMatrixRows}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] hover:bg-[#323236] rounded-full"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] hover:bg-[#323236] rounded-full dark:text-[#1d1d1f] dark:bg-[#f5f5f7]"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>{t(locale, 'invMatrixGenerateBtn')}</span>
@@ -822,7 +822,7 @@ export function VariantMatrixModal({
 
               {/* Step 2: Matrix Grid / Table Editor */}
               {rows.length === 0 ? (
-                <div className="py-10 text-center border border-dashed border-[#d2d2d7] rounded-[18px] text-[13px] text-[#86868b]">
+                <div className="py-10 text-center border border-dashed border-[#d2d2d7] rounded-[18px] text-[13px] text-[#86868b] dark:border-[#38383a] dark:text-[#8e8e93]">
                   {t(locale, 'invMatrixEmptyPrompt')}
                 </div>
               ) : (
@@ -831,14 +831,14 @@ export function VariantMatrixModal({
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2">
                       {canShow2dGrid && (
-                        <div className="inline-flex items-center p-0.5 bg-[#f5f5f7] rounded-full border border-[#d2d2d7]/60">
+                        <div className="inline-flex items-center p-0.5 bg-[#f5f5f7] rounded-full border border-[#d2d2d7]/60 dark:bg-[#2c2c2e] dark:border-[#38383a]/60">
                           <button
                             type="button"
                             onClick={() => setMatrixDisplay('grid2d')}
                             className={`inline-flex items-center gap-1 px-3 py-1 text-[11.5px] font-medium rounded-full ${
                               matrixDisplay === 'grid2d'
-                                ? 'bg-white text-[#1d1d1f] shadow-xs'
-                                : 'text-[#6e6e73]'
+                                ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                                : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                             }`}
                           >
                             <Grid2x2 className="w-3 h-3" />
@@ -849,8 +849,8 @@ export function VariantMatrixModal({
                             onClick={() => setMatrixDisplay('table')}
                             className={`inline-flex items-center gap-1 px-3 py-1 text-[11.5px] font-medium rounded-full ${
                               matrixDisplay === 'table'
-                                ? 'bg-white text-[#1d1d1f] shadow-xs'
-                                : 'text-[#6e6e73]'
+                                ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                                : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                             }`}
                           >
                             <Table2 className="w-3 h-3" />
@@ -859,14 +859,14 @@ export function VariantMatrixModal({
                         </div>
                       )}
 
-                      <span className="text-[12px] text-[#6e6e73] tabular-nums">
+                      <span className="text-[12px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                         {formatNumber(enabledCount, locale)} / {formatNumber(rows.length, locale)}{' '}
                         {t(locale, 'invMatrixActiveCellsLabel')}
                         {item.trackInventory && (
                           <>
                             {' · '}
                             {t(locale, 'invTotalStockLabel')}:{' '}
-                            <strong className="text-[#1d1d1f]">
+                            <strong className="text-[#1d1d1f] dark:text-[#f5f5f7]">
                               {formatNumber(totalMatrixStock, locale)}
                             </strong>
                           </>
@@ -876,7 +876,7 @@ export function VariantMatrixModal({
 
                     {/* Quick Bulk Fill & Warehouse */}
                     <div className="flex flex-wrap items-center gap-2">
-                      <div className="flex items-center gap-1 bg-[#f5f5f7] rounded-full px-2 py-1">
+                      <div className="flex items-center gap-1 bg-[#f5f5f7] rounded-full px-2 py-1 dark:bg-[#2c2c2e]">
                         <input
                           type="number"
                           min={0}
@@ -885,12 +885,12 @@ export function VariantMatrixModal({
                           onChange={(e) => setBulkPriceInput(e.target.value)}
                           dir="ltr"
                           aria-label={t(locale, 'invMatrixFinalPriceCol')}
-                          className="w-24 px-2 py-0.5 text-[11.5px] bg-white rounded-full tabular-nums focus:outline-none"
+                          className="w-24 px-2 py-0.5 text-[11.5px] bg-white rounded-full tabular-nums focus:outline-none dark:bg-[#1c1c1e]"
                         />
                         <button
                           type="button"
                           onClick={() => applyBulkToAllEnabled('price')}
-                          className="px-2 py-0.5 text-[11px] font-medium text-[#0071e3] hover:underline whitespace-nowrap"
+                          className="px-2 py-0.5 text-[11px] font-medium text-[#0071e3] hover:underline whitespace-nowrap dark:text-[#2997ff]"
                         >
                           {t(locale, 'invMatrixApplyPriceAll')}
                         </button>
@@ -898,7 +898,7 @@ export function VariantMatrixModal({
 
                       {item.trackInventory && (
                         <>
-                          <div className="flex items-center gap-1 bg-[#f5f5f7] rounded-full px-2 py-1">
+                          <div className="flex items-center gap-1 bg-[#f5f5f7] rounded-full px-2 py-1 dark:bg-[#2c2c2e]">
                             <input
                               type="number"
                               min={0}
@@ -906,12 +906,12 @@ export function VariantMatrixModal({
                               onChange={(e) => setBulkStockInput(e.target.value)}
                               dir="ltr"
                               aria-label={t(locale, 'onHand')}
-                              className="w-16 px-2 py-0.5 text-[11.5px] bg-white rounded-full tabular-nums focus:outline-none"
+                              className="w-16 px-2 py-0.5 text-[11.5px] bg-white rounded-full tabular-nums focus:outline-none dark:bg-[#1c1c1e]"
                             />
                             <button
                               type="button"
                               onClick={() => applyBulkToAllEnabled('stock')}
-                              className="px-2 py-0.5 text-[11px] font-medium text-[#0071e3] hover:underline whitespace-nowrap"
+                              className="px-2 py-0.5 text-[11px] font-medium text-[#0071e3] hover:underline whitespace-nowrap dark:text-[#2997ff]"
                             >
                               {t(locale, 'invMatrixApplyStockAll')}
                             </button>
@@ -920,7 +920,7 @@ export function VariantMatrixModal({
                           <select
                             value={warehouseId}
                             onChange={(e) => setWarehouseId(e.target.value)}
-                            className="px-3 py-1.5 text-[12px] bg-[#f5f5f7] rounded-full border border-transparent focus:bg-white focus:border-[#0071e3] focus:outline-none"
+                            className="px-3 py-1.5 text-[12px] bg-[#f5f5f7] rounded-full border border-transparent focus:bg-white focus:border-[#0071e3] focus:outline-none dark:bg-[#2c2c2e] dark:focus:bg-[#1c1c1e]"
                           >
                             {warehouses.map((wh) => (
                               <option key={wh.id} value={wh.id}>
@@ -935,27 +935,27 @@ export function VariantMatrixModal({
 
                   {/* 2D Interactive Matrix Grid */}
                   {canShow2dGrid && matrixDisplay === 'grid2d' ? (
-                    <div className="overflow-x-auto border border-[#d2d2d7]/70 rounded-[18px]">
+                    <div className="overflow-x-auto border border-[#d2d2d7]/70 rounded-[18px] dark:border-[#38383a]/70">
                       <table className="w-full border-collapse text-[12px]">
                         <thead>
-                          <tr className="bg-[#f5f5f7] border-b border-[#d2d2d7]/60">
-                            <th className="p-3 text-start font-semibold text-[#1d1d1f] min-w-[120px] border-e border-[#d2d2d7]/50">
+                          <tr className="bg-[#f5f5f7] border-b border-[#d2d2d7]/60 dark:bg-[#2c2c2e] dark:border-[#38383a]/60">
+                            <th className="p-3 text-start font-semibold text-[#1d1d1f] min-w-[120px] border-e border-[#d2d2d7]/50 dark:text-[#f5f5f7] dark:border-[#38383a]/50">
                               {activeAxes[0].name} \ {activeAxes[1].name}
                             </th>
                             {activeAxes[1].values.map((colVal) => (
                               <th
                                 key={colVal}
-                                className="p-3 text-center font-semibold text-[#1d1d1f] min-w-[150px] border-e last:border-e-0 border-[#d2d2d7]/40"
+                                className="p-3 text-center font-semibold text-[#1d1d1f] min-w-[150px] border-e last:border-e-0 border-[#d2d2d7]/40 dark:text-[#f5f5f7] dark:border-[#38383a]/40"
                               >
                                 {colVal}
                               </th>
                             ))}
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#e5e5ea]">
+                        <tbody className="divide-y divide-[#e5e5ea] dark:divide-[#2c2c2e]">
                           {activeAxes[0].values.map((rowVal) => (
                             <tr key={rowVal}>
-                              <th className="p-3 text-start font-semibold text-[#1d1d1f] bg-[#fbfbfd] border-e border-[#d2d2d7]/50 align-top">
+                              <th className="p-3 text-start font-semibold text-[#1d1d1f] bg-[#fbfbfd] border-e border-[#d2d2d7]/50 align-top dark:text-[#f5f5f7] dark:bg-[#161618] dark:border-[#38383a]/50">
                                 {rowVal}
                               </th>
                               {activeAxes[1].values.map((colVal) => {
@@ -964,7 +964,7 @@ export function VariantMatrixModal({
                                   return (
                                     <td
                                       key={colVal}
-                                      className="p-2.5 text-center text-[#86868b] border-e last:border-e-0 border-[#f0f0f3]"
+                                      className="p-2.5 text-center text-[#86868b] border-e last:border-e-0 border-[#f0f0f3] dark:text-[#8e8e93] dark:border-[#2c2c2e]"
                                     >
                                       —
                                     </td>
@@ -973,13 +973,13 @@ export function VariantMatrixModal({
                                 return (
                                   <td
                                     key={colVal}
-                                    className={`p-2.5 border-e last:border-e-0 border-[#f0f0f3] align-top transition-colors ${
-                                      cell.enabled ? 'bg-white' : 'bg-[#f5f5f7]/70 opacity-55'
+                                    className={`p-2.5 border-e last:border-e-0 border-[#f0f0f3] align-top transition-colors dark:border-[#2c2c2e] ${
+                                      cell.enabled ? 'bg-white dark:bg-[#1c1c1e]' : 'bg-[#f5f5f7]/70 opacity-55 dark:bg-[#2c2c2e]/70'
                                     }`}
                                   >
                                     <div className="space-y-1.5">
                                       <div className="flex items-center justify-between gap-1">
-                                        <label className="inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-mono text-[#6e6e73] truncate">
+                                        <label className="inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-mono text-[#6e6e73] truncate dark:text-[#a1a1a6]">
                                           <input
                                             type="checkbox"
                                             checked={cell.enabled}
@@ -1000,7 +1000,7 @@ export function VariantMatrixModal({
 
                                       <div className="grid grid-cols-1 gap-1.5">
                                         <div>
-                                          <span className="block text-[10px] text-[#86868b] mb-0.5">
+                                          <span className="block text-[10px] text-[#86868b] mb-0.5 dark:text-[#8e8e93]">
                                             {t(locale, 'invMatrixFinalPriceCol')} ({currency})
                                           </span>
                                           <input
@@ -1022,7 +1022,7 @@ export function VariantMatrixModal({
                                         </div>
                                         {item.trackInventory && (
                                           <div>
-                                            <span className="block text-[10px] text-[#86868b] mb-0.5">
+                                            <span className="block text-[10px] text-[#86868b] mb-0.5 dark:text-[#8e8e93]">
                                               {t(locale, 'onHand')}
                                             </span>
                                             <input
@@ -1054,9 +1054,9 @@ export function VariantMatrixModal({
                     </div>
                   ) : (
                     /* Detailed Matrix Combinations Table (works for 1D, 2D, 3D, and custom variants) */
-                    <div className="overflow-x-auto border border-[#d2d2d7]/70 rounded-[18px]">
+                    <div className="overflow-x-auto border border-[#d2d2d7]/70 rounded-[18px] dark:border-[#38383a]/70">
                       <table className="w-full text-[12px]">
-                        <thead className="bg-[#f5f5f7] border-b border-[#d2d2d7]/60 text-[#6e6e73]">
+                        <thead className="bg-[#f5f5f7] border-b border-[#d2d2d7]/60 text-[#6e6e73] dark:bg-[#2c2c2e] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                           <tr>
                             <th className="p-2.5 text-center w-10">✓</th>
                             <th className="p-2.5 text-start min-w-[140px]">
@@ -1081,11 +1081,11 @@ export function VariantMatrixModal({
                             </th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#f0f0f3]">
+                        <tbody className="divide-y divide-[#f0f0f3] dark:divide-[#2c2c2e]">
                           {rows.map((r) => (
                             <tr
                               key={r.key}
-                              className={r.enabled ? 'bg-white' : 'bg-[#f5f5f7]/60 opacity-55'}
+                              className={r.enabled ? 'bg-white dark:bg-[#1c1c1e]' : 'bg-[#f5f5f7]/60 opacity-55 dark:bg-[#2c2c2e]/60'}
                             >
                               <td className="p-2 text-center">
                                 <input
@@ -1098,11 +1098,11 @@ export function VariantMatrixModal({
                                 />
                               </td>
                               <td className="p-2">
-                                <div className="font-medium text-[#1d1d1f]">
+                                <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                                   {r.name}
                                 </div>
                                 {Object.keys(r.attributes).length > 0 && (
-                                  <div className="text-[11px] text-[#6e6e73] mt-0.5">
+                                  <div className="text-[11px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                                     {Object.entries(r.attributes)
                                       .map(([k, v]) => `${k}: ${v}`)
                                       .join(' · ')}
@@ -1190,9 +1190,9 @@ export function VariantMatrixModal({
           ) : (
             /* Single Variant Quick Mode */
             <div className="space-y-5">
-              <div className="max-h-56 overflow-y-auto divide-y divide-[#f5f5f7] border border-[#e5e5ea] rounded-[16px] px-4">
+              <div className="max-h-56 overflow-y-auto divide-y divide-[#f5f5f7] border border-[#e5e5ea] rounded-[16px] px-4 dark:divide-[#2c2c2e] dark:border-[#2c2c2e]">
                 {(item.variants?.length ?? 0) === 0 ? (
-                  <div className="py-6 text-center text-[13px] text-[#86868b]">
+                  <div className="py-6 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]">
                     {t(locale, 'invNoVariantsYet')}
                   </div>
                 ) : (
@@ -1206,10 +1206,10 @@ export function VariantMatrixModal({
                         className="py-3 flex items-center justify-between gap-3"
                       >
                         <div className="min-w-0">
-                          <div className="text-[13.5px] font-medium text-[#1d1d1f]">
+                          <div className="text-[13.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                             {pickText(v.name, locale)}
                           </div>
-                          <div className="text-[11.5px] text-[#6e6e73] font-mono truncate">
+                          <div className="text-[11.5px] text-[#6e6e73] font-mono truncate dark:text-[#a1a1a6]">
                             {v.sku}
                             {v.barcode && ` · ${v.barcode}`}
                             {attrText && ` · ${attrText}`}
@@ -1217,7 +1217,7 @@ export function VariantMatrixModal({
                         </div>
                         <div className="flex items-center gap-4 shrink-0">
                           <div className="text-end tabular-nums text-[12.5px]">
-                            <div className="font-semibold text-[#1d1d1f]">
+                            <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                               {formatMoney(
                                 item.unitPriceUsd + v.priceDeltaUsd,
                                 currency,
@@ -1225,7 +1225,7 @@ export function VariantMatrixModal({
                               )}
                             </div>
                             {item.trackInventory && (
-                              <div className="text-[11.5px] text-[#6e6e73]">
+                              <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                                 {t(locale, 'onHand')}:{' '}
                                 {formatNumber(v.stockOnHand, locale)}
                               </div>
@@ -1235,7 +1235,7 @@ export function VariantMatrixModal({
                             type="button"
                             onClick={() => void onDeleteVariant(v.id)}
                             aria-label={t(locale, 'remove')}
-                            className="p-1.5 text-[#86868b] hover:text-rose-600 transition-colors"
+                            className="p-1.5 text-[#86868b] hover:text-rose-600 transition-colors dark:text-[#8e8e93] dark:hover:text-rose-300"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -1248,9 +1248,9 @@ export function VariantMatrixModal({
 
               <form
                 onSubmit={handleAddSingle}
-                className="pt-4 border-t border-[#e5e5ea] space-y-3"
+                className="pt-4 border-t border-[#e5e5ea] space-y-3 dark:border-[#2c2c2e]"
               >
-                <div className="text-[12.5px] font-semibold text-[#1d1d1f]">
+                <div className="text-[12.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'invAddVariantTitle')}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1288,7 +1288,7 @@ export function VariantMatrixModal({
                 />
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div>
-                    <label className="block text-[11px] text-[#6e6e73] mb-1">
+                    <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       {t(locale, 'invCostPriceLabel')} ({currency})
                     </label>
                     <input
@@ -1302,7 +1302,7 @@ export function VariantMatrixModal({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] text-[#6e6e73] mb-1">
+                    <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       {t(locale, 'invPriceDeltaLabel')} ({currency})
                     </label>
                     <input
@@ -1317,7 +1317,7 @@ export function VariantMatrixModal({
                   {item.trackInventory && (
                     <>
                       <div>
-                        <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                           {t(locale, 'catalogInitialStockLabel')}
                         </label>
                         <input
@@ -1330,7 +1330,7 @@ export function VariantMatrixModal({
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] text-[#6e6e73] mb-1">
+                        <label className="block text-[11px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                           {t(locale, 'invTargetWarehouseLabel')}
                         </label>
                         <select
@@ -1366,15 +1366,15 @@ export function VariantMatrixModal({
 
         {/* Footer for Matrix Save */}
         {mode === 'matrix' && (
-          <div className="pt-3.5 border-t border-[#d2d2d7]/60 flex flex-wrap items-center justify-between gap-3 shrink-0">
-            <p className="text-[11.5px] text-[#6e6e73]">
+          <div className="pt-3.5 border-t border-[#d2d2d7]/60 flex flex-wrap items-center justify-between gap-3 shrink-0 dark:border-[#38383a]/60">
+            <p className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
               {t(locale, 'invMatrixStorefrontSyncHint')}
             </p>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 text-[13px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full"
+                className="px-4 py-2 text-[13px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
               >
                 {t(locale, 'close')}
               </button>

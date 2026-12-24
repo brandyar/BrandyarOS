@@ -313,10 +313,10 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
-          <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f] tracking-tight">
+          <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f] tracking-tight dark:text-[#f5f5f7]">
             {t(locale, tab === 'rules' ? 'autoTabRules' : 'autoTabRuns')}
           </h2>
-          <p className="text-[14px] text-[#6e6e73] max-w-3xl leading-relaxed">
+          <p className="text-[14px] text-[#6e6e73] max-w-3xl leading-relaxed dark:text-[#a1a1a6]">
             {t(locale, 'automationSubtitle')}
           </p>
         </div>
@@ -334,7 +334,7 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
       </div>
 
       {tab === 'rules' && (
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]/60 dark:divide-[#2c2c2e]">
           {state.automations.map((rule) => {
             const targetActive = isModuleEnabled(rule.targetModule);
             return (
@@ -343,8 +343,8 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                 className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-4"
               >
                 <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-[#6e6e73]">
-                    <span className="font-mono text-[#0066cc] font-medium">
+                  <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                    <span className="font-mono text-[#0066cc] font-medium dark:text-[#2997ff]">
                       {rule.triggerEvent}
                     </span>
                     <span aria-hidden="true">·</span>
@@ -356,19 +356,19 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                     {rule.isCustom && (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span className="text-[#0066cc] font-medium">
+                        <span className="text-[#0066cc] font-medium dark:text-[#2997ff]">
                           {t(locale, 'autoCustomBadge')}
                         </span>
                       </>
                     )}
                   </div>
-                  <div className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <div className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {pickText(rule.name, locale)}
                   </div>
-                  <div className="text-[13.5px] text-[#424245]">
+                  <div className="text-[13.5px] text-[#424245] dark:text-[#d1d1d6]">
                     {pickText(rule.actionLabel, locale)}
                     {!targetActive && (
-                      <span className="text-amber-700 ms-2 font-medium">
+                      <span className="text-amber-700 ms-2 font-medium dark:text-amber-400">
                         ({t(locale, 'disabledModuleNotice')})
                       </span>
                     )}
@@ -381,7 +381,7 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                       type="button"
                       disabled={testingId === rule.id}
                       onClick={() => void handleTestRun(rule.id)}
-                      className="inline-flex items-center gap-1 px-3.5 py-1.5 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-50 whitespace-nowrap"
+                      className="inline-flex items-center gap-1 px-3.5 py-1.5 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-50 whitespace-nowrap dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:hover:border-[#636366]"
                     >
                       <Play className="w-3 h-3" />
                       <span>{t(locale, 'autoTestRunBtn')}</span>
@@ -393,8 +393,8 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                     onClick={() => toggleAutomation(rule.id)}
                     className={`px-4 py-1.5 text-[12.5px] font-medium rounded-full transition-all whitespace-nowrap active:scale-[0.98] disabled:opacity-60 ${
                       rule.enabled
-                        ? 'bg-[#1d1d1f] text-white hover:bg-[#424245]'
-                        : 'bg-[#f5f5f7] text-[#6e6e73] border border-[#d2d2d7] hover:text-[#1d1d1f]'
+                        ? 'bg-[#1d1d1f] text-white hover:bg-[#424245] dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:hover:bg-white'
+                        : 'bg-[#f5f5f7] text-[#6e6e73] border border-[#d2d2d7] hover:text-[#1d1d1f] dark:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:border-[#38383a] dark:hover:text-[#f5f5f7]'
                     }`}
                   >
                     {rule.enabled ? t(locale, 'enabled') : t(locale, 'disabled')}
@@ -406,7 +406,7 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                         onClick={() => openEditRuleModal(rule)}
                         aria-label={isFa ? 'ویرایش قانون' : 'Edit rule'}
                         title={isFa ? 'ویرایش قانون' : 'Edit rule'}
-                        className="p-1.5 text-[#86868b] hover:text-[#1d1d1f] transition-colors"
+                        className="p-1.5 text-[#86868b] hover:text-[#1d1d1f] transition-colors dark:text-[#8e8e93] dark:hover:text-[#f5f5f7]"
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -414,7 +414,7 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                         type="button"
                         onClick={() => setPendingDeleteRule(rule)}
                         aria-label={t(locale, 'remove')}
-                        className="p-1.5 text-[#86868b] hover:text-rose-600 transition-colors"
+                        className="p-1.5 text-[#86868b] hover:text-rose-600 transition-colors dark:text-[#8e8e93] dark:hover:text-rose-300"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -428,19 +428,19 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
       )}
 
       {tab === 'runs' && (
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]/60 dark:divide-[#2c2c2e]">
           {state.workflowRuns.length === 0 ? (
-            <div className="px-6 py-12 text-center text-[13px] text-[#86868b]">
+            <div className="px-6 py-12 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]">
               {t(locale, 'autoNoRuns')}
             </div>
           ) : (
             state.workflowRuns.map((run) => {
               const statusColor =
                 run.status === 'success'
-                  ? 'text-emerald-700'
+                  ? 'text-emerald-700 dark:text-emerald-400'
                   : run.status === 'failed'
-                    ? 'text-rose-700'
-                    : 'text-[#6e6e73]';
+                    ? 'text-rose-700 dark:text-rose-400'
+                    : 'text-[#6e6e73] dark:text-[#a1a1a6]';
 
               return (
                 <div
@@ -452,38 +452,38 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                       <span className={`font-semibold ${statusColor}`}>
                         {t(locale, `autoRunStatus_${run.status}` as UiKey)}
                       </span>
-                      <span aria-hidden="true" className="text-[#86868b]">
+                      <span aria-hidden="true" className="text-[#86868b] dark:text-[#8e8e93]">
                         ·
                       </span>
-                      <span className="font-mono text-[#0066cc]">
+                      <span className="font-mono text-[#0066cc] dark:text-[#2997ff]">
                         {run.triggerEvent}
                       </span>
-                      <span aria-hidden="true" className="text-[#86868b]">
+                      <span aria-hidden="true" className="text-[#86868b] dark:text-[#8e8e93]">
                         ·
                       </span>
-                      <span className="font-mono text-[#6e6e73]">
+                      <span className="font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
                         {run.actionType}
                       </span>
                     </div>
-                    <div className="text-[14.5px] font-semibold text-[#1d1d1f]">
+                    <div className="text-[14.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {pickText(run.ruleName, locale)}
                     </div>
-                    <div className="text-[13px] text-[#424245]">
+                    <div className="text-[13px] text-[#424245] dark:text-[#d1d1d6]">
                       {pickText(run.summary, locale)}
                     </div>
                     {run.errorMessage && (
-                      <div className="text-[12px] text-rose-700 font-mono">
+                      <div className="text-[12px] text-rose-700 font-mono dark:text-rose-400">
                         {run.errorMessage}
                       </div>
                     )}
                   </div>
 
                   <div className="text-end shrink-0 space-y-0.5 tabular-nums">
-                    <div className="text-[12px] font-mono text-[#1d1d1f]">
+                    <div className="text-[12px] font-mono text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {formatNumber(run.durationMs, locale)}{' '}
                       {t(locale, 'autoDurationMs')}
                     </div>
-                    <div className="text-[11.5px] text-[#6e6e73]">
+                    <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                       {formatDate(run.createdAt, calendar, locale, true)}
                     </div>
                   </div>
@@ -503,10 +503,10 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
           <form
             onSubmit={handleSaveRule}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6"
+            className="w-full max-w-xl bg-white border border-[#d2d2d7] rounded-[24px] p-6 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.22)] my-6 dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
-            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5">
-              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
+            <div className="flex items-center justify-between border-b border-[#d2d2d7]/60 pb-3.5 dark:border-[#38383a]/60">
+              <h3 className="font-display text-[19px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {editingRule
                   ? isFa
                     ? 'ویرایش قانون اتوماسیون'
@@ -517,14 +517,14 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                 type="button"
                 onClick={() => setModalOpen(false)}
                 aria-label={t(locale, 'close')}
-                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73]"
+                className="h-8 w-8 flex items-center justify-center rounded-full bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div>
-              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+              <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                 {t(locale, 'autoRuleNameLabel')}
               </label>
               <input
@@ -532,13 +532,13 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                 value={ruleName}
                 onChange={(e) => setRuleName(e.target.value)}
                 placeholder={t(locale, 'autoRuleNamePh')}
-                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                className="w-full px-4 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'autoTriggerEventLabel')}
                 </label>
                 <select
@@ -555,7 +555,7 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                       setConditionKind('always');
                     }
                   }}
-                  className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 >
                   {TRIGGER_EVENTS.map((ev) => (
                     <option key={ev} value={ev}>
@@ -565,7 +565,7 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                 </select>
               </div>
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'autoActionTypeLabel')}
                 </label>
                 <select
@@ -575,7 +575,7 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                       e.target.value as Exclude<AutomationActionType, 'builtin'>,
                     )
                   }
-                  className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 >
                   {ACTION_TYPES.map((at) => (
                     <option key={at} value={at}>
@@ -585,13 +585,13 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                 </select>
               </div>
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'autoTargetModuleLabel')}
                 </label>
                 <select
                   value={targetModule}
                   onChange={(e) => setTargetModule(e.target.value as ModuleId)}
-                  className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 >
                   {TARGET_MODULES.map((m) => (
                     <option key={m} value={m}>
@@ -603,8 +603,8 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
             </div>
 
             {/* Real Structured Condition Builder */}
-            <div className="p-4 bg-[#f5f5f7]/70 rounded-[16px] space-y-3">
-              <div className="text-[12px] font-semibold text-[#1d1d1f]">
+            <div className="p-4 bg-[#f5f5f7]/70 rounded-[16px] space-y-3 dark:bg-[#2c2c2e]/70">
+              <div className="text-[12px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {isFa ? 'شرط اجرا (Condition)' : 'Execution Condition'}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -613,7 +613,7 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                   onChange={(e) =>
                     setConditionKind(e.target.value as ConditionKind)
                   }
-                  className="w-full px-3.5 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-3.5 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                 >
                   <option value="always">
                     {isFa ? 'همیشه اجرا شود' : 'Always run'}
@@ -641,7 +641,7 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                     placeholder={
                       isFa ? `حداقل مبلغ (${currency})` : `Min amount (${currency})`
                     }
-                    className="w-full px-3.5 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-full tabular-nums focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-3.5 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-full tabular-nums focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                   />
                 )}
 
@@ -654,42 +654,42 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                     placeholder={
                       isFa ? 'مثلاً: VIP یا سازمانی' : 'e.g. VIP or Enterprise'
                     }
-                    className="w-full px-3.5 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-3.5 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                   />
                 )}
               </div>
             </div>
 
             {actionType === 'create_notification' && (
-              <div className="space-y-3 p-4 bg-[#f5f5f7]/70 rounded-[16px]">
+              <div className="space-y-3 p-4 bg-[#f5f5f7]/70 rounded-[16px] dark:bg-[#2c2c2e]/70">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'autoNotifTitleLabel')}
                   </label>
                   <input
                     required
                     value={notifTitle}
                     onChange={(e) => setNotifTitle(e.target.value)}
-                    className="w-full px-4 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'autoNotifBodyLabel')}
                   </label>
                   <input
                     value={notifBody}
                     onChange={(e) => setNotifBody(e.target.value)}
-                    className="w-full px-4 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                   />
                 </div>
               </div>
             )}
 
             {actionType === 'create_task' && (
-              <div className="space-y-3 p-4 bg-[#f5f5f7]/70 rounded-[16px]">
+              <div className="space-y-3 p-4 bg-[#f5f5f7]/70 rounded-[16px] dark:bg-[#2c2c2e]/70">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                     {t(locale, 'autoTaskTitleLabel')}
                   </label>
                   <input
@@ -701,18 +701,18 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                         ? 'مثلاً: تماس پیگیری با مشتری جدید'
                         : 'e.g. Follow up with new lead'
                     }
-                    className="w-full px-4 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-4 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                  <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                     {isFa ? 'اتصال به پروژه (اختیاری)' : 'Link to Project (Optional)'}
                   </label>
                   <select
                     value={taskProjectId}
                     onChange={(e) => setTaskProjectId(e.target.value)}
-                    className="w-full px-3.5 py-2 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                    className="w-full px-3.5 py-2 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                   >
                     <option value="">
                       {isFa ? 'بدون پروژه (وظیفه عمومی)' : 'No project (General task)'}
@@ -727,7 +727,7 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       {isFa ? 'نوع وظیفه' : 'Task Type'}
                     </label>
                     <select
@@ -735,7 +735,7 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                       onChange={(e) =>
                         setTaskType(e.target.value as WorkspaceTaskType)
                       }
-                      className="w-full px-3.5 py-2 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                      className="w-full px-3.5 py-2 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                     >
                       <option value="followup">{isFa ? 'پیگیری' : 'Follow-up'}</option>
                       <option value="call">{isFa ? 'تماس' : 'Call'}</option>
@@ -744,7 +744,7 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       {isFa ? 'اولویت' : 'Priority'}
                     </label>
                     <select
@@ -752,7 +752,7 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                       onChange={(e) =>
                         setTaskPriority(e.target.value as TaskPriority)
                       }
-                      className="w-full px-3.5 py-2 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                      className="w-full px-3.5 py-2 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                     >
                       <option value="low">{isFa ? 'کم' : 'Low'}</option>
                       <option value="medium">{isFa ? 'متوسط' : 'Medium'}</option>
@@ -761,13 +761,13 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       {isFa ? 'مسئول انجام' : 'Assignee'}
                     </label>
                     <select
                       value={taskAssigneeUserId}
                       onChange={(e) => setTaskAssigneeUserId(e.target.value)}
-                      className="w-full px-3.5 py-2 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                      className="w-full px-3.5 py-2 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                     >
                       <option value="">
                         {isFa ? 'بدون تعیین (عمومی)' : 'Unassigned'}
@@ -780,7 +780,7 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       {isFa ? 'سررسید (تعداد روز بعد)' : 'Due in (days)'}
                     </label>
                     <input
@@ -789,7 +789,7 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                       max={365}
                       value={taskDueInDays}
                       onChange={(e) => setTaskDueInDays(e.target.value)}
-                      className="w-full px-3.5 py-2 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full tabular-nums focus:outline-none focus:border-[#0071e3]"
+                      className="w-full px-3.5 py-2 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full tabular-nums focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                     />
                   </div>
                 </div>
@@ -797,8 +797,8 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
             )}
 
             {actionType === 'webhook' && (
-              <div className="space-y-1.5 p-4 bg-[#f5f5f7]/70 rounded-[16px]">
-                <label className="block text-[12px] font-medium text-[#1d1d1f]">
+              <div className="space-y-1.5 p-4 bg-[#f5f5f7]/70 rounded-[16px] dark:bg-[#2c2c2e]/70">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'autoWebhookUrlLabel')}
                 </label>
                 <input
@@ -808,9 +808,9 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                   value={webhookUrl}
                   onChange={(e) => setWebhookUrl(e.target.value)}
                   placeholder="https://hooks.example.com/events"
-                  className="w-full px-4 py-2 text-[13px] font-mono bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-4 py-2 text-[13px] font-mono bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                 />
-                <p className="text-[11.5px] text-[#6e6e73]">
+                <p className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                   {t(locale, 'autoWebhookUrlHint')}
                 </p>
               </div>
@@ -818,25 +818,25 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'autoConditionLabel')}
                 </label>
                 <input
                   value={conditionLabel}
                   onChange={(e) => setConditionLabel(e.target.value)}
                   placeholder={isFa ? 'خودکار از شرط بالا' : 'Auto from condition'}
-                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 />
               </div>
               <div>
-                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1">
+                <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
                   {t(locale, 'autoActionDescLabel')}
                 </label>
                 <input
                   value={actionLabel}
                   onChange={(e) => setActionLabel(e.target.value)}
                   placeholder={isFa ? 'خودکار از عملیات بالا' : 'Auto from action'}
-                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                  className="w-full px-4 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 />
               </div>
             </div>
@@ -845,7 +845,7 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="px-4 py-2 text-[13px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 {t(locale, 'cancel')}
               </button>

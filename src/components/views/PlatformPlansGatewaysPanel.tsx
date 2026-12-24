@@ -565,8 +565,8 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
 
   if (loading && !billing) {
     return (
-      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-8 flex items-center gap-2 text-[13.5px] text-[#6e6e73]">
-        <Loader2 className="w-4 h-4 animate-spin text-[#0071e3]" />
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-8 flex items-center gap-2 text-[13.5px] text-[#6e6e73] dark:bg-[#1c1c1e] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
+        <Loader2 className="w-4 h-4 animate-spin text-[#0071e3] dark:text-[#2997ff]" />
         <span>
           {isFa
             ? 'در حال بارگذاری پلن‌ها و درگاه‌های پرداخت...'
@@ -579,12 +579,12 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
   return (
     <div className="space-y-6">
       {error && (
-        <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px]">
+        <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px] dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
           {translateError(locale, error)}
         </div>
       )}
       {success && (
-        <div className="p-3.5 text-[13px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-[14px] flex items-center justify-between gap-2">
+        <div className="p-3.5 text-[13px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-[14px] flex items-center justify-between gap-2 dark:text-emerald-300 dark:bg-emerald-500/15 dark:border-emerald-500/30">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{success}</span>
@@ -598,17 +598,17 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
       {/* VIEW A: Subscription Plans & Dual-Market Pricing Studio */}
       {view === 'plans' && billing && (
         <div className="space-y-5">
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 flex flex-wrap items-center justify-between gap-4 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             <div>
-              <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f] flex items-center gap-2">
-                <Users className="w-4 h-4 text-[#0071e3]" />
+              <h3 className="font-display text-[16px] font-semibold text-[#1d1d1f] flex items-center gap-2 dark:text-[#f5f5f7]">
+                <Users className="w-4 h-4 text-[#0071e3] dark:text-[#2997ff]" />
                 <span>
                   {isFa
                     ? 'پلن‌های اشتراک و قیمت‌گذاری کاربرمحور (بازار ایران و جهانی)'
                     : 'Seat-Based Subscription Plans & Dual-Market Pricing'}
                 </span>
               </h3>
-              <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+              <p className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                 {isFa
                   ? 'تعداد کاربر پایه، قیمت هر کاربر اضافه و سقف کاربران را برای بازار فارسی (تومان) و جهانی (دلار/یورو) تنظیم کنید.'
                   : 'Configure base included seats, per-extra-seat rates, and seat ceilings in IRT (Zibal) and USD/EUR (Stripe & PayPal).'}
@@ -628,26 +628,26 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
             {billing.plans.map((plan) => (
               <div
                 key={plan.id}
-                className={`bg-white rounded-[20px] p-6 border flex flex-col justify-between gap-5 ${
+                className={`bg-white rounded-[20px] p-6 border flex flex-col justify-between gap-5 dark:bg-[#1c1c1e] ${
                   plan.isFeatured
                     ? 'border-[#0071e3] shadow-[0_8px_28px_rgba(0,113,227,0.08)]'
-                    : 'border-[#d2d2d7]/70'
+                    : 'border-[#d2d2d7]/70 dark:border-[#38383a]/70'
                 } ${!plan.isActive ? 'opacity-65' : ''}`}
               >
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-display text-[17px] font-semibold text-[#1d1d1f]">
+                        <span className="font-display text-[17px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {isFa ? plan.nameFa : plan.nameEn}
                         </span>
                         {(isFa ? plan.badgeFa : plan.badgeEn) && (
-                          <span className="px-2 py-0.5 text-[10.5px] font-semibold rounded-full bg-[#0071e3]/10 text-[#0071e3]">
+                          <span className="px-2 py-0.5 text-[10.5px] font-semibold rounded-full bg-[#0071e3]/10 text-[#0071e3] dark:text-[#2997ff]">
                             {isFa ? plan.badgeFa : plan.badgeEn}
                           </span>
                         )}
                       </div>
-                      <div className="text-[11.5px] font-mono text-[#86868b] mt-0.5">
+                      <div className="text-[11.5px] font-mono text-[#86868b] mt-0.5 dark:text-[#8e8e93]">
                         code: {plan.code} · tier: {plan.tier}
                         {!plan.isActive && ` · ${isFa ? 'غیرفعال' : 'inactive'}`}
                       </div>
@@ -657,7 +657,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                         type="button"
                         onClick={() => openEditPlan(plan)}
                         title={isFa ? 'ویرایش پلن' : 'Edit plan'}
-                        className="p-2 rounded-full text-[#424245] hover:bg-[#f5f5f7] hover:text-[#0071e3]"
+                        className="p-2 rounded-full text-[#424245] hover:bg-[#f5f5f7] hover:text-[#0071e3] dark:text-[#d1d1d6] dark:hover:bg-[#2c2c2e] dark:hover:text-[#2997ff]"
                       >
                         <Edit3 className="w-4 h-4" />
                       </button>
@@ -667,7 +667,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                           disabled={deletingPlanId === plan.id}
                           onClick={() => void handleDeletePlan(plan)}
                           title={isFa ? 'حذف پلن' : 'Delete plan'}
-                          className="p-2 rounded-full text-[#6e6e73] hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
+                          className="p-2 rounded-full text-[#6e6e73] hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50 dark:text-[#a1a1a6] dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -675,12 +675,12 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                     </div>
                   </div>
 
-                  <p className="text-[12.5px] text-[#6e6e73] leading-relaxed">
+                  <p className="text-[12.5px] text-[#6e6e73] leading-relaxed dark:text-[#a1a1a6]">
                     {isFa ? plan.descriptionFa : plan.descriptionEn}
                   </p>
 
                   {plan.tier === 'enterprise' && (
-                    <div className="px-3.5 py-2.5 rounded-[12px] bg-[#0071e3]/8 border border-[#0071e3]/20 text-[12px] text-[#0071e3] font-medium">
+                    <div className="px-3.5 py-2.5 rounded-[12px] bg-[#0071e3]/8 border border-[#0071e3]/20 text-[12px] text-[#0071e3] font-medium dark:text-[#2997ff]">
                       {isFa
                         ? 'نمایش در صفحه اشتراک کاربران: قیمت توافقی + دکمه «تماس با ما»'
                         : 'Shown to customers as Custom pricing + “Contact Us” CTA'}
@@ -689,28 +689,28 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
 
                   {/* Dual-Market Price Summary */}
                   <div className="space-y-2.5">
-                    <div className="p-3.5 rounded-[14px] bg-[#f5f5f7] border border-[#e5e5ea] space-y-1.5">
-                      <div className="text-[11px] font-semibold text-[#6e6e73] flex items-center justify-between">
+                    <div className="p-3.5 rounded-[14px] bg-[#f5f5f7] border border-[#e5e5ea] space-y-1.5 dark:bg-[#2c2c2e] dark:border-[#2c2c2e]">
+                      <div className="text-[11px] font-semibold text-[#6e6e73] flex items-center justify-between dark:text-[#a1a1a6]">
                         <span>{isFa ? 'بازار فارسی (تومان · زیبال)' : 'Persian Market (IRT · Zibal)'}</span>
                         <span className="font-mono text-[10.5px]">IRT</span>
                       </div>
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-[15px] font-semibold text-[#1d1d1f] tabular-nums">
+                        <span className="text-[15px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                           {formatBillingAmount(plan.priceMonthlyIrt, 'IRT', isFa)}
                           {plan.priceMonthlyIrt > 0 && (
-                            <span className="text-[11.5px] font-normal text-[#6e6e73]">
+                            <span className="text-[11.5px] font-normal text-[#6e6e73] dark:text-[#a1a1a6]">
                               /{isFa ? 'ماه' : 'mo'}
                             </span>
                           )}
                         </span>
                         {plan.priceAnnualIrt > 0 && (
-                          <span className="text-[11.5px] text-[#0071e3] font-medium tabular-nums">
+                          <span className="text-[11.5px] text-[#0071e3] font-medium tabular-nums dark:text-[#2997ff]">
                             {formatBillingAmount(plan.priceAnnualIrt, 'IRT', isFa)}/{isFa ? 'سال' : 'yr'}
                           </span>
                         )}
                       </div>
                       {(plan.extraSeatMonthlyIrt > 0 || plan.extraSeatAnnualIrt > 0) && (
-                        <div className="text-[11.5px] text-[#424245] pt-1 border-t border-[#d2d2d7]/50 tabular-nums">
+                        <div className="text-[11.5px] text-[#424245] pt-1 border-t border-[#d2d2d7]/50 tabular-nums dark:text-[#d1d1d6] dark:border-[#38383a]/50">
                           {isFa
                             ? `هر کاربر اضافه: +${formatBillingAmount(plan.extraSeatMonthlyIrt, 'IRT', true)}/ماه · +${formatBillingAmount(plan.extraSeatAnnualIrt, 'IRT', true)}/سال`
                             : `Extra seat: +${formatBillingAmount(plan.extraSeatMonthlyIrt, 'IRT', false)}/mo · +${formatBillingAmount(plan.extraSeatAnnualIrt, 'IRT', false)}/yr`}
@@ -718,8 +718,8 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       )}
                     </div>
 
-                    <div className="p-3.5 rounded-[14px] bg-[#f5f5f7] border border-[#e5e5ea] space-y-1.5">
-                      <div className="text-[11px] font-semibold text-[#6e6e73] flex items-center justify-between">
+                    <div className="p-3.5 rounded-[14px] bg-[#f5f5f7] border border-[#e5e5ea] space-y-1.5 dark:bg-[#2c2c2e] dark:border-[#2c2c2e]">
+                      <div className="text-[11px] font-semibold text-[#6e6e73] flex items-center justify-between dark:text-[#a1a1a6]">
                         <span className="flex items-center gap-1">
                           <Globe className="w-3 h-3" />
                           {isFa ? 'بازار جهانی (Stripe / PayPal)' : 'Global Market (Stripe / PayPal)'}
@@ -727,29 +727,29 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                         <span className="font-mono text-[10.5px]">USD / EUR</span>
                       </div>
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-[15px] font-semibold text-[#1d1d1f] tabular-nums">
+                        <span className="text-[15px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                           {formatBillingAmount(plan.priceMonthlyUsdCents, 'USD', isFa)}
                           {plan.priceMonthlyUsdCents > 0 && (
-                            <span className="text-[11.5px] font-normal text-[#6e6e73]">
+                            <span className="text-[11.5px] font-normal text-[#6e6e73] dark:text-[#a1a1a6]">
                               /{isFa ? 'ماه' : 'mo'}
                             </span>
                           )}
                         </span>
                         {plan.priceAnnualUsdCents > 0 && (
-                          <span className="text-[11.5px] text-[#0071e3] font-medium tabular-nums">
+                          <span className="text-[11.5px] text-[#0071e3] font-medium tabular-nums dark:text-[#2997ff]">
                             {formatBillingAmount(plan.priceAnnualUsdCents, 'USD', isFa)}/{isFa ? 'سال' : 'yr'}
                           </span>
                         )}
                       </div>
                       {(plan.extraSeatMonthlyUsdCents > 0 || plan.extraSeatAnnualUsdCents > 0) && (
-                        <div className="text-[11.5px] text-[#424245] pt-1 border-t border-[#d2d2d7]/50 tabular-nums">
+                        <div className="text-[11.5px] text-[#424245] pt-1 border-t border-[#d2d2d7]/50 tabular-nums dark:text-[#d1d1d6] dark:border-[#38383a]/50">
                           {isFa ? 'کاربر اضافه USD: ' : 'Extra seat USD: '}+
                           {formatBillingAmount(plan.extraSeatMonthlyUsdCents, 'USD', isFa)}/mo · +
                           {formatBillingAmount(plan.extraSeatAnnualUsdCents, 'USD', isFa)}/yr
                         </div>
                       )}
                       {(plan.priceMonthlyEurCents > 0 || plan.priceAnnualEurCents > 0) && (
-                        <div className="text-[11.5px] text-[#6e6e73] tabular-nums">
+                        <div className="text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                           EUR: {formatBillingAmount(plan.priceMonthlyEurCents, 'EUR', isFa)}/mo ·{' '}
                           {formatBillingAmount(plan.priceAnnualEurCents, 'EUR', isFa)}/yr
                           {plan.extraSeatMonthlyEurCents > 0 &&
@@ -760,8 +760,8 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                   </div>
 
                   {/* Quotas & Entitlements (Clean unboxed metadata) */}
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-[#424245] tabular-nums">
-                    <span className="font-medium text-[#1d1d1f]">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-[#424245] tabular-nums dark:text-[#d1d1d6]">
+                    <span className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {isFa
                         ? `پایه ${plan.includedSeats} کاربر · سقف ${plan.maxSeats} کاربر`
                         : `${plan.includedSeats} base · up to ${plan.maxSeats} seats`}
@@ -769,7 +769,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                     {plan.allowsDesktopOnline && (
                       <>
                         <span className="text-[#d2d2d7]">·</span>
-                        <span className="inline-flex items-center gap-1 text-emerald-700">
+                        <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
                           <Cloud className="w-3 h-3" />
                           {isFa ? 'ابری' : 'Cloud'}
                         </span>
@@ -778,7 +778,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                     {plan.allowsStorefront && (
                       <>
                         <span className="text-[#d2d2d7]">·</span>
-                        <span className="text-[#0071e3]">
+                        <span className="text-[#0071e3] dark:text-[#2997ff]">
                           {isFa ? 'فروشگاه آنلاین' : 'Storefront'}
                         </span>
                       </>
@@ -790,9 +790,9 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                     {(isFa ? plan.featuresFa : plan.featuresEn).slice(0, 5).map((feat, idx) => (
                       <li
                         key={idx}
-                        className="flex items-start gap-2 text-[12px] text-[#424245]"
+                        className="flex items-start gap-2 text-[12px] text-[#424245] dark:text-[#d1d1d6]"
                       >
-                        <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                        <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5 dark:text-emerald-400" />
                         <span>{feat}</span>
                       </li>
                     ))}
@@ -802,34 +802,34 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                 <button
                   type="button"
                   onClick={() => openEditPlan(plan)}
-                  className="w-full py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b]"
+                  className="w-full py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
                 >
-                  {isFa ? 'ویرایش قیمت و امکانات' : 'Edit Pricing & Features'}
+                  {isFa ? 'ویرایش پلن' : 'Edit Plan'}
                 </button>
               </div>
             ))}
           </div>
 
           {/* Offline Desktop License (Pro LAN) Issuer */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h3 className="font-display text-[15.5px] font-semibold text-[#1d1d1f] flex items-center gap-2">
-                  <KeyRound className="w-4 h-4 text-[#0071e3]" />
+                <h3 className="font-display text-[15.5px] font-semibold text-[#1d1d1f] flex items-center gap-2 dark:text-[#f5f5f7]">
+                  <KeyRound className="w-4 h-4 text-[#0071e3] dark:text-[#2997ff]" />
                   <span>
                     {isFa
                       ? 'صدور لایسنس آفلاین (Pro LAN / Enterprise LAN)'
                       : 'Offline Desktop License Issuer (Pro LAN)'}
                   </span>
                 </h3>
-                <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                <p className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {isFa
                     ? 'برای پرداخت‌های کارت‌به‌کارت، فاکتور رسمی یا پشتیبانی، کلید امضاشده Ed25519 صادر و تحویل مشتری دهید.'
                     : 'Generate signed Ed25519 offline license keys (BYL1) for wire transfers, invoices, or support grants.'}
                 </p>
               </div>
               {!persistentSigning && (
-                <span className="px-3 py-1 text-[11px] font-medium rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                <span className="px-3 py-1 text-[11px] font-medium rounded-full bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30">
                   {isFa
                     ? 'کلید امضای موقت فعال است (BRANDYAR_LICENSE_PRIVATE_KEY تنظیم نشده)'
                     : 'Ephemeral signing key (set BRANDYAR_LICENSE_PRIVATE_KEY in prod)'}
@@ -842,7 +842,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
               className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end"
             >
               <div>
-                <label className="block text-[11.5px] font-medium text-[#424245] mb-1">
+                <label className="block text-[11.5px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                   {isFa ? 'نوع لایسنس' : 'License Tier'}
                 </label>
                 <select
@@ -854,14 +854,14 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       setLicSeats('10');
                     }
                   }}
-                  className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                  className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                 >
                   <option value="pro_lan">Pro LAN (5–25)</option>
                   <option value="enterprise_lan">Enterprise LAN (10–500)</option>
                 </select>
               </div>
               <div>
-                <label className="block text-[11.5px] font-medium text-[#424245] mb-1">
+                <label className="block text-[11.5px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                   {isFa ? 'تعداد کاربر' : 'Max Seats'}
                 </label>
                 <input
@@ -870,11 +870,11 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                   max={licPlan === 'enterprise_lan' ? 500 : 25}
                   value={licSeats}
                   onChange={(e) => setLicSeats(e.target.value)}
-                  className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                  className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] tabular-nums dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                 />
               </div>
               <div>
-                <label className="block text-[11.5px] font-medium text-[#424245] mb-1">
+                <label className="block text-[11.5px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                   {isFa ? 'مدت (روز)' : 'Duration (days)'}
                 </label>
                 <input
@@ -883,11 +883,11 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                   max={3650}
                   value={licDays}
                   onChange={(e) => setLicDays(e.target.value)}
-                  className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                  className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] tabular-nums dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                 />
               </div>
               <div>
-                <label className="block text-[11.5px] font-medium text-[#424245] mb-1">
+                <label className="block text-[11.5px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                   {isFa ? 'ایمیل خریدار' : 'Licensee Email'}
                 </label>
                 <input
@@ -897,11 +897,11 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                   value={licEmail}
                   onChange={(e) => setLicEmail(e.target.value)}
                   placeholder="buyer@company.com"
-                  className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                  className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                 />
               </div>
               <div>
-                <label className="block text-[11.5px] font-medium text-[#424245] mb-1">
+                <label className="block text-[11.5px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                   {isFa ? 'نام شرکت / سازمان' : 'Organization'}
                 </label>
                 <input
@@ -910,11 +910,11 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                   value={licOrg}
                   onChange={(e) => setLicOrg(e.target.value)}
                   placeholder={isFa ? 'شرکت نمونه' : 'Acme Co.'}
-                  className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                  className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                 />
               </div>
               <div>
-                <label className="block text-[11.5px] font-medium text-[#424245] mb-1">
+                <label className="block text-[11.5px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                   {isFa ? 'شناسه دستگاه (اختیاری)' : 'Machine ID (opt.)'}
                 </label>
                 <input
@@ -923,14 +923,14 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                   value={licMachineId}
                   onChange={(e) => setLicMachineId(e.target.value)}
                   placeholder="BYM-XXXX-XXXX-XXXX"
-                  className="w-full px-3 py-2 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                  className="w-full px-3 py-2 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                 />
               </div>
               <div className="sm:col-span-2 lg:col-span-6 flex justify-end">
                 <button
                   type="submit"
                   disabled={issuingLic}
-                  className="inline-flex items-center gap-1.5 px-5 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] rounded-full hover:bg-[#333336] disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 px-5 py-2 text-[12.5px] font-medium text-white bg-[#1d1d1f] rounded-full hover:bg-[#333336] disabled:opacity-60 dark:text-[#1d1d1f] dark:bg-[#f5f5f7] dark:hover:bg-white"
                 >
                   {issuingLic ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -943,10 +943,10 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
             </form>
 
             {issuedLicenses.length > 0 && (
-              <div className="overflow-x-auto border-t border-[#f5f5f7] pt-4">
+              <div className="overflow-x-auto border-t border-[#f5f5f7] pt-4 dark:border-[#2c2c2e]">
                 <table className="w-full text-[12.5px]">
                   <thead>
-                    <tr className="border-b border-[#d2d2d7]/60 text-[11.5px] text-[#6e6e73]">
+                    <tr className="border-b border-[#d2d2d7]/60 text-[11.5px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                       <th className="text-start font-medium py-2 pe-3">
                         {isFa ? 'سازمان / ایمیل' : 'Org / Email'}
                       </th>
@@ -964,14 +964,14 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#f5f5f7]">
+                  <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                     {issuedLicenses.map((lic) => (
                       <tr key={lic.licId}>
                         <td className="py-2.5 pe-3">
-                          <div className="font-medium text-[#1d1d1f]">
+                          <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                             {lic.orgName}
                           </div>
-                          <div className="text-[11px] font-mono text-[#6e6e73]">
+                          <div className="text-[11px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
                             {lic.licenseeEmail}
                           </div>
                         </td>
@@ -981,16 +981,16 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                           </span>{' '}
                           · {lic.maxSeats} {isFa ? 'کاربر' : 'seats'}
                           {lic.machineId && (
-                            <div className="text-[11px] font-mono text-[#6e6e73]">
+                            <div className="text-[11px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
                               {lic.machineId}
                             </div>
                           )}
                         </td>
-                        <td className="py-2.5 pe-3 tabular-nums text-[#6e6e73]">
+                        <td className="py-2.5 pe-3 tabular-nums text-[#6e6e73] dark:text-[#a1a1a6]">
                           {formatDate(lic.expiresAt, calendar, locale)}
                         </td>
                         <td className="py-2.5 pe-3 max-w-[220px]">
-                          <code className="block truncate font-mono text-[11px] text-[#424245] bg-[#f5f5f7] px-2.5 py-1 rounded-[8px] dir-ltr">
+                          <code className="block truncate font-mono text-[11px] text-[#424245] bg-[#f5f5f7] px-2.5 py-1 rounded-[8px] dir-ltr dark:text-[#d1d1d6] dark:bg-[#2c2c2e]">
                             {lic.licenseKey}
                           </code>
                         </td>
@@ -1002,11 +1002,11 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                               setCopiedLicId(lic.licId);
                               window.setTimeout(() => setCopiedLicId(null), 2000);
                             }}
-                            className="inline-flex items-center gap-1 px-3 py-1 text-[11.5px] font-medium bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b]"
+                            className="inline-flex items-center gap-1 px-3 py-1 text-[11.5px] font-medium bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:hover:border-[#636366]"
                           >
                             {copiedLicId === lic.licId ? (
                               <>
-                                <Check className="w-3 h-3 text-emerald-600" />
+                                <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                                 <span>{isFa ? 'کپی شد' : 'Copied'}</span>
                               </>
                             ) : (
@@ -1041,10 +1041,10 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
               return (
                 <div
                   key={gw.provider}
-                  className={`bg-white border rounded-[20px] p-6 space-y-4 flex flex-col justify-between transition-opacity ${
+                  className={`bg-white border rounded-[20px] p-6 space-y-4 flex flex-col justify-between transition-opacity dark:bg-[#1c1c1e] ${
                     draft.enabled
-                      ? 'border-[#d2d2d7]/70'
-                      : 'border-[#d2d2d7]/50 opacity-80'
+                      ? 'border-[#d2d2d7]/70 dark:border-[#38383a]/70'
+                      : 'border-[#d2d2d7]/50 opacity-80 dark:border-[#38383a]/50'
                   }`}
                 >
                   <div className="space-y-4">
@@ -1053,18 +1053,18 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                         <div
                           className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
                             !draft.enabled
-                              ? 'bg-[#f5f5f7] text-[#86868b]'
+                              ? 'bg-[#f5f5f7] text-[#86868b] dark:bg-[#2c2c2e] dark:text-[#8e8e93]'
                               : isZibal
-                                ? 'bg-indigo-50 text-indigo-700'
+                                ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-400'
                                 : isStripe
-                                  ? 'bg-[#0071e3]/10 text-[#0071e3]'
-                                  : 'bg-amber-50 text-amber-700'
+                                  ? 'bg-[#0071e3]/10 text-[#0071e3] dark:text-[#2997ff]'
+                                  : 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400'
                           }`}
                         >
                           <CreditCard className="w-5 h-5" />
                         </div>
                         <div>
-                          <div className="font-display text-[15.5px] font-semibold text-[#1d1d1f]">
+                          <div className="font-display text-[15.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                             {isZibal
                               ? isFa
                                 ? 'زیبال (Zibal)'
@@ -1073,7 +1073,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                                 ? 'Stripe'
                                 : 'PayPal'}
                           </div>
-                          <div className="text-[11.5px] text-[#6e6e73]">
+                          <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                             {isZibal
                               ? isFa
                                 ? 'بازار فارسی · تومان (IRT)'
@@ -1106,7 +1106,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       >
                         <span
                           className={`text-[11.5px] font-medium ${
-                            draft.enabled ? 'text-emerald-700' : 'text-[#6e6e73]'
+                            draft.enabled ? 'text-emerald-700 dark:text-emerald-400' : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                           }`}
                         >
                           {draft.enabled
@@ -1120,11 +1120,11 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                         <span
                           dir="ltr"
                           className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                            draft.enabled ? 'bg-emerald-600' : 'bg-[#d2d2d7]'
+                            draft.enabled ? 'bg-emerald-600' : 'bg-[#d2d2d7] dark:bg-[#38383a]'
                           }`}
                         >
                           <span
-                            className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                            className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform dark:bg-[#1c1c1e] ${
                               draft.enabled ? 'translate-x-6' : 'translate-x-1'
                             }`}
                           />
@@ -1133,7 +1133,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                     </div>
 
                     {/* Mode Switcher: Sandbox vs Live */}
-                    <div className="inline-flex w-full p-1 bg-[#f5f5f7] rounded-full">
+                    <div className="inline-flex w-full p-1 bg-[#f5f5f7] rounded-full dark:bg-[#2c2c2e]">
                       <button
                         type="button"
                         onClick={() =>
@@ -1144,8 +1144,8 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                         }
                         className={`flex-1 py-1.5 text-[12px] font-medium rounded-full transition-all ${
                           draft.sandbox
-                            ? 'bg-white text-[#1d1d1f] shadow-sm'
-                            : 'text-[#6e6e73]'
+                            ? 'bg-white text-[#1d1d1f] shadow-sm dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                            : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                         }`}
                       >
                         {isFa ? 'آزمایشی (Sandbox)' : 'Sandbox Test'}
@@ -1160,8 +1160,8 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                         }
                         className={`flex-1 py-1.5 text-[12px] font-medium rounded-full transition-all ${
                           !draft.sandbox
-                            ? 'bg-[#1d1d1f] text-white shadow-sm'
-                            : 'text-[#6e6e73]'
+                            ? 'bg-[#1d1d1f] text-white shadow-sm dark:bg-[#f5f5f7] dark:text-[#1d1d1f]'
+                            : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                         }`}
                       >
                         {isFa ? 'عملیاتی (Live)' : 'Live Production'}
@@ -1171,30 +1171,30 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                     {/* Credential Status Chips */}
                     <div className="flex flex-wrap gap-1.5 text-[11px]">
                       {gw.merchantIdPreview && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-mono">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-mono dark:bg-emerald-500/15 dark:text-emerald-400">
                           <KeyRound className="w-3 h-3" />
                           {gw.merchantIdPreview}
                         </span>
                       )}
                       {gw.hasSecretKey && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400">
                           <ShieldCheck className="w-3 h-3" />
                           {isFa ? 'کلید محرمانه رمزنگاری‌شده' : 'Secret Encrypted'}
                         </span>
                       )}
                       {isStripe && gw.hasWebhookSecret && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400">
                           <ShieldCheck className="w-3 h-3" />
                           {isFa ? 'وب‌هوک تنظیم شده' : 'Webhook Set'}
                         </span>
                       )}
                       {gw.envConfigured && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#0071e3]/10 text-[#0071e3] font-medium">
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#0071e3]/10 text-[#0071e3] font-medium dark:text-[#2997ff]">
                           ENV Active
                         </span>
                       )}
                       {!gw.hasMerchantId && !gw.hasSecretKey && !gw.envConfigured && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800">
+                        <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
                           {isFa
                             ? 'شبیه‌ساز تست داخلی (Sandbox)'
                             : 'Local Sandbox Simulator'}
@@ -1205,7 +1205,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                     {/* Gateway Credential Inputs */}
                     <div className="space-y-2.5 pt-1">
                       <div>
-                        <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                        <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                           {isZibal
                             ? isFa
                               ? 'کد پذیرنده زیبال (Merchant ID)'
@@ -1238,13 +1238,13 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                                 ? 'pk_live_...'
                                 : 'AeA1QIZXiflr1...')
                           }
-                          className="w-full px-3.5 py-2 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                          className="w-full px-3.5 py-2 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                         />
                       </div>
 
                       {(isStripe || isPayPal) && (
                         <div>
-                          <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                          <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                             {isStripe
                               ? isFa
                                 ? 'کلید محرمانه استرایپ (Secret یا Restricted Key)'
@@ -1273,10 +1273,10 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                                   ? 'sk_live_... or rk_live_...'
                                   : 'PayPal Secret'
                             }
-                            className="w-full px-3.5 py-2 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                            className="w-full px-3.5 py-2 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                           />
                           {isStripe && (
-                            <p className="text-[11px] text-[#6e6e73] mt-1 leading-relaxed">
+                            <p className="text-[11px] text-[#6e6e73] mt-1 leading-relaxed dark:text-[#a1a1a6]">
                               {isFa
                                 ? 'برای کلید محدود (rk_live_...) حتماً دسترسی Write را برای Checkout Sessions، Customers، Invoices و Customer Portal فعال کنید.'
                                 : 'If using a Restricted Key (rk_live_...), grant Write access to Checkout Sessions, Customers, Invoices, and Customer Portal.'}
@@ -1287,7 +1287,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
 
                       {isStripe && (
                         <div>
-                          <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                          <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                             {isFa
                               ? 'کلید امضای وب‌هوک استرایپ (Webhook Secret · اختیاری)'
                               : 'Stripe Webhook Signing Secret (Optional)'}
@@ -1310,7 +1310,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                                 ? '•••••••••••••••• (stored)'
                                 : 'whsec_...'
                             }
-                            className="w-full px-3.5 py-2 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3]"
+                            className="w-full px-3.5 py-2 text-[12.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                           />
                         </div>
                       )}
@@ -1320,9 +1320,9 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                           className={`p-3 rounded-[12px] text-[11.5px] leading-relaxed flex items-start gap-2 ${
                             stripeTestResult.ok
                               ? stripeTestResult.warning
-                                ? 'bg-amber-50 border border-amber-200 text-amber-900'
-                                : 'bg-emerald-50 border border-emerald-200 text-emerald-900'
-                              : 'bg-rose-50 border border-rose-200 text-rose-800'
+                                ? 'bg-amber-50 border border-amber-200 text-amber-900 dark:bg-amber-500/15 dark:border-amber-500/30 dark:text-amber-300'
+                                : 'bg-emerald-50 border border-emerald-200 text-emerald-900 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-300'
+                              : 'bg-rose-50 border border-rose-200 text-rose-800 dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-300'
                           }`}
                         >
                           {stripeTestResult.ok ? (
@@ -1345,7 +1345,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#f5f5f7]">
+                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#f5f5f7] dark:border-[#2c2c2e]">
                     <button
                       type="button"
                       disabled={busy}
@@ -1364,12 +1364,12 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                         type="button"
                         disabled={busy || testingStripe}
                         onClick={() => void handleTestStripe()}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-50 whitespace-nowrap"
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-50 whitespace-nowrap dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:hover:border-[#636366]"
                       >
                         {testingStripe ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         ) : (
-                          <ShieldCheck className="w-3.5 h-3.5 text-[#0071e3]" />
+                          <ShieldCheck className="w-3.5 h-3.5 text-[#0071e3] dark:text-[#2997ff]" />
                         )}
                         <span>{isFa ? 'تست اتصال' : 'Test Key'}</span>
                       </button>
@@ -1379,7 +1379,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                         type="button"
                         disabled={busy}
                         onClick={() => void handleSaveGateway(gw.provider, true)}
-                        className="px-3 py-2 text-[12px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full hover:bg-rose-100 disabled:opacity-50 whitespace-nowrap"
+                        className="px-3 py-2 text-[12px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full hover:bg-rose-100 disabled:opacity-50 whitespace-nowrap dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30 dark:hover:bg-rose-500/25"
                       >
                         {isFa ? 'پاک‌سازی کلید' : 'Clear'}
                       </button>
@@ -1391,22 +1391,22 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
           </div>
 
           {/* Platform Subscription Payment Ledger */}
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
-              <h3 className="font-display text-[15.5px] font-semibold text-[#1d1d1f] flex items-center gap-2">
-                <Receipt className="w-4 h-4 text-[#0071e3]" />
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between dark:border-[#2c2c2e]">
+              <h3 className="font-display text-[15.5px] font-semibold text-[#1d1d1f] flex items-center gap-2 dark:text-[#f5f5f7]">
+                <Receipt className="w-4 h-4 text-[#0071e3] dark:text-[#2997ff]" />
                 <span>
                   {isFa
                     ? 'تاریخچه پرداخت‌های اشتراک پلتفرم'
                     : 'Platform Subscription Payments Ledger'}
                 </span>
               </h3>
-              <span className="text-[12px] text-[#6e6e73] tabular-nums">
+              <span className="text-[12px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                 {billing.payments.length} {isFa ? 'تراکنش' : 'records'}
               </span>
             </div>
             {billing.payments.length === 0 ? (
-              <div className="p-8 text-center text-[13px] text-[#6e6e73]">
+              <div className="p-8 text-center text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {isFa
                   ? 'هنوز هیچ تراکنش پرداخت اشتراکی ثبت نشده است.'
                   : 'No subscription payments recorded yet.'}
@@ -1415,7 +1415,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
               <div className="overflow-x-auto">
                 <table className="w-full text-[13px]">
                   <thead>
-                    <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73]">
+                    <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                       <th className="text-start font-medium px-6 py-3">
                         {isFa ? 'کاربر' : 'Subscriber'}
                       </th>
@@ -1436,24 +1436,24 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#f5f5f7]">
+                  <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                     {billing.payments.map((tx) => (
-                      <tr key={tx.id} className="hover:bg-[#f5f5f7]/60">
+                      <tr key={tx.id} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
                         <td className="px-6 py-3">
-                          <div className="font-medium text-[#1d1d1f]">
+                          <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                             {tx.userName || tx.userId}
                           </div>
                           {tx.userEmail && (
-                            <div className="text-[11.5px] font-mono text-[#6e6e73]">
+                            <div className="text-[11.5px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
                               {tx.userEmail}
                             </div>
                           )}
                         </td>
                         <td className="px-4 py-3">
-                          <span className="font-medium text-[#1d1d1f] uppercase">
+                          <span className="font-medium text-[#1d1d1f] uppercase dark:text-[#f5f5f7]">
                             {tx.planCode}
                           </span>
-                          <span className="text-[11.5px] text-[#6e6e73] ms-1.5 tabular-nums">
+                          <span className="text-[11.5px] text-[#6e6e73] ms-1.5 tabular-nums dark:text-[#a1a1a6]">
                             · {tx.seatCount || 1} {isFa ? 'کاربر' : 'seats'} ·{' '}
                             {tx.checkoutMode === 'add_seats'
                               ? isFa
@@ -1469,26 +1469,26 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                           </span>
                         </td>
                         <td className="px-4 py-3">
-                          <span className="px-2.5 py-0.5 text-[11.5px] font-medium rounded-full bg-[#f5f5f7] text-[#1d1d1f] uppercase">
+                          <span className="px-2.5 py-0.5 text-[11.5px] font-medium rounded-full bg-[#f5f5f7] text-[#1d1d1f] uppercase dark:bg-[#2c2c2e] dark:text-[#f5f5f7]">
                             {tx.provider}
                           </span>
                           {tx.sandbox && (
-                            <span className="text-[10.5px] text-amber-700 ms-1">
+                            <span className="text-[10.5px] text-amber-700 ms-1 dark:text-amber-400">
                               (test)
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-end font-semibold tabular-nums text-[#1d1d1f]">
+                        <td className="px-4 py-3 text-end font-semibold tabular-nums text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {formatBillingAmount(tx.amountMinor, tx.currency, isFa)}
                         </td>
                         <td className="px-4 py-3">
                           <span
                             className={`inline-flex px-2.5 py-0.5 text-[11.5px] font-medium rounded-full ${
                               tx.status === 'paid'
-                                ? 'bg-emerald-50 text-emerald-700'
+                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
                                 : tx.status === 'pending'
-                                  ? 'bg-amber-50 text-amber-700'
-                                  : 'bg-rose-50 text-rose-700'
+                                  ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400'
+                                  : 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400'
                             }`}
                           >
                             {tx.status === 'paid'
@@ -1508,7 +1508,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                                     : 'Failed'}
                           </span>
                         </td>
-                        <td className="px-6 py-3 text-[12px] text-[#6e6e73] tabular-nums">
+                        <td className="px-6 py-3 text-[12px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                           {tx.refId && <div className="font-mono">{tx.refId}</div>}
                           <div>{formatDate(tx.createdAt, calendar, locale)}</div>
                         </td>
@@ -1525,11 +1525,11 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
       {/* Modal: Create / Edit Subscription Plan */}
       {planModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-[22px] max-w-2xl w-full p-6 sm:p-7 space-y-5 shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-[22px] max-w-2xl w-full p-6 sm:p-7 space-y-5 shadow-2xl my-8 max-h-[90vh] overflow-y-auto dark:bg-[#1c1c1e]">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f] flex items-center gap-2">
-                  <Crown className="w-5 h-5 text-[#0071e3]" />
+                <h3 className="font-display text-[18px] font-semibold text-[#1d1d1f] flex items-center gap-2 dark:text-[#f5f5f7]">
+                  <Crown className="w-5 h-5 text-[#0071e3] dark:text-[#2997ff]" />
                   <span>
                     {editingPlan
                       ? isFa
@@ -1540,7 +1540,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                         : 'Create Subscription Plan'}
                   </span>
                 </h3>
-                <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                <p className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {isFa
                     ? 'قیمت‌گذاری همزمان به تومان (زیبال) و ارز جهانی (Stripe / PayPal)'
                     : 'Dual-market pricing in Iranian Toman (Zibal) and Global USD / EUR (Stripe / PayPal)'}
@@ -1549,7 +1549,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
               <button
                 type="button"
                 onClick={() => setPlanModalOpen(false)}
-                className="p-1.5 rounded-full hover:bg-[#f5f5f7] text-[#6e6e73]"
+                className="p-1.5 rounded-full hover:bg-[#f5f5f7] text-[#6e6e73] dark:hover:bg-[#2c2c2e] dark:text-[#a1a1a6]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1559,7 +1559,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
               {/* Identity */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'کد یکتا (Slug)' : 'Plan Code'}
                   </label>
                   <input
@@ -1569,11 +1569,11 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                     value={pCode}
                     onChange={(e) => setPCode(e.target.value)}
                     placeholder="pro-plus"
-                    className="w-full px-3.5 py-2 text-[13px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] disabled:opacity-60"
+                    className="w-full px-3.5 py-2 text-[13px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] disabled:opacity-60 dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'سطح دسترسی (Tier)' : 'Entitlement Tier'}
                   </label>
                   <select
@@ -1586,7 +1586,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                         setPCloudSync(true);
                       }
                     }}
-                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                   >
                     <option value="free">{isFa ? 'رایگان (Free)' : 'Free'}</option>
                     <option value="pro">{isFa ? 'پرو (Pro)' : 'Pro'}</option>
@@ -1596,7 +1596,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'ترتیب نمایش' : 'Sort Order'}
                   </label>
                   <input
@@ -1605,14 +1605,14 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                     max={1000}
                     value={pSortOrder}
                     onChange={(e) => setPSortOrder(e.target.value)}
-                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'نام پلن (فارسی)' : 'Plan Name (Persian)'}
                   </label>
                   <input
@@ -1620,11 +1620,11 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                     value={pNameFa}
                     onChange={(e) => setPNameFa(e.target.value)}
                     placeholder="حرفه‌ای پلاس"
-                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'نام پلن (انگلیسی / جهانی)' : 'Plan Name (Global EN)'}
                   </label>
                   <input
@@ -1633,43 +1633,43 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                     value={pNameEn}
                     onChange={(e) => setPNameEn(e.target.value)}
                     placeholder="Pro Plus"
-                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'توضیح کوتاه (فارسی)' : 'Description (Persian)'}
                   </label>
                   <input
                     value={pDescFa}
                     onChange={(e) => setPDescFa(e.target.value)}
-                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'توضیح کوتاه (انگلیسی)' : 'Description (English)'}
                   </label>
                   <input
                     dir="ltr"
                     value={pDescEn}
                     onChange={(e) => setPDescEn(e.target.value)}
-                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'برچسب نمایشی فارسی (اختیاری)' : 'Badge (Persian, optional)'}
                   </label>
                   <input
                     value={pBadgeFa}
                     onChange={(e) => setPBadgeFa(e.target.value)}
                     placeholder="محبوب‌ترین"
-                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'برچسب نمایشی انگلیسی (اختیاری)' : 'Badge (English, optional)'}
                   </label>
                   <input
@@ -1677,18 +1677,18 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                     value={pBadgeEn}
                     onChange={(e) => setPBadgeEn(e.target.value)}
                     placeholder="Most Popular"
-                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                    className="w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                   />
                 </div>
               </div>
 
               {/* Seat Capacity & Dual-Market Pricing Section */}
-              <div className="p-4 rounded-[16px] bg-[#f5f5f7] border border-[#e5e5ea] space-y-4">
+              <div className="p-4 rounded-[16px] bg-[#f5f5f7] border border-[#e5e5ea] space-y-4 dark:bg-[#2c2c2e] dark:border-[#2c2c2e]">
                 <div>
-                  <div className="text-[13px] font-semibold text-[#1d1d1f]">
+                  <div className="text-[13px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     {isFa ? 'ظرفیت کاربران (صندلی‌های فعال)' : 'Seat Capacity Rules'}
                   </div>
-                  <p className="text-[11.5px] text-[#6e6e73] mt-0.5 leading-relaxed">
+                  <p className="text-[11.5px] text-[#6e6e73] mt-0.5 leading-relaxed dark:text-[#a1a1a6]">
                     {isFa
                       ? 'برای مدل «پایه + کاربر اضافه» مثلاً ۳ کاربر پایه بگذارید. برای مدل خالص کاربرمحور (مثل Odoo)، کاربر پایه را ۱ و قیمت پایه و هر کاربر اضافه را برابر وارد کنید.'
                       : 'Set Included Seats to 3 for Base + Extra Seat pricing, or set Included Seats to 1 with equal base and extra-seat rates for pure per-user pricing.'}
@@ -1696,7 +1696,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-[11.5px] font-medium text-[#424245] mb-1">
+                    <label className="block text-[11.5px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                       {isFa ? 'کاربر پایه داخل پلن' : 'Included Base Seats'}
                     </label>
                     <input
@@ -1705,11 +1705,11 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       max={10000}
                       value={pIncludedSeats}
                       onChange={(e) => setPIncludedSeats(e.target.value)}
-                      className="w-full px-3.5 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                      className="w-full px-3.5 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums dark:bg-[#1c1c1e] dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] font-medium text-[#424245] mb-1">
+                    <label className="block text-[11.5px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                       {isFa ? 'سقف کاربران قابل خرید' : 'Max Purchasable Seats'}
                     </label>
                     <input
@@ -1718,11 +1718,11 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       max={10000}
                       value={pMaxSeats}
                       onChange={(e) => setPMaxSeats(e.target.value)}
-                      className="w-full px-3.5 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                      className="w-full px-3.5 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums dark:bg-[#1c1c1e] dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] font-medium text-[#424245] mb-1">
+                    <label className="block text-[11.5px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                       {isFa ? 'دوره آزمایشی رایگان (روز)' : 'Free Trial Days'}
                     </label>
                     <input
@@ -1731,20 +1731,20 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       max={365}
                       value={pTrialDays}
                       onChange={(e) => setPTrialDays(e.target.value)}
-                      className="w-full px-3.5 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                      className="w-full px-3.5 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums dark:bg-[#1c1c1e] dark:border-[#38383a]"
                     />
                   </div>
                 </div>
 
                 {/* Persian Market (IRT) */}
-                <div className="pt-3 border-t border-[#d2d2d7]/60 text-[13px] font-semibold text-[#1d1d1f]">
+                <div className="pt-3 border-t border-[#d2d2d7]/60 text-[13px] font-semibold text-[#1d1d1f] dark:border-[#38383a]/60 dark:text-[#f5f5f7]">
                   {isFa
                     ? 'قیمت‌گذاری بازار فارسی‌زبان (تومان · درگاه زیبال)'
                     : 'Persian Market Pricing (Toman / IRT · Zibal)'}
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div>
-                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       {isFa ? 'پایه ماهانه (تومان)' : 'Base Monthly (IRT)'}
                     </label>
                     <input
@@ -1753,11 +1753,11 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       dir="ltr"
                       value={pMonthlyIrt}
                       onChange={(e) => setPMonthlyIrt(e.target.value)}
-                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums dark:bg-[#1c1c1e] dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       {isFa ? 'پایه سالانه (تومان)' : 'Base Annual (IRT)'}
                     </label>
                     <input
@@ -1766,11 +1766,11 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       dir="ltr"
                       value={pAnnualIrt}
                       onChange={(e) => setPAnnualIrt(e.target.value)}
-                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums dark:bg-[#1c1c1e] dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] font-medium text-[#0071e3] mb-1">
+                    <label className="block text-[11.5px] font-medium text-[#0071e3] mb-1 dark:text-[#2997ff]">
                       {isFa ? 'هر کاربر اضافه ماهانه' : 'Extra Seat / mo (IRT)'}
                     </label>
                     <input
@@ -1779,11 +1779,11 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       dir="ltr"
                       value={pExtraSeatMonthlyIrt}
                       onChange={(e) => setPExtraSeatMonthlyIrt(e.target.value)}
-                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#0071e3]/40 rounded-[12px] tabular-nums"
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#0071e3]/40 rounded-[12px] tabular-nums dark:bg-[#1c1c1e]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] font-medium text-[#0071e3] mb-1">
+                    <label className="block text-[11.5px] font-medium text-[#0071e3] mb-1 dark:text-[#2997ff]">
                       {isFa ? 'هر کاربر اضافه سالانه' : 'Extra Seat / yr (IRT)'}
                     </label>
                     <input
@@ -1792,20 +1792,20 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       dir="ltr"
                       value={pExtraSeatAnnualIrt}
                       onChange={(e) => setPExtraSeatAnnualIrt(e.target.value)}
-                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#0071e3]/40 rounded-[12px] tabular-nums"
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#0071e3]/40 rounded-[12px] tabular-nums dark:bg-[#1c1c1e]"
                     />
                   </div>
                 </div>
 
                 {/* Global Market (USD & EUR) */}
-                <div className="pt-3 border-t border-[#d2d2d7]/60 text-[13px] font-semibold text-[#1d1d1f]">
+                <div className="pt-3 border-t border-[#d2d2d7]/60 text-[13px] font-semibold text-[#1d1d1f] dark:border-[#38383a]/60 dark:text-[#f5f5f7]">
                   {isFa
                     ? 'قیمت‌گذاری بازار جهانی (دلار و یورو · Stripe و PayPal)'
                     : 'Global Market Pricing (USD & EUR · Stripe & PayPal)'}
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div>
-                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       Base Monthly ($)
                     </label>
                     <input
@@ -1815,11 +1815,11 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       dir="ltr"
                       value={pMonthlyUsd}
                       onChange={(e) => setPMonthlyUsd(e.target.value)}
-                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums dark:bg-[#1c1c1e] dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       Base Annual ($)
                     </label>
                     <input
@@ -1829,11 +1829,11 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       dir="ltr"
                       value={pAnnualUsd}
                       onChange={(e) => setPAnnualUsd(e.target.value)}
-                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums dark:bg-[#1c1c1e] dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] font-medium text-[#0071e3] mb-1">
+                    <label className="block text-[11.5px] font-medium text-[#0071e3] mb-1 dark:text-[#2997ff]">
                       Extra Seat / mo ($)
                     </label>
                     <input
@@ -1843,11 +1843,11 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       dir="ltr"
                       value={pExtraSeatMonthlyUsd}
                       onChange={(e) => setPExtraSeatMonthlyUsd(e.target.value)}
-                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#0071e3]/40 rounded-[12px] tabular-nums"
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#0071e3]/40 rounded-[12px] tabular-nums dark:bg-[#1c1c1e]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] font-medium text-[#0071e3] mb-1">
+                    <label className="block text-[11.5px] font-medium text-[#0071e3] mb-1 dark:text-[#2997ff]">
                       Extra Seat / yr ($)
                     </label>
                     <input
@@ -1857,11 +1857,11 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       dir="ltr"
                       value={pExtraSeatAnnualUsd}
                       onChange={(e) => setPExtraSeatAnnualUsd(e.target.value)}
-                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#0071e3]/40 rounded-[12px] tabular-nums"
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#0071e3]/40 rounded-[12px] tabular-nums dark:bg-[#1c1c1e]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       Base Monthly (€)
                     </label>
                     <input
@@ -1871,11 +1871,11 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       dir="ltr"
                       value={pMonthlyEur}
                       onChange={(e) => setPMonthlyEur(e.target.value)}
-                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums dark:bg-[#1c1c1e] dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1">
+                    <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                       Base Annual (€)
                     </label>
                     <input
@@ -1885,11 +1885,11 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       dir="ltr"
                       value={pAnnualEur}
                       onChange={(e) => setPAnnualEur(e.target.value)}
-                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums"
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#d2d2d7] rounded-[12px] tabular-nums dark:bg-[#1c1c1e] dark:border-[#38383a]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] font-medium text-[#0071e3] mb-1">
+                    <label className="block text-[11.5px] font-medium text-[#0071e3] mb-1 dark:text-[#2997ff]">
                       Extra Seat / mo (€)
                     </label>
                     <input
@@ -1899,11 +1899,11 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       dir="ltr"
                       value={pExtraSeatMonthlyEur}
                       onChange={(e) => setPExtraSeatMonthlyEur(e.target.value)}
-                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#0071e3]/40 rounded-[12px] tabular-nums"
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#0071e3]/40 rounded-[12px] tabular-nums dark:bg-[#1c1c1e]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11.5px] font-medium text-[#0071e3] mb-1">
+                    <label className="block text-[11.5px] font-medium text-[#0071e3] mb-1 dark:text-[#2997ff]">
                       Extra Seat / yr (€)
                     </label>
                     <input
@@ -1913,7 +1913,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       dir="ltr"
                       value={pExtraSeatAnnualEur}
                       onChange={(e) => setPExtraSeatAnnualEur(e.target.value)}
-                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#0071e3]/40 rounded-[12px] tabular-nums"
+                      className="w-full px-3 py-2 text-[13px] bg-white border border-[#0071e3]/40 rounded-[12px] tabular-nums dark:bg-[#1c1c1e]"
                     />
                   </div>
                 </div>
@@ -1929,13 +1929,13 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                     Math.max(0, Math.round((Number(pMonthlyUsd) || 0) * 100)) +
                     2 * Math.max(0, Math.round((Number(pExtraSeatMonthlyUsd) || 0) * 100));
                   return (
-                    <div className="pt-2.5 border-t border-[#d2d2d7]/60 text-[12px] text-[#424245] flex flex-wrap items-center justify-between gap-2 tabular-nums">
+                    <div className="pt-2.5 border-t border-[#d2d2d7]/60 text-[12px] text-[#424245] flex flex-wrap items-center justify-between gap-2 tabular-nums dark:border-[#38383a]/60 dark:text-[#d1d1d6]">
                       <span>
                         {isFa
                           ? `پیش‌نمایش برای تیم ${sampleSeats} نفره (ماهانه):`
                           : `Live preview for ${sampleSeats} seats (monthly):`}
                       </span>
-                      <span className="font-semibold text-[#1d1d1f]">
+                      <span className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                         {formatBillingAmount(sampleIrt, 'IRT', isFa)} ·{' '}
                         {formatBillingAmount(sampleUsd, 'USD', isFa)}
                       </span>
@@ -1945,7 +1945,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[12.5px]">
-                <label className="flex items-center gap-2 p-2.5 rounded-[12px] bg-[#f5f5f7]/70 cursor-pointer">
+                <label className="flex items-center gap-2 p-2.5 rounded-[12px] bg-[#f5f5f7]/70 cursor-pointer dark:bg-[#2c2c2e]/70">
                   <input
                     type="checkbox"
                     checked={pDesktopOnline}
@@ -1958,7 +1958,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                       : 'Desktop Online Cloud Mode (Cloud-default)'}
                   </span>
                 </label>
-                <label className="flex items-center gap-2 p-2.5 rounded-[12px] bg-[#f5f5f7]/70 cursor-pointer">
+                <label className="flex items-center gap-2 p-2.5 rounded-[12px] bg-[#f5f5f7]/70 cursor-pointer dark:bg-[#2c2c2e]/70">
                   <input
                     type="checkbox"
                     checked={pCloudSync}
@@ -1969,7 +1969,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                     {isFa ? 'انتقال دیتا بین کلود و محلی' : 'Cloud-to-Local Data Migration'}
                   </span>
                 </label>
-                <label className="flex items-center gap-2 p-2.5 rounded-[12px] bg-[#f5f5f7]/70 cursor-pointer">
+                <label className="flex items-center gap-2 p-2.5 rounded-[12px] bg-[#f5f5f7]/70 cursor-pointer dark:bg-[#2c2c2e]/70">
                   <input
                     type="checkbox"
                     checked={pStorefront}
@@ -1980,7 +1980,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                     {isFa ? 'فروشگاه اینترنتی و سایت‌ساز' : 'Online Storefront & Website'}
                   </span>
                 </label>
-                <label className="flex items-center gap-2 p-2.5 rounded-[12px] bg-[#f5f5f7]/70 cursor-pointer">
+                <label className="flex items-center gap-2 p-2.5 rounded-[12px] bg-[#f5f5f7]/70 cursor-pointer dark:bg-[#2c2c2e]/70">
                   <input
                     type="checkbox"
                     checked={pIsFeatured}
@@ -1989,7 +1989,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                   />
                   <span>{isFa ? 'نمایش به‌عنوان پلن پیشنهادی' : 'Highlight as Featured'}</span>
                 </label>
-                <label className="flex items-center gap-2 p-2.5 rounded-[12px] bg-[#f5f5f7]/70 cursor-pointer">
+                <label className="flex items-center gap-2 p-2.5 rounded-[12px] bg-[#f5f5f7]/70 cursor-pointer dark:bg-[#2c2c2e]/70">
                   <input
                     type="checkbox"
                     checked={pIsActive}
@@ -2003,18 +2003,18 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
               {/* Feature lists */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'لیست امکانات فارسی (هر خط یک مورد)' : 'Features (Persian, 1 per line)'}
                   </label>
                   <textarea
                     rows={4}
                     value={pFeaturesFaText}
                     onChange={(e) => setPFeaturesFaText(e.target.value)}
-                    className="w-full px-3.5 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                    className="w-full px-3.5 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#424245] mb-1">
+                  <label className="block text-[12px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
                     {isFa ? 'لیست امکانات انگلیسی (هر خط یک مورد)' : 'Features (English, 1 per line)'}
                   </label>
                   <textarea
@@ -2022,16 +2022,16 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                     dir="ltr"
                     value={pFeaturesEnText}
                     onChange={(e) => setPFeaturesEnText(e.target.value)}
-                    className="w-full px-3.5 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px]"
+                    className="w-full px-3.5 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#f5f5f7]">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#f5f5f7] dark:border-[#2c2c2e]">
                 <button
                   type="button"
                   onClick={() => setPlanModalOpen(false)}
-                  className="px-4 py-2 text-[13px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full"
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full dark:text-[#d1d1d6] dark:bg-[#2c2c2e]"
                 >
                   {isFa ? 'انصراف' : 'Cancel'}
                 </button>

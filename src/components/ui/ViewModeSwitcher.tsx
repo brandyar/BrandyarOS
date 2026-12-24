@@ -41,7 +41,7 @@ export function ViewModeSwitcher({
     <div
       role="group"
       aria-label={isFa ? 'نحوه نمایش فهرست' : 'List display mode'}
-      className="inline-flex items-center h-9 p-1 bg-[#e8e8ed]/85 rounded-full shrink-0"
+      className="inline-flex items-center h-9 p-1 bg-[#e8e8ed]/85 rounded-full shrink-0 dark:bg-[#3a3a3c]/85"
     >
       {options.map((opt) => {
         const Icon = opt.icon;
@@ -56,8 +56,8 @@ export function ViewModeSwitcher({
             onClick={() => onChange(opt.id)}
             className={`inline-flex items-center justify-center h-7 w-8 rounded-full transition-all ${
               active
-                ? 'bg-white text-[#1d1d1f] shadow-[0_1px_3px_rgba(0,0,0,0.10)]'
-                : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                ? 'bg-white text-[#1d1d1f] shadow-[0_1px_3px_rgba(0,0,0,0.10)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
             }`}
           >
             <Icon className="w-3.5 h-3.5" />

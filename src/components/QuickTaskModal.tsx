@@ -46,7 +46,7 @@ function addDaysIso(baseIso: string, days: number): string {
 }
 
 const PILL_INPUT =
-  'w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] placeholder:text-[#86868b] focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-all';
+  'w-full px-3.5 py-2 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] placeholder:text-[#86868b] focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-all dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93] dark:focus:bg-[#1c1c1e]';
 
 export function QuickTaskModal({ target, onClose }: QuickTaskModalProps) {
   const {
@@ -134,37 +134,37 @@ export function QuickTaskModal({ target, onClose }: QuickTaskModalProps) {
         return {
           Icon: FileSignature,
           prefix: isFa ? 'قرارداد' : 'Contract',
-          cls: 'bg-indigo-50 text-indigo-700 border-indigo-200/70',
+          cls: 'bg-indigo-50 text-indigo-700 border-indigo-200/70 dark:bg-indigo-500/15 dark:text-indigo-400 dark:border-indigo-500/30',
         };
       case 'invoice':
         return {
           Icon: Receipt,
           prefix: isFa ? 'فاکتور' : 'Invoice',
-          cls: 'bg-emerald-50 text-emerald-700 border-emerald-200/70',
+          cls: 'bg-emerald-50 text-emerald-700 border-emerald-200/70 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30',
         };
       case 'order':
         return {
           Icon: ShoppingBag,
           prefix: isFa ? 'سفارش' : 'Order',
-          cls: 'bg-amber-50 text-amber-800 border-amber-200/70',
+          cls: 'bg-amber-50 text-amber-800 border-amber-200/70 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
         };
       case 'project':
         return {
           Icon: FolderKanban,
           prefix: isFa ? 'پروژه' : 'Project',
-          cls: 'bg-sky-50 text-sky-700 border-sky-200/70',
+          cls: 'bg-sky-50 text-sky-700 border-sky-200/70 dark:bg-sky-500/15 dark:text-sky-400 dark:border-sky-500/30',
         };
       case 'party':
         return {
           Icon: Users,
           prefix: isFa ? 'مشتری' : 'Customer',
-          cls: 'bg-[#f5f5f7] text-[#1d1d1f] border-[#d2d2d7]',
+          cls: 'bg-[#f5f5f7] text-[#1d1d1f] border-[#d2d2d7] dark:bg-[#2c2c2e] dark:text-[#f5f5f7] dark:border-[#38383a]',
         };
       case 'deal':
         return {
           Icon: CalendarClock,
           prefix: isFa ? 'معامله' : 'Deal',
-          cls: 'bg-violet-50 text-violet-700 border-violet-200/70',
+          cls: 'bg-violet-50 text-violet-700 border-violet-200/70 dark:bg-violet-500/15 dark:text-violet-400 dark:border-violet-500/30',
         };
     }
   })();
@@ -207,12 +207,12 @@ export function QuickTaskModal({ target, onClose }: QuickTaskModalProps) {
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-[22px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/70 overflow-visible my-6"
+        className="bg-white rounded-[22px] w-full max-w-lg shadow-2xl border border-[#d2d2d7]/70 overflow-visible my-6 dark:bg-[#1c1c1e] dark:border-[#38383a]/70"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-start justify-between gap-3">
+        <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-start justify-between gap-3 dark:border-[#2c2c2e]">
           <div className="min-w-0">
-            <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+            <h2 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {isFa ? 'ثبت وظیفه / پیگیری مرتبط' : 'Schedule Linked Task / Follow-up'}
             </h2>
             <div className="mt-1.5 flex items-center gap-1.5">
@@ -229,7 +229,7 @@ export function QuickTaskModal({ target, onClose }: QuickTaskModalProps) {
             type="button"
             onClick={onClose}
             aria-label={t(locale, 'close')}
-            className="w-8 h-8 rounded-full bg-[#f5f5f7] hover:bg-[#e5e5ea] flex items-center justify-center text-[#6e6e73] shrink-0"
+            className="w-8 h-8 rounded-full bg-[#f5f5f7] hover:bg-[#e5e5ea] dark:hover:bg-[#3a3a3c] flex items-center justify-center text-[#6e6e73] shrink-0 dark:bg-[#2c2c2e] dark:text-[#a1a1a6]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -237,7 +237,7 @@ export function QuickTaskModal({ target, onClose }: QuickTaskModalProps) {
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div>
-            <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+            <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
               {isFa ? 'عنوان وظیفه یا پیگیری' : 'Task / Follow-up Title'}
             </label>
             <input
@@ -275,8 +275,8 @@ export function QuickTaskModal({ target, onClose }: QuickTaskModalProps) {
                   onClick={() => setTaskType(opt.id)}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium rounded-full border transition-colors ${
                     active
-                      ? 'bg-[#1d1d1f] text-white border-[#1d1d1f]'
-                      : 'bg-[#f5f5f7] text-[#424245] border-transparent hover:bg-[#e8e8ed]'
+                      ? 'bg-[#1d1d1f] text-white border-[#1d1d1f] dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:border-[#f5f5f7]'
+                      : 'bg-[#f5f5f7] text-[#424245] border-transparent hover:bg-[#e8e8ed] dark:bg-[#2c2c2e] dark:text-[#d1d1d6] dark:hover:bg-[#3a3a3c]'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -288,7 +288,7 @@ export function QuickTaskModal({ target, onClose }: QuickTaskModalProps) {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+              <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                 {isFa ? 'تاریخ سررسید / پیگیری' : 'Due Date'}
               </label>
               <DatePicker
@@ -299,7 +299,7 @@ export function QuickTaskModal({ target, onClose }: QuickTaskModalProps) {
             </div>
 
             <div>
-              <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+              <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                 {isFa ? 'اولویت' : 'Priority'}
               </label>
               <select
@@ -326,7 +326,7 @@ export function QuickTaskModal({ target, onClose }: QuickTaskModalProps) {
                 key={chip.days}
                 type="button"
                 onClick={() => setDueDate(addDaysIso(todayIso, chip.days))}
-                className="px-2.5 py-1 text-[11px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e5e5ea] rounded-full transition-colors"
+                className="px-2.5 py-1 text-[11px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e5e5ea] dark:hover:bg-[#3a3a3c] rounded-full transition-colors dark:text-[#d1d1d6] dark:bg-[#2c2c2e]"
               >
                 {chip.label}
               </button>
@@ -335,7 +335,7 @@ export function QuickTaskModal({ target, onClose }: QuickTaskModalProps) {
 
           {canAssignOthers && (
             <div>
-              <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+              <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
                 {isFa ? 'مسئول انجام' : 'Assignee'}
               </label>
               <select
@@ -353,20 +353,20 @@ export function QuickTaskModal({ target, onClose }: QuickTaskModalProps) {
           )}
 
           <div>
-            <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5">
+            <label className="block text-[12px] font-medium text-[#6e6e73] mb-1.5 dark:text-[#a1a1a6]">
               {isFa ? 'توضیحات (اختیاری)' : 'Notes (Optional)'}
             </label>
             <textarea
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[16px] text-[#1d1d1f] placeholder:text-[#86868b] focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-all"
+              className="w-full px-3.5 py-2.5 text-[13px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[16px] text-[#1d1d1f] placeholder:text-[#86868b] focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-all dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93] dark:focus:bg-[#1c1c1e]"
             />
           </div>
 
           {openLinkedTasks.length > 0 && (
-            <div className="pt-2 border-t border-[#f2f2f5] space-y-2">
-              <div className="text-[11.5px] font-semibold text-[#6e6e73]">
+            <div className="pt-2 border-t border-[#f2f2f5] space-y-2 dark:border-[#2c2c2e]">
+              <div className="text-[11.5px] font-semibold text-[#6e6e73] dark:text-[#a1a1a6]">
                 {isFa
                   ? `وظایف باز این مورد (${openLinkedTasks.length})`
                   : `Open tasks for this record (${openLinkedTasks.length})`}
@@ -377,29 +377,29 @@ export function QuickTaskModal({ target, onClose }: QuickTaskModalProps) {
                   return (
                     <div
                       key={wt.id}
-                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-[12px] bg-[#fbfbfd] border border-[#e5e5ea]"
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-[12px] bg-[#fbfbfd] border border-[#e5e5ea] dark:bg-[#161618] dark:border-[#2c2c2e]"
                     >
                       <button
                         type="button"
                         disabled={!canWriteTasks || togglingId === wt.id}
                         onClick={() => void handleMarkDone(wt.id)}
                         title={isFa ? 'تکمیل وظیفه' : 'Mark done'}
-                        className="text-[#86868b] hover:text-emerald-600 transition-colors shrink-0"
+                        className="text-[#86868b] hover:text-emerald-600 transition-colors shrink-0 dark:text-[#8e8e93] dark:hover:text-emerald-300"
                       >
                         {togglingId === wt.id ? (
-                          <Check className="w-4 h-4 text-emerald-600" />
+                          <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                         ) : (
                           <Circle className="w-4 h-4" />
                         )}
                       </button>
                       <div className="min-w-0 flex-1">
-                        <div className="text-[12.5px] font-medium text-[#1d1d1f] truncate">
+                        <div className="text-[12.5px] font-medium text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
                           {wt.title}
                         </div>
                         {wt.dueAt && (
                           <div
                             className={`text-[11px] tabular-nums ${
-                              isOverdue ? 'text-rose-600 font-medium' : 'text-[#86868b]'
+                              isOverdue ? 'text-rose-600 font-medium dark:text-rose-400' : 'text-[#86868b] dark:text-[#8e8e93]'
                             }`}
                           >
                             {formatDate(wt.dueAt, calendar, locale)}
@@ -417,7 +417,7 @@ export function QuickTaskModal({ target, onClose }: QuickTaskModalProps) {
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full"
+              className="px-4 py-2 text-[13px] font-medium text-[#424245] hover:bg-[#f5f5f7] rounded-full dark:text-[#d1d1d6] dark:hover:bg-[#2c2c2e]"
             >
               {t(locale, 'cancel')}
             </button>

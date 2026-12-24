@@ -8,12 +8,15 @@ import {
   Download,
   Globe2,
   Loader2,
+  Monitor,
+  Moon,
   Receipt,
   RefreshCw,
   RotateCcw,
   Save,
   Shield,
   Sparkles,
+  Sun,
 } from 'lucide-react';
 import {
   apiDownloadGdprExport,
@@ -28,6 +31,7 @@ import {
   SUPPORTED_CURRENCIES,
   getCountryProfile,
 } from '../lib/countries';
+import { useTheme, type ThemeMode } from '../lib/theme';
 import { useWorkspace } from '../store/useWorkspaceStore';
 import type { CalendarSystem, CountryPackId, CurrencyCode } from '../types/os';
 
@@ -138,6 +142,7 @@ export function GeneralSettingsPanel() {
   } = useWorkspace();
 
   const cfg = state.config;
+  const { mode: themeMode, setMode: setThemePreference } = useTheme();
   const locale = cfg.locale;
   const isFa = locale === 'fa';
   const canManageSettings = hasPermission('settings:manage');
@@ -559,7 +564,7 @@ export function GeneralSettingsPanel() {
   return (
     <div className="space-y-5">
       {/* Clean Sub-Navigation for General Settings */}
-      <div className="bg-white border border-[#d2d2d7]/60 rounded-[16px] p-1.5 flex flex-wrap items-center justify-between gap-2">
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[16px] p-1.5 flex flex-wrap items-center justify-between gap-2 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
         <div className="flex flex-wrap items-center gap-1">
           {subTabs.map((item) => {
             const Icon = item.icon;
@@ -571,8 +576,8 @@ export function GeneralSettingsPanel() {
                 onClick={() => setSubTab(item.id)}
                 className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-[12px] text-[12.5px] font-medium transition-all ${
                   active
-                    ? 'bg-[#1d1d1f] text-white shadow-xs'
-                    : 'text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-[#f5f5f7]'
+                    ? 'bg-[#1d1d1f] text-white shadow-xs dark:bg-[#f5f5f7] dark:text-[#1d1d1f]'
+                    : 'text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-[#f5f5f7] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -586,11 +591,11 @@ export function GeneralSettingsPanel() {
           <button
             type="button"
             onClick={() => setWizardOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[12px] text-[12px] font-medium text-[#0071e3] bg-[#0071e3]/8 hover:bg-[#0071e3]/14 transition-colors shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[12px] text-[12px] font-medium text-[#0071e3] dark:text-[#2997ff] bg-[#0071e3]/8 dark:bg-[#2997ff]/15 hover:bg-[#0071e3]/14 dark:hover:bg-[#2997ff]/25 transition-colors whitespace-nowrap shrink-0"
           >
             <Sparkles className="w-3.5 h-3.5 shrink-0" />
             <span>
-              {isFa ? 'راه‌انداز سریع ۶۰ ثانیه‌ای' : 'Launch 60s Setup Wizard'}
+              {isFa ? 'راه‌انداز سریع' : 'Quick Setup'}
             </span>
           </button>
         )}
@@ -599,28 +604,28 @@ export function GeneralSettingsPanel() {
       {isFormTab && (
         <form onSubmit={(e) => void handleSave(e)} className="space-y-5">
           {savedNotice && (
-            <div className="px-4 py-3 rounded-[14px] bg-emerald-50 border border-emerald-200 text-emerald-900 text-[13px] flex items-center gap-2">
+            <div className="px-4 py-3 rounded-[14px] bg-emerald-50 border border-emerald-200 text-emerald-900 text-[13px] flex items-center gap-2 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-300">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>{savedNotice}</span>
             </div>
           )}
 
           {saveError && (
-            <div className="px-4 py-3 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-800 text-[13px]">
+            <div className="px-4 py-3 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-800 text-[13px] dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-300">
               {saveError}
             </div>
           )}
 
           {/* CARD 1: Business & Workspace Identity */}
           {subTab === 'identity' && (
-            <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center gap-2.5">
-          <Building2 className="w-4 h-4 text-[#6e6e73]" />
+            <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+        <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center gap-2.5 dark:border-[#2c2c2e]">
+          <Building2 className="w-4 h-4 text-[#6e6e73] dark:text-[#a1a1a6]" />
           <div>
-            <h3 className="text-[15px] font-semibold text-[#1d1d1f]">
+            <h3 className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {isFa ? 'هویت کسب‌وکار و اطلاعات رسمی' : 'Business Identity & Legal Profile'}
             </h3>
-            <p className="text-[12px] text-[#6e6e73] mt-0.5">
+            <p className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
               {isFa
                 ? 'نام فضا و مشخصات ثبتی که روی فاکتورها، پیش‌فاکتورها و پرتال مشتری نمایش داده می‌شود.'
                 : 'Workspace title and legal contact details printed on invoices, quotes, and customer portal.'}
@@ -630,7 +635,7 @@ export function GeneralSettingsPanel() {
 
         <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
           <label className="space-y-1.5">
-            <span className="text-[12.5px] font-medium text-[#424245]">
+            <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
               {isFa ? 'نام فضای کاری (فارسی)' : 'Workspace Name (Persian)'}
             </span>
             <input
@@ -638,12 +643,12 @@ export function GeneralSettingsPanel() {
               disabled={!canManageSettings}
               value={nameFa}
               onChange={(e) => setNameFa(e.target.value)}
-              className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+              className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
             />
           </label>
 
           <label className="space-y-1.5">
-            <span className="text-[12.5px] font-medium text-[#424245]">
+            <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
               {isFa ? 'نام فضای کاری (انگلیسی)' : 'Workspace Name (English)'}
             </span>
             <input
@@ -652,12 +657,12 @@ export function GeneralSettingsPanel() {
               disabled={!canManageSettings}
               value={nameEn}
               onChange={(e) => setNameEn(e.target.value)}
-              className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+              className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
             />
           </label>
 
           <label className="space-y-1.5">
-            <span className="text-[12.5px] font-medium text-[#424245]">
+            <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
               {isFa ? 'نام رسمی / ثبتی شرکت' : 'Registered Legal Name'}
             </span>
             <input
@@ -668,12 +673,12 @@ export function GeneralSettingsPanel() {
               placeholder={
                 isFa ? 'مثلاً شرکت فناوری برندیار (سهامی خاص)' : 'e.g. Brandyar Technologies LLC'
               }
-              className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+              className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
             />
           </label>
 
           <label className="space-y-1.5">
-            <span className="text-[12.5px] font-medium text-[#424245]">
+            <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
               {isFa
                 ? activeCountryProfile.taxIdLabelFa
                 : activeCountryProfile.taxIdLabelEn}
@@ -691,12 +696,12 @@ export function GeneralSettingsPanel() {
                     ? '100012345600003'
                     : 'VAT / EIN / Tax ID'
               }
-              className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] font-mono text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+              className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] font-mono text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
             />
           </label>
 
           <label className="space-y-1.5">
-            <span className="text-[12.5px] font-medium text-[#424245]">
+            <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
               {isFa ? 'شماره تماس رسمی' : 'Official Phone'}
             </span>
             <input
@@ -706,12 +711,12 @@ export function GeneralSettingsPanel() {
               value={businessPhone}
               onChange={(e) => setBusinessPhone(e.target.value)}
               placeholder={isFa ? '021-88001234' : '+1 (555) 010-2030'}
-              className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+              className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
             />
           </label>
 
           <label className="space-y-1.5">
-            <span className="text-[12.5px] font-medium text-[#424245]">
+            <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
               {isFa ? 'ایمیل رسمی مالی و پشتیبانی' : 'Official Billing Email'}
             </span>
             <input
@@ -721,12 +726,12 @@ export function GeneralSettingsPanel() {
               value={businessEmail}
               onChange={(e) => setBusinessEmail(e.target.value)}
               placeholder="billing@company.com"
-              className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+              className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
             />
           </label>
 
           <label className="space-y-1.5 md:col-span-2">
-            <span className="text-[12.5px] font-medium text-[#424245]">
+            <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
               {isFa ? 'نشانی دفتر مرکزی' : 'Business Address'}
             </span>
             <input
@@ -737,12 +742,12 @@ export function GeneralSettingsPanel() {
               placeholder={
                 isFa ? 'تهران، خیابان ولیعصر، ...' : '1200 Market St, Suite 400'
               }
-              className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+              className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
             />
           </label>
 
           <label className="space-y-1.5 md:col-span-2">
-            <span className="text-[12.5px] font-medium text-[#424245]">
+            <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
               {isFa
                 ? 'یادداشت پیش‌فرض پایین فاکتورها (شماره شبا / شرایط تسویه)'
                 : 'Default Invoice Footer Note (Bank IBAN / Terms)'}
@@ -757,7 +762,7 @@ export function GeneralSettingsPanel() {
                   ? 'مثلاً شماره شبا IR... — لطفاً پس از واریز رسید را ارسال فرمایید.'
                   : 'e.g. Wire transfer details or thank-you message printed on invoices.'
               }
-              className="w-full p-3 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+              className="w-full p-3 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
             />
           </label>
         </div>
@@ -766,14 +771,14 @@ export function GeneralSettingsPanel() {
 
           {/* CARD 2: Region, Language, Calendar, Currency & Fiscal Year */}
           {subTab === 'region' && (
-            <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7] overflow-hidden">
+            <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60 dark:divide-[#2c2c2e]">
         <div className="px-6 py-4 flex items-center gap-2.5">
-          <Globe2 className="w-4 h-4 text-[#6e6e73]" />
+          <Globe2 className="w-4 h-4 text-[#6e6e73] dark:text-[#a1a1a6]" />
           <div>
-            <h3 className="text-[15px] font-semibold text-[#1d1d1f]">
+            <h3 className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {isFa ? 'منطقه، زبان، ارز و سال مالی' : 'Region, Locale, Currency & Fiscal Year'}
             </h3>
-            <p className="text-[12px] text-[#6e6e73] mt-0.5">
+            <p className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
               {isFa
                 ? 'نحوه نمایش تاریخ، منطقه زمانی، واحد پول اصلی و شروع دوره مالی سازمان.'
                 : 'Display language, date calendar, timezone, primary currency, and fiscal year cycle.'}
@@ -784,10 +789,10 @@ export function GeneralSettingsPanel() {
         {/* Country / Jurisdiction Profile (independent from UI language) */}
         <div className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-0.5 max-w-lg">
-            <div className="text-[14px] font-semibold text-[#1d1d1f]">
+            <div className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {isFa ? 'کشور فعالیت سازمان' : 'Organization Country / Jurisdiction'}
             </div>
-            <div className="text-[12px] text-[#6e6e73] leading-relaxed">
+            <div className="text-[12px] text-[#6e6e73] leading-relaxed dark:text-[#a1a1a6]">
               {isFa
                 ? 'مستقل از زبان پنل است؛ می‌توانید پیش‌فرض‌های ارز، تقویم، منطقه زمانی و مالیات کشور انتخابی را با یک کلیک پر کرده و هر کدام را جداگانه تغییر دهید.'
                 : 'Independent from UI language — optionally apply this country’s default currency, calendar, timezone, and tax rate, then customize any field.'}
@@ -798,7 +803,7 @@ export function GeneralSettingsPanel() {
               disabled={!canManageSettings}
               value={activeCountryProfile.code}
               onChange={(e) => setCountryCode(e.target.value)}
-              className="h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+              className="h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
             >
               {COUNTRY_PROFILES.map((c) => (
                 <option key={c.code} value={c.code}>
@@ -810,27 +815,64 @@ export function GeneralSettingsPanel() {
               <button
                 type="button"
                 onClick={() => handleApplyCountryDefaults(activeCountryProfile.code)}
-                className="h-10 px-3.5 rounded-xl bg-[#f5f5f7] hover:bg-[#e8e8ed] border border-[#d2d2d7] text-[12px] font-medium text-[#1d1d1f] whitespace-nowrap transition-colors"
+                className="h-10 px-3.5 rounded-xl bg-[#f5f5f7] dark:bg-[#2c2c2e] hover:bg-[#e8e8ed] dark:hover:bg-[#3a3a3c] text-[12px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7] whitespace-nowrap shrink-0 transition-colors"
               >
-                {isFa ? 'اعمال پیش‌فرض‌های این کشور' : 'Apply country defaults'}
+                {isFa ? 'اعمال پیش‌فرض' : 'Apply Defaults'}
               </button>
             )}
+          </div>
+        </div>
+
+        {/* Appearance / Theme Mode */}
+        <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+              {isFa ? 'تم نمایش پنل' : 'Panel Appearance'}
+            </div>
+            <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6] mt-0.5">
+              {isFa
+                ? 'حالت روشن، تیره یا هماهنگ با تنظیمات سیستم عامل شما.'
+                : 'Choose Light, Dark, or follow your operating system preference.'}
+            </div>
+          </div>
+          <div className="inline-flex flex-wrap gap-1 p-1 bg-[#f5f5f7] dark:bg-[#2c2c2e] rounded-xl self-start">
+            {(
+              [
+                ['light', isFa ? 'روشن' : 'Light', Sun],
+                ['dark', isFa ? 'تیره' : 'Dark', Moon],
+                ['system', isFa ? 'سیستم' : 'System', Monitor],
+              ] as Array<[ThemeMode, string, React.ComponentType<{ className?: string }>]>
+            ).map(([option, label, Icon]) => (
+              <button
+                key={option}
+                type="button"
+                onClick={() => setThemePreference(option)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[12.5px] font-medium rounded-lg transition-all whitespace-nowrap ${
+                  themeMode === option
+                    ? 'bg-white dark:bg-[#1c1c1e] text-[#1d1d1f] dark:text-[#f5f5f7] shadow-xs'
+                    : 'text-[#6e6e73] dark:text-[#a1a1a6] hover:text-[#1d1d1f] dark:hover:text-[#f5f5f7]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{label}</span>
+              </button>
+            ))}
           </div>
         </div>
 
         {/* Language */}
         <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="text-[14px] font-semibold text-[#1d1d1f]">
+            <div className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {t(locale, 'languageLabel')}
             </div>
-            <div className="text-[12px] text-[#6e6e73] mt-0.5">
+            <div className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
               {isFa
                 ? 'زبان و جهت (راست‌به‌چپ یا چپ‌به‌راست) رابط کاربری فضای کاری — مستقل از کشور.'
                 : 'Workspace interface language and text direction — independent from country.'}
             </div>
           </div>
-          <div className="inline-flex flex-wrap gap-1 p-1 bg-[#f5f5f7] rounded-xl self-start">
+          <div className="inline-flex flex-wrap gap-1 p-1 bg-[#f5f5f7] rounded-xl self-start dark:bg-[#2c2c2e]">
             {languages.map((lang) => (
               <button
                 key={lang.code}
@@ -839,8 +881,8 @@ export function GeneralSettingsPanel() {
                 onClick={() => setSelectedLocale(lang.code)}
                 className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-lg transition-all disabled:opacity-60 ${
                   selectedLocale === lang.code
-                    ? 'bg-white text-[#1d1d1f] shadow-xs'
-                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                    ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                    : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                 }`}
               >
                 {lang.nameNative}
@@ -853,16 +895,16 @@ export function GeneralSettingsPanel() {
         <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-2.5">
             <div>
-              <div className="text-[14px] font-semibold text-[#1d1d1f]">
+              <div className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'calendarLabel')}
               </div>
-              <div className="text-[12px] text-[#6e6e73] mt-0.5">
+              <div className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                 {isFa
                   ? 'تقویم نمایش تاریخ‌ها در فاکتور، پروژه و گزارش‌ها.'
                   : 'Calendar format used across invoices, tasks, and reports.'}
               </div>
             </div>
-            <div className="inline-flex p-1 bg-[#f5f5f7] rounded-xl">
+            <div className="inline-flex p-1 bg-[#f5f5f7] rounded-xl dark:bg-[#2c2c2e]">
               {(
                 [
                   ['jalali', t(locale, 'jalali')],
@@ -876,8 +918,8 @@ export function GeneralSettingsPanel() {
                   onClick={() => setCalendar(cal)}
                   className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-lg transition-all disabled:opacity-60 ${
                     calendar === cal
-                      ? 'bg-white text-[#1d1d1f] shadow-xs'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                      ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                      : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                   }`}
                 >
                   {label}
@@ -888,10 +930,10 @@ export function GeneralSettingsPanel() {
 
           <div className="space-y-2.5">
             <div>
-              <div className="text-[14px] font-semibold text-[#1d1d1f]">
+              <div className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'currencyLabel')}
               </div>
-              <div className="text-[12px] text-[#6e6e73] mt-0.5">
+              <div className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                 {isFa
                   ? 'واحد پول اصلی نمایش مبالغ، فاکتورها و گزارش‌های مالی.'
                   : 'Primary display currency for sales, invoices, and accounting.'}
@@ -901,7 +943,7 @@ export function GeneralSettingsPanel() {
               disabled={!canManageSettings}
               value={currency}
               onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-              className="w-full max-w-xs h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+              className="w-full max-w-xs h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
             >
               {SUPPORTED_CURRENCIES.map((cur) => (
                 <option key={cur.code} value={cur.code}>
@@ -915,14 +957,14 @@ export function GeneralSettingsPanel() {
         {/* Timezone & Fiscal Year */}
         <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-4">
           <label className="space-y-1.5">
-            <span className="text-[12.5px] font-medium text-[#424245]">
+            <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
               {isFa ? 'منطقه زمانی (Timezone)' : 'Timezone'}
             </span>
             <select
               disabled={!canManageSettings}
               value={timezone}
               onChange={(e) => setTimezone(e.target.value)}
-              className="w-full h-10 px-3 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+              className="w-full h-10 px-3 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
             >
               {TIMEZONE_OPTIONS.map((tz) => (
                 <option key={tz.value} value={tz.value}>
@@ -933,7 +975,7 @@ export function GeneralSettingsPanel() {
           </label>
 
           <label className="space-y-1.5">
-            <span className="text-[12.5px] font-medium text-[#424245]">
+            <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
               {isFa ? 'شروع سال مالی (فارسی)' : 'Fiscal Year Label (FA)'}
             </span>
             <input
@@ -941,12 +983,12 @@ export function GeneralSettingsPanel() {
               disabled={!canManageSettings}
               value={fiscalFa}
               onChange={(e) => setFiscalFa(e.target.value)}
-              className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+              className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
             />
           </label>
 
           <label className="space-y-1.5">
-            <span className="text-[12.5px] font-medium text-[#424245]">
+            <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
               {isFa ? 'شروع سال مالی (انگلیسی)' : 'Fiscal Year Label (EN)'}
             </span>
             <input
@@ -955,12 +997,12 @@ export function GeneralSettingsPanel() {
               disabled={!canManageSettings}
               value={fiscalEn}
               onChange={(e) => setFiscalEn(e.target.value)}
-              className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+              className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
             />
           </label>
 
           <div className="md:col-span-3 flex flex-wrap items-center gap-1.5">
-            <span className="text-[11.5px] text-[#6e6e73] me-1">
+            <span className="text-[11.5px] text-[#6e6e73] me-1 dark:text-[#a1a1a6]">
               {isFa ? 'انتخاب سریع سال مالی:' : 'Quick presets:'}
             </span>
             {FISCAL_YEAR_PRESETS.map((preset) => (
@@ -972,7 +1014,7 @@ export function GeneralSettingsPanel() {
                   setFiscalFa(preset.fa);
                   setFiscalEn(preset.en);
                 }}
-                className="px-2.5 py-1 rounded-lg bg-[#f5f5f7] hover:bg-[#e8e8ed] border border-[#d2d2d7]/70 text-[11.5px] text-[#424245] disabled:opacity-50"
+                className="px-2.5 py-1 rounded-lg bg-[#f5f5f7] hover:bg-[#e8e8ed] border border-[#d2d2d7]/70 text-[11.5px] text-[#424245] disabled:opacity-50 dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:border-[#38383a]/70 dark:text-[#d1d1d6]"
               >
                 {isFa ? preset.fa : preset.en}
               </button>
@@ -984,14 +1026,14 @@ export function GeneralSettingsPanel() {
 
           {/* CARD 3: Tax Rules, Compliance Framework & Invoicing Defaults */}
           {subTab === 'tax' && (
-            <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7] overflow-hidden">
+            <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60 dark:divide-[#2c2c2e]">
         <div className="px-6 py-4 flex items-center gap-2.5">
-          <Receipt className="w-4 h-4 text-[#6e6e73]" />
+          <Receipt className="w-4 h-4 text-[#6e6e73] dark:text-[#a1a1a6]" />
           <div>
-            <h3 className="text-[15px] font-semibold text-[#1d1d1f]">
+            <h3 className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {isFa ? 'قوانین مالیاتی و تنظیمات فاکتور' : 'Tax Engine & Invoicing Rules'}
             </h3>
-            <p className="text-[12px] text-[#6e6e73] mt-0.5">
+            <p className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
               {isFa
                 ? 'نرخ مالیات دلخواه، عنوان مالیات، نحوه محاسبه و استاندارد انطباق مالیاتی را بدون محدودیت تنظیم کنید.'
                 : 'Configure custom tax rates (0%–50%), tax labels, inclusive/exclusive pricing, and compliance standard.'}
@@ -1002,16 +1044,16 @@ export function GeneralSettingsPanel() {
         {/* Regional Compliance Pack */}
         <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="text-[14px] font-semibold text-[#1d1d1f]">
+            <div className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {isFa ? 'استاندارد انطباق و گزارش‌دهی مالیاتی' : 'Regional Compliance Standard'}
             </div>
-            <div className="text-[12px] text-[#6e6e73] mt-0.5">
+            <div className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
               {isFa
                 ? 'فرمت اسناد، چک صیادی / سامانه مودیان (ایران) یا استاندارد بین‌المللی ISO/UBL (جهانی) را مشخص می‌کند — نرخ مالیات مستقل است.'
                 : 'Controls document compliance format (Iran Moadian & Sayadi vs Global ISO/UBL) — tax rate is independently configurable below.'}
             </div>
           </div>
-          <div className="inline-flex p-1 bg-[#f5f5f7] rounded-xl self-start shrink-0">
+          <div className="inline-flex p-1 bg-[#f5f5f7] rounded-xl self-start shrink-0 dark:bg-[#2c2c2e]">
             {(
               [
                 [
@@ -1031,8 +1073,8 @@ export function GeneralSettingsPanel() {
                 onClick={() => setCountryPack(packId)}
                 className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-lg transition-all disabled:opacity-60 ${
                   countryPack === packId
-                    ? 'bg-white text-[#1d1d1f] shadow-xs'
-                    : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                    ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                    : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                 }`}
               >
                 {label}
@@ -1045,7 +1087,7 @@ export function GeneralSettingsPanel() {
         <div className="p-6 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <label className="space-y-1.5">
-              <span className="text-[12.5px] font-medium text-[#424245]">
+              <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
                 {isFa ? 'نرخ مالیات پیش‌فرض (٪)' : 'Default Tax Rate (%)'}
               </span>
               <div className="relative">
@@ -1059,16 +1101,16 @@ export function GeneralSettingsPanel() {
                   disabled={!canManageSettings}
                   value={taxRatePercentStr}
                   onChange={(e) => setTaxRatePercentStr(e.target.value)}
-                  className="w-full h-10 px-3.5 pe-9 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[14px] font-semibold tabular-nums text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+                  className="w-full h-10 px-3.5 pe-9 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[14px] font-semibold tabular-nums text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
                 />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[13px] font-medium text-[#6e6e73]">
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[13px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                   %
                 </span>
               </div>
             </label>
 
             <label className="space-y-1.5">
-              <span className="text-[12.5px] font-medium text-[#424245]">
+              <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
                 {isFa ? 'عنوان مالیات در فاکتور (فارسی)' : 'Tax Label (Persian)'}
               </span>
               <input
@@ -1077,12 +1119,12 @@ export function GeneralSettingsPanel() {
                 value={taxLabelFa}
                 onChange={(e) => setTaxLabelFa(e.target.value)}
                 placeholder="مالیات بر ارزش افزوده"
-                className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+                className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
               />
             </label>
 
             <label className="space-y-1.5">
-              <span className="text-[12.5px] font-medium text-[#424245]">
+              <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
                 {isFa ? 'عنوان مالیات در فاکتور (انگلیسی)' : 'Tax Label (English)'}
               </span>
               <input
@@ -1092,14 +1134,14 @@ export function GeneralSettingsPanel() {
                 value={taxLabelEn}
                 onChange={(e) => setTaxLabelEn(e.target.value)}
                 placeholder="VAT / Sales Tax / GST"
-                className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+                className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
               />
             </label>
           </div>
 
           {/* Quick Tax Presets */}
           <div className="space-y-1.5">
-            <div className="text-[11.5px] text-[#6e6e73]">
+            <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
               {isFa
                 ? 'انتخاب سریع نرخ‌های رایج (یا عدد دلخواه بالا را تایپ کنید):'
                 : 'Quick regional rates (or enter any custom percentage above):'}
@@ -1119,8 +1161,8 @@ export function GeneralSettingsPanel() {
                     }}
                     className={`px-3 py-1.5 rounded-lg text-[12px] font-medium tabular-nums border transition-colors disabled:opacity-50 ${
                       isSelected
-                        ? 'bg-[#1d1d1f] text-white border-[#1d1d1f]'
-                        : 'bg-[#f5f5f7] text-[#1d1d1f] border-[#d2d2d7]/70 hover:border-[#86868b]'
+                        ? 'bg-[#1d1d1f] text-white border-[#1d1d1f] dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:border-[#f5f5f7]'
+                        : 'bg-[#f5f5f7] text-[#1d1d1f] border-[#d2d2d7]/70 hover:border-[#86868b] dark:bg-[#2c2c2e] dark:text-[#f5f5f7] dark:border-[#38383a]/70 dark:hover:border-[#636366]'
                     }`}
                   >
                     {isFa ? preset.labelFa : preset.labelEn}
@@ -1132,12 +1174,12 @@ export function GeneralSettingsPanel() {
 
           {/* Tax Calculation Mode + Live Preview */}
           <div className="pt-2 grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
-            <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#f5f5f7]/80 border border-[#d2d2d7]/60">
+            <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#f5f5f7]/80 border border-[#d2d2d7]/60 dark:bg-[#2c2c2e]/80 dark:border-[#38383a]/60">
               <div>
-                <div className="text-[13px] font-medium text-[#1d1d1f]">
+                <div className="text-[13px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {isFa ? 'نحوه اعمال مالیات روی قیمت‌ها' : 'Tax Calculation Mode'}
                 </div>
-                <div className="text-[11.5px] text-[#6e6e73] mt-0.5">
+                <div className="text-[11.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {taxInclusive
                     ? isFa
                       ? 'قیمت کالاها شامل مالیات است (Tax Inclusive)'
@@ -1147,15 +1189,15 @@ export function GeneralSettingsPanel() {
                       : 'Tax is added on top of subtotal (Exclusive)'}
                 </div>
               </div>
-              <div className="inline-flex p-0.5 bg-white border border-[#d2d2d7] rounded-lg shrink-0">
+              <div className="inline-flex p-0.5 bg-white border border-[#d2d2d7] rounded-lg shrink-0 dark:bg-[#1c1c1e] dark:border-[#38383a]">
                 <button
                   type="button"
                   disabled={!canManageSettings}
                   onClick={() => setTaxInclusive(false)}
                   className={`px-2.5 py-1 text-[11.5px] font-medium rounded-md ${
                     !taxInclusive
-                      ? 'bg-[#1d1d1f] text-white'
-                      : 'text-[#6e6e73]'
+                      ? 'bg-[#1d1d1f] text-white dark:bg-[#f5f5f7] dark:text-[#1d1d1f]'
+                      : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                   }`}
                 >
                   {isFa ? 'افزوده' : 'Exclusive'}
@@ -1166,8 +1208,8 @@ export function GeneralSettingsPanel() {
                   onClick={() => setTaxInclusive(true)}
                   className={`px-2.5 py-1 text-[11.5px] font-medium rounded-md ${
                     taxInclusive
-                      ? 'bg-[#1d1d1f] text-white'
-                      : 'text-[#6e6e73]'
+                      ? 'bg-[#1d1d1f] text-white dark:bg-[#f5f5f7] dark:text-[#1d1d1f]'
+                      : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                   }`}
                 >
                   {isFa ? 'داخل قیمت' : 'Inclusive'}
@@ -1175,11 +1217,11 @@ export function GeneralSettingsPanel() {
               </div>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-[#fbfbfd] border border-[#d2d2d7]/60 text-[12px] text-[#424245] flex items-center justify-between gap-3 tabular-nums">
+            <div className="p-3.5 rounded-xl bg-[#fbfbfd] border border-[#d2d2d7]/60 text-[12px] text-[#424245] flex items-center justify-between gap-3 tabular-nums dark:bg-[#161618] dark:border-[#38383a]/60 dark:text-[#d1d1d6]">
               <span>
                 {isFa ? 'پیش‌نمایش محاسبه روی فاکتور نمونه:' : 'Sample invoice preview:'}
               </span>
-              <span className="font-semibold text-[#1d1d1f]">
+              <span className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {isFa
                   ? `${Math.round(sampleSubtotal).toLocaleString('fa-IR')} + ${Math.round(sampleTaxAmount).toLocaleString('fa-IR')} (${parsedTaxPercent.toLocaleString('fa-IR')}٪) = ${Math.round(sampleTotal).toLocaleString('fa-IR')} ${currency === 'IRT' ? 'تومان' : currency}`
                   : `${sampleSubtotal.toLocaleString('en-US')} + ${sampleTaxAmount.toFixed(2)} (${parsedTaxPercent}%) = ${sampleTotal.toFixed(2)} ${currency}`}
@@ -1191,7 +1233,7 @@ export function GeneralSettingsPanel() {
         {/* Invoice Prefix & Default Payment Terms */}
         <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
           <label className="space-y-1.5">
-            <span className="text-[12.5px] font-medium text-[#424245]">
+            <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
               {isFa ? 'پیشوند شماره فاکتورها' : 'Invoice Number Prefix'}
             </span>
             <input
@@ -1202,12 +1244,12 @@ export function GeneralSettingsPanel() {
               value={invoicePrefix}
               onChange={(e) => setInvoicePrefix(e.target.value.toUpperCase())}
               placeholder="INV"
-              className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] font-mono text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+              className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] font-mono text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
             />
           </label>
 
           <div className="space-y-1.5">
-            <label className="text-[12.5px] font-medium text-[#424245] block">
+            <label className="text-[12.5px] font-medium text-[#424245] block dark:text-[#d1d1d6]">
               {isFa ? 'مهلت تسویه پیش‌فرض فاکتور (روز)' : 'Default Payment Terms (Days)'}
             </label>
             <div className="flex items-center gap-2">
@@ -1219,7 +1261,7 @@ export function GeneralSettingsPanel() {
                 disabled={!canManageSettings}
                 value={paymentTermsDays}
                 onChange={(e) => setPaymentTermsDays(e.target.value)}
-                className="w-24 h-10 px-3 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] tabular-nums text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60"
+                className="w-24 h-10 px-3 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] tabular-nums text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
               />
               <div className="flex flex-wrap gap-1.5">
                 {PAYMENT_TERMS_PRESETS.map((days) => (
@@ -1230,8 +1272,8 @@ export function GeneralSettingsPanel() {
                     onClick={() => setPaymentTermsDays(String(days))}
                     className={`px-2.5 py-1.5 rounded-lg text-[11.5px] font-medium tabular-nums border ${
                       Number(paymentTermsDays) === days
-                        ? 'bg-[#1d1d1f] text-white border-[#1d1d1f]'
-                        : 'bg-[#f5f5f7] text-[#424245] border-[#d2d2d7]/70 hover:border-[#86868b]'
+                        ? 'bg-[#1d1d1f] text-white border-[#1d1d1f] dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:border-[#f5f5f7]'
+                        : 'bg-[#f5f5f7] text-[#424245] border-[#d2d2d7]/70 hover:border-[#86868b] dark:bg-[#2c2c2e] dark:text-[#d1d1d6] dark:border-[#38383a]/70 dark:hover:border-[#636366]'
                     }`}
                   >
                     {days === 0
@@ -1252,9 +1294,9 @@ export function GeneralSettingsPanel() {
 
           {/* Primary Save Action Bar */}
           {canManageSettings && (
-            <div className="flex items-center justify-between gap-4 bg-white border border-[#d2d2d7]/70 rounded-[16px] px-6 py-4">
-              <div className="text-[12.5px] text-[#6e6e73] flex items-center gap-2">
-                <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+            <div className="flex items-center justify-between gap-4 bg-white border border-[#d2d2d7]/70 rounded-[16px] px-6 py-4 dark:bg-[#1c1c1e] dark:border-[#38383a]/70">
+              <div className="text-[12.5px] text-[#6e6e73] flex items-center gap-2 dark:text-[#a1a1a6]">
+                <Check className="w-4 h-4 text-emerald-600 shrink-0 dark:text-emerald-400" />
                 <span>
                   {isFa
                     ? 'تغییرات روی فاکتورها، سفارش‌ها و پیش‌فاکتورهای جدید اعمال می‌شود.'
@@ -1288,17 +1330,17 @@ export function GeneralSettingsPanel() {
 
       {/* CARD 2B: Multi-Currency & Live FX Rates (standalone outside General Settings form) */}
       {subTab === 'fx' && (
-        <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7] overflow-hidden">
+        <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] divide-y divide-[#f5f5f7] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60 dark:divide-[#2c2c2e]">
           <div className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <ArrowLeftRight className="w-4 h-4 text-[#6e6e73]" />
+              <ArrowLeftRight className="w-4 h-4 text-[#6e6e73] dark:text-[#a1a1a6]" />
               <div>
-                <h3 className="text-[15px] font-semibold text-[#1d1d1f]">
+                <h3 className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {isFa
                     ? 'چندارزی و نرخ تبدیل زنده (Multi-Currency & Live FX)'
                     : 'Multi-Currency & Live FX Rates'}
                 </h3>
-                <p className="text-[12px] text-[#6e6e73] mt-0.5">
+                <p className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {isFa
                     ? 'نرخ هر ارز به ازای ۱ دلار مبنا (USD). فاکتورها نرخ لحظه صدور را قفل می‌کنند و هنگام تسویه سود یا زیان تسعیر ارز (۴۲۰۰ / ۵۹۰۰) خودکار ثبت می‌شود.'
                     : 'Rates per 1 base USD. Invoices lock their FX rate at issuance and automatically post realized FX Gain (4200) or Loss (5900) upon settlement.'}
@@ -1311,7 +1353,7 @@ export function GeneralSettingsPanel() {
                   type="button"
                   disabled={fxSyncing || fxSaving}
                   onClick={() => void handleSyncLiveFx()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] border border-[#d2d2d7] rounded-full transition-colors disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] border border-[#d2d2d7] rounded-full transition-colors disabled:opacity-50 dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:border-[#38383a]"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${fxSyncing ? 'animate-spin' : ''}`} />
                   <span>
@@ -1328,7 +1370,7 @@ export function GeneralSettingsPanel() {
                   type="button"
                   disabled={fxSaving || fxSyncing}
                   onClick={() => void handleSaveManualFx()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-[12px] font-medium text-white bg-[#1d1d1f] hover:bg-black rounded-full transition-colors disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-[12px] font-medium text-white bg-[#1d1d1f] hover:bg-black rounded-full transition-colors disabled:opacity-50 dark:text-[#1d1d1f] dark:bg-[#f5f5f7] dark:hover:bg-white"
                 >
                   {fxSaving ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1344,13 +1386,13 @@ export function GeneralSettingsPanel() {
           {(fxNotice || fxError) && (
             <div className="px-6 py-3">
               {fxNotice && (
-                <div className="flex items-center gap-2 text-[12.5px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2">
-                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+                <div className="flex items-center gap-2 text-[12.5px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2 dark:text-emerald-300 dark:bg-emerald-500/15 dark:border-emerald-500/30">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   <span>{fxNotice}</span>
                 </div>
               )}
               {fxError && (
-                <div className="text-[12.5px] text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2">
+                <div className="text-[12.5px] text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2 dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
                   {translateError(locale, fxError)}
                 </div>
               )}
@@ -1383,24 +1425,24 @@ export function GeneralSettingsPanel() {
                 return (
                   <div
                     key={cur.code}
-                    className="p-3.5 rounded-2xl bg-[#f5f5f7]/70 border border-[#e5e5ea] flex flex-col gap-2"
+                    className="p-3.5 rounded-2xl bg-[#f5f5f7]/70 border border-[#e5e5ea] flex flex-col gap-2 dark:bg-[#2c2c2e]/70 dark:border-[#2c2c2e]"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="font-mono text-[13px] font-semibold text-[#1d1d1f]">
+                        <span className="font-mono text-[13px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {cur.code}
                         </span>
-                        <span className="text-[11.5px] text-[#6e6e73] truncate">
+                        <span className="text-[11.5px] text-[#6e6e73] truncate dark:text-[#a1a1a6]">
                           {isFa ? cur.labelFa : cur.labelEn}
                         </span>
                       </div>
                       <span
                         className={`text-[10.5px] font-medium ${
                           entry?.source === 'live'
-                            ? 'text-emerald-700'
+                            ? 'text-emerald-700 dark:text-emerald-400'
                             : entry?.source === 'manual'
-                              ? 'text-[#0071e3]'
-                              : 'text-[#86868b]'
+                              ? 'text-[#0071e3] dark:text-[#2997ff]'
+                              : 'text-[#86868b] dark:text-[#8e8e93]'
                         }`}
                       >
                         {sourceLabel}
@@ -1408,7 +1450,7 @@ export function GeneralSettingsPanel() {
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <span className="text-[11px] text-[#86868b] shrink-0" dir="ltr">
+                      <span className="text-[11px] text-[#86868b] shrink-0 dark:text-[#8e8e93]" dir="ltr">
                         1 USD =
                       </span>
                       <input
@@ -1425,12 +1467,12 @@ export function GeneralSettingsPanel() {
                             [cur.code]: e.target.value,
                           }))
                         }
-                        className="w-full h-9 px-3 rounded-xl bg-white border border-[#d2d2d7] text-[13px] font-mono text-[#1d1d1f] tabular-nums focus:outline-none focus:border-[#0071e3] disabled:bg-[#f5f5f7] disabled:text-[#6e6e73]"
+                        className="w-full h-9 px-3 rounded-xl bg-white border border-[#d2d2d7] text-[13px] font-mono text-[#1d1d1f] tabular-nums focus:outline-none focus:border-[#0071e3] disabled:bg-[#f5f5f7] disabled:text-[#6e6e73] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                       />
                     </div>
 
                     {entry?.updatedAt && !isBase && (
-                      <div className="text-[10.5px] text-[#86868b] tabular-nums">
+                      <div className="text-[10.5px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
                         {isFa ? 'بروزرسانی: ' : 'Updated: '}
                         {formatDate(entry.updatedAt, calendar, locale, true)}
                       </div>
@@ -1445,13 +1487,13 @@ export function GeneralSettingsPanel() {
 
       {/* CARD 4: Backup & Data Management */}
       {subTab === 'data' && canManageSettings && (
-        <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5">
+        <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <div className="text-[15px] font-semibold text-[#1d1d1f]">
+              <div className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {t(locale, 'wsBackupTitle')}
               </div>
-              <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+              <div className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                 {t(locale, 'wsBackupDesc')}
               </div>
             </div>
@@ -1459,7 +1501,7 @@ export function GeneralSettingsPanel() {
               type="button"
               disabled={exportingBackup}
               onClick={() => void handleDownloadBackup()}
-              className="inline-flex items-center gap-2 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-xl hover:border-[#86868b] disabled:opacity-60 shrink-0 self-start"
+              className="inline-flex items-center gap-2 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-xl hover:border-[#86868b] disabled:opacity-60 shrink-0 self-start dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:hover:border-[#636366]"
             >
               <Download className="h-3.5 w-3.5" />
               <span>
@@ -1471,23 +1513,23 @@ export function GeneralSettingsPanel() {
           </div>
 
           {backupError && (
-            <div className="p-3 text-[12.5px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[12px]">
+            <div className="p-3 text-[12.5px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[12px] dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
               {translateError(locale, backupError)}
             </div>
           )}
 
-          <div className="pt-4 border-t border-[#f5f5f7] space-y-3">
+          <div className="pt-4 border-t border-[#f5f5f7] space-y-3 dark:border-[#2c2c2e]">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <div className="text-[15px] font-semibold text-[#1d1d1f] flex items-center gap-2">
-                  <Shield className="w-4 h-4 text-[#0071e3]" />
+                <div className="text-[15px] font-semibold text-[#1d1d1f] flex items-center gap-2 dark:text-[#f5f5f7]">
+                  <Shield className="w-4 h-4 text-[#0071e3] dark:text-[#2997ff]" />
                   <span>
                     {isFa
                       ? 'حریم خصوصی GDPR، اسناد حقوقی و خروجی شخصی'
                       : 'GDPR Privacy, Legal Center & Personal Export'}
                   </span>
                 </div>
-                <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                <div className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {isFa
                     ? 'دریافت آرشیو JSON اطلاعات کاربری یا مشاهده قرارداد پردازش داده (DPA) و سیاست کوکی‌ها. برای حذف دائمی حساب کاربری از بخش «امنیت» استفاده کنید.'
                     : 'Download a portable JSON copy of your personal account data or review legal agreements. Visit Settings → Security for permanent account deletion.'}
@@ -1497,7 +1539,7 @@ export function GeneralSettingsPanel() {
                 type="button"
                 disabled={gdprExporting}
                 onClick={() => void handleDownloadGdprExport()}
-                className="inline-flex items-center gap-2 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-xl hover:border-[#86868b] disabled:opacity-60 shrink-0 self-start"
+                className="inline-flex items-center gap-2 px-4 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-xl hover:border-[#86868b] disabled:opacity-60 shrink-0 self-start dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:hover:border-[#636366]"
               >
                 {gdprExporting ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1517,12 +1559,12 @@ export function GeneralSettingsPanel() {
             </div>
 
             {gdprNotice && (
-              <div className="p-3 text-[12.5px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-[12px]">
+              <div className="p-3 text-[12.5px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-[12px] dark:text-emerald-300 dark:bg-emerald-500/15 dark:border-emerald-500/30">
                 {gdprNotice}
               </div>
             )}
             {gdprError && (
-              <div className="p-3 text-[12.5px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[12px]">
+              <div className="p-3 text-[12.5px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[12px] dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
                 {translateError(locale, gdprError)}
               </div>
             )}
@@ -1530,38 +1572,38 @@ export function GeneralSettingsPanel() {
             <div className="flex flex-wrap items-center gap-2 pt-1 text-[12px]">
               <a
                 href="/terms"
-                className="px-3 py-1.5 rounded-lg bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors"
+                className="px-3 py-1.5 rounded-lg bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:text-[#d1d1d6]"
               >
                 {isFa ? 'شرایط استفاده' : 'Terms of Service'}
               </a>
               <a
                 href="/privacy"
-                className="px-3 py-1.5 rounded-lg bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors"
+                className="px-3 py-1.5 rounded-lg bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:text-[#d1d1d6]"
               >
                 {isFa ? 'حریم خصوصی' : 'Privacy Policy'}
               </a>
               <a
                 href="/dpa"
-                className="px-3 py-1.5 rounded-lg bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors"
+                className="px-3 py-1.5 rounded-lg bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:text-[#d1d1d6]"
               >
                 {isFa ? 'توافق‌نامه GDPR (DPA)' : 'GDPR DPA'}
               </a>
               <a
                 href="/cookies"
-                className="px-3 py-1.5 rounded-lg bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors"
+                className="px-3 py-1.5 rounded-lg bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#424245] font-medium transition-colors dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:text-[#d1d1d6]"
               >
                 {isFa ? 'سیاست کوکی‌ها' : 'Cookie Policy'}
               </a>
             </div>
           </div>
 
-          <div className="pt-4 border-t border-[#f5f5f7] space-y-3">
+          <div className="pt-4 border-t border-[#f5f5f7] space-y-3 dark:border-[#2c2c2e]">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <div className="text-[15px] font-semibold text-[#1d1d1f]">
+                <div className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   {t(locale, 'wsCleanStartTitle')}
                 </div>
-                <div className="text-[12.5px] text-[#6e6e73] mt-0.5">
+                <div className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
                   {t(locale, 'wsCleanStartDesc')}
                 </div>
               </div>
@@ -1569,14 +1611,14 @@ export function GeneralSettingsPanel() {
                 <button
                   type="button"
                   onClick={() => setPendingResetMode('clean')}
-                  className="px-4 py-1.5 text-[12.5px] font-medium text-rose-700 bg-[#f5f5f7] border border-[#d2d2d7] rounded-xl hover:border-rose-400 transition-colors"
+                  className="px-4 py-1.5 text-[12.5px] font-medium text-rose-700 bg-[#f5f5f7] border border-[#d2d2d7] rounded-xl hover:border-rose-400 transition-colors dark:text-rose-400 dark:bg-[#2c2c2e] dark:border-[#38383a]"
                 >
                   {t(locale, 'wsStartCleanBtn')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setPendingResetMode('demo')}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-xl hover:border-[#86868b] transition-colors"
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-xl hover:border-[#86868b] transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:hover:border-[#636366]"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>{t(locale, 'resetDemo')}</span>
@@ -1585,8 +1627,8 @@ export function GeneralSettingsPanel() {
             </div>
 
             {pendingResetMode && (
-              <div className="p-4 bg-rose-50 border border-rose-200 rounded-[14px] space-y-3">
-                <p className="text-[12.5px] text-rose-800 leading-relaxed">
+              <div className="p-4 bg-rose-50 border border-rose-200 rounded-[14px] space-y-3 dark:bg-rose-500/15 dark:border-rose-500/30">
+                <p className="text-[12.5px] text-rose-800 leading-relaxed dark:text-rose-300">
                   {pendingResetMode === 'clean'
                     ? t(locale, 'wsConfirmCleanMsg')
                     : t(locale, 'wsConfirmLoadDemoMsg')}
@@ -1596,7 +1638,7 @@ export function GeneralSettingsPanel() {
                     type="button"
                     disabled={resetBusy}
                     onClick={() => setPendingResetMode(null)}
-                    className="px-3.5 py-1.5 text-[12px] font-medium text-[#424245] bg-white border border-[#d2d2d7] rounded-lg"
+                    className="px-3.5 py-1.5 text-[12px] font-medium text-[#424245] bg-white border border-[#d2d2d7] rounded-lg dark:text-[#d1d1d6] dark:bg-[#1c1c1e] dark:border-[#38383a]"
                   >
                     {t(locale, 'cancel')}
                   </button>

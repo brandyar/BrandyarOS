@@ -26,6 +26,7 @@ import type {
   WorkspaceTaskType,
 } from '../types/os.ts';
 import type { AuthContext } from './auth.ts';
+import { computeTaxBreakdownCents } from '../lib/internationalTax.ts';
 import { assertPartyAccess, isUserIdInScope } from './dataScope.ts';
 import { recordAuditLog } from './platformService.ts';
 import { getWorkspaceState } from './workspaceService.ts';
@@ -775,7 +776,7 @@ export async function generateInvoiceFromBillableTime(
     }
 
     // Exact integer cents computation per entry (zero floating-point drift)
-    const subtotalCents = eligible.reduce(
+    const enteredCents = eligible.reduce(
       (sum, e) => sum + Math.round((e.durationMinutes * e.hourlyRateCents) / 60),
       0,
     );
@@ -783,8 +784,11 @@ export async function generateInvoiceFromBillableTime(
     const totalHoursLabel = (totalMinutes / 60).toFixed(1);
 
     const taxRateBps = resolveTaxRateBps(ws);
-    const taxCents = Math.round((subtotalCents * taxRateBps) / 10000);
-    const totalCents = subtotalCents + taxCents;
+    const { subtotalCents, taxCents, totalCents } = computeTaxBreakdownCents(
+      enteredCents,
+      taxRateBps,
+      Boolean(ws.taxInclusive),
+    );
 
     const existingInvoices = await tx
       .select({ id: invoices.id })

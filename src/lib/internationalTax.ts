@@ -344,3 +344,66 @@ export function getTaxTreatmentLegalNote(
   }
   return customNote || null;
 }
+
+/**
+ * Computes net subtotal, tax, and gross total in integer cents.
+ * - When `taxInclusive` is true, `enteredAmountCents` already includes tax:
+ *   totalCents = enteredAmountCents, subtotalCents = round(gross * 10000 / (10000 + rateBps)),
+ *   taxCents = totalCents - subtotalCents (guaranteed exact balance: subtotal + tax === total).
+ * - When `taxInclusive` is false, tax is added on top of `enteredAmountCents`.
+ */
+export function computeTaxBreakdownCents(
+  enteredAmountCents: number,
+  taxRateBps: number,
+  taxInclusive = false,
+): { subtotalCents: number; taxCents: number; totalCents: number } {
+  const safeEntered = Math.max(0, Math.round(enteredAmountCents));
+  const safeRateBps = Math.max(0, Math.round(taxRateBps));
+  if (safeEntered === 0 || safeRateBps === 0) {
+    return {
+      subtotalCents: safeEntered,
+      taxCents: 0,
+      totalCents: safeEntered,
+    };
+  }
+  if (taxInclusive) {
+    const subtotalCents = Math.round(
+      (safeEntered * 10000) / (10000 + safeRateBps),
+    );
+    const taxCents = safeEntered - subtotalCents;
+    return { subtotalCents, taxCents, totalCents: safeEntered };
+  }
+  const taxCents = Math.round((safeEntered * safeRateBps) / 10000);
+  return {
+    subtotalCents: safeEntered,
+    taxCents,
+    totalCents: safeEntered + taxCents,
+  };
+}
+
+/**
+ * UI preview helper matching `computeTaxBreakdownCents` in USD floats.
+ */
+export function computeTaxBreakdownUsd(
+  enteredAmountUsd: number,
+  taxRate: number,
+  taxInclusive = false,
+): { subtotalUsd: number; taxUsd: number; totalUsd: number } {
+  const safeEntered = Math.max(0, Number.isFinite(enteredAmountUsd) ? enteredAmountUsd : 0);
+  const safeRate = Math.max(0, Number.isFinite(taxRate) ? taxRate : 0);
+  if (safeEntered === 0 || safeRate === 0) {
+    const rounded = Number(safeEntered.toFixed(2));
+    return { subtotalUsd: rounded, taxUsd: 0, totalUsd: rounded };
+  }
+  if (taxInclusive) {
+    const totalUsd = Number(safeEntered.toFixed(2));
+    const subtotalUsd = Number((safeEntered / (1 + safeRate)).toFixed(2));
+    const taxUsd = Number(Math.max(0, totalUsd - subtotalUsd).toFixed(2));
+    return { subtotalUsd, taxUsd, totalUsd };
+  }
+  const subtotalUsd = Number(safeEntered.toFixed(2));
+  const taxUsd = Number((safeEntered * safeRate).toFixed(2));
+  const totalUsd = Number((subtotalUsd + taxUsd).toFixed(2));
+  return { subtotalUsd, taxUsd, totalUsd };
+}
+

@@ -319,7 +319,7 @@ export function PlatformLanguagesTab() {
 
   if (loading) {
     return (
-      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-8 text-[14px] text-[#6e6e73]">
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-8 text-[14px] text-[#6e6e73] dark:bg-[#1c1c1e] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
         {t(locale, 'langLoading')}
       </div>
     );
@@ -328,26 +328,26 @@ export function PlatformLanguagesTab() {
   return (
     <div className="space-y-6">
       {error && (
-        <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px]">
+        <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px] dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
           {translateError(locale, error)}
         </div>
       )}
       {noticeKey && (
-        <div className="p-3.5 text-[13px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-[14px] flex items-center gap-2">
+        <div className="p-3.5 text-[13px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-[14px] flex items-center gap-2 dark:text-emerald-300 dark:bg-emerald-500/15 dark:border-emerald-500/30">
           <Check className="h-4 w-4 shrink-0" />
           <span>{t(locale, noticeKey)}</span>
         </div>
       )}
 
       {/* Add New Language Card */}
-      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4">
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-4 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2">
-              <Globe className="h-4.5 w-4.5 text-[#0071e3]" />
+            <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] flex items-center gap-2 dark:text-[#f5f5f7]">
+              <Globe className="h-4.5 w-4.5 text-[#0071e3] dark:text-[#2997ff]" />
               <span>{t(locale, 'langAddTitle')}</span>
             </h3>
-            <p className="text-[13px] text-[#6e6e73] mt-1">
+            <p className="text-[13px] text-[#6e6e73] mt-1 dark:text-[#a1a1a6]">
               {t(locale, 'langAddDesc')}
             </p>
           </div>
@@ -359,7 +359,7 @@ export function PlatformLanguagesTab() {
                 key={preset.code}
                 type="button"
                 onClick={() => applyQuickPreset(preset)}
-                className="px-3 py-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#0071e3] transition-colors whitespace-nowrap"
+                className="px-3 py-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#0071e3] transition-colors whitespace-nowrap dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a]"
               >
                 + {preset.nameNative} ({preset.direction.toUpperCase()})
               </button>
@@ -377,14 +377,14 @@ export function PlatformLanguagesTab() {
             onChange={(e) => setNewCode(e.target.value)}
             placeholder={t(locale, 'langCodePh')}
             dir="ltr"
-            className="sm:col-span-2 px-4 py-2.5 text-[13.5px] font-mono text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+            className="sm:col-span-2 px-4 py-2.5 text-[13.5px] font-mono text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
           />
           <input
             required
             value={newNative}
             onChange={(e) => setNewNative(e.target.value)}
             placeholder={t(locale, 'langNativePh')}
-            className="sm:col-span-3 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+            className="sm:col-span-3 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
           />
           <input
             required
@@ -392,13 +392,13 @@ export function PlatformLanguagesTab() {
             onChange={(e) => setNewEn(e.target.value)}
             placeholder={t(locale, 'langEnPh')}
             dir="ltr"
-            className="sm:col-span-2 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+            className="sm:col-span-2 px-4 py-2.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
           />
           <select
             aria-label={t(locale, 'langDirRtl')}
             value={newDirection}
             onChange={(e) => setNewDirection(e.target.value as TextDirection)}
-            className="sm:col-span-2 px-3.5 py-2.5 text-[13px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors"
+            className="sm:col-span-2 px-3.5 py-2.5 text-[13px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
           >
             <option value="rtl">{t(locale, 'langDirRtl')}</option>
             <option value="ltr">{t(locale, 'langDirLtr')}</option>
@@ -407,7 +407,7 @@ export function PlatformLanguagesTab() {
             aria-label={t(locale, 'calendarLabel')}
             value={newCalendar}
             onChange={(e) => setNewCalendar(e.target.value as CalendarSystem)}
-            className="sm:col-span-1 px-3 py-2.5 text-[12.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors"
+            className="sm:col-span-1 px-3 py-2.5 text-[12.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
           >
             <option value="gregorian">{t(locale, 'langCalGreg')}</option>
             <option value="jalali">{t(locale, 'langCalJalali')}</option>
@@ -426,16 +426,16 @@ export function PlatformLanguagesTab() {
       {/* Language List + Translation Studio Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Registered Languages Sidebar */}
-        <div className="lg:col-span-4 bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-          <div className="px-5 py-4 border-b border-[#f5f5f7] flex items-center justify-between">
-            <h4 className="font-display text-[15px] font-semibold text-[#1d1d1f]">
+        <div className="lg:col-span-4 bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="px-5 py-4 border-b border-[#f5f5f7] flex items-center justify-between dark:border-[#2c2c2e]">
+            <h4 className="font-display text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {t(locale, 'langRegisteredTitle')}
             </h4>
-            <span className="text-[12px] text-[#6e6e73] tabular-nums">
+            <span className="text-[12px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
               {allLanguages.length}
             </span>
           </div>
-          <div className="divide-y divide-[#f5f5f7]">
+          <div className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
             {allLanguages.map((lang) => {
               const isSelected = lang.code === selectedLang?.code;
               const customCount = Object.keys(lang.translations || {}).length;
@@ -447,19 +447,19 @@ export function PlatformLanguagesTab() {
                   className={`w-full text-start px-5 py-3.5 transition-colors flex items-center justify-between gap-3 ${
                     isSelected
                       ? 'bg-[#0071e3]/8 border-s-2 border-[#0071e3]'
-                      : 'hover:bg-[#f5f5f7]/70'
+                      : 'hover:bg-[#f5f5f7]/70 dark:hover:bg-[#2c2c2e]/70'
                   }`}
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="font-medium text-[14px] text-[#1d1d1f] truncate">
+                      <span className="font-medium text-[14px] text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
                         {lang.nameNative}
                       </span>
-                      <span className="text-[11.5px] font-mono text-[#6e6e73]">
+                      <span className="text-[11.5px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
                         {lang.code}
                       </span>
                     </div>
-                    <div className="text-[12px] text-[#6e6e73] mt-0.5 flex items-center gap-2">
+                    <div className="text-[12px] text-[#6e6e73] mt-0.5 flex items-center gap-2 dark:text-[#a1a1a6]">
                       <span>{lang.direction.toUpperCase()}</span>
                       <span aria-hidden="true">·</span>
                       <span>
@@ -476,14 +476,14 @@ export function PlatformLanguagesTab() {
                     </div>
                   </div>
                   <div className="text-end shrink-0">
-                    <div className="text-[12px] font-medium text-[#1d1d1f] tabular-nums">
+                    <div className="text-[12px] font-medium text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                       {lang.isSystem
                         ? customCount > 0
                           ? `+${customCount}`
                           : `${ALL_UI_KEYS.length}/${ALL_UI_KEYS.length}`
                         : `${customCount}/${ALL_UI_KEYS.length}`}
                     </div>
-                    <div className="text-[11px] text-[#86868b]">
+                    <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
                       {lang.isSystem
                         ? t(locale, 'langOverridesLabel')
                         : t(locale, 'langTranslatedLabel')}
@@ -497,20 +497,20 @@ export function PlatformLanguagesTab() {
 
         {/* Translation Studio Panel */}
         {selectedLang && (
-          <div className="lg:col-span-8 bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
+          <div className="lg:col-span-8 bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             {/* Selected Language Toolbar */}
-            <div className="p-5 sm:p-6 border-b border-[#f5f5f7] space-y-4">
+            <div className="p-5 sm:p-6 border-b border-[#f5f5f7] space-y-4 dark:border-[#2c2c2e]">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-2">
-                    <h4 className="font-display text-[19px] font-semibold text-[#1d1d1f]">
+                    <h4 className="font-display text-[19px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {selectedLang.nameNative}
                     </h4>
-                    <span className="text-[12px] font-mono text-[#6e6e73]">
+                    <span className="text-[12px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
                       ({selectedLang.code} · {selectedLang.nameEn})
                     </span>
                   </div>
-                  <p className="text-[12.5px] text-[#6e6e73] mt-0.5 tabular-nums">
+                  <p className="text-[12.5px] text-[#6e6e73] mt-0.5 tabular-nums dark:text-[#a1a1a6]">
                     {selectedLang.isSystem
                       ? `${t(locale, 'langSystemHelp')} (${translatedCount} ${t(locale, 'langOverridesLabel')})`
                       : `${translatedCount}/${ALL_UI_KEYS.length} · ${t(locale, 'langCustomHelp')}`}
@@ -522,7 +522,7 @@ export function PlatformLanguagesTab() {
                     <button
                       type="button"
                       onClick={() => setLocale(selectedLang.code)}
-                      className="px-3.5 py-1.5 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#0071e3] whitespace-nowrap"
+                      className="px-3.5 py-1.5 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#0071e3] whitespace-nowrap dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a]"
                     >
                       {t(locale, 'langPreviewBtn')}
                     </button>
@@ -539,9 +539,9 @@ export function PlatformLanguagesTab() {
               </div>
 
               {/* Direction, Enable, Delete controls */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#f5f5f7]">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#f5f5f7] dark:border-[#2c2c2e]">
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex p-0.5 bg-[#f5f5f7] rounded-full">
+                  <div className="inline-flex p-0.5 bg-[#f5f5f7] rounded-full dark:bg-[#2c2c2e]">
                     {(['rtl', 'ltr'] as const).map((dir) => (
                       <button
                         key={dir}
@@ -554,8 +554,8 @@ export function PlatformLanguagesTab() {
                         }
                         className={`px-3 py-1 text-[12px] font-medium rounded-full transition-all whitespace-nowrap ${
                           selectedLang.direction === dir
-                            ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                            : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                            ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                            : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                         }`}
                       >
                         {dir === 'rtl'
@@ -575,8 +575,8 @@ export function PlatformLanguagesTab() {
                     }
                     className={`px-3 py-1 text-[12px] font-medium rounded-full border transition-colors whitespace-nowrap ${
                       selectedLang.enabled
-                        ? 'text-emerald-700 border-emerald-200 bg-emerald-50/60'
-                        : 'text-[#6e6e73] border-[#d2d2d7] bg-[#f5f5f7]'
+                        ? 'text-emerald-700 border-emerald-200 bg-emerald-50/60 dark:text-emerald-400 dark:border-emerald-500/30 dark:bg-emerald-500/15'
+                        : 'text-[#6e6e73] border-[#d2d2d7] bg-[#f5f5f7] dark:text-[#a1a1a6] dark:border-[#38383a] dark:bg-[#2c2c2e]'
                     }`}
                   >
                     {selectedLang.enabled
@@ -590,7 +590,7 @@ export function PlatformLanguagesTab() {
                     type="button"
                     disabled={saving}
                     onClick={() => void handleDeleteLanguage(selectedLang.code)}
-                    className="inline-flex items-center gap-1 text-[12px] font-medium text-rose-700 hover:underline whitespace-nowrap"
+                    className="inline-flex items-center gap-1 text-[12px] font-medium text-rose-700 hover:underline whitespace-nowrap dark:text-rose-400"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     <span>{t(locale, 'langDeleteBtn')}</span>
@@ -609,14 +609,14 @@ export function PlatformLanguagesTab() {
                       onClick={() => setCategoryFilter(cat)}
                       className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap inline-flex items-center gap-1.5 ${
                         active
-                          ? 'bg-[#1d1d1f] text-white'
-                          : 'bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f]'
+                          ? 'bg-[#1d1d1f] text-white dark:bg-[#f5f5f7] dark:text-[#1d1d1f]'
+                          : 'bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f] dark:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                       }`}
                     >
                       <span>{t(locale, categoryLabelKey(cat))}</span>
                       <span
                         className={`text-[11px] tabular-nums ${
-                          active ? 'text-white/75' : 'text-[#86868b]'
+                          active ? 'text-white/75' : 'text-[#86868b] dark:text-[#8e8e93]'
                         }`}
                       >
                         {categoryCounts[cat]}
@@ -629,15 +629,15 @@ export function PlatformLanguagesTab() {
               {/* Search & Status Filter */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                 <div className="relative flex-1">
-                  <Search className="h-3.5 w-3.5 text-[#86868b] absolute top-1/2 -translate-y-1/2 start-3.5" />
+                  <Search className="h-3.5 w-3.5 text-[#86868b] absolute top-1/2 -translate-y-1/2 start-3.5 dark:text-[#8e8e93]" />
                   <input
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     placeholder={t(locale, 'langSearchPh')}
-                    className="w-full ps-9 pe-3.5 py-2 text-[13px] bg-[#f5f5f7] border border-transparent focus:border-[#0071e3] focus:bg-white rounded-full focus:outline-none"
+                    className="w-full ps-9 pe-3.5 py-2 text-[13px] bg-[#f5f5f7] border border-transparent focus:border-[#0071e3] focus:bg-white rounded-full focus:outline-none dark:bg-[#2c2c2e] dark:focus:bg-[#1c1c1e]"
                   />
                 </div>
-                <div className="inline-flex p-0.5 bg-[#f5f5f7] rounded-full self-start">
+                <div className="inline-flex p-0.5 bg-[#f5f5f7] rounded-full self-start dark:bg-[#2c2c2e]">
                   {(
                     [
                       ['all', t(locale, 'langFilterAll')],
@@ -651,8 +651,8 @@ export function PlatformLanguagesTab() {
                       onClick={() => setFilterMode(mode)}
                       className={`px-3 py-1 text-[12px] font-medium rounded-full transition-all whitespace-nowrap ${
                         filterMode === mode
-                          ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)]'
-                          : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                          ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                          : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                       }`}
                     >
                       {label}
@@ -663,9 +663,9 @@ export function PlatformLanguagesTab() {
             </div>
 
             {/* Translation Rows */}
-            <div className="max-h-[540px] overflow-y-auto divide-y divide-[#f5f5f7]">
+            <div className="max-h-[540px] overflow-y-auto divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
               {filteredKeys.length === 0 ? (
-                <div className="p-8 text-center text-[13px] text-[#6e6e73]">
+                <div className="p-8 text-center text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
                   {t(locale, 'langNoKeysMatch')}
                 </div>
               ) : (
@@ -676,25 +676,25 @@ export function PlatformLanguagesTab() {
                   return (
                     <div
                       key={item.key}
-                      className="px-5 py-3.5 grid grid-cols-1 md:grid-cols-12 gap-3 items-center hover:bg-[#f5f5f7]/40"
+                      className="px-5 py-3.5 grid grid-cols-1 md:grid-cols-12 gap-3 items-center hover:bg-[#f5f5f7]/40 dark:hover:bg-[#2c2c2e]/40"
                     >
                       <div className="md:col-span-5 min-w-0 space-y-0.5">
                         <div className="flex items-center gap-1.5 min-w-0 text-[11px]">
-                          <span className="font-mono text-[#0066cc] truncate">
+                          <span className="font-mono text-[#0066cc] truncate dark:text-[#2997ff]">
                             {item.key}
                           </span>
                           <span className="text-[#d2d2d7]" aria-hidden="true">
                             ·
                           </span>
-                          <span className="text-[#6e6e73] shrink-0">
+                          <span className="text-[#6e6e73] shrink-0 dark:text-[#a1a1a6]">
                             {t(locale, categoryLabelKey(item.category))}
                           </span>
                         </div>
-                        <div className="text-[12.5px] text-[#1d1d1f] leading-snug">
+                        <div className="text-[12.5px] text-[#1d1d1f] leading-snug dark:text-[#f5f5f7]">
                           {item.en}
                         </div>
                         <div
-                          className="text-[12px] text-[#6e6e73] leading-snug"
+                          className="text-[12px] text-[#6e6e73] leading-snug dark:text-[#a1a1a6]"
                           dir="rtl"
                         >
                           {item.fa}
@@ -709,7 +709,7 @@ export function PlatformLanguagesTab() {
                             handleTranslationChange(item.key, e.target.value)
                           }
                           placeholder={placeholderText}
-                          className="w-full px-4 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/60 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors"
+                          className="w-full px-4 py-2 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/60 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                         />
                       </div>
                     </div>

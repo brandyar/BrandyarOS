@@ -413,8 +413,8 @@ export function InvoicePrintModal({
                         ? 'لینک کپی شد!'
                         : 'Link Copied!'
                       : isFa
-                        ? 'لینک پرداخت آنلاین'
-                        : 'Copy Pay Link'}
+                        ? 'لینک پرداخت'
+                        : 'Pay Link'}
                   </button>
                 )}
                 <button
@@ -429,8 +429,8 @@ export function InvoicePrintModal({
                       ? 'در حال ارسال...'
                       : 'Sending...'
                     : isFa
-                      ? 'ارسال ایمیل به مشتری'
-                      : 'Email Customer'}
+                      ? 'ارسال ایمیل'
+                      : 'Email'}
                 </button>
               </>
             )}

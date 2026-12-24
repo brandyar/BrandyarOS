@@ -191,11 +191,11 @@ function ScreenLoadingFallback({ fullPage = false }: { fullPage?: boolean }) {
     <div
       className={
         fullPage
-          ? 'min-h-screen bg-[#f5f5f7] flex items-center justify-center p-6 text-[#6e6e73]'
-          : 'py-20 flex items-center justify-center text-[#6e6e73]'
+          ? 'min-h-screen bg-[#f5f5f7] dark:bg-[#111113] flex items-center justify-center p-6 text-[#6e6e73] dark:text-[#a1a1a6]'
+          : 'py-20 flex items-center justify-center text-[#6e6e73] dark:text-[#a1a1a6]'
       }
     >
-      <Loader2 className="w-6 h-6 animate-spin text-[#0071e3]" />
+      <Loader2 className="w-6 h-6 animate-spin text-[#0071e3] dark:text-[#2997ff]" />
     </div>
   );
 }
@@ -246,6 +246,7 @@ function BrandyarShell() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [selectedPartyId, setSelectedPartyId] = useState<string | null>(null);
+  const [prefillPartyId, setPrefillPartyId] = useState<string | null>(null);
   const [newOrderModalOpen, setNewOrderModalOpen] = useState(false);
   const [newTaskModalOpen, setNewTaskModalOpen] = useState(false);
   const [newPartyModalOpen, setNewPartyModalOpen] = useState(false);
@@ -966,7 +967,7 @@ function BrandyarShell() {
   };
 
   return (
-    <div className="min-h-screen flex bg-[#f5f5f7] text-[#1d1d1f]">
+    <div className="min-h-screen flex bg-[#f5f5f7] dark:bg-[#111113] text-[#1d1d1f] dark:text-[#f5f5f7]">
       <Sidebar
         activeSection={activeSection}
         onSelect={(next) => handleNavigate(next)}
@@ -993,9 +994,9 @@ function BrandyarShell() {
             !user?.isPlatformAdmin &&
             user?.subscription?.status === 'trial' &&
             typeof user.subscription.trialDaysRemaining === 'number' && (
-              <div className="mb-6 bg-white border border-[#d2d2d7]/70 rounded-[14px] px-4 py-3 text-[13px] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 text-[#1d1d1f]">
-                  <Clock className="w-4 h-4 text-[#0071e3] shrink-0" />
+              <div className="mb-6 bg-white border border-[#d2d2d7]/70 rounded-[14px] px-4 py-3 text-[13px] flex flex-col sm:flex-row sm:items-center justify-between gap-3 dark:bg-[#1c1c1e] dark:border-[#38383a]/70">
+                <div className="flex items-center gap-2.5 text-[#1d1d1f] dark:text-[#f5f5f7]">
+                  <Clock className="w-4 h-4 text-[#0071e3] shrink-0 dark:text-[#2997ff]" />
                   <span>
                     {isFa ? (
                       <>
@@ -1031,7 +1032,7 @@ function BrandyarShell() {
                     <button
                       type="button"
                       onClick={() => handleSelectSubTab('settings', 'desktop')}
-                      className="h-8 px-3 rounded-lg bg-[#f5f5f7] hover:bg-[#e8e8ed] border border-[#d2d2d7] text-[#1d1d1f] text-[12px] font-medium transition-colors"
+                      className="h-8 px-3 rounded-lg bg-[#f5f5f7] hover:bg-[#e8e8ed] border border-[#d2d2d7] text-[#1d1d1f] text-[12px] font-medium transition-colors dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:border-[#38383a] dark:text-[#f5f5f7]"
                     >
                       {isFa ? 'نسخه رایگان دسکتاپ' : 'Free Desktop'}
                     </button>
@@ -1043,8 +1044,8 @@ function BrandyarShell() {
             <div
               className={`mb-6 rounded-[14px] px-4 py-3 text-[13px] flex items-center justify-between gap-4 border ${
                 resolvedBillingBanner.status === 'paid'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                  : 'bg-rose-50 border-rose-200 text-rose-800'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-300'
+                  : 'bg-rose-50 border-rose-200 text-rose-800 dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-300'
               }`}
             >
               <div className="flex items-center gap-2">
@@ -1058,23 +1059,23 @@ function BrandyarShell() {
               <button
                 type="button"
                 onClick={() => setBillingBanner(null)}
-                className="p-1 rounded-full hover:bg-black/5 shrink-0"
+                className="p-1 rounded-full hover:bg-black/5 shrink-0 dark:hover:bg-white/10"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
           )}
           {pendingCloudMigration?.hasPending && authToken && (
-            <div className="mb-6 bg-emerald-50 border border-emerald-200 text-emerald-950 rounded-[16px] p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="mb-6 bg-emerald-50 border border-emerald-200 text-emerald-950 rounded-[16px] p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-300">
               <div className="flex items-start gap-3">
-                <CloudDownload className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+                <CloudDownload className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5 dark:text-emerald-400" />
                 <div className="text-[13px] leading-relaxed">
                   <div className="font-semibold">
                     {isFa
                       ? 'بسته اطلاعات ابری شما آماده انتقال به دیتابیس محلی است'
                       : 'Your Cloud workspace backup is ready to import locally'}
                   </div>
-                  <div className="text-emerald-800 text-[12.5px]">
+                  <div className="text-emerald-800 text-[12.5px] dark:text-emerald-300">
                     {cloudMigrationMsg ||
                       (isFa
                         ? `فضای کاری «${pendingCloudMigration.workspaceNameFa || pendingCloudMigration.workspaceNameEn || ''}» (${(pendingCloudMigration.totalRecords ?? 0).toLocaleString('fa-IR')} رکورد). برای جایگزینی در دیتابیس محلی دکمه زیر را بزنید.`
@@ -1129,7 +1130,7 @@ function BrandyarShell() {
                     }
                     setPendingCloudMigration(null);
                   }}
-                  className="inline-flex items-center gap-1 px-3 py-2 rounded-full text-[12.5px] font-medium text-emerald-900 bg-white border border-emerald-300 hover:bg-emerald-100/50"
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-full text-[12.5px] font-medium text-emerald-900 bg-white border border-emerald-300 hover:bg-emerald-100/50 dark:text-emerald-300 dark:bg-[#1c1c1e] dark:border-emerald-500/30 dark:hover:bg-emerald-500/25"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>{isFa ? 'انصراف' : 'Discard'}</span>
@@ -1138,7 +1139,7 @@ function BrandyarShell() {
             </div>
           )}
           {actionError && (
-            <div className="mb-6 bg-rose-50 border border-rose-200 text-rose-800 rounded-[14px] px-4 py-3 text-[13px] flex items-center justify-between gap-4">
+            <div className="mb-6 bg-rose-50 border border-rose-200 text-rose-800 rounded-[14px] px-4 py-3 text-[13px] flex items-center justify-between gap-4 dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-300">
               <span>{translateError(locale, actionError)}</span>
               <button
                 type="button"
@@ -1211,6 +1212,27 @@ function BrandyarShell() {
                     : null
                 }
                 onClearInitialDeal={() => setDeepLinkEntity(null)}
+                onQuickCreateForParty={(kind, pid) => {
+                  setPrefillPartyId(pid);
+                  if (kind === 'order') {
+                    handleNavigate('sales');
+                    setNewOrderModalOpen(true);
+                  } else if (kind === 'quote') {
+                    handleSelectSubTab('finance', 'quotes');
+                    setNewQuoteModalOpen(true);
+                  } else if (kind === 'contract') {
+                    handleNavigate('contracts');
+                    setNewContractModalOpen(true);
+                  }
+                }}
+                onOpenRecord={(section, entityId, subTab) => {
+                  if (subTab) {
+                    handleSelectSubTab(section, subTab);
+                  } else {
+                    handleNavigate(section);
+                  }
+                  setDeepLinkEntity({ section, entityId });
+                }}
               />
             )}
             {activeSection === 'sales' &&
@@ -1225,6 +1247,20 @@ function BrandyarShell() {
                     : null
                 }
                 onClearInitialEntity={() => setDeepLinkEntity(null)}
+                initialPartyId={prefillPartyId}
+                onClearInitialParty={() => setPrefillPartyId(null)}
+                onOpenInvoice={(invoiceId) => {
+                  handleSelectSubTab('finance', 'invoices');
+                  setDeepLinkEntity({ section: 'finance', entityId: invoiceId });
+                }}
+                onOpenProject={(projectId) => {
+                  handleNavigate('projects');
+                  setDeepLinkEntity({ section: 'projects', entityId: projectId });
+                }}
+                onOpenParty={(partyId) => {
+                  setSelectedPartyId(partyId);
+                  handleSelectSubTab('crm', 'directory');
+                }}
               />
             )}
             {activeSection === 'inventory' &&
@@ -1262,6 +1298,8 @@ function BrandyarShell() {
                     : null
                 }
                 onClearInitialEntity={() => setDeepLinkEntity(null)}
+                initialPartyId={prefillPartyId}
+                onClearInitialParty={() => setPrefillPartyId(null)}
                 onOpenParty={(partyId) => {
                   setSelectedPartyId(partyId);
                   handleSelectSubTab('crm', 'directory');
@@ -1315,6 +1353,8 @@ function BrandyarShell() {
                     : null
                 }
                 onClearInitialEntity={() => setDeepLinkEntity(null)}
+                initialPartyId={prefillPartyId}
+                onClearInitialParty={() => setPrefillPartyId(null)}
               />
             )}
             {activeSection === 'files' &&
@@ -1473,10 +1513,10 @@ function DesktopBootScreen() {
   return (
     <div
       dir={isFa ? 'rtl' : 'ltr'}
-      className="min-h-screen bg-[#f5f5f7] text-[#1d1d1f] flex items-center justify-center p-6"
+      className="min-h-screen bg-[#f5f5f7] text-[#1d1d1f] flex items-center justify-center p-6 dark:bg-[#111113] dark:text-[#f5f5f7]"
     >
-      <div className="max-w-lg w-full bg-white rounded-[22px] border border-[#e5e5ea] p-8 text-center space-y-5 shadow-sm">
-        <div className="w-12 h-12 rounded-2xl bg-[#1d1d1f] text-white font-semibold text-xl flex items-center justify-center mx-auto">
+      <div className="max-w-lg w-full bg-white rounded-[22px] border border-[#e5e5ea] p-8 text-center space-y-5 shadow-sm dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
+        <div className="w-12 h-12 rounded-2xl bg-[#1d1d1f] text-white font-semibold text-xl flex items-center justify-center mx-auto dark:bg-[#f5f5f7] dark:text-[#1d1d1f]">
           {isFa ? 'ب' : 'B'}
         </div>
         {!failed ? (
@@ -1487,7 +1527,7 @@ function DesktopBootScreen() {
                   ? 'در حال راه‌اندازی نسخه دسکتاپ برندیار...'
                   : 'Starting Brandyar Desktop...'}
               </h1>
-              <p className="text-[13px] text-[#6e6e73]">
+              <p className="text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
                 {status?.connectionMode === 'lan_client'
                   ? isFa
                     ? 'در حال اتصال به سرور شبکه داخلی (Office LAN)...'
@@ -1501,8 +1541,8 @@ function DesktopBootScreen() {
                       : 'Preparing your local database and application engine.'}
               </p>
             </div>
-            <div className="flex items-center justify-center gap-2.5 text-[12px] text-[#6e6e73]">
-              <Loader2 className="w-4 h-4 animate-spin text-[#0071e3]" />
+            <div className="flex items-center justify-center gap-2.5 text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
+              <Loader2 className="w-4 h-4 animate-spin text-[#0071e3] dark:text-[#2997ff]" />
               <span className="tabular-nums">
                 {elapsedSec > 0
                   ? isFa
@@ -1517,12 +1557,12 @@ function DesktopBootScreen() {
         ) : (
           <>
             <div className="space-y-1.5">
-              <h1 className="text-[17px] font-semibold text-rose-700">
+              <h1 className="text-[17px] font-semibold text-rose-700 dark:text-rose-400">
                 {isFa
                   ? 'سرویس محلی برندیار پاسخ نداد'
                   : 'Local Brandyar service did not respond'}
               </h1>
-              <p className="text-[13px] text-[#6e6e73] leading-relaxed">
+              <p className="text-[13px] text-[#6e6e73] leading-relaxed dark:text-[#a1a1a6]">
                 {isFa
                   ? 'لطفاً برنامه را مجدداً اجرا کنید. جزئیات خطا در زیر برای بررسی نمایش داده شده است:'
                   : 'Please restart the application. Diagnostic details are shown below:'}
@@ -1531,7 +1571,7 @@ function DesktopBootScreen() {
             {status?.logTail && (
               <pre
                 dir="ltr"
-                className="text-left text-[11px] font-mono text-[#48484a] bg-[#f5f5f7] border border-[#e5e5ea] rounded-[12px] p-3 max-h-48 overflow-auto whitespace-pre-wrap break-all"
+                className="text-left text-[11px] font-mono text-[#48484a] bg-[#f5f5f7] border border-[#e5e5ea] rounded-[12px] p-3 max-h-48 overflow-auto whitespace-pre-wrap break-all dark:bg-[#2c2c2e] dark:border-[#2c2c2e]"
               >
                 {status.logTail}
               </pre>
@@ -1548,7 +1588,7 @@ function DesktopBootScreen() {
                 <button
                   type="button"
                   onClick={() => window.location.replace(status.url)}
-                  className="h-10 px-5 rounded-full border border-[#d2d2d7] bg-white text-[#1d1d1f] text-[13px] font-medium hover:bg-[#f5f5f7] transition-colors"
+                  className="h-10 px-5 rounded-full border border-[#d2d2d7] bg-white text-[#1d1d1f] text-[13px] font-medium hover:bg-[#f5f5f7] transition-colors dark:border-[#38383a] dark:bg-[#1c1c1e] dark:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
                 >
                   {isFa ? 'تلاش برای اتصال' : 'Retry Connection'}
                 </button>

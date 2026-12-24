@@ -44,7 +44,7 @@ const TREASURY_CURRENCIES: CurrencyCode[] = [
 ];
 
 const INPUT_CLASS =
-  'w-full px-3.5 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors';
+  'w-full px-3.5 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]';
 
 function kindLabel(kind: TreasuryAccountKind, isFa: boolean): string {
   switch (kind) {
@@ -330,7 +330,7 @@ export function TreasuryPanel() {
 
   if (loading && !data) {
     return (
-      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-12 flex items-center justify-center gap-2.5 text-[13.5px] text-[#6e6e73]">
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-12 flex items-center justify-center gap-2.5 text-[13.5px] text-[#6e6e73] dark:bg-[#1c1c1e] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
         <Loader2 className="w-4 h-4 animate-spin" />
         <span>{isFa ? 'در حال بارگذاری خزانه‌داری...' : 'Loading treasury...'}</span>
       </div>
@@ -340,12 +340,12 @@ export function TreasuryPanel() {
   return (
     <div className="space-y-6">
       {error && (
-        <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px] flex items-center justify-between gap-3">
+        <div className="p-3.5 text-[13px] text-rose-700 bg-rose-50 border border-rose-200 rounded-[14px] flex items-center justify-between gap-3 dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
           <span>{error}</span>
           <button
             type="button"
             onClick={() => setError(null)}
-            className="text-rose-700 hover:text-rose-900"
+            className="text-rose-700 hover:text-rose-900 dark:text-rose-400"
           >
             <X className="w-4 h-4" />
           </button>
@@ -354,20 +354,20 @@ export function TreasuryPanel() {
 
       {/* Summary KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5">
-          <div className="text-[12px] text-[#6e6e73]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {isFa ? 'مجموع نقدینگی خزانه' : 'Total Cash & Bank Liquidity'}
           </div>
-          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums">
+          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
             {formatMoney(data?.summary.totalLiquidityUsd ?? 0, currency, locale)}
           </div>
-          <div className="text-[12px] text-[#86868b] tabular-nums">
+          <div className="text-[12px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
             {isFa
               ? `${formatNumber(data?.summary.activeAccountsCount ?? 0, locale)} حساب و صندوق فعال`
               : `${data?.summary.activeAccountsCount ?? 0} active accounts`}
             {data?.summary.currencyBreakdown &&
               data.summary.currencyBreakdown.length > 1 && (
-                <span className="ms-1.5 font-mono text-[11px] text-[#0071e3]">
+                <span className="ms-1.5 font-mono text-[11px] text-[#0071e3] dark:text-[#2997ff]">
                   ·{' '}
                   {data.summary.currencyBreakdown
                     .map((b) => b.currency)
@@ -377,51 +377,51 @@ export function TreasuryPanel() {
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5">
-          <div className="text-[12px] text-[#6e6e73]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {isFa ? 'مجموع واریزی‌های ثبت‌شده' : 'Recorded Inflows'}
           </div>
-          <div className="font-display text-[22px] font-semibold text-emerald-700 tabular-nums">
+          <div className="font-display text-[22px] font-semibold text-emerald-700 tabular-nums dark:text-emerald-400">
             {formatMoney(data?.summary.totalInflowUsd ?? 0, currency, locale)}
           </div>
-          <div className="text-[12px] text-[#86868b]">
+          <div className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
             {isFa ? 'واریز نقدی، بانکی و وصول چک' : 'Bank, cash & cleared checks'}
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5">
-          <div className="text-[12px] text-[#6e6e73]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {isFa ? 'مجموع برداشت‌ها و پرداخت‌ها' : 'Recorded Outflows'}
           </div>
-          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums">
+          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
             {formatMoney(data?.summary.totalOutflowUsd ?? 0, currency, locale)}
           </div>
-          <div className="text-[12px] text-[#86868b]">
+          <div className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
             {isFa ? 'پرداخت هزینه، تامین‌کننده و چک' : 'Expenses, vendors & checks'}
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5">
-          <div className="text-[12px] text-[#6e6e73]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {isFa ? 'تراکنش‌های در انتظار تطبیق' : 'Pending Reconciliation'}
           </div>
-          <div className="font-display text-[22px] font-semibold text-amber-700 tabular-nums">
+          <div className="font-display text-[22px] font-semibold text-amber-700 tabular-nums dark:text-amber-400">
             {formatNumber(data?.summary.unreconciledCount ?? 0, locale)}
           </div>
-          <div className="text-[12px] text-[#86868b]">
+          <div className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
             {isFa ? 'نیازمند بررسی با صورت‌حساب بانکی' : 'Match against bank statements'}
           </div>
         </div>
       </div>
 
       {/* Treasury Accounts Section */}
-      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-        <div className="px-5 py-4 border-b border-[#e5e5ea] flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+        <div className="px-5 py-4 border-b border-[#e5e5ea] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e]">
           <div>
-            <h3 className="text-[15px] font-semibold text-[#1d1d1f]">
+            <h3 className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {isFa ? 'حساب‌های بانکی، صندوق‌ها و کارتخوان‌ها' : 'Bank Accounts, Cash Boxes & POS'}
             </h3>
-            <p className="text-[12.5px] text-[#6e6e73] mt-0.5">
+            <p className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
               {isFa
                 ? 'مانده لحظه‌ای هر حساب پس از هر واریز، برداشت، انتقال یا پاس شدن چک به‌روزرسانی می‌شود.'
                 : 'Live balances update atomically with every inflow, outflow, transfer, and cleared check.'}
@@ -432,44 +432,44 @@ export function TreasuryPanel() {
               <button
                 type="button"
                 onClick={() => setAccModalOpen(true)}
-                className="px-3.5 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e5e5ea] border border-[#d2d2d7]/70 rounded-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                className="px-3.5 py-2 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>{isFa ? 'حساب یا صندوق جدید' : 'New Account'}</span>
+                <span>{isFa ? 'حساب جدید' : 'New Account'}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setTxModalOpen(true)}
-                className="px-4 py-2 text-[12.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                className="px-4 py-2 text-[12.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
               >
                 <ArrowLeftRight className="w-3.5 h-3.5" />
-                <span>{isFa ? 'ثبت واریز / برداشت / انتقال' : 'Record Transaction'}</span>
+                <span>{isFa ? 'تراکنش جدید' : 'New Entry'}</span>
               </button>
             </div>
           )}
         </div>
 
-        <div className="divide-y divide-[#f5f5f7]">
+        <div className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
           {(data?.accounts ?? []).map((acc) => (
             <div
               key={acc.id}
-              className={`px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#fbfbfd] transition-colors ${
+              className={`px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#fbfbfd] transition-colors dark:hover:bg-[#242426] ${
                 acc.status === 'archived' ? 'opacity-60' : ''
               }`}
             >
               <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2 text-[14px] font-semibold text-[#1d1d1f]">
+                <div className="flex flex-wrap items-center gap-2 text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                   <span>{acc.name}</span>
-                  <span className="text-[12px] font-normal text-[#6e6e73]">
+                  <span className="text-[12px] font-normal text-[#6e6e73] dark:text-[#a1a1a6]">
                     · {kindLabel(acc.kind, isFa)}
                   </span>
                   {acc.isDefault && (
-                    <span className="text-[11.5px] font-medium text-[#0071e3]">
+                    <span className="text-[11.5px] font-medium text-[#0071e3] dark:text-[#2997ff]">
                       · {isFa ? 'پیش‌فرض' : 'Default'}
                     </span>
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[#6e6e73] tabular-nums">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                   {acc.bankName && <span>{acc.bankName}</span>}
                   {acc.accountNumber && (
                     <span className="font-mono">
@@ -497,7 +497,7 @@ export function TreasuryPanel() {
                         e.target.value as CurrencyCode,
                       )
                     }
-                    className="px-2.5 py-1 text-[11.5px] font-mono bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3]"
+                    className="px-2.5 py-1 text-[11.5px] font-mono bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:text-[#f5f5f7]"
                   >
                     {TREASURY_CURRENCIES.map((cur) => (
                       <option key={cur} value={cur}>
@@ -507,7 +507,7 @@ export function TreasuryPanel() {
                   </select>
                 )}
                 <div className="text-end">
-                  <div className="text-[15px] font-semibold text-[#1d1d1f] tabular-nums">
+                  <div className="text-[15px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
                     {formatMoneyAtRate(
                       acc.currentBalanceUsd,
                       (acc.currency as CurrencyCode) || currency,
@@ -515,11 +515,11 @@ export function TreasuryPanel() {
                     )}
                   </div>
                   {acc.currency && acc.currency !== currency && (
-                    <div className="text-[11px] text-[#0071e3] tabular-nums">
+                    <div className="text-[11px] text-[#0071e3] tabular-nums dark:text-[#2997ff]">
                       ≈ {formatMoney(acc.currentBalanceUsd, currency, locale)}
                     </div>
                   )}
-                  <div className="text-[11.5px] text-[#86868b] font-mono">
+                  <div className="text-[11.5px] text-[#86868b] font-mono dark:text-[#8e8e93]">
                     {isFa ? 'سرفصل' : 'GL'} {acc.ledgerAccountCode} · {acc.currency}
                   </div>
                 </div>
@@ -528,7 +528,7 @@ export function TreasuryPanel() {
                     type="button"
                     disabled={busyId === acc.id}
                     onClick={() => void handleArchiveToggle(acc.id, acc.status)}
-                    className="text-[12px] text-[#6e6e73] hover:text-[#1d1d1f] transition-colors whitespace-nowrap"
+                    className="text-[12px] text-[#6e6e73] hover:text-[#1d1d1f] transition-colors whitespace-nowrap dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
                   >
                     {acc.status === 'active'
                       ? isFa
@@ -546,10 +546,10 @@ export function TreasuryPanel() {
       </div>
 
       {/* Treasury Ledger & Reconciliation Table */}
-      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+        <div className="px-5 py-3.5 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex p-1 bg-[#f5f5f7] rounded-[10px]">
+            <div className="inline-flex p-1 bg-[#f5f5f7] rounded-[10px] dark:bg-[#2c2c2e]">
               {(
                 [
                   ['all', isFa ? 'همه' : 'All'],
@@ -565,8 +565,8 @@ export function TreasuryPanel() {
                   onClick={() => setTxFilter(key)}
                   className={`px-3 py-1 text-[12px] font-medium rounded-[8px] transition-colors whitespace-nowrap ${
                     txFilter === key
-                      ? 'bg-white text-[#1d1d1f] shadow-xs'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f]'
+                      ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                      : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
                   }`}
                 >
                   {label}
@@ -577,7 +577,7 @@ export function TreasuryPanel() {
             <select
               value={txAccountFilter}
               onChange={(e) => setTxAccountFilter(e.target.value)}
-              className="px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-[10px] text-[#1d1d1f]"
+              className="px-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-[10px] text-[#1d1d1f] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
             >
               <option value="all">{isFa ? 'همه حساب‌ها' : 'All accounts'}</option>
               {(data?.accounts ?? []).map((a) => (
@@ -589,20 +589,20 @@ export function TreasuryPanel() {
           </div>
 
           <div className="relative min-w-[200px] flex-1 max-w-xs">
-            <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
             <input
               type="text"
               value={txSearch}
               onChange={(e) => setTxSearch(e.target.value)}
               placeholder={isFa ? 'جستجو در شرح یا شماره پیگیری...' : 'Search description or ref...'}
-              className="w-full ps-8 pe-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-[10px] focus:outline-none focus:border-[#0071e3]"
+              className="w-full ps-8 pe-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-[10px] focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
             />
           </div>
         </div>
 
         {filteredTransactions.length === 0 ? (
           <div className="p-10 text-center space-y-3">
-            <p className="text-[13.5px] text-[#6e6e73]">
+            <p className="text-[13.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
               {isFa
                 ? 'هنوز تراکنشی مطابق این فیلتر در خزانه‌داری ثبت نشده است.'
                 : 'No treasury transactions recorded yet.'}
@@ -614,7 +614,7 @@ export function TreasuryPanel() {
                 className="px-4 py-2 text-[12.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>{isFa ? 'ثبت اولین تراکنش خزانه' : 'Record First Transaction'}</span>
+                <span>{isFa ? 'ثبت تراکنش' : 'New Entry'}</span>
               </button>
             )}
           </div>
@@ -622,7 +622,7 @@ export function TreasuryPanel() {
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
               <thead>
-                <tr className="border-b border-[#e5e5ea] text-[#6e6e73] text-[12px] bg-[#fbfbfd]">
+                <tr className="border-b border-[#e5e5ea] text-[#6e6e73] text-[12px] bg-[#fbfbfd] dark:border-[#2c2c2e] dark:text-[#a1a1a6] dark:bg-[#161618]">
                   <th className="py-2.5 px-4 text-start font-medium">
                     {isFa ? 'تاریخ / سند' : 'Date / Ref'}
                   </th>
@@ -640,30 +640,30 @@ export function TreasuryPanel() {
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#f5f5f7]">
+              <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
                 {filteredTransactions.map((tx) => (
-                  <tr key={tx.id} className="hover:bg-[#fbfbfd]">
+                  <tr key={tx.id} className="hover:bg-[#fbfbfd] dark:hover:bg-[#242426]">
                     <td className="py-3 px-4 whitespace-nowrap tabular-nums">
-                      <div className="text-[#1d1d1f] font-medium">
+                      <div className="text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
                         {formatDate(tx.txDate, calendar, locale)}
                       </div>
-                      <div className="text-[11.5px] text-[#86868b] font-mono">
+                      <div className="text-[11.5px] text-[#86868b] font-mono dark:text-[#8e8e93]">
                         {tx.reference}
                       </div>
                     </td>
                     <td className="py-3 px-4">
-                      <div className="text-[#1d1d1f] font-medium">
+                      <div className="text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
                         {tx.treasuryAccountName}
                       </div>
                       {tx.counterpartAccountName && (
-                        <div className="text-[11.5px] text-[#6e6e73]">
+                        <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                           → {tx.counterpartAccountName}
                         </div>
                       )}
                     </td>
                     <td className="py-3 px-4 max-w-md">
-                      <div className="text-[#1d1d1f] truncate">{tx.description}</div>
-                      <div className="text-[11.5px] text-[#6e6e73]">
+                      <div className="text-[#1d1d1f] truncate dark:text-[#f5f5f7]">{tx.description}</div>
+                      <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                         {[tx.partyName, tx.invoiceNumber, tx.createdByName]
                           .filter(Boolean)
                           .join(' · ')}
@@ -673,10 +673,10 @@ export function TreasuryPanel() {
                       <span
                         className={`inline-flex items-center gap-1 font-semibold ${
                           tx.direction === 'inflow'
-                            ? 'text-emerald-700'
+                            ? 'text-emerald-700 dark:text-emerald-400'
                             : tx.direction === 'outflow'
-                              ? 'text-rose-700'
-                              : 'text-[#1d1d1f]'
+                              ? 'text-rose-700 dark:text-rose-400'
+                              : 'text-[#1d1d1f] dark:text-[#f5f5f7]'
                         }`}
                       >
                         {tx.direction === 'inflow' ? (
@@ -698,7 +698,7 @@ export function TreasuryPanel() {
                         tx.sourceCurrency !== tx.targetCurrency &&
                         tx.targetAmountUsd !== null &&
                         tx.targetAmountUsd !== undefined && (
-                          <div className="text-[11px] font-mono text-[#0071e3]">
+                          <div className="text-[11px] font-mono text-[#0071e3] dark:text-[#2997ff]">
                             →{' '}
                             {formatMoneyAtRate(
                               tx.targetAmountUsd,
@@ -716,8 +716,8 @@ export function TreasuryPanel() {
                         onClick={() => void handleToggleReconcile(tx.id)}
                         className={`inline-flex items-center gap-1.5 px-3 py-1 text-[12px] font-medium rounded-full transition-colors ${
                           tx.reconciled
-                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                            : 'bg-[#f5f5f7] text-[#424245] border border-[#d2d2d7] hover:border-[#86868b]'
+                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
+                            : 'bg-[#f5f5f7] text-[#424245] border border-[#d2d2d7] hover:border-[#86868b] dark:bg-[#2c2c2e] dark:text-[#d1d1d6] dark:border-[#38383a] dark:hover:border-[#636366]'
                         }`}
                       >
                         <Check className="w-3 h-3" />
@@ -745,16 +745,16 @@ export function TreasuryPanel() {
         <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={(e) => void handleCreateAccount(e)}
-            className="bg-white rounded-[20px] border border-[#d2d2d7] w-full max-w-lg p-6 space-y-4 shadow-xl"
+            className="bg-white rounded-[20px] border border-[#d2d2d7] w-full max-w-lg p-6 space-y-4 shadow-xl dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-[16px] font-semibold text-[#1d1d1f]">
+              <h3 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {isFa ? 'تعریف حساب بانکی، صندوق یا کارتخوان' : 'New Treasury Account'}
               </h3>
               <button
                 type="button"
                 onClick={() => setAccModalOpen(false)}
-                className="p-1 text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="p-1 text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -762,7 +762,7 @@ export function TreasuryPanel() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div className="sm:col-span-2">
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? 'عنوان حساب / صندوق *' : 'Account Name *'}
                 </label>
                 <input
@@ -775,7 +775,7 @@ export function TreasuryPanel() {
               </div>
 
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? 'نوع حساب' : 'Account Type'}
                 </label>
                 <select
@@ -791,7 +791,7 @@ export function TreasuryPanel() {
               </div>
 
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? 'ارز پایه حساب' : 'Account Currency'}
                 </label>
                 <select
@@ -808,7 +808,7 @@ export function TreasuryPanel() {
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa
                     ? `موجودی اول دوره (${accCurrency})`
                     : `Opening Balance (${accCurrency})`}
@@ -825,7 +825,7 @@ export function TreasuryPanel() {
               </div>
 
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? 'نام بانک (اختیاری)' : 'Bank Name'}
                 </label>
                 <input
@@ -837,7 +837,7 @@ export function TreasuryPanel() {
               </div>
 
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? 'شماره حساب / ترمینال' : 'Account / Terminal #'}
                 </label>
                 <input
@@ -848,7 +848,7 @@ export function TreasuryPanel() {
               </div>
 
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? 'شماره شبا (IBAN)' : 'IBAN / Routing'}
                 </label>
                 <input
@@ -860,7 +860,7 @@ export function TreasuryPanel() {
               </div>
 
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? 'شماره کارت' : 'Card Number'}
                 </label>
                 <input
@@ -875,7 +875,7 @@ export function TreasuryPanel() {
               <button
                 type="button"
                 onClick={() => setAccModalOpen(false)}
-                className="px-4 py-2 text-[12.5px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full"
+                className="px-4 py-2 text-[12.5px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full dark:text-[#d1d1d6] dark:bg-[#2c2c2e]"
               >
                 {isFa ? 'انصراف' : 'Cancel'}
               </button>
@@ -902,22 +902,22 @@ export function TreasuryPanel() {
         <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={(e) => void handleRecordTransaction(e)}
-            className="bg-white rounded-[20px] border border-[#d2d2d7] w-full max-w-lg p-6 space-y-4 shadow-xl"
+            className="bg-white rounded-[20px] border border-[#d2d2d7] w-full max-w-lg p-6 space-y-4 shadow-xl dark:bg-[#1c1c1e] dark:border-[#38383a]"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-[16px] font-semibold text-[#1d1d1f]">
+              <h3 className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                 {isFa ? 'ثبت عملیات خزانه‌داری' : 'Record Treasury Transaction'}
               </h3>
               <button
                 type="button"
                 onClick={() => setTxModalOpen(false)}
-                className="p-1 text-[#6e6e73] hover:text-[#1d1d1f]"
+                className="p-1 text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-1 p-1 bg-[#f5f5f7] rounded-[12px]">
+            <div className="grid grid-cols-3 gap-1 p-1 bg-[#f5f5f7] rounded-[12px] dark:bg-[#2c2c2e]">
               {(
                 [
                   ['inflow', isFa ? 'واریز به حساب' : 'Inflow'],
@@ -931,8 +931,8 @@ export function TreasuryPanel() {
                   onClick={() => setTxDirection(dir)}
                   className={`py-2 text-[12.5px] font-medium rounded-[9px] transition-colors ${
                     txDirection === dir
-                      ? 'bg-white text-[#1d1d1f] shadow-xs'
-                      : 'text-[#6e6e73]'
+                      ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                      : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                   }`}
                 >
                   {label}
@@ -942,7 +942,7 @@ export function TreasuryPanel() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {txDirection === 'transfer'
                     ? isFa
                       ? 'از حساب مبدا *'
@@ -967,7 +967,7 @@ export function TreasuryPanel() {
 
               {txDirection === 'transfer' ? (
                 <div>
-                  <label className="block text-[12px] text-[#6e6e73] mb-1">
+                  <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                     {isFa ? 'به حساب مقصد *' : 'To Account *'}
                   </label>
                   <select
@@ -990,7 +990,7 @@ export function TreasuryPanel() {
                 </div>
               ) : (
                 <div>
-                  <label className="block text-[12px] text-[#6e6e73] mb-1">
+                  <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                     {isFa ? 'طرف حساب (اختیاری)' : 'Counterparty (Optional)'}
                   </label>
                   <select
@@ -1009,7 +1009,7 @@ export function TreasuryPanel() {
               )}
 
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa
                     ? `مبلغ (${sourceAccCurrency}) *`
                     : `Amount (${sourceAccCurrency}) *`}
@@ -1027,7 +1027,7 @@ export function TreasuryPanel() {
 
               {isCrossCurrencyTransfer && (
                 <div>
-                  <label className="block text-[12px] text-[#6e6e73] mb-1">
+                  <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                     {isFa
                       ? `نرخ تبدیل (1 ${sourceAccCurrency} = ${targetAccCurrency})`
                       : `FX Rate (1 ${sourceAccCurrency} = ${targetAccCurrency})`}
@@ -1041,7 +1041,7 @@ export function TreasuryPanel() {
                     className={`${INPUT_CLASS} tabular-nums`}
                   />
                   {Number(txAmount) > 0 && Number(txFxRate) > 0 && (
-                    <div className="text-[11px] text-[#0071e3] mt-1 tabular-nums">
+                    <div className="text-[11px] text-[#0071e3] mt-1 tabular-nums dark:text-[#2997ff]">
                       ≈{' '}
                       {(Number(txAmount) * Number(txFxRate)).toLocaleString(
                         'en-US',
@@ -1054,14 +1054,14 @@ export function TreasuryPanel() {
               )}
 
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? 'تاریخ تراکنش' : 'Transaction Date'}
                 </label>
                 <DatePicker value={txDate} onChange={setTxDate} />
               </div>
 
               <div>
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? 'شماره پیگیری / فیش' : 'Reference / Slip #'}
                 </label>
                 <input
@@ -1073,7 +1073,7 @@ export function TreasuryPanel() {
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block text-[12px] text-[#6e6e73] mb-1">
+                <label className="block text-[12px] text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
                   {isFa ? 'شرح تراکنش *' : 'Description *'}
                 </label>
                 <input
@@ -1094,7 +1094,7 @@ export function TreasuryPanel() {
               <button
                 type="button"
                 onClick={() => setTxModalOpen(false)}
-                className="px-4 py-2 text-[12.5px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full"
+                className="px-4 py-2 text-[12.5px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full dark:text-[#d1d1d6] dark:bg-[#2c2c2e]"
               >
                 {isFa ? 'انصراف' : 'Cancel'}
               </button>
@@ -1108,7 +1108,7 @@ export function TreasuryPanel() {
                     ? 'در حال ثبت...'
                     : 'Recording...'
                   : isFa
-                    ? 'ثبت در خزانه و دفتر کل'
+                    ? 'ثبت تراکنش'
                     : 'Post Transaction'}
               </button>
             </div>
