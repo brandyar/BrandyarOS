@@ -827,20 +827,18 @@ export function GeneralSettingsPanel() {
         <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
-              {isFa ? 'تم نمایش پنل' : 'Panel Appearance'}
+              {t(locale, 'appearanceTitle')}
             </div>
             <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6] mt-0.5">
-              {isFa
-                ? 'حالت روشن، تیره یا هماهنگ با تنظیمات سیستم عامل شما.'
-                : 'Choose Light, Dark, or follow your operating system preference.'}
+              {t(locale, 'appearanceDesc')}
             </div>
           </div>
           <div className="inline-flex flex-wrap gap-1 p-1 bg-[#f5f5f7] dark:bg-[#2c2c2e] rounded-xl self-start">
             {(
               [
-                ['light', isFa ? 'روشن' : 'Light', Sun],
-                ['dark', isFa ? 'تیره' : 'Dark', Moon],
-                ['system', isFa ? 'سیستم' : 'System', Monitor],
+                ['light', t(locale, 'lightModeLabel'), Sun],
+                ['dark', t(locale, 'darkModeLabel'), Moon],
+                ['system', t(locale, 'systemThemeLabel'), Monitor],
               ] as Array<[ThemeMode, string, React.ComponentType<{ className?: string }>]>
             ).map(([option, label, Icon]) => (
               <button
@@ -867,9 +865,7 @@ export function GeneralSettingsPanel() {
               {t(locale, 'languageLabel')}
             </div>
             <div className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
-              {isFa
-                ? 'زبان و جهت (راست‌به‌چپ یا چپ‌به‌راست) رابط کاربری فضای کاری — مستقل از کشور.'
-                : 'Workspace interface language and text direction — independent from country.'}
+              {t(locale, 'languageSubDesc')}
             </div>
           </div>
           <div className="inline-flex flex-wrap gap-1 p-1 bg-[#f5f5f7] rounded-xl self-start dark:bg-[#2c2c2e]">
@@ -899,9 +895,7 @@ export function GeneralSettingsPanel() {
                 {t(locale, 'calendarLabel')}
               </div>
               <div className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
-                {isFa
-                  ? 'تقویم نمایش تاریخ‌ها در فاکتور، پروژه و گزارش‌ها.'
-                  : 'Calendar format used across invoices, tasks, and reports.'}
+                {t(locale, 'calendarSubDesc')}
               </div>
             </div>
             <div className="inline-flex p-1 bg-[#f5f5f7] rounded-xl dark:bg-[#2c2c2e]">

@@ -20,6 +20,9 @@ import type {
   VendorBillStatus,
   WorkspaceRole,
 } from '../types/os';
+import { DE_STRINGS } from './locales/de';
+import { ES_STRINGS } from './locales/es';
+import { IT_STRINGS } from './locales/it';
 
 export type UiCategory =
   | 'navigation'
@@ -66,6 +69,24 @@ export const UI_STRINGS = {
     searchPlatformMeta: 'کنترل سرور و سازمان‌ها',
     searchShortcut: '⌘K',
     noResults: 'موردی یافت نشد.',
+    moreNav: 'بیشتر',
+    quickNewShort: 'جدید',
+    lightModeLabel: 'روشن',
+    darkModeLabel: 'تیره',
+    systemThemeLabel: 'سیستم',
+    appearanceTitle: 'ظاهر و تم',
+    appearanceDesc: 'حالت روشن، تیره یا هماهنگ با سیستم را انتخاب کنید.',
+    copilotTooltip: 'دستیار هوشمند (⌘J)',
+    viewModeTable: 'جدول',
+    viewModeCompact: 'فشرده',
+    viewModeCards: 'کارتی',
+    listDisplayMode: 'نمای فهرست',
+    workingEllipsis: 'در حال انجام...',
+    confirmDeleteLabel: 'تأیید حذف',
+    desktopOfflineLabel: 'دسکتاپ آفلاین',
+    desktopOnlineProLabel: 'دسکتاپ آنلاین (پرو)',
+    languageSubDesc: 'زبان و جهت نمایش رابط کاربری — مستقل از کشور.',
+    calendarSubDesc: 'تقویم نمایش تاریخ‌ها در فاکتورها، وظایف و گزارش‌ها.',
 
     // --- Sidebar & Ecosystem Module Names / Packs ---
     mod_crm: 'مشتریان',
@@ -2093,6 +2114,24 @@ export const UI_STRINGS = {
     searchPlatformMeta: 'Instance control plane',
     searchShortcut: '⌘K',
     noResults: 'No matching records found.',
+    moreNav: 'More',
+    quickNewShort: 'New',
+    lightModeLabel: 'Light',
+    darkModeLabel: 'Dark',
+    systemThemeLabel: 'System',
+    appearanceTitle: 'Appearance',
+    appearanceDesc: 'Choose light, dark, or match your system.',
+    copilotTooltip: 'Copilot (⌘J)',
+    viewModeTable: 'Table',
+    viewModeCompact: 'Compact',
+    viewModeCards: 'Cards',
+    listDisplayMode: 'List view',
+    workingEllipsis: 'Working...',
+    confirmDeleteLabel: 'Delete',
+    desktopOfflineLabel: 'Desktop Offline',
+    desktopOnlineProLabel: 'Desktop Online (Pro)',
+    languageSubDesc: 'Interface language and direction — independent from country.',
+    calendarSubDesc: 'Calendar format for invoices, tasks, and reports.',
 
     // --- Sidebar & Ecosystem Module Names / Packs ---
     mod_crm: 'CRM',
@@ -4282,13 +4321,35 @@ function categorizeKey(key: UiKey): UiCategory {
     key.startsWith('notif') ||
     key.startsWith('search') ||
     key === 'noResults' ||
+    key === 'moreNav' ||
+    key === 'quickNewShort' ||
+    key === 'lightModeLabel' ||
+    key === 'darkModeLabel' ||
+    key === 'systemThemeLabel' ||
+    key === 'copilotTooltip' ||
     key === 'prevPage' ||
     key === 'nextPage'
   ) {
     return 'navigation';
   }
+  if (
+    key === 'appearanceTitle' ||
+    key === 'appearanceDesc' ||
+    key === 'languageSubDesc' ||
+    key === 'calendarSubDesc'
+  ) {
+    return 'settings';
+  }
   return 'operations';
 }
+
+const BUILT_IN_EXTRA_LOCALES: Record<'de' | 'it' | 'es', Record<UiKey, string>> = {
+  de: DE_STRINGS,
+  it: IT_STRINGS,
+  es: ES_STRINGS,
+};
+
+export const BUILT_IN_LOCALE_CODES = ['fa', 'en', 'de', 'it', 'es'] as const;
 
 export const DEFAULT_PLATFORM_LANGUAGES: PlatformLanguage[] = [
   {
@@ -4305,6 +4366,36 @@ export const DEFAULT_PLATFORM_LANGUAGES: PlatformLanguage[] = [
     code: 'en',
     nameNative: 'English',
     nameEn: 'English',
+    direction: 'ltr',
+    defaultCalendar: 'gregorian',
+    enabled: true,
+    isSystem: true,
+    translations: {},
+  },
+  {
+    code: 'de',
+    nameNative: 'Deutsch',
+    nameEn: 'German',
+    direction: 'ltr',
+    defaultCalendar: 'gregorian',
+    enabled: true,
+    isSystem: true,
+    translations: {},
+  },
+  {
+    code: 'it',
+    nameNative: 'Italiano',
+    nameEn: 'Italian',
+    direction: 'ltr',
+    defaultCalendar: 'gregorian',
+    enabled: true,
+    isSystem: true,
+    translations: {},
+  },
+  {
+    code: 'es',
+    nameNative: 'Español',
+    nameEn: 'Spanish',
     direction: 'ltr',
     defaultCalendar: 'gregorian',
     enabled: true,
@@ -4384,8 +4475,11 @@ export function tDefault(locale: Locale, key: UiKey): string {
   if (customValue && customValue.trim().length > 0) {
     return customValue;
   }
-  if (code === 'fa') return UI_STRINGS.fa[key];
-  if (code === 'en') return UI_STRINGS.en[key];
+  const base = code.split('-')[0];
+  if (base === 'fa') return UI_STRINGS.fa[key];
+  if (base === 'de' || base === 'it' || base === 'es') {
+    return BUILT_IN_EXTRA_LOCALES[base][key];
+  }
   return UI_STRINGS.en[key];
 }
 
@@ -4548,19 +4642,52 @@ export function translateError(locale: Locale, rawMessage: string | null | undef
     return t(locale, 'errAccountSuspended');
   }
   if (lower.includes('internet connection to the central brandyar server is required')) {
-    return locale === 'fa'
-      ? 'برای ثبت‌نام اولیه، اتصال اینترنت به سرور مرکزی برندیار الزامی است تا حساب و اشتراک شما روی سرور ثبت شود.'
-      : msg;
+    const base = locale.toLowerCase().split('-')[0];
+    if (base === 'fa') {
+      return 'برای ثبت‌نام اولیه، اتصال اینترنت به سرور مرکزی برندیار الزامی است تا حساب و اشتراک شما روی سرور ثبت شود.';
+    }
+    if (base === 'de') {
+      return 'Für die Erstregistrierung ist eine Internetverbindung zum Brandyar-Server erforderlich.';
+    }
+    if (base === 'it') {
+      return 'Per la registrazione iniziale è necessaria una connessione internet al server Brandyar.';
+    }
+    if (base === 'es') {
+      return 'Se requiere conexión a internet con el servidor de Brandyar para el registro inicial.';
+    }
+    return msg;
   }
   if (lower.includes('online cloud mode in desktop requires an active pro')) {
-    return locale === 'fa'
-      ? 'حالت آنلاین (سرور ابری) در نسخه دسکتاپ نیازمند اشتراک فعال پرو یا سازمانی است.'
-      : msg;
+    const base = locale.toLowerCase().split('-')[0];
+    if (base === 'fa') {
+      return 'حالت آنلاین (سرور ابری) در نسخه دسکتاپ نیازمند اشتراک فعال پرو یا سازمانی است.';
+    }
+    if (base === 'de') {
+      return 'Der Online-Cloud-Modus am Desktop erfordert ein aktives Pro- oder Enterprise-Abo.';
+    }
+    if (base === 'it') {
+      return 'La modalità Cloud online su Desktop richiede un piano Pro o Enterprise attivo.';
+    }
+    if (base === 'es') {
+      return 'El modo Cloud online en escritorio requiere un plan Pro o Enterprise activo.';
+    }
+    return msg;
   }
   if (lower.includes('email already exists on the central server')) {
-    return locale === 'fa'
-      ? 'حسابی با این ایمیل قبلاً روی سرور مرکزی ثبت شده است. لطفاً از تب ورود وارد شوید.'
-      : msg;
+    const base = locale.toLowerCase().split('-')[0];
+    if (base === 'fa') {
+      return 'حسابی با این ایمیل قبلاً روی سرور مرکزی ثبت شده است. لطفاً از تب ورود وارد شوید.';
+    }
+    if (base === 'de') {
+      return 'Diese E-Mail ist bereits registriert. Bitte melden Sie sich an.';
+    }
+    if (base === 'it') {
+      return 'Questa email è già registrata. Accedi dalla scheda Accesso.';
+    }
+    if (base === 'es') {
+      return 'Este correo ya está registrado. Inicia sesión desde la pestaña Acceso.';
+    }
+    return msg;
   }
   if (lower.includes('email already exists')) {
     return t(locale, 'errEmailExists');

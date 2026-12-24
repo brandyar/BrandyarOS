@@ -117,6 +117,42 @@ export const COUNTRY_PROFILES: CountryProfile[] = [
     defaultCityEn: 'Berlin',
   },
   {
+    code: 'IT',
+    nameFa: 'ایتالیا',
+    nameEn: 'Italy',
+    currency: 'EUR',
+    calendar: 'gregorian',
+    timezone: 'Europe/Rome',
+    defaultTaxRateBps: 2200,
+    taxLabelFa: 'مالیات ارزش افزوده (IVA)',
+    taxLabelEn: 'IVA / VAT',
+    taxIdLabelFa: 'شناسه مالیاتی (Partita IVA)',
+    taxIdLabelEn: 'Partita IVA',
+    fiscalYearStartFa: 'ژانویه (۲۰۲۶)',
+    fiscalYearStartEn: 'January (FY26)',
+    countryPack: 'pack-global-standard',
+    defaultCityFa: 'میلان',
+    defaultCityEn: 'Milan',
+  },
+  {
+    code: 'ES',
+    nameFa: 'اسپانیا',
+    nameEn: 'Spain',
+    currency: 'EUR',
+    calendar: 'gregorian',
+    timezone: 'Europe/Madrid',
+    defaultTaxRateBps: 2100,
+    taxLabelFa: 'مالیات ارزش افزوده (IVA)',
+    taxLabelEn: 'IVA / VAT',
+    taxIdLabelFa: 'شناسه مالیاتی (NIF / CIF)',
+    taxIdLabelEn: 'NIF / CIF',
+    fiscalYearStartFa: 'ژانویه (۲۰۲۶)',
+    fiscalYearStartEn: 'January (FY26)',
+    countryPack: 'pack-global-standard',
+    defaultCityFa: 'مادرید',
+    defaultCityEn: 'Madrid',
+  },
+  {
     code: 'GB',
     nameFa: 'انگلستان',
     nameEn: 'United Kingdom',
@@ -467,6 +503,10 @@ const TIMEZONE_TO_COUNTRY: Record<string, string> = {
   'Europe/Istanbul': 'TR',
   'Asia/Riyadh': 'SA',
   'Europe/Berlin': 'DE',
+  'Europe/Vienna': 'DE',
+  'Europe/Zurich': 'DE',
+  'Europe/Rome': 'IT',
+  'Europe/Madrid': 'ES',
   'Europe/London': 'GB',
   'America/New_York': 'US',
   'America/Chicago': 'US',
@@ -484,39 +524,68 @@ const TIMEZONE_TO_COUNTRY: Record<string, string> = {
   'Asia/Singapore': 'SG',
 };
 
+const BUILT_IN_AUTH_LOCALES = ['fa', 'en', 'de', 'it', 'es'] as const;
+type BuiltInAuthLocale = (typeof BUILT_IN_AUTH_LOCALES)[number];
+
+const LOCALE_DEFAULT_COUNTRY: Record<BuiltInAuthLocale, string> = {
+  fa: 'IR',
+  en: 'US',
+  de: 'DE',
+  it: 'IT',
+  es: 'ES',
+};
+
+function parseBuiltInLocale(raw?: string | null): BuiltInAuthLocale | null {
+  if (!raw) return null;
+  const base = raw.trim().toLowerCase().split(/[-_]/)[0];
+  if (
+    base === 'fa' ||
+    base === 'en' ||
+    base === 'de' ||
+    base === 'it' ||
+    base === 'es'
+  ) {
+    return base;
+  }
+  return null;
+}
+
 export function detectBrowserRegionAndLocale(): {
-  locale: 'fa' | 'en';
+  locale: BuiltInAuthLocale;
   countryCode: string;
 } {
   try {
     if (typeof window !== 'undefined') {
-      const urlLang = new URLSearchParams(window.location.search)
-        .get('lang')
-        ?.trim()
-        .toLowerCase();
-      if (urlLang === 'fa' || urlLang?.startsWith('fa-')) {
-        return { locale: 'fa', countryCode: 'IR' };
-      }
-      if (urlLang === 'en' || urlLang?.startsWith('en-')) {
-        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-        const tzCountry = TIMEZONE_TO_COUNTRY[tz];
-        return {
-          locale: 'en',
-          countryCode: tzCountry && tzCountry !== 'IR' ? tzCountry : 'US',
-        };
-      }
-
-      const saved = window.localStorage.getItem('brandyar_auth_locale')?.trim().toLowerCase();
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
       const tzCountry = TIMEZONE_TO_COUNTRY[tz];
 
-      if (saved === 'fa') {
-        return { locale: 'fa', countryCode: tzCountry || 'IR' };
+      const urlLang = parseBuiltInLocale(
+        new URLSearchParams(window.location.search).get('lang'),
+      );
+      if (urlLang) {
+        return {
+          locale: urlLang,
+          countryCode:
+            urlLang === 'en' && tzCountry && tzCountry !== 'IR'
+              ? tzCountry
+              : LOCALE_DEFAULT_COUNTRY[urlLang],
+        };
       }
+
+      const saved = parseBuiltInLocale(
+        window.localStorage.getItem('brandyar_auth_locale'),
+      );
       if (saved) {
         return {
-          locale: 'en',
-          countryCode: tzCountry && tzCountry !== 'IR' ? tzCountry : 'US',
+          locale: saved,
+          countryCode:
+            saved === 'fa'
+              ? tzCountry || 'IR'
+              : saved === 'en'
+                ? tzCountry && tzCountry !== 'IR'
+                  ? tzCountry
+                  : 'US'
+                : LOCALE_DEFAULT_COUNTRY[saved],
         };
       }
 
@@ -525,10 +594,20 @@ export function detectBrowserRegionAndLocale(): {
           ? navigator.languages
           : [navigator.language || 'en'];
       const primary = (langs[0] || '').toLowerCase();
+      const detectedLang = parseBuiltInLocale(primary);
       const hasPersian = langs.some((l) => l.toLowerCase().startsWith('fa'));
 
       if (primary.startsWith('fa') || tz === 'Asia/Tehran') {
-        return { locale: hasPersian || tz === 'Asia/Tehran' ? 'fa' : 'en', countryCode: 'IR' };
+        return {
+          locale: hasPersian || tz === 'Asia/Tehran' ? 'fa' : 'en',
+          countryCode: 'IR',
+        };
+      }
+      if (detectedLang && detectedLang !== 'en') {
+        return {
+          locale: detectedLang,
+          countryCode: tzCountry || LOCALE_DEFAULT_COUNTRY[detectedLang],
+        };
       }
       if (tzCountry) {
         return { locale: 'en', countryCode: tzCountry };

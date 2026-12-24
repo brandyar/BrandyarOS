@@ -179,8 +179,11 @@ const SCHEMA_STATEMENTS: string[] = [
   `INSERT INTO platform_languages (code, name_native, name_en, direction, default_calendar, enabled, is_system, translations)
    VALUES
      ('fa', 'فارسی', 'Persian', 'rtl', 'jalali', TRUE, TRUE, '{}'::jsonb),
-     ('en', 'English', 'English', 'ltr', 'gregorian', TRUE, TRUE, '{}'::jsonb)
-   ON CONFLICT (code) DO NOTHING;`,
+     ('en', 'English', 'English', 'ltr', 'gregorian', TRUE, TRUE, '{}'::jsonb),
+     ('de', 'Deutsch', 'German', 'ltr', 'gregorian', TRUE, TRUE, '{}'::jsonb),
+     ('it', 'Italiano', 'Italian', 'ltr', 'gregorian', TRUE, TRUE, '{}'::jsonb),
+     ('es', 'Español', 'Spanish', 'ltr', 'gregorian', TRUE, TRUE, '{}'::jsonb)
+   ON CONFLICT (code) DO UPDATE SET is_system = TRUE;`,
   `CREATE TABLE IF NOT EXISTS workspace_modules (
     id TEXT PRIMARY KEY,
     workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,

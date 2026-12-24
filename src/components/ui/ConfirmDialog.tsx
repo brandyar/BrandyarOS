@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
+import { t } from '../../lib/i18n';
 import type { Locale } from '../../types/os';
 
 interface ConfirmDialogProps {
@@ -27,8 +28,6 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
-  const isFa = locale === 'fa';
-
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -84,7 +83,7 @@ export function ConfirmDialog({
             type="button"
             disabled={busy}
             onClick={onCancel}
-            aria-label={isFa ? 'بستن' : 'Close'}
+            aria-label={t(locale, 'close')}
             className="w-7 h-7 rounded-full hover:bg-[#f5f5f7] text-[#86868b] hover:text-[#1d1d1f] flex items-center justify-center shrink-0 transition-colors dark:hover:bg-[#2c2c2e] dark:text-[#8e8e93] dark:hover:text-[#f5f5f7]"
           >
             <X className="w-4 h-4" />
@@ -98,7 +97,7 @@ export function ConfirmDialog({
             onClick={onCancel}
             className="px-4 py-2 text-[13px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] disabled:opacity-50 rounded-full transition-colors dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
           >
-            {cancelLabel ?? (isFa ? 'انصراف' : 'Cancel')}
+            {cancelLabel ?? t(locale, 'cancel')}
           </button>
           <button
             type="button"
@@ -111,10 +110,8 @@ export function ConfirmDialog({
             }`}
           >
             {busy
-              ? isFa
-                ? 'در حال انجام...'
-                : 'Working...'
-              : (confirmLabel ?? (isFa ? 'تأیید حذف' : 'Delete'))}
+              ? t(locale, 'workingEllipsis')
+              : (confirmLabel ?? t(locale, 'confirmDeleteLabel'))}
           </button>
         </div>
       </div>

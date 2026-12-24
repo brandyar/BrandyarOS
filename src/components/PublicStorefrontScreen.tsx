@@ -7,7 +7,7 @@ import {
   apiSubmitPublicStoreInquiry,
 } from '../lib/api';
 import { pickText } from '../lib/format';
-import { t } from '../lib/i18n';
+import { getLocaleDirection, t } from '../lib/i18n';
 import type { Locale, PublicStorefrontPayload } from '../types/os';
 import {
   getProductRouteKey,
@@ -81,7 +81,7 @@ export function PublicStorefrontScreen({
       .then((payload) => {
         if (!active) return;
         setData(payload);
-        const defaultLoc: Locale = payload.workspace.locale === 'en' ? 'en' : 'fa';
+        const defaultLoc: Locale = payload.workspace.locale || 'fa';
         setLocale(defaultLoc);
       })
       .catch((err) => {
@@ -101,7 +101,7 @@ export function PublicStorefrontScreen({
   }, [slug]);
 
   useEffect(() => {
-    document.documentElement.dir = locale === 'fa' ? 'rtl' : 'ltr';
+    document.documentElement.dir = getLocaleDirection(locale);
     document.documentElement.lang = locale;
   }, [locale]);
 

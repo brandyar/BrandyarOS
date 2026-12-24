@@ -12,7 +12,7 @@ import {
   apiGetPublicSandboxPayment,
 } from '../lib/api';
 import { formatMoney, pickText } from '../lib/format';
-import { t } from '../lib/i18n';
+import { DEFAULT_PLATFORM_LANGUAGES, getLocaleDirection, t } from '../lib/i18n';
 import type { CurrencyCode, Locale, PaymentGatewayProvider } from '../types/os';
 
 interface PublicSandboxPaymentScreenProps {
@@ -70,7 +70,7 @@ export function PublicSandboxPaymentScreen({
   }, [transactionId]);
 
   useEffect(() => {
-    document.documentElement.dir = locale === 'fa' ? 'rtl' : 'ltr';
+    document.documentElement.dir = getLocaleDirection(locale);
     document.documentElement.lang = locale;
   }, [locale]);
 
@@ -150,13 +150,18 @@ export function PublicSandboxPaymentScreen({
               <div className="text-[11px] text-white/80">{providerTitle}</div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setLocale(locale === 'fa' ? 'en' : 'fa')}
-            className="h-7 px-2.5 rounded-full bg-white/15 hover:bg-white/25 text-[11px] font-medium shrink-0 dark:bg-[#1c1c1e]/15"
+          <select
+            value={locale}
+            onChange={(e) => setLocale(e.target.value as Locale)}
+            aria-label={t(locale, 'languageLabel')}
+            className="h-7 px-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-[11px] font-medium shrink-0 cursor-pointer focus:outline-none"
           >
-            {locale === 'fa' ? 'EN' : 'فا'}
-          </button>
+            {DEFAULT_PLATFORM_LANGUAGES.map((lang) => (
+              <option key={lang.code} value={lang.code} className="bg-[#1c1c1e] text-white">
+                {lang.nameNative}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="p-6 space-y-5">

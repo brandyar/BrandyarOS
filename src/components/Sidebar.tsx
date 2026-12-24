@@ -202,7 +202,16 @@ export function Sidebar({
   const [newWsModalOpen, setNewWsModalOpen] = useState(false);
   const [newWsName, setNewWsName] = useState('');
   const [newWsCountryCode, setNewWsCountryCode] = useState<string>(
-    state.config.countryCode || (locale === 'fa' ? 'IR' : 'US'),
+    state.config.countryCode ||
+      (locale === 'fa'
+        ? 'IR'
+        : locale === 'de'
+          ? 'DE'
+          : locale === 'it'
+            ? 'IT'
+            : locale === 'es'
+              ? 'ES'
+              : 'US'),
   );
   const [newWsBusinessTemplate, setNewWsBusinessTemplate] =
     useState<OnboardingBusinessTemplateId>('service');
@@ -340,7 +349,7 @@ export function Sidebar({
     return wt.dueAt.slice(0, 10) <= todayIso;
   }).length;
 
-  const moreLabel = isFa ? 'بیشتر' : 'More';
+  const moreLabel = t(locale, 'moreNav');
 
   const renderSidebarContent = (isCompact: boolean) => (
     <div className="flex h-full flex-col bg-white dark:bg-[#1c1c1e] border-e border-[#d2d2d7]/70 dark:border-[#38383a]/80">
@@ -626,12 +635,8 @@ export function Sidebar({
                     )}
                     <span className="truncate">
                       {isDark
-                        ? isFa
-                          ? 'حالت روشن'
-                          : 'Light Mode'
-                        : isFa
-                          ? 'حالت تیره'
-                          : 'Dark Mode'}
+                        ? t(locale, 'lightModeLabel')
+                        : t(locale, 'darkModeLabel')}
                     </span>
                   </span>
                 </button>
@@ -651,12 +656,8 @@ export function Sidebar({
                       )}
                       <span className="truncate">
                         {isDesktopLocal
-                          ? isFa
-                            ? 'دسکتاپ آفلاین'
-                            : 'Desktop Offline'
-                          : isFa
-                            ? 'دسکتاپ آنلاین (پرو)'
-                            : 'Desktop Online (Pro)'}
+                          ? t(locale, 'desktopOfflineLabel')
+                          : t(locale, 'desktopOnlineProLabel')}
                       </span>
                     </span>
                   </button>

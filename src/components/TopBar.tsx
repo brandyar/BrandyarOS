@@ -56,7 +56,6 @@ export function TopBar({
   const { state, hasPermission, isModuleEnabled } = useWorkspace();
   const { isDark, toggleLightDark } = useTheme();
   const { locale, uiConfig } = state.config;
-  const isFa = locale === 'fa';
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -114,7 +113,7 @@ export function TopBar({
   ) {
     availableActions.push({
       target: 'task',
-      label: isFa ? 'وظیفه جدید' : 'New Task',
+      label: t(locale, 'newTask'),
       icon: CheckSquare,
     });
   }
@@ -173,17 +172,11 @@ export function TopBar({
       ? availableActions.find((a) => a.target === mode)
       : undefined;
 
-  const copilotTooltip = isFa
-    ? 'دستیار هوشمند (⌘J)'
-    : 'Copilot (⌘J)';
+  const copilotTooltip = t(locale, 'copilotTooltip');
   const themeTooltip = isDark
-    ? isFa
-      ? 'حالت روشن'
-      : 'Light mode'
-    : isFa
-      ? 'حالت تیره'
-      : 'Dark mode';
-  const shortCreateLabel = isFa ? 'جدید' : 'New';
+    ? t(locale, 'lightModeLabel')
+    : t(locale, 'darkModeLabel');
+  const shortCreateLabel = t(locale, 'quickNewShort');
 
   return (
     <header className="sticky top-0 z-30 h-[56px] bg-white/85 dark:bg-[#1c1c1e]/85 backdrop-blur-xl border-b border-[#d2d2d7]/70 dark:border-[#38383a]/80 px-4 lg:px-8 flex items-center justify-between gap-4">

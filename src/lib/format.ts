@@ -88,9 +88,12 @@ export function getTaxRateForConfig(config?: {
 }
 
 function resolveIntlLocale(locale: Locale): string {
-  const code = locale.toLowerCase();
+  const code = locale.toLowerCase().split('-')[0];
   if (code === 'fa') return 'fa-IR';
   if (code === 'en') return 'en-US';
+  if (code === 'de') return 'de-DE';
+  if (code === 'it') return 'it-IT';
+  if (code === 'es') return 'es-ES';
   return locale;
 }
 

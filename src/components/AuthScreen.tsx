@@ -333,32 +333,27 @@ export function AuthScreen() {
     }
   }, [publicPlatformConfig, mode, userTouchedMode]);
 
+  const resolveCountryForLocale = (loc: Locale): string => {
+    const base = loc.toLowerCase().split('-')[0];
+    if (base === 'fa') return 'IR';
+    if (base === 'de') return 'DE';
+    if (base === 'it') return 'IT';
+    if (base === 'es') return 'ES';
+    return detectedRegion.countryCode && detectedRegion.countryCode !== 'IR'
+      ? detectedRegion.countryCode
+      : 'US';
+  };
+
   useEffect(() => {
     if (!userTouchedCountry) {
-      if (authLocale === 'fa') {
-        setCountryCode('IR');
-      } else {
-        setCountryCode(
-          detectedRegion.countryCode && detectedRegion.countryCode !== 'IR'
-            ? detectedRegion.countryCode
-            : 'US',
-        );
-      }
+      setCountryCode(resolveCountryForLocale(authLocale));
     }
   }, [authLocale, userTouchedCountry, detectedRegion.countryCode]);
 
   const handleLanguageSwitch = (loc: Locale) => {
     setAuthLocale(loc);
     if (!userTouchedCountry) {
-      if (loc === 'fa') {
-        setCountryCode('IR');
-      } else {
-        setCountryCode(
-          detectedRegion.countryCode && detectedRegion.countryCode !== 'IR'
-            ? detectedRegion.countryCode
-            : 'US',
-        );
-      }
+      setCountryCode(resolveCountryForLocale(loc));
     }
   };
 
@@ -619,21 +614,25 @@ export function AuthScreen() {
             </span>
           </div>
 
-          <div className="inline-flex flex-wrap gap-0.5 p-1 bg-[#272729] rounded-full shrink-0">
-            {languages.map((lang) => (
-              <button
-                key={lang.code}
-                type="button"
-                onClick={() => handleLanguageSwitch(lang.code)}
-                className={`px-3 py-1 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
-                  authLocale === lang.code
-                    ? 'bg-white text-[#1d1d1f] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
-                    : 'text-[#a1a1a6] hover:text-white dark:text-[#8e8e93]'
-                }`}
-              >
-                {lang.nameNative}
-              </button>
-            ))}
+          <div className="relative inline-flex items-center shrink-0">
+            <Globe className="w-3.5 h-3.5 text-[#a1a1a6] pointer-events-none absolute start-3" />
+            <select
+              value={authLocale}
+              onChange={(e) => handleLanguageSwitch(e.target.value as Locale)}
+              aria-label={t(authLocale, 'languageLabel')}
+              className="h-8 ps-8 pe-7 bg-[#272729] hover:bg-[#323236] text-white text-[12px] font-medium rounded-full border border-white/10 focus:outline-none focus:border-[#2997ff] appearance-none cursor-pointer transition-colors"
+            >
+              {languages.map((lang) => (
+                <option
+                  key={lang.code}
+                  value={lang.code}
+                  className="bg-[#1c1c1e] text-white"
+                >
+                  {lang.nameNative}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="w-3.5 h-3.5 text-[#a1a1a6] pointer-events-none absolute end-2.5" />
           </div>
         </div>
 

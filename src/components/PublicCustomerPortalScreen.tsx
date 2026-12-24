@@ -19,7 +19,7 @@ import {
   apiGetPublicCustomerPortal,
 } from '../lib/api';
 import { formatDate, formatMoney, pickText } from '../lib/format';
-import { t } from '../lib/i18n';
+import { DEFAULT_PLATFORM_LANGUAGES, getLocaleDirection, t } from '../lib/i18n';
 import type { Locale, PublicCustomerPortalPayload } from '../types/os';
 
 interface PublicCustomerPortalScreenProps {
@@ -60,7 +60,7 @@ export function PublicCustomerPortalScreen({
       .then((payload) => {
         if (!active) return;
         setData(payload);
-        setLocale(payload.workspace.locale === 'en' ? 'en' : 'fa');
+        setLocale(payload.workspace.locale || 'fa');
       })
       .catch((err) => {
         if (!active) return;
@@ -79,7 +79,7 @@ export function PublicCustomerPortalScreen({
   }, [portalToken]);
 
   useEffect(() => {
-    document.documentElement.dir = locale === 'fa' ? 'rtl' : 'ltr';
+    document.documentElement.dir = getLocaleDirection(locale);
     document.documentElement.lang = locale;
   }, [locale]);
 
@@ -300,14 +300,21 @@ export function PublicCustomerPortalScreen({
                   <span>{t(locale, 'portalVisitStore')}</span>
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => setLocale(locale === 'fa' ? 'en' : 'fa')}
-                className="h-9 px-3 rounded-full border border-[#d2d2d7] bg-white text-[12px] font-medium inline-flex items-center gap-1.5 hover:bg-[#f5f5f7] dark:border-[#38383a] dark:bg-[#1c1c1e] dark:hover:bg-[#2c2c2e]"
-              >
-                <Globe className="w-3.5 h-3.5" />
-                <span>{locale === 'fa' ? 'EN' : 'فا'}</span>
-              </button>
+              <div className="relative inline-flex items-center">
+                <Globe className="w-3.5 h-3.5 pointer-events-none absolute start-3 text-[#6e6e73] dark:text-[#a1a1a6]" />
+                <select
+                  value={locale}
+                  onChange={(e) => setLocale(e.target.value as Locale)}
+                  aria-label={t(locale, 'languageLabel')}
+                  className="h-9 ps-8 pe-6 rounded-full border border-[#d2d2d7] bg-white text-[12px] font-medium hover:bg-[#f5f5f7] appearance-none cursor-pointer dark:border-[#38383a] dark:bg-[#1c1c1e] dark:hover:bg-[#2c2c2e]"
+                >
+                  {DEFAULT_PLATFORM_LANGUAGES.map((lang) => (
+                    <option key={lang.code} value={lang.code}>
+                      {lang.nameNative}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
         </header>

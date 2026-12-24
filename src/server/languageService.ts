@@ -243,7 +243,7 @@ export async function deletePlatformLanguage(
     throw new Error('Language not found.');
   }
   if (target.isSystem) {
-    throw new Error('Built-in system languages (fa, en) cannot be deleted.');
+    throw new Error('Built-in system languages (fa, en, de, it, es) cannot be deleted.');
   }
 
   // Safely reset any workspace using this language back to English

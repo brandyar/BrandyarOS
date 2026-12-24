@@ -36,7 +36,7 @@ import heroB2bImg from '../../assets/images/store_hero_b2b_1796811814377.jpg';
 import heroMinimalImg from '../../assets/images/store_hero_minimal_1796811813965.jpg';
 import heroRetailImg from '../../assets/images/store_hero_retail_1796811814252.jpg';
 import { formatMoney, pickText } from '../../lib/format';
-import { t } from '../../lib/i18n';
+import { DEFAULT_PLATFORM_LANGUAGES, t } from '../../lib/i18n';
 import {
   getButtonRadiusClass,
   sanitizeSafeUrl,
@@ -786,20 +786,33 @@ export function StorefrontRenderer({
           {/* Zone 3: Primary Utilities (Language + Cart) */}
           <div className="flex items-center gap-1.5 @xl:gap-2 shrink-0">
             {onLocaleChange && (
-              <button
-                type="button"
-                onClick={() => onLocaleChange(locale === 'fa' ? 'en' : 'fa')}
-                className={`h-9 @xl:h-10 px-2.5 @xl:px-3 text-[12px] font-medium border flex items-center gap-1.5 transition-colors hover:opacity-80 ${btnRadius}`}
-                style={{
-                  borderColor: theme.borderColor,
-                  color: theme.textPrimary,
-                  backgroundColor: theme.surfaceBg,
-                }}
-                title={locale === 'fa' ? 'English' : 'فارسی'}
-              >
-                <Globe className="w-3.5 h-3.5" />
-                <span>{locale === 'fa' ? 'EN' : 'فا'}</span>
-              </button>
+              <div className="relative inline-flex items-center">
+                <Globe
+                  className="w-3.5 h-3.5 pointer-events-none absolute start-2.5"
+                  style={{ color: theme.textPrimary }}
+                />
+                <select
+                  value={locale}
+                  onChange={(e) => onLocaleChange(e.target.value as Locale)}
+                  aria-label={t(locale, 'languageLabel')}
+                  className={`h-9 @xl:h-10 ps-7 pe-6 text-[12px] font-medium border appearance-none cursor-pointer transition-colors hover:opacity-80 ${btnRadius}`}
+                  style={{
+                    borderColor: theme.borderColor,
+                    color: theme.textPrimary,
+                    backgroundColor: theme.surfaceBg,
+                  }}
+                >
+                  {DEFAULT_PLATFORM_LANGUAGES.map((lang) => (
+                    <option key={lang.code} value={lang.code}>
+                      {lang.nameNative}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="w-3 h-3 pointer-events-none absolute end-2 opacity-70"
+                  style={{ color: theme.textPrimary }}
+                />
+              </div>
             )}
 
             <button

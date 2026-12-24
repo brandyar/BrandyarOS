@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, Globe, Plus, Search, Trash2 } from 'lucide-react';
 import {
   ALL_UI_KEYS,
+  BUILT_IN_LOCALE_CODES,
   t,
+  tDefault,
   translateError,
   type UiCategory,
   type UiKey,
@@ -36,9 +38,9 @@ const QUICK_LANGUAGE_PRESETS: Array<{
     defaultCalendar: 'gregorian',
   },
   {
-    code: 'de',
-    nameNative: 'Deutsch',
-    nameEn: 'German',
+    code: 'pt',
+    nameNative: 'Português',
+    nameEn: 'Portuguese',
     direction: 'ltr',
     defaultCalendar: 'gregorian',
   },
@@ -671,8 +673,11 @@ export function PlatformLanguagesTab() {
               ) : (
                 filteredKeys.map((item) => {
                   const value = draftTranslations[item.key] ?? '';
-                  const placeholderText =
-                    selectedLang.code === 'fa' ? item.fa : item.en;
+                  const placeholderText = (
+                    BUILT_IN_LOCALE_CODES as readonly string[]
+                  ).includes(selectedLang.code)
+                    ? tDefault(selectedLang.code, item.key)
+                    : item.en;
                   return (
                     <div
                       key={item.key}

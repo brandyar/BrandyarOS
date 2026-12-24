@@ -21,6 +21,7 @@ import {
   type OnboardingBusinessTemplateId,
 } from '../lib/countries';
 import { pickText } from '../lib/format';
+import { DEFAULT_PLATFORM_LANGUAGES } from '../lib/i18n';
 import { useWorkspace } from '../store/useWorkspaceStore';
 import type { CurrencyCode, Locale, ModuleId } from '../types/os';
 
@@ -316,10 +317,7 @@ export function GlobalOnboardingWizard({
                   >
                     {(enabledLanguages.length > 0
                       ? enabledLanguages
-                      : [
-                          { code: 'en', nameNative: 'English', nameEn: 'English' },
-                          { code: 'fa', nameNative: 'فارسی', nameEn: 'Persian' },
-                        ]
+                      : DEFAULT_PLATFORM_LANGUAGES
                     ).map((lang) => (
                       <option key={lang.code} value={lang.code}>
                         {lang.nameNative} ({lang.nameEn})

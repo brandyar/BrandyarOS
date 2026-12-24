@@ -9,6 +9,7 @@ import {
   MessageSquare,
   Shield,
 } from 'lucide-react';
+import { DEFAULT_PLATFORM_LANGUAGES, getLocaleDirection, t } from '../lib/i18n';
 import type { Locale } from '../types/os';
 
 export type LegalPageSlug = 'terms' | 'privacy' | 'dpa' | 'cookies' | 'contact';
@@ -59,9 +60,9 @@ export function PublicLegalPage({
   const isFa = locale === 'fa';
 
   useEffect(() => {
-    document.documentElement.dir = isFa ? 'rtl' : 'ltr';
-    document.documentElement.lang = isFa ? 'fa' : 'en';
-  }, [isFa]);
+    document.documentElement.dir = getLocaleDirection(locale);
+    document.documentElement.lang = locale;
+  }, [locale]);
 
   const tabs: Array<{ id: LegalPageSlug; labelFa: string; labelEn: string }> = [
     { id: 'terms', labelFa: 'قوانین و مقررات', labelEn: 'Terms of Service' },
@@ -118,14 +119,21 @@ export function PublicLegalPage({
           </button>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setLocale(isFa ? 'en' : 'fa')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f5f7] border border-[#d2d2d7]/80 text-[12px] font-medium text-[#1d1d1f] hover:bg-[#e8e8ed] transition-colors dark:bg-[#2c2c2e] dark:border-[#38383a]/80 dark:text-[#f5f5f7] dark:hover:bg-[#3a3a3c]"
-            >
-              <Globe className="w-3.5 h-3.5 text-[#0071e3] dark:text-[#2997ff]" />
-              <span>{isFa ? 'English' : 'فارسی'}</span>
-            </button>
+            <div className="relative inline-flex items-center">
+              <Globe className="w-3.5 h-3.5 text-[#0071e3] dark:text-[#2997ff] pointer-events-none absolute start-2.5" />
+              <select
+                value={locale}
+                onChange={(e) => setLocale(e.target.value as Locale)}
+                aria-label={t(locale, 'languageLabel')}
+                className="h-8 ps-7 pe-5 rounded-full bg-[#f5f5f7] border border-[#d2d2d7]/80 text-[12px] font-medium text-[#1d1d1f] hover:bg-[#e8e8ed] transition-colors appearance-none cursor-pointer dark:bg-[#2c2c2e] dark:border-[#38383a]/80 dark:text-[#f5f5f7] dark:hover:bg-[#3a3a3c]"
+              >
+                {DEFAULT_PLATFORM_LANGUAGES.map((lang) => (
+                  <option key={lang.code} value={lang.code}>
+                    {lang.nameNative}
+                  </option>
+                ))}
+              </select>
+            </div>
             <button
               type="button"
               onClick={handleBack}

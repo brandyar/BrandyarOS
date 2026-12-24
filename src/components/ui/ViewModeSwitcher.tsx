@@ -1,5 +1,6 @@
 import { LayoutGrid, List, Rows3 } from 'lucide-react';
 import type { ListViewMode } from '../../hooks/usePersistedViewMode';
+import { t } from '../../lib/i18n';
 import type { Locale } from '../../types/os';
 
 interface ViewModeSwitcherProps {
@@ -13,8 +14,6 @@ export function ViewModeSwitcher({
   onChange,
   locale,
 }: ViewModeSwitcherProps) {
-  const isFa = locale === 'fa';
-
   const options: {
     id: ListViewMode;
     label: string;
@@ -22,17 +21,17 @@ export function ViewModeSwitcher({
   }[] = [
     {
       id: 'table',
-      label: isFa ? 'نمای جدولی' : 'Table view',
+      label: t(locale, 'viewModeTable'),
       icon: List,
     },
     {
       id: 'compact',
-      label: isFa ? 'نمای فشرده (کامپکت)' : 'Compact view',
+      label: t(locale, 'viewModeCompact'),
       icon: Rows3,
     },
     {
       id: 'cards',
-      label: isFa ? 'نمای کارتی' : 'Card view',
+      label: t(locale, 'viewModeCards'),
       icon: LayoutGrid,
     },
   ];
@@ -40,7 +39,7 @@ export function ViewModeSwitcher({
   return (
     <div
       role="group"
-      aria-label={isFa ? 'نحوه نمایش فهرست' : 'List display mode'}
+      aria-label={t(locale, 'listDisplayMode')}
       className="inline-flex items-center h-9 p-1 bg-[#e8e8ed]/85 rounded-full shrink-0 dark:bg-[#3a3a3c]/85"
     >
       {options.map((opt) => {
