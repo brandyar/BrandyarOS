@@ -1,8 +1,8 @@
 import { Check, Globe2, SlidersHorizontal } from 'lucide-react';
 import {
   BUSINESS_TEMPLATES,
-  COUNTRY_PROFILES,
   getCountryProfile,
+  getVisibleCountryProfiles,
   ONBOARDING_MODULES,
   TEAM_SIZE_OPTIONS,
   type OnboardingBusinessTemplateId,
@@ -83,7 +83,7 @@ export function OnboardingSetupFields({
           onChange={(e) => onCountryCodeChange(e.target.value)}
           className="w-full h-10 px-3.5 text-[13.5px] text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
         >
-          {COUNTRY_PROFILES.map((c) => (
+          {getVisibleCountryProfiles(locale, countryCode).map((c) => (
             <option key={c.code} value={c.code}>
               {isFa ? `${c.nameFa} (${c.currency})` : `${c.nameEn} (${c.currency})`}
             </option>
@@ -102,15 +102,32 @@ export function OnboardingSetupFields({
                 : 'Gregorian Calendar'}
           </span>
           <span aria-hidden="true">·</span>
+          <span dir="ltr" className="font-mono text-[11px]">
+            {selectedCountry.timezone}
+          </span>
+          <span aria-hidden="true">·</span>
           <span>
             {isFa
               ? `مالیات پیش‌فرض ${taxPercent.toLocaleString('fa-IR')}٪`
               : `Default Tax ${taxPercent}%`}
           </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            {isFa ? 'قابل تغییر در تنظیمات' : 'Editable in Settings'}
-          </span>
+          {selectedCountry.code === 'IR' ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="text-[#1d1d1f] dark:text-[#f5f5f7]">
+                {isFa
+                  ? 'سال مالی فروردین، سامانه مودیان، چک صیادی و درگاه‌های داخلی خودکار تنظیم می‌شوند'
+                  : 'Farvardin fiscal year, Moadian e-invoicing, Sayadi checks & local gateways auto-configured'}
+              </span>
+            </>
+          ) : (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>
+                {isFa ? 'قابل تغییر در تنظیمات' : 'Editable in Settings'}
+              </span>
+            </>
+          )}
         </div>
       </div>
 
@@ -148,13 +165,15 @@ export function OnboardingSetupFields({
                 value={businessTaxId ?? ''}
                 onChange={(e) => onBusinessTaxIdChange(e.target.value)}
                 placeholder={
-                  selectedCountry.code === 'DE'
-                    ? 'DE123456789'
-                    : selectedCountry.code === 'AE'
-                      ? '100000000000003'
-                      : selectedCountry.code === 'GB'
-                        ? 'GB123456789'
-                        : 'TAX / VAT ID'
+                  selectedCountry.code === 'IR'
+                    ? '14001234567'
+                    : selectedCountry.code === 'DE'
+                      ? 'DE123456789'
+                      : selectedCountry.code === 'AE'
+                        ? '100000000000003'
+                        : selectedCountry.code === 'GB'
+                          ? 'GB123456789'
+                          : 'TAX / VAT ID'
                 }
                 className="w-full h-9 px-3 text-[12.5px] font-mono text-[#1d1d1f] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[11px] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
               />

@@ -9,13 +9,16 @@ import {
   CreditCard,
   FileText,
   Package,
+  RefreshCw,
   ShoppingBag,
   Sparkles,
   TrendingUp,
   X,
 } from 'lucide-react';
 import {
+  apiGetAgentBriefing,
   apiGetTreasuryOverview,
+  type ExecutiveBriefingResponse,
   type TreasuryCheckItem,
 } from '../../lib/api';
 import { formatDate, formatMoney, formatNumber, pickText } from '../../lib/format';
@@ -32,17 +35,20 @@ interface OverviewViewProps {
   onNavigate: (section: NavSection) => void;
   onNavigateSubTab?: (section: NavSection, subTab: string) => void;
   onOpenNewOrder: () => void;
+  onAskAgent?: (prompt: string) => void;
 }
 
 export function OverviewView({
   onNavigate,
   onNavigateSubTab,
   onOpenNewOrder,
+  onAskAgent,
 }: OverviewViewProps) {
   const {
     state,
     user,
     authToken,
+    publicPlatformConfig,
     hasPermission,
     isModuleEnabled,
     confirmOrder,
@@ -52,6 +58,8 @@ export function OverviewView({
   const isFa = locale === 'fa';
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [dueChecks, setDueChecks] = useState<TreasuryCheckItem[]>([]);
+  const [briefing, setBriefing] = useState<ExecutiveBriefingResponse | null>(null);
+  const [briefingLoading, setBriefingLoading] = useState(false);
 
   const canReadFinance = isModuleEnabled('finance') && hasPermission('finance:read');
   const canReadProjects = isModuleEnabled('projects') && hasPermission('projects:read');
@@ -113,6 +121,44 @@ export function OverviewView({
       cancelled = true;
     };
   }, [canReadFinance, authToken]);
+
+  const loadExecutiveBriefing = async (forceRefresh = false) => {
+    if (!authToken || publicPlatformConfig?.isDesktop) return;
+    setBriefingLoading(true);
+    try {
+      const res = await apiGetAgentBriefing(authToken, {
+        locale,
+        forceRefresh,
+      });
+      setBriefing(res);
+    } catch {
+      // Quietly ignore if AI briefing is unavailable in current edition
+    } finally {
+      setBriefingLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!authToken || publicPlatformConfig?.isDesktop) {
+      setBriefing(null);
+      return;
+    }
+    let cancelled = false;
+    setBriefingLoading(true);
+    apiGetAgentBriefing(authToken, { locale })
+      .then((res) => {
+        if (!cancelled) setBriefing(res);
+      })
+      .catch(() => {
+        if (!cancelled) setBriefing(null);
+      })
+      .finally(() => {
+        if (!cancelled) setBriefingLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authToken, locale, publicPlatformConfig?.isDesktop]);
 
   const goSection = (section: NavSection, subTab?: string) => {
     if (subTab && onNavigateSubTab) {
@@ -599,6 +645,123 @@ export function OverviewView({
           ))}
         </section>
       )}
+
+      {/* Chapter 2.2: Proactive Brandyar AI Executive Briefing */}
+      {!publicPlatformConfig?.isDesktop &&
+        briefing &&
+        (briefing.aiNarrative || briefing.signals.length > 0 || briefing.quickPrompts.length > 0) && (
+          <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 sm:p-6 space-y-4 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-[#0071e3]/10 text-[#0071e3] flex items-center justify-center shrink-0 dark:bg-[#2997ff]/15 dark:text-[#2997ff]">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-[15.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                    {t(locale, 'aiBriefingTitle')}
+                  </h2>
+                  <p className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                    {t(locale, 'aiBriefingSubtitle')}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {onAskAgent && (
+                  <button
+                    type="button"
+                    onClick={() => onAskAgent(t(locale, 'aiBriefingAskPrompt'))}
+                    className="px-3.5 py-1.5 rounded-full bg-[#0071e3] hover:bg-[#0077ed] text-white text-[12px] font-medium transition-colors whitespace-nowrap"
+                  >
+                    {t(locale, 'aiBriefingAskBtn')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={briefingLoading}
+                  onClick={() => void loadExecutiveBriefing(true)}
+                  aria-label={t(locale, 'aiBriefingRefreshTitle')}
+                  title={t(locale, 'aiBriefingRefreshTitle')}
+                  className="w-8 h-8 rounded-full border border-[#d2d2d7]/80 hover:bg-[#f5f5f7] text-[#6e6e73] hover:text-[#1d1d1f] flex items-center justify-center transition-colors disabled:opacity-50 dark:border-[#38383a] dark:hover:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${briefingLoading ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
+            </div>
+
+            {briefing.aiNarrative && (
+              <p className="text-[13.5px] leading-relaxed text-[#1d1d1f] bg-[#f5f5f7]/75 rounded-[14px] px-4 py-3 dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/65">
+                {briefing.aiNarrative}
+              </p>
+            )}
+
+            {briefing.signals.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+                {briefing.signals.slice(0, 4).map((sig) => {
+                  const severityTone =
+                    sig.severity === 'high'
+                      ? 'border-rose-200/90 bg-rose-50/55 hover:border-rose-300 dark:border-rose-500/30 dark:bg-rose-500/10'
+                      : sig.severity === 'medium'
+                        ? 'border-amber-200/90 bg-amber-50/55 hover:border-amber-300 dark:border-amber-500/30 dark:bg-amber-500/10'
+                        : 'border-[#e5e5ea] bg-[#fbfbfd] hover:border-[#0071e3]/40 dark:border-[#2c2c2e] dark:bg-[#161618]';
+                  const metricTone =
+                    sig.severity === 'high'
+                      ? 'text-rose-700 dark:text-rose-300'
+                      : sig.severity === 'medium'
+                        ? 'text-amber-700 dark:text-amber-300'
+                        : 'text-[#0066cc] dark:text-[#2997ff]';
+
+                  return (
+                    <button
+                      key={sig.id}
+                      type="button"
+                      onClick={() => {
+                        if (onAskAgent) {
+                          onAskAgent(
+                            sig.actionPrompt ??
+                              (isFa ? sig.actionPromptFa : sig.actionPromptEn),
+                          );
+                        } else if (sig.navSection) {
+                          goSection(sig.navSection as NavSection, sig.navSubTab);
+                        }
+                      }}
+                      className={`text-start rounded-[14px] border p-3.5 transition-all flex flex-col justify-between gap-2 ${severityTone}`}
+                    >
+                      <div className="text-[12.5px] font-medium text-[#1d1d1f] leading-snug dark:text-[#f5f5f7]">
+                        {sig.title ?? (isFa ? sig.titleFa : sig.titleEn)}
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`text-[13px] font-semibold tabular-nums ${metricTone}`}>
+                          {sig.metric}
+                        </span>
+                        <span className="text-[11px] font-medium text-[#6e6e73] inline-flex items-center gap-0.5 dark:text-[#a1a1a6]">
+                          <Sparkles className="w-3 h-3 text-[#0071e3] dark:text-[#2997ff]" />
+                          {t(locale, 'aiBriefingActLabel')}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {onAskAgent && briefing.quickPrompts.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                {briefing.quickPrompts.slice(0, 3).map((qp, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() =>
+                      onAskAgent(qp.prompt ?? (isFa ? qp.promptFa : qp.promptEn))
+                    }
+                    className="px-3 py-1.5 rounded-full text-[12px] font-medium bg-[#f5f5f7] hover:bg-[#e8e8ed] text-[#1d1d1f] transition-colors dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:text-[#f5f5f7]"
+                  >
+                    {qp.label ?? (isFa ? qp.labelFa : qp.labelEn)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
       {/* Chapter 2.5: Today's Priorities & Follow-ups */}
       <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">

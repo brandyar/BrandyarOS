@@ -37,6 +37,7 @@ export type ModuleId =
   | 'website';
 
 export type NavSection =
+  | 'ai'
   | 'overview'
   | 'tasks'
   | ModuleId
@@ -740,7 +741,8 @@ export type AutomationActionType =
   | 'builtin'
   | 'create_notification'
   | 'create_task'
-  | 'webhook';
+  | 'webhook'
+  | 'ai_agent';
 
 export interface AutomationRule {
   id: string;

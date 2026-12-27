@@ -27,24 +27,6 @@ export interface CountryProfile {
 
 export const COUNTRY_PROFILES: CountryProfile[] = [
   {
-    code: 'IR',
-    nameFa: 'ایران',
-    nameEn: 'Iran',
-    currency: 'IRT',
-    calendar: 'jalali',
-    timezone: 'Asia/Tehran',
-    defaultTaxRateBps: 1000,
-    taxLabelFa: 'مالیات بر ارزش افزوده',
-    taxLabelEn: 'VAT',
-    taxIdLabelFa: 'شناسه ملی / کد اقتصادی',
-    taxIdLabelEn: 'National / Economic ID',
-    fiscalYearStartFa: 'فروردین (۱۴۰۵)',
-    fiscalYearStartEn: 'Farvardin (1405)',
-    countryPack: 'pack-ir-essentials',
-    defaultCityFa: 'تهران',
-    defaultCityEn: 'Tehran',
-  },
-  {
     code: 'AE',
     nameFa: 'امارات متحده عربی',
     nameEn: 'United Arab Emirates',
@@ -333,6 +315,24 @@ export const COUNTRY_PROFILES: CountryProfile[] = [
     defaultCityEn: 'Singapore',
   },
   {
+    code: 'IR',
+    nameFa: 'ایران',
+    nameEn: 'Iran',
+    currency: 'IRT',
+    calendar: 'jalali',
+    timezone: 'Asia/Tehran',
+    defaultTaxRateBps: 1000,
+    taxLabelFa: 'مالیات بر ارزش افزوده',
+    taxLabelEn: 'VAT',
+    taxIdLabelFa: 'شناسه ملی / کد اقتصادی',
+    taxIdLabelEn: 'National / Economic ID',
+    fiscalYearStartFa: 'فروردین (۱۴۰۵)',
+    fiscalYearStartEn: 'Farvardin (1405)',
+    countryPack: 'pack-ir-essentials',
+    defaultCityFa: 'تهران',
+    defaultCityEn: 'Tehran',
+  },
+  {
     code: 'OTHER',
     nameFa: 'سایر کشورها (سفارشی)',
     nameEn: 'Other Country (Custom)',
@@ -358,7 +358,27 @@ export function getCountryProfile(code?: string | null): CountryProfile {
   const normalized = (code || '').trim().toUpperCase();
   const found = COUNTRY_PROFILES.find((c) => c.code === normalized);
   if (found) return found;
-  return COUNTRY_PROFILES[COUNTRY_PROFILES.length - 1];
+  return COUNTRY_PROFILES.find((c) => c.code === 'OTHER') ?? COUNTRY_PROFILES[0];
+}
+
+export function isIranContext(
+  locale?: string | null,
+  countryCode?: string | null,
+): boolean {
+  return locale === 'fa' || (countryCode || '').trim().toUpperCase() === 'IR';
+}
+
+export function getVisibleCountryProfiles(
+  locale?: string | null,
+  _currentCountryCode?: string | null,
+): CountryProfile[] {
+  if (locale === 'fa') {
+    const iran = COUNTRY_PROFILES.find((c) => c.code === 'IR');
+    if (iran) {
+      return [iran, ...COUNTRY_PROFILES.filter((c) => c.code !== 'IR')];
+    }
+  }
+  return COUNTRY_PROFILES;
 }
 
 export const SUPPORTED_CURRENCIES: Array<{
@@ -367,7 +387,6 @@ export const SUPPORTED_CURRENCIES: Array<{
   labelEn: string;
   symbol: string;
 }> = [
-  { code: 'IRT', labelFa: 'تومان (IRT)', labelEn: 'IRT (Toman)', symbol: 'تومان' },
   { code: 'USD', labelFa: 'دلار آمریکا (USD)', labelEn: 'USD ($)', symbol: '$' },
   { code: 'EUR', labelFa: 'یورو (EUR)', labelEn: 'EUR (€)', symbol: '€' },
   { code: 'AED', labelFa: 'درهم امارات (AED)', labelEn: 'AED (د.إ)', symbol: 'AED' },
@@ -376,7 +395,19 @@ export const SUPPORTED_CURRENCIES: Array<{
   { code: 'SAR', labelFa: 'ریال عربستان (SAR)', labelEn: 'SAR (﷼)', symbol: 'SAR' },
   { code: 'CAD', labelFa: 'دلار کانادا (CAD)', labelEn: 'CAD (C$)', symbol: 'C$' },
   { code: 'AUD', labelFa: 'دلار استرالیا (AUD)', labelEn: 'AUD (A$)', symbol: 'A$' },
+  { code: 'IRT', labelFa: 'تومان (IRT)', labelEn: 'IRT (Toman)', symbol: 'تومان' },
 ];
+
+export function getVisibleCurrencies(
+  locale?: string | null,
+  currentCountryCode?: string | null,
+  currentCurrency?: string | null,
+): typeof SUPPORTED_CURRENCIES {
+  if (isIranContext(locale, currentCountryCode) || currentCurrency === 'IRT') {
+    return SUPPORTED_CURRENCIES;
+  }
+  return SUPPORTED_CURRENCIES.filter((cur) => cur.code !== 'IRT');
+}
 
 export type OnboardingBusinessTemplateId =
   | 'service'

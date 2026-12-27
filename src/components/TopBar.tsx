@@ -78,6 +78,7 @@ export function TopBar({
   }, [menuOpen]);
 
   const sectionLabel = (() => {
+    if (activeSection === 'ai') return t(locale, 'aiNavLabel');
     if (activeSection === 'overview') return t(locale, 'overview');
     if (activeSection === 'tasks') return t(locale, 'tasksNav');
     if (activeSection === 'contracts') return t(locale, 'contractsNav');
@@ -220,12 +221,17 @@ export function TopBar({
         <button
           type="button"
           onClick={onOpenCommand}
-          title={`${t(locale, 'searchPlaceholder')} (${t(locale, 'searchShortcut')})`}
-          aria-label={t(locale, 'searchPlaceholder')}
-          className="h-9 w-9 sm:w-auto sm:px-3 flex items-center justify-center gap-2 text-[12px] text-[#6e6e73] dark:text-[#a1a1a6] bg-[#f5f5f7] dark:bg-[#2c2c2e] border border-[#d2d2d7]/80 dark:border-[#38383a] rounded-full hover:border-[#86868b] dark:hover:border-[#636366] hover:text-[#1d1d1f] dark:hover:text-[#f5f5f7] transition-colors whitespace-nowrap shrink-0"
+          title={`${t(locale, 'topBarSearchAiPlaceholder')} (${t(locale, 'searchShortcut')})`}
+          aria-label={t(locale, 'topBarSearchAiPlaceholder')}
+          className="h-9 w-9 sm:w-auto sm:px-3 md:min-w-[215px] lg:min-w-[250px] flex items-center justify-center md:justify-between gap-2 text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6] bg-[#f5f5f7] dark:bg-[#2c2c2e] border border-[#d2d2d7]/80 dark:border-[#38383a] rounded-full hover:border-[#86868b] dark:hover:border-[#636366] hover:text-[#1d1d1f] dark:hover:text-[#f5f5f7] transition-colors whitespace-nowrap shrink-0"
         >
-          <Search className="h-4 w-4 shrink-0" />
-          <kbd className="hidden sm:inline font-mono text-[11px] text-[#86868b] dark:text-[#8e8e93]">
+          <span className="flex items-center gap-2 min-w-0">
+            <Search className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden md:inline truncate">
+              {t(locale, 'topBarSearchAiPlaceholder')}
+            </span>
+          </span>
+          <kbd className="hidden sm:inline font-mono text-[10.5px] text-[#86868b] dark:text-[#8e8e93] shrink-0">
             {t(locale, 'searchShortcut')}
           </kbd>
         </button>
@@ -246,16 +252,26 @@ export function TopBar({
         <button
           type="button"
           onClick={onToggleAgent}
-          aria-pressed={agentOpen}
+          aria-pressed={agentOpen || activeSection === 'ai'}
           aria-label={copilotTooltip}
-          title={copilotTooltip}
-          className={`h-9 w-9 flex items-center justify-center rounded-full border transition-colors shrink-0 ${
-            agentOpen
-              ? 'bg-[#0071e3] text-white border-[#0071e3]'
-              : 'bg-[#f5f5f7] dark:bg-[#2c2c2e] text-[#0071e3] dark:text-[#2997ff] border-[#d2d2d7]/80 dark:border-[#38383a] hover:border-[#86868b] dark:hover:border-[#636366] hover:bg-white dark:hover:bg-[#3a3a3c]'
+          title={activeSection === 'ai' ? t(locale, 'aiDockSidePanel') : copilotTooltip}
+          className={`h-9 px-3 sm:px-3.5 inline-flex items-center justify-center gap-1.5 rounded-full border text-[13px] font-medium transition-all active:scale-[0.98] whitespace-nowrap shrink-0 ${
+            agentOpen || activeSection === 'ai'
+              ? 'bg-[#1d1d1f] dark:bg-[#f5f5f7] text-white dark:text-[#1d1d1f] border-[#1d1d1f] dark:border-[#f5f5f7] shadow-xs'
+              : 'bg-[#0071e3]/[0.08] dark:bg-[#2997ff]/[0.14] text-[#0066cc] dark:text-[#4aa8ff] border-[#0071e3]/25 dark:border-[#2997ff]/30 hover:bg-[#0071e3]/[0.14] dark:hover:bg-[#2997ff]/[0.22] hover:border-[#0071e3]/45 dark:hover:border-[#2997ff]/50'
           }`}
         >
-          <Sparkles className="h-4 w-4" />
+          <Sparkles className="h-3.5 w-3.5 shrink-0" />
+          <span className="font-semibold tracking-tight">{t(locale, 'aiButtonShort')}</span>
+          <kbd
+            className={`hidden md:inline-flex items-center font-mono text-[10.5px] leading-none px-1.5 py-0.5 rounded-md ${
+              agentOpen || activeSection === 'ai'
+                ? 'bg-white/15 dark:bg-black/10 text-white/85 dark:text-[#1d1d1f]/80'
+                : 'bg-[#0071e3]/10 dark:bg-[#2997ff]/20 text-[#0066cc]/85 dark:text-[#7cc0ff]'
+            }`}
+          >
+            {t(locale, 'aiShortcut')}
+          </kbd>
         </button>
 
         {availableActions.length > 0 && directAction ? (

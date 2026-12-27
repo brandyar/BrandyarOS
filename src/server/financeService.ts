@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, eq, inArray, lte } from 'drizzle-orm';
+import { and, eq, inArray, lte, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   activities,
@@ -212,20 +212,24 @@ export async function createQuoteRecord(
     Boolean(ws.taxInclusive),
   );
 
-  const existingQuotes = await db
-    .select({ id: financeQuotes.id })
-    .from(financeQuotes)
-    .where(eq(financeQuotes.workspaceId, workspaceId));
-  const seq = String(101 + existingQuotes.length).padStart(4, '0');
-  const year = new Date().getFullYear();
-  const number = `QT-${year}-${seq}`;
-
   const validUntilDate = input.validUntil
     ? new Date(input.validUntil)
     : new Date(Date.now() + 14 * 86400_000);
   const quoteId = uid('qt');
+  let number = '';
 
   await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext(${`${workspaceId}:quote_num`}))`,
+    );
+    const existingQuotes = await tx
+      .select({ id: financeQuotes.id })
+      .from(financeQuotes)
+      .where(eq(financeQuotes.workspaceId, workspaceId));
+    const seq = String(101 + existingQuotes.length).padStart(4, '0');
+    const year = new Date().getFullYear();
+    number = `QT-${year}-${seq}`;
+
     await tx.insert(financeQuotes).values({
       id: quoteId,
       workspaceId,
@@ -993,6 +997,9 @@ export async function createManualInvoiceTransactional(
       Boolean(ws.taxInclusive),
     );
 
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext(${`${workspaceId}:invoice_num`}))`,
+    );
     const existingInvoices = await tx
       .select({ id: invoices.id })
       .from(invoices)
@@ -1226,6 +1233,9 @@ export async function recordPartialInvoicePaymentTransactional(
   let paymentRef = '';
 
   await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext(${`${workspaceId}:invoice_pay:${invoiceId}`}))`,
+    );
     const [inv] = await tx
       .select()
       .from(invoices)
@@ -1291,7 +1301,7 @@ export async function recordPartialInvoicePaymentTransactional(
           })
         : 0;
 
-    await tx
+    const updatedInvoiceRows = await tx
       .update(invoices)
       .set({
         paidCents: nextPaidCents,
@@ -1300,8 +1310,17 @@ export async function recordPartialInvoicePaymentTransactional(
         paidAt: isFullyPaid ? now : inv.paidAt,
       })
       .where(
-        and(eq(invoices.workspaceId, workspaceId), eq(invoices.id, invoiceId)),
-      );
+        and(
+          eq(invoices.workspaceId, workspaceId),
+          eq(invoices.id, invoiceId),
+          sql`${invoices.status} <> 'credited'`,
+          sql`GREATEST(0, ${invoices.totalCents} - COALESCE(${invoices.creditedCents}, 0) - ${invoices.paidCents}) >= ${amountCents}`,
+        ),
+      )
+      .returning({ id: invoices.id });
+    if (updatedInvoiceRows.length === 0) {
+      throw new Error('Payment amount exceeds remaining invoice balance.');
+    }
 
     if (isFullyPaid && inv.orderId) {
       await tx

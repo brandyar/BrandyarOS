@@ -682,11 +682,6 @@ export function InvoicePrintModal({
                       .join(' · ')}
                   </div>
                 )}
-                <div className="text-[#6e6e73] text-[11.5px]">
-                  {cfg.countryPack === 'pack-ir-essentials'
-                    ? t(locale, 'packIranName')
-                    : t(locale, 'packGlobalName')}
-                </div>
               </div>
             </div>
           </div>

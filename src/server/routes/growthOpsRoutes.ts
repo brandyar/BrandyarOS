@@ -192,7 +192,7 @@ export function registerGrowthOpsRoutes(app: express.Express) {
             'stock.low',
             'lead.captured',
           ]),
-          actionType: z.enum(['create_notification', 'create_task', 'webhook']),
+          actionType: z.enum(['create_notification', 'create_task', 'webhook', 'ai_agent']),
           targetModule: z
             .enum([
               'crm',
@@ -255,7 +255,7 @@ export function registerGrowthOpsRoutes(app: express.Express) {
             ])
             .optional(),
           actionType: z
-            .enum(['create_notification', 'create_task', 'webhook'])
+            .enum(['create_notification', 'create_task', 'webhook', 'ai_agent'])
             .optional(),
           targetModule: z
             .enum([

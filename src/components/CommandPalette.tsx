@@ -12,6 +12,7 @@ import {
   Plus,
   Search,
   ShoppingCart,
+  Sparkles,
   User,
   Users,
   X,
@@ -45,6 +46,7 @@ interface CommandPaletteProps {
   onClose: () => void;
   onNavigate: (target: CommandNavigateTarget) => void;
   onQuickAction?: (action: CommandQuickAction) => void;
+  onAskAgent?: (prompt: string) => void;
 }
 
 interface SearchHit {
@@ -56,6 +58,7 @@ interface SearchHit {
   entityId?: string;
   partyId?: string;
   quickAction?: CommandQuickAction;
+  aiPrompt?: string;
 }
 
 export function CommandPalette({
@@ -63,6 +66,7 @@ export function CommandPalette({
   onClose,
   onNavigate,
   onQuickAction,
+  onAskAgent,
 }: CommandPaletteProps) {
   const {
     state,
@@ -310,15 +314,47 @@ export function CommandPalette({
       };
     });
 
+    const aiHit: SearchHit[] =
+      onAskAgent && !publicPlatformConfig?.isDesktop && trimmed.length >= 2
+        ? [
+            {
+              id: 'ai_ask_query',
+              label: isFa
+                ? `${t(locale, 'aiCmdAskPrefix')}: «${trimmed}»`
+                : `${t(locale, 'aiCmdAskPrefix')}: "${trimmed}"`,
+              meta: t(locale, 'aiCmdMeta'),
+              section: 'overview',
+              aiPrompt: trimmed,
+            },
+          ]
+        : [];
+
+    if (dbHits.length === 0 && quickActionHits.length === 0) {
+      return [...aiHit, ...moduleShortcuts.slice(0, 4)].slice(0, 16);
+    }
+
     return [
       ...quickActionHits.slice(0, 3),
-      ...dbHits,
+      ...dbHits.slice(0, 10),
+      ...aiHit,
       ...moduleShortcuts.slice(0, 3),
     ].slice(0, 16);
-  }, [query, quickActionHits, serverResults, moduleShortcuts, currency, locale]);
+  }, [
+    query,
+    quickActionHits,
+    serverResults,
+    moduleShortcuts,
+    currency,
+    locale,
+    onAskAgent,
+    publicPlatformConfig?.isDesktop,
+    isFa,
+  ]);
 
   const executeHit = (hit: SearchHit) => {
-    if (hit.quickAction && onQuickAction) {
+    if (hit.aiPrompt && onAskAgent) {
+      onAskAgent(hit.aiPrompt);
+    } else if (hit.quickAction && onQuickAction) {
       onQuickAction(hit.quickAction);
     } else {
       onNavigate({
@@ -332,6 +368,13 @@ export function CommandPalette({
   };
 
   const renderHitIcon = (hit: SearchHit) => {
+    if (hit.aiPrompt) {
+      return (
+        <span className="w-6 h-6 rounded-full bg-[#0071e3]/12 text-[#0071e3] inline-flex items-center justify-center shrink-0 dark:bg-[#2997ff]/15 dark:text-[#2997ff]">
+          <Sparkles className="w-3.5 h-3.5" />
+        </span>
+      );
+    }
     if (hit.quickAction) {
       return (
         <span className="w-6 h-6 rounded-full bg-[#0071e3]/10 text-[#0071e3] inline-flex items-center justify-center shrink-0 dark:text-[#2997ff]">
@@ -396,7 +439,7 @@ export function CommandPalette({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose, hits, selectedIndex, onNavigate, onQuickAction]);
+  }, [open, onClose, hits, selectedIndex, onNavigate, onQuickAction, onAskAgent]);
 
   if (!open) return null;
 

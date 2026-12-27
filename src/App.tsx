@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Clock, CloudDownload, Loader2, Trash2, X } from 'lucide-react';
 import { CascadeBanner } from './components/CascadeBanner';
 import {
@@ -12,7 +12,7 @@ import {
   resolveLegalSlugFromLocation,
   type LegalPageSlug,
 } from './components/PublicLegalPage';
-import { AgentSidebar } from './components/AgentSidebar';
+import { AgentSidebar, type AgentPromptTrigger } from './components/AgentSidebar';
 import { SectionSubTabBar } from './components/SectionSubTabBar';
 import { Sidebar } from './components/Sidebar';
 import { TopBar, type QuickCreateTarget } from './components/TopBar';
@@ -23,9 +23,11 @@ import {
   apiGetSystemRuntime,
   apiGetUserEntitlement,
   apiResolvePublicHost,
+  type AgentEntityContextPayload,
   type PendingCloudMigrationInfo,
 } from './lib/api';
 import { isTauriDesktop } from './lib/desktopBridge';
+import { pickText } from './lib/format';
 import { t, translateError } from './lib/i18n';
 import {
   DEFAULT_SUB_TABS,
@@ -245,6 +247,8 @@ function BrandyarShell() {
   });
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [agentPromptTrigger, setAgentPromptTrigger] =
+    useState<AgentPromptTrigger | null>(null);
   const [selectedPartyId, setSelectedPartyId] = useState<string | null>(null);
   const [prefillPartyId, setPrefillPartyId] = useState<string | null>(null);
   const [newOrderModalOpen, setNewOrderModalOpen] = useState(false);
@@ -466,6 +470,13 @@ function BrandyarShell() {
     });
   };
 
+  const lastNonAiSectionRef = useRef<NavSection>('overview');
+  useEffect(() => {
+    if (activeSection !== 'ai') {
+      lastNonAiSectionRef.current = activeSection;
+    }
+  }, [activeSection]);
+
   const setAgentSidebarPersisted = (next: boolean) => {
     setAgentSidebarOpen(next);
     try {
@@ -478,8 +489,56 @@ function BrandyarShell() {
     }
   };
 
+  const openAiFullscreen = () => {
+    setActiveSection('ai');
+    setAgentSidebarPersisted(false);
+  };
+
+  const dockAiToSidebar = () => {
+    const target =
+      lastNonAiSectionRef.current !== 'ai'
+        ? lastNonAiSectionRef.current
+        : 'overview';
+    setActiveSection(target);
+    setAgentSidebarPersisted(true);
+  };
+
   const toggleAgentSidebar = () => {
+    if (activeSection === 'ai') {
+      dockAiToSidebar();
+      return;
+    }
     setAgentSidebarPersisted(!agentSidebarOpen);
+  };
+
+  const activeEntityContext = useMemo<AgentEntityContextPayload | null>(() => {
+    if (activeSection === 'crm' && selectedPartyId) {
+      const party = state.parties.find((p) => p.id === selectedPartyId);
+      if (party) {
+        return {
+          entityType: 'party',
+          entityId: party.id,
+          label: pickText(party.name, locale),
+        };
+      }
+    }
+    return null;
+  }, [activeSection, selectedPartyId, state.parties, locale]);
+
+  const handleAskAgent = (
+    prompt: string,
+    entityContext?: AgentEntityContextPayload | null,
+  ) => {
+    const clean = prompt.trim();
+    if (!clean) return;
+    if (activeSection !== 'ai') {
+      setAgentSidebarPersisted(true);
+    }
+    setAgentPromptTrigger({
+      id: `ai_trig_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      prompt: clean,
+      entityContext: entityContext ?? activeEntityContext,
+    });
   };
 
   const setSubTab = <K extends keyof SubTabMap>(
@@ -609,23 +668,32 @@ function BrandyarShell() {
         setCommandOpen((prev) => !prev);
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
         e.preventDefault();
-        setAgentSidebarOpen((prev) => {
-          const next = !prev;
-          try {
-            window.localStorage.setItem(
-              AGENT_SIDEBAR_OPEN_STORAGE_KEY,
-              next ? '1' : '0',
-            );
-          } catch {
-            // ignore
-          }
-          return next;
-        });
+        if (activeSection === 'ai') {
+          const target =
+            lastNonAiSectionRef.current !== 'ai'
+              ? lastNonAiSectionRef.current
+              : 'overview';
+          setActiveSection(target);
+          setAgentSidebarPersisted(true);
+        } else {
+          setAgentSidebarOpen((prev) => {
+            const next = !prev;
+            try {
+              window.localStorage.setItem(
+                AGENT_SIDEBAR_OPEN_STORAGE_KEY,
+                next ? '1' : '0',
+              );
+            } catch {
+              // ignore
+            }
+            return next;
+          });
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [authenticated, isCloudPanelLocked]);
+  }, [authenticated, isCloudPanelLocked, activeSection]);
 
   useEffect(() => {
     if (
@@ -825,6 +893,9 @@ function BrandyarShell() {
     ) {
       return;
     }
+    if (section === 'ai') {
+      setAgentSidebarPersisted(false);
+    }
     setActiveSection(section);
     if (section === 'crm' && partyId) {
       setSubTab('crm', 'directory');
@@ -975,6 +1046,7 @@ function BrandyarShell() {
         onToggleCollapse={toggleSidebarCollapse}
         mobileOpen={mobileNavOpen}
         onCloseMobile={() => setMobileNavOpen(false)}
+        agentOpen={agentSidebarOpen}
       />
 
       <div className="flex-1 min-w-0 flex flex-col">
@@ -989,7 +1061,9 @@ function BrandyarShell() {
           onToggleAgent={toggleAgentSidebar}
         />
 
-        <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 lg:py-8">
+        <div className="flex-1 min-h-0 flex relative">
+        {activeSection !== 'ai' && (
+        <main className="flex-1 min-w-0 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 lg:py-8">
           {!publicPlatformConfig?.isDesktop &&
             !user?.isPlatformAdmin &&
             user?.subscription?.status === 'trial' &&
@@ -1166,6 +1240,7 @@ function BrandyarShell() {
                   handleSelectSubTab(section, subTab)
                 }
                 onOpenNewOrder={openHybridOrder}
+                onAskAgent={(prompt) => handleAskAgent(prompt)}
               />
             )}
             {activeSection === 'tasks' && (
@@ -1384,22 +1459,41 @@ function BrandyarShell() {
             )}
           </Suspense>
         </main>
-      </div>
+        )}
 
-      <AgentSidebar
-        open={agentSidebarOpen}
-        onClose={() => setAgentSidebarPersisted(false)}
-        activeSection={activeSection}
-        activeSubTab={activeSubTab}
-        onNavigate={handleNavigate}
-        onNavigateSubTab={handleSelectSubTab}
-      />
+        <AgentSidebar
+          mode={activeSection === 'ai' ? 'fullscreen' : 'sidebar'}
+          open={activeSection === 'ai' || agentSidebarOpen}
+          onClose={() => setAgentSidebarPersisted(false)}
+          onExpandFullscreen={openAiFullscreen}
+          onDockSidebar={dockAiToSidebar}
+          activeSection={activeSection}
+          activeSubTab={activeSubTab}
+          entityContext={activeEntityContext}
+          pendingTrigger={agentPromptTrigger}
+          onConsumePendingTrigger={() => setAgentPromptTrigger(null)}
+          onNavigate={(section, partyId) => {
+            if (activeSection === 'ai' && section !== 'ai') {
+              setAgentSidebarPersisted(true);
+            }
+            handleNavigate(section, partyId);
+          }}
+          onNavigateSubTab={(section, subTab) => {
+            if (activeSection === 'ai' && section !== 'ai') {
+              setAgentSidebarPersisted(true);
+            }
+            handleSelectSubTab(section, subTab);
+          }}
+        />
+        </div>
+      </div>
 
       <CommandPalette
         open={commandOpen}
         onClose={() => setCommandOpen(false)}
         onNavigate={handleCommandNavigate}
         onQuickAction={handleCommandQuickAction}
+        onAskAgent={(prompt) => handleAskAgent(prompt)}
       />
     </div>
   );

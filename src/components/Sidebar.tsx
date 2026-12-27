@@ -25,6 +25,7 @@ import {
   Settings,
   Shield,
   ShoppingCart,
+  Sparkles,
   Sun,
   Users,
   Workflow,
@@ -71,6 +72,7 @@ interface SidebarProps {
   onToggleCollapse: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  agentOpen: boolean;
 }
 
 interface SidebarNavItem {
@@ -87,6 +89,7 @@ export function Sidebar({
   onToggleCollapse,
   mobileOpen,
   onCloseMobile,
+  agentOpen,
 }: SidebarProps) {
   const {
     state,
@@ -494,6 +497,42 @@ export function Sidebar({
             </button>
           </div>
         )}
+
+        {/* AI Assistant — Full-Screen AI Workspace Entry */}
+        <div className={isCompact ? 'pb-1.5 mb-1 border-b border-[#d2d2d7]/50 dark:border-[#38383a]/70' : 'pb-2 mb-1.5 border-b border-[#d2d2d7]/50 dark:border-[#38383a]/70'}>
+          <button
+            type="button"
+            title={isCompact ? t(locale, 'aiNavLabel') : undefined}
+            aria-label={t(locale, 'aiNavLabel')}
+            aria-current={activeSection === 'ai' ? 'page' : undefined}
+            onClick={() => handleSelectSection('ai')}
+            className={
+              isCompact
+                ? `w-10 h-10 mx-auto flex items-center justify-center rounded-[10px] transition-colors duration-150 ${
+                    activeSection === 'ai'
+                      ? 'bg-[#0071e3] text-white shadow-xs'
+                      : 'bg-[#0071e3]/[0.08] dark:bg-[#2997ff]/[0.14] text-[#0066cc] dark:text-[#4aa8ff] hover:bg-[#0071e3]/[0.14] dark:hover:bg-[#2997ff]/[0.22]'
+                  }`
+                : `w-full flex items-center gap-3 px-3 py-2 text-[13.5px] font-medium rounded-[10px] transition-colors duration-150 text-start whitespace-nowrap ${
+                    activeSection === 'ai'
+                      ? 'bg-[#0071e3] text-white shadow-xs'
+                      : 'bg-[#0071e3]/[0.07] dark:bg-[#2997ff]/[0.12] text-[#0066cc] dark:text-[#4aa8ff] hover:bg-[#0071e3]/[0.13] dark:hover:bg-[#2997ff]/[0.2]'
+                  }`
+            }
+          >
+            <Sparkles className="h-4 w-4 shrink-0" />
+            {!isCompact && (
+              <span className="flex-1 truncate flex items-center justify-between gap-2">
+                <span className="truncate">{t(locale, 'aiNavLabel')}</span>
+                {agentOpen && activeSection !== 'ai' && (
+                  <span className="text-[10.5px] font-medium opacity-75">
+                    {t(locale, 'aiDockSidePanel')}
+                  </span>
+                )}
+              </span>
+            )}
+          </button>
+        </div>
 
         {/* Overview & Central Tasks */}
         {renderNavRow(

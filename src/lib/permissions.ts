@@ -110,6 +110,7 @@ export function canAccessNavSection(
   isPlatformAdmin = false,
 ): boolean {
   switch (section) {
+    case 'ai':
     case 'overview':
     case 'tasks':
     case 'settings':

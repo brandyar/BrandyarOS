@@ -13,9 +13,9 @@ import {
 } from 'lucide-react';
 import {
   BUSINESS_TEMPLATES,
-  COUNTRY_PROFILES,
-  SUPPORTED_CURRENCIES,
   getCountryProfile,
+  getVisibleCountryProfiles,
+  getVisibleCurrencies,
   ONBOARDING_MODULES,
   resolveOnboardingModules,
   type OnboardingBusinessTemplateId,
@@ -297,7 +297,7 @@ export function GlobalOnboardingWizard({
                   onChange={(e) => handleCountrySelect(e.target.value)}
                   className="w-full h-10 px-3.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                 >
-                  {COUNTRY_PROFILES.map((c) => (
+                  {getVisibleCountryProfiles(locale, countryCode).map((c) => (
                     <option key={c.code} value={c.code}>
                       {isFa ? `${c.nameFa} (${c.currency})` : `${c.nameEn} (${c.currency})`}
                     </option>
@@ -335,7 +335,7 @@ export function GlobalOnboardingWizard({
                     onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
                     className="w-full h-10 px-3.5 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   >
-                    {SUPPORTED_CURRENCIES.map((cur) => (
+                    {getVisibleCurrencies(locale, countryCode, currency).map((cur) => (
                       <option key={cur.code} value={cur.code}>
                         {isFa ? cur.labelFa : cur.labelEn}
                       </option>
@@ -362,19 +362,6 @@ export function GlobalOnboardingWizard({
                   {isFa ? 'منطقه زمانی:' : 'Timezone:'}{' '}
                   <strong dir="ltr" className="font-mono">
                     {selectedProfile.timezone}
-                  </strong>
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  {isFa ? 'بسته مالیاتی:' : 'Compliance Pack:'}{' '}
-                  <strong>
-                    {selectedProfile.countryPack === 'pack-ir-essentials'
-                      ? isFa
-                        ? 'ایران'
-                        : 'Iran Essentials'
-                      : isFa
-                        ? 'استاندارد جهانی'
-                        : 'Global Standard'}
                   </strong>
                 </span>
               </div>
@@ -407,11 +394,13 @@ export function GlobalOnboardingWizard({
                     value={businessTaxId}
                     onChange={(e) => setBusinessTaxId(e.target.value)}
                     placeholder={
-                      selectedProfile.code === 'DE'
-                        ? 'DE123456789'
-                        : selectedProfile.code === 'AE'
-                          ? '100000000000003'
-                          : 'TAX / VAT ID'
+                      selectedProfile.code === 'IR'
+                        ? '14001234567'
+                        : selectedProfile.code === 'DE'
+                          ? 'DE123456789'
+                          : selectedProfile.code === 'AE'
+                            ? '100000000000003'
+                            : 'TAX / VAT ID'
                     }
                     className="w-full h-10 px-3.5 text-[13.5px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
                   />

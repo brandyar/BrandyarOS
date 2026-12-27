@@ -439,14 +439,14 @@ export async function ensureDefaultSubscriptionPlans(): Promise<void> {
       featuresFa: [
         'تمامی امکانات پرو + ۱۰ کاربر پایه (مقیاس‌پذیر برای تیم‌های بزرگ‌تر در بخش سازمانی)',
         'فروشگاه اینترنتی، سایت‌ساز، پورتال مشتریان و لینک پرداخت آنلاین',
-        'دستیار هوش مصنوعی (AI Copilot)، کلید API و سرور MCP',
+        'دستیار هوش مصنوعی (۲۷ ابزار)، کلید API و سرور MCP',
         'بکاپ خودکار ابری، ۲ نشست همزمان/کاربر و جابه‌جایی بین کلود و دسکتاپ',
         'صرفه‌جویی ۲ ماه رایگان در پرداخت سالانه',
       ],
       featuresEn: [
         'Everything in Pro + 10 seats included (scalable for larger teams below)',
         'Online storefront, website builder, customer portal & payment links',
-        'AI Copilot (18 tools), Scoped API Keys & MCP Server',
+        'Brandyar AI (27 tools), Scoped API Keys & MCP 2.0 Server',
         'Automatic cloud backups, 2 concurrent devices/user & Cloud ↔ Desktop migration',
         'Save 2 months free with annual billing',
       ],

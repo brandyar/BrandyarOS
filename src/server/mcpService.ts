@@ -2,6 +2,9 @@ import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/index.ts';
 import {
+  aiWorkspaceMemory,
+  catalogItems,
+  contracts,
   crmDeals,
   financeExpenses,
   financeQuotes,
@@ -17,6 +20,7 @@ import { getCountryProfile } from '../lib/countries.ts';
 import { searchWorkspaceGlobal } from './accountAndSearchService.ts';
 import type { McpApiKeyContext } from './apiKeyService.ts';
 import { recordAuditLog } from './platformService.ts';
+import { getTreasuryOverview } from './treasuryService.ts';
 import { createOrderRecord, createPartyRecord } from './workspaceService.ts';
 import type { ModuleId, PermissionKey } from '../types/os.ts';
 
@@ -208,6 +212,63 @@ const ALL_MCP_TOOLS: McpToolDefinition[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'crm_list_parties',
+    description:
+      'List CRM leads, customers, vendors, or partners in the workspace with contact info and lifetime value.',
+    requiredPermission: 'crm:read',
+    requiredModule: 'crm',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        role: { type: 'string', enum: ['lead', 'customer', 'vendor', 'partner'] },
+        query: { type: 'string', maxLength: 100 },
+        limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'inventory_list_items',
+    description:
+      'List catalog products/services with SKU, unit price, available stock, and low-stock status.',
+    requiredPermission: 'inventory:read',
+    requiredModule: 'inventory',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        lowStockOnly: { type: 'boolean', default: false },
+        limit: { type: 'integer', minimum: 1, maximum: 50, default: 25 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'treasury_overview',
+    description:
+      'Inspect bank/cash account balances and upcoming or overdue checks.',
+    requiredPermission: 'finance:read',
+    requiredModule: 'finance',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'contracts_list',
+    description:
+      'List workspace client contracts with billing cycle, status, and contract value.',
+    requiredPermission: 'contracts:read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: ['draft', 'active', 'completed', 'terminated'] },
+        limit: { type: 'integer', minimum: 1, maximum: 40, default: 20 },
+      },
+      additionalProperties: false,
+    },
+  },
 ];
 
 const ALL_MCP_RESOURCES: McpResourceDefinition[] = [
@@ -216,6 +277,13 @@ const ALL_MCP_RESOURCES: McpResourceDefinition[] = [
     name: 'Workspace Overview',
     description:
       'Workspace metadata, active module configuration, and granted API key capabilities.',
+    mimeType: 'application/json',
+  },
+  {
+    uri: 'brandyar://ai/memory',
+    name: 'Workspace AI Rules & Knowledge',
+    description:
+      'Custom workspace SOPs, pricing rules, brand voice, and policies configured for Brandyar AI.',
     mimeType: 'application/json',
   },
   {
@@ -233,6 +301,30 @@ const ALL_MCP_RESOURCES: McpResourceDefinition[] = [
     mimeType: 'application/json',
     requiredPermission: 'finance:read',
     requiredModule: 'finance',
+  },
+];
+
+const ALL_MCP_PROMPTS = [
+  {
+    name: 'daily_executive_brief',
+    description: 'Generate a concise executive daily briefing across revenue, overdue invoices, pipeline deals, and low stock.',
+    arguments: [
+      {
+        name: 'language',
+        description: 'Output language (e.g., Persian, English, German, Italian, Spanish)',
+        required: false,
+      },
+    ],
+  },
+  {
+    name: 'overdue_receivables_audit',
+    description: 'Audit unpaid invoices and upcoming checks to prioritize collection outreach.',
+    arguments: [],
+  },
+  {
+    name: 'stalled_deals_recovery',
+    description: 'Identify open CRM deals needing follow-up and draft personalized outreach actions.',
+    arguments: [],
   },
 ];
 
@@ -783,6 +875,132 @@ async function executeMcpTool(
     };
   }
 
+  if (toolName === 'crm_list_parties') {
+    const raw = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>;
+    const roleFilter = typeof raw.role === 'string' ? raw.role.trim().toLowerCase() : '';
+    const q = typeof raw.query === 'string' ? raw.query.trim().toLowerCase() : '';
+    const limit = Math.max(1, Math.min(50, Number(raw.limit) || 20));
+    const rows = await db
+      .select()
+      .from(parties)
+      .where(eq(parties.workspaceId, ctx.workspaceId))
+      .orderBy(desc(parties.createdAt));
+    const filtered = rows
+      .filter((p) => {
+        if (roleFilter && !(p.roles ?? []).includes(roleFilter)) return false;
+        if (q) {
+          const hay = `${p.code} ${p.nameFa} ${p.nameEn} ${p.email} ${p.phone}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .slice(0, limit)
+      .map((p) => ({
+        id: p.id,
+        code: p.code,
+        name: { fa: p.nameFa, en: p.nameEn },
+        email: p.email,
+        phone: p.phone,
+        roles: p.roles,
+        lifetimeValueUsd: fromCents(p.lifetimeValueCents),
+      }));
+    await recordMcpAudit(ctx, {
+      action: 'mcp.tool.crm_list_parties',
+      entityType: 'party',
+      entityId: ctx.workspaceId,
+      afterJson: { count: filtered.length },
+    });
+    return {
+      content: [{ type: 'text', text: JSON.stringify({ count: filtered.length, parties: filtered }, null, 2) }],
+    };
+  }
+
+  if (toolName === 'inventory_list_items') {
+    const raw = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>;
+    const lowStockOnly = Boolean(raw.lowStockOnly);
+    const limit = Math.max(1, Math.min(50, Number(raw.limit) || 25));
+    const rows = await db
+      .select()
+      .from(catalogItems)
+      .where(eq(catalogItems.workspaceId, ctx.workspaceId))
+      .orderBy(desc(catalogItems.createdAt));
+    const filtered = rows
+      .filter((i) => !lowStockOnly || (i.trackInventory && i.stockOnHand - i.stockReserved <= i.reorderPoint))
+      .slice(0, limit)
+      .map((i) => ({
+        id: i.id,
+        sku: i.sku,
+        name: { fa: i.nameFa, en: i.nameEn },
+        unitPriceUsd: fromCents(i.unitPriceCents),
+        availableStock: i.stockOnHand - i.stockReserved,
+        reorderPoint: i.reorderPoint,
+      }));
+    await recordMcpAudit(ctx, {
+      action: 'mcp.tool.inventory_list_items',
+      entityType: 'catalog_item',
+      entityId: ctx.workspaceId,
+      afterJson: { count: filtered.length, lowStockOnly },
+    });
+    return {
+      content: [{ type: 'text', text: JSON.stringify({ count: filtered.length, items: filtered }, null, 2) }],
+    };
+  }
+
+  if (toolName === 'treasury_overview') {
+    const overview = await getTreasuryOverview(ctx.workspaceId);
+    await recordMcpAudit(ctx, {
+      action: 'mcp.tool.treasury_overview',
+      entityType: 'treasury',
+      entityId: ctx.workspaceId,
+    });
+    return {
+      content: [{ type: 'text', text: JSON.stringify(overview, null, 2) }],
+    };
+  }
+
+  if (toolName === 'contracts_list') {
+    const raw = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>;
+    const status = typeof raw.status === 'string' ? raw.status.trim().toLowerCase() : '';
+    const limit = Math.max(1, Math.min(40, Number(raw.limit) || 20));
+    const conditions = [eq(contracts.workspaceId, ctx.workspaceId)];
+    if (status && ['draft', 'active', 'completed', 'terminated'].includes(status)) {
+      conditions.push(eq(contracts.status, status));
+    }
+    const rows = await db
+      .select()
+      .from(contracts)
+      .where(and(...conditions))
+      .orderBy(desc(contracts.updatedAt))
+      .limit(limit);
+    await recordMcpAudit(ctx, {
+      action: 'mcp.tool.contracts_list',
+      entityType: 'contract',
+      entityId: ctx.workspaceId,
+      afterJson: { count: rows.length },
+    });
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify(
+            {
+              count: rows.length,
+              contracts: rows.map((c) => ({
+                id: c.id,
+                number: c.number,
+                title: c.title,
+                status: c.status,
+                totalUsd: fromCents(c.totalCents),
+              })),
+            },
+            null,
+            2,
+          ),
+        },
+      ],
+    };
+  }
+
   return {
     isError: true,
     content: [{ type: 'text', text: `Unhandled tool: ${toolName}` }],
@@ -825,6 +1043,28 @@ async function readMcpResource(
         scopes: ctx.scopes,
         allowSensitiveActions: ctx.allowSensitiveActions,
       },
+    };
+  } else if (uri === 'brandyar://ai/memory') {
+    const rules = await db
+      .select()
+      .from(aiWorkspaceMemory)
+      .where(
+        and(
+          eq(aiWorkspaceMemory.workspaceId, ctx.workspaceId),
+          eq(aiWorkspaceMemory.enabled, true),
+        ),
+      )
+      .orderBy(desc(aiWorkspaceMemory.updatedAt))
+      .limit(30);
+    payload = {
+      workspaceId: ctx.workspaceId,
+      count: rules.length,
+      rules: rules.map((r) => ({
+        id: r.id,
+        category: r.category,
+        title: r.title,
+        content: r.content,
+      })),
     };
   } else if (uri === 'brandyar://crm/pipeline') {
     const deals = await db
@@ -937,10 +1177,11 @@ export async function handleMcpJsonRpc(
         capabilities: {
           tools: { listChanged: false },
           resources: { subscribe: false, listChanged: false },
+          prompts: { listChanged: false },
         },
         serverInfo: {
           name: 'brandyar-mcp',
-          version: '1.0.0',
+          version: '2.0.0',
         },
         instructions: `Connected to Brandyar workspace "${ctx.workspaceNameEn}" (${ctx.workspaceId}) with key "${ctx.keyName}". All tools & resources enforce RBAC scopes and active workspace modules.`,
       },
@@ -1036,6 +1277,83 @@ export async function handleMcpJsonRpc(
       jsonrpc: '2.0',
       id,
       result: { contents: readRes.contents },
+    };
+  }
+
+  if (rpc.method === 'prompts/list') {
+    return {
+      jsonrpc: '2.0',
+      id,
+      result: { prompts: ALL_MCP_PROMPTS },
+    };
+  }
+
+  if (rpc.method === 'prompts/get') {
+    const promptName = typeof rpc.params?.name === 'string' ? rpc.params.name : '';
+    const promptArgs =
+      rpc.params?.arguments && typeof rpc.params.arguments === 'object'
+        ? (rpc.params.arguments as Record<string, unknown>)
+        : {};
+    const lang = typeof promptArgs.language === 'string' && promptArgs.language.trim() ? promptArgs.language.trim() : 'English';
+
+    if (promptName === 'daily_executive_brief') {
+      return {
+        jsonrpc: '2.0',
+        id,
+        result: {
+          description: 'Executive daily briefing for Brandyar workspace',
+          messages: [
+            {
+              role: 'user',
+              content: {
+                type: 'text',
+                text: `Using Brandyar MCP tools (finance_summary, crm_list_deals, inventory_list_items with lowStockOnly=true, and treasury_overview), produce a concise daily executive briefing in ${lang} for workspace "${ctx.workspaceNameEn}" with top 3 action priorities.`,
+              },
+            },
+          ],
+        },
+      };
+    }
+    if (promptName === 'overdue_receivables_audit') {
+      return {
+        jsonrpc: '2.0',
+        id,
+        result: {
+          description: 'Overdue receivables and check risk audit',
+          messages: [
+            {
+              role: 'user',
+              content: {
+                type: 'text',
+                text: `Inspect finance_summary and treasury_overview for "${ctx.workspaceNameEn}". Rank unpaid receivables and upcoming/overdue checks by urgency and propose concrete customer collection follow-ups.`,
+              },
+            },
+          ],
+        },
+      };
+    }
+    if (promptName === 'stalled_deals_recovery') {
+      return {
+        jsonrpc: '2.0',
+        id,
+        result: {
+          description: 'Stalled CRM pipeline recovery plan',
+          messages: [
+            {
+              role: 'user',
+              content: {
+                type: 'text',
+                text: `Call crm_list_deals and crm_list_parties for "${ctx.workspaceNameEn}". Highlight open deals that need immediate attention and draft tailored follow-up messages for each.`,
+              },
+            },
+          ],
+        },
+      };
+    }
+    return {
+      jsonrpc: '2.0',
+      id,
+      error: { code: -32602, message: `Unknown prompt: ${promptName}` },
     };
   }
 

@@ -42,6 +42,7 @@ import type {
   WorkspaceRole,
 } from '../types/os.ts';
 import type { AuthContext } from './auth.ts';
+import { runAutomationAiAction } from './agentMemoryAndBriefing.ts';
 import { normalizeDataScope } from './dataScope.ts';
 import { notifyWorkspaceMembers } from './notificationsService.ts';
 import {
@@ -2474,15 +2475,20 @@ export async function createCustomAutomationRecord(
           fa: `ارسال وب‌هوک به ${String(input.actionConfig.url ?? '')}`,
           en: `Send webhook to ${String(input.actionConfig.url ?? '')}`,
         }
-      : input.actionType === 'create_task'
+      : input.actionType === 'ai_agent'
         ? {
-            fa: `ایجاد وظیفه: ${String(input.actionConfig.taskTitle ?? input.actionConfig.title ?? input.nameFa)}`,
-            en: `Create task: ${String(input.actionConfig.taskTitle ?? input.actionConfig.title ?? input.nameEn)}`,
+            fa: `تحلیل و اقدام هوشمند AI: ${String(input.actionConfig.prompt ?? input.nameFa).slice(0, 70)}`,
+            en: `AI Agent step: ${String(input.actionConfig.prompt ?? input.nameEn).slice(0, 70)}`,
           }
-        : {
-            fa: `ارسال اعلان داخلی: ${String(input.actionConfig.body ?? input.actionConfig.message ?? input.nameFa)}`,
-            en: `Send notification: ${String(input.actionConfig.body ?? input.actionConfig.message ?? input.nameEn)}`,
-          };
+        : input.actionType === 'create_task'
+          ? {
+              fa: `ایجاد وظیفه: ${String(input.actionConfig.taskTitle ?? input.actionConfig.title ?? input.nameFa)}`,
+              en: `Create task: ${String(input.actionConfig.taskTitle ?? input.actionConfig.title ?? input.nameEn)}`,
+            }
+          : {
+              fa: `ارسال اعلان داخلی: ${String(input.actionConfig.body ?? input.actionConfig.message ?? input.nameFa)}`,
+              en: `Send notification: ${String(input.actionConfig.body ?? input.actionConfig.message ?? input.nameEn)}`,
+            };
 
   await db.insert(automations).values({
     id: ruleId,
@@ -2570,15 +2576,20 @@ export async function updateCustomAutomationRecord(
           fa: `ارسال وب‌هوک به ${String(nextConfig.url ?? '')}`,
           en: `Send webhook to ${String(nextConfig.url ?? '')}`,
         }
-      : nextActionType === 'create_task'
+      : nextActionType === 'ai_agent'
         ? {
-            fa: `ایجاد وظیفه: ${String(nextConfig.taskTitle ?? nextConfig.title ?? nextNameFa)}`,
-            en: `Create task: ${String(nextConfig.taskTitle ?? nextConfig.title ?? nextNameEn)}`,
+            fa: `تحلیل و اقدام هوشمند AI: ${String(nextConfig.prompt ?? nextNameFa).slice(0, 70)}`,
+            en: `AI Agent step: ${String(nextConfig.prompt ?? nextNameEn).slice(0, 70)}`,
           }
-        : {
-            fa: `ارسال اعلان داخلی: ${String(nextConfig.body ?? nextConfig.message ?? nextNameFa)}`,
-            en: `Send notification: ${String(nextConfig.body ?? nextConfig.message ?? nextNameEn)}`,
-          };
+        : nextActionType === 'create_task'
+          ? {
+              fa: `ایجاد وظیفه: ${String(nextConfig.taskTitle ?? nextConfig.title ?? nextNameFa)}`,
+              en: `Create task: ${String(nextConfig.taskTitle ?? nextConfig.title ?? nextNameEn)}`,
+            }
+          : {
+              fa: `ارسال اعلان داخلی: ${String(nextConfig.body ?? nextConfig.message ?? nextNameFa)}`,
+              en: `Send notification: ${String(nextConfig.body ?? nextConfig.message ?? nextNameEn)}`,
+            };
 
   await db
     .update(automations)
@@ -2889,6 +2900,50 @@ async function executeSingleRule(
       }
       summaryFa = `وب‌هوک ${safeUrl.hostname} با کد ${response.status} اجرا شد.`;
       summaryEn = `Webhook to ${safeUrl.hostname} succeeded (HTTP ${response.status}).`;
+    } else if (actionType === 'ai_agent') {
+      const prompt = typeof cfg.prompt === 'string' ? cfg.prompt : '';
+      const outputMode =
+        cfg.outputMode === 'create_task' || cfg.outputMode === 'both'
+          ? cfg.outputMode
+          : 'notify';
+      const aiResult = await runAutomationAiAction({
+        workspaceId,
+        ruleNameFa: rule.nameFa,
+        ruleNameEn: rule.nameEn,
+        triggerEvent: rule.triggerEvent,
+        prompt,
+        payload,
+      });
+
+      if (outputMode === 'notify' || outputMode === 'both') {
+        await notifyWorkspaceMembers({
+          workspaceId,
+          actorName: 'Brandyar AI',
+          category: 'system',
+          titleFa: aiResult.titleFa,
+          titleEn: aiResult.titleEn,
+          bodyFa: aiResult.bodyFa,
+          bodyEn: aiResult.bodyEn,
+          linkSection: 'automation',
+        });
+      }
+      if (outputMode === 'create_task' || outputMode === 'both') {
+        const dueDate = new Date(Date.now() + 2 * 86400_000);
+        await db.insert(workspaceTasks).values({
+          id: uid('wtsk'),
+          workspaceId,
+          title: aiResult.suggestedTaskTitle || aiResult.titleEn,
+          description: `${aiResult.bodyEn}\n${aiResult.bodyFa}`,
+          taskType: 'followup',
+          status: 'todo',
+          priority: 'high',
+          entityType: 'general',
+          estimatedMinutes: 45,
+          dueAt: dueDate,
+        });
+      }
+      summaryFa = `تحلیل هوشمند AI اجرا شد: ${aiResult.titleFa}`;
+      summaryEn = `AI Agent step completed: ${aiResult.titleEn}`;
     }
   } catch (err) {
     status = 'failed';

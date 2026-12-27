@@ -27,9 +27,11 @@ import { GlobalOnboardingWizard } from './GlobalOnboardingWizard';
 import { DEFAULT_EXCHANGE_RATES, formatDate } from '../lib/format';
 import { t, translateError } from '../lib/i18n';
 import {
-  COUNTRY_PROFILES,
   SUPPORTED_CURRENCIES,
   getCountryProfile,
+  getVisibleCountryProfiles,
+  getVisibleCurrencies,
+  isIranContext,
 } from '../lib/countries';
 import { useTheme, type ThemeMode } from '../lib/theme';
 import { useWorkspace } from '../store/useWorkspaceStore';
@@ -41,6 +43,7 @@ const TAX_PRESETS: Array<{
   labelEn: string;
   taxNameFa: string;
   taxNameEn: string;
+  iranOnly?: boolean;
 }> = [
   {
     bps: 0,
@@ -76,6 +79,7 @@ const TAX_PRESETS: Array<{
     labelEn: '10% Iran VAT',
     taxNameFa: 'مالیات بر ارزش افزوده',
     taxNameEn: 'VAT',
+    iranOnly: true,
   },
   {
     bps: 1500,
@@ -100,8 +104,12 @@ const TAX_PRESETS: Array<{
   },
 ];
 
-const TIMEZONE_OPTIONS = [
-  { value: 'Asia/Tehran', labelFa: 'تهران (UTC+3:30)', labelEn: 'Asia/Tehran (UTC+3:30)' },
+const TIMEZONE_OPTIONS: Array<{
+  value: string;
+  labelFa: string;
+  labelEn: string;
+  iranOnly?: boolean;
+}> = [
   { value: 'Asia/Dubai', labelFa: 'دبی / ابوظبی (UTC+4)', labelEn: 'Asia/Dubai (UTC+4)' },
   { value: 'Asia/Riyadh', labelFa: 'ریاض (UTC+3)', labelEn: 'Asia/Riyadh (UTC+3)' },
   { value: 'Asia/Qatar', labelFa: 'دوحه (UTC+3)', labelEn: 'Asia/Qatar (UTC+3)' },
@@ -118,13 +126,19 @@ const TIMEZONE_OPTIONS = [
   { value: 'Asia/Singapore', labelFa: 'سنگاپور (UTC+8)', labelEn: 'Asia/Singapore (SGT)' },
   { value: 'Australia/Sydney', labelFa: 'سیدنی (AEST)', labelEn: 'Australia/Sydney (AEST)' },
   { value: 'UTC', labelFa: 'ساعت هماهنگ جهانی (UTC)', labelEn: 'UTC' },
+  {
+    value: 'Asia/Tehran',
+    labelFa: 'تهران (UTC+3:30)',
+    labelEn: 'Asia/Tehran (UTC+3:30)',
+    iranOnly: true,
+  },
 ];
 
-const FISCAL_YEAR_PRESETS = [
-  { fa: 'فروردین (۱۴۰۵)', en: 'Farvardin (1405)' },
+const FISCAL_YEAR_PRESETS: Array<{ fa: string; en: string; iranOnly?: boolean }> = [
   { fa: 'ژانویه (۲۰۲۶)', en: 'January (FY26)' },
   { fa: 'آوریل (۲۰۲۶)', en: 'April (FY26)' },
   { fa: 'جولای (۲۰۲۶)', en: 'July (FY26)' },
+  { fa: 'فروردین (۱۴۰۵)', en: 'Farvardin (1405)', iranOnly: true },
 ];
 
 const PAYMENT_TERMS_PRESETS = [0, 7, 14, 30, 60];
@@ -160,8 +174,9 @@ export function GeneralSettingsPanel() {
   );
   const [calendar, setCalendar] = useState<CalendarSystem>(cfg.calendar);
   const [currency, setCurrency] = useState<CurrencyCode>(cfg.currency);
-  const [countryPack, setCountryPack] = useState<CountryPackId>(cfg.countryPack);
-  const [timezone, setTimezone] = useState(cfg.timezone || 'Asia/Tehran');
+  const [timezone, setTimezone] = useState(
+    cfg.timezone || (cfg.countryCode === 'IR' ? 'Asia/Tehran' : 'UTC'),
+  );
   const [fiscalFa, setFiscalFa] = useState(cfg.fiscalYearStart.fa);
   const [fiscalEn, setFiscalEn] = useState(cfg.fiscalYearStart.en);
 
@@ -273,7 +288,7 @@ export function GeneralSettingsPanel() {
     setFxError(null);
     setFxNotice(null);
     const payload: Partial<Record<CurrencyCode, number>> = {};
-    for (const item of SUPPORTED_CURRENCIES) {
+    for (const item of visibleCurrencies) {
       if (item.code === 'USD') continue;
       const parsed = Number(fxDrafts[item.code]);
       if (!Number.isFinite(parsed) || parsed <= 0) {
@@ -318,8 +333,7 @@ export function GeneralSettingsPanel() {
     );
     setCalendar(cfg.calendar);
     setCurrency(cfg.currency);
-    setCountryPack(cfg.countryPack);
-    setTimezone(cfg.timezone || 'Asia/Tehran');
+    setTimezone(cfg.timezone || (cfg.countryCode === 'IR' ? 'Asia/Tehran' : 'UTC'));
     setFiscalFa(cfg.fiscalYearStart.fa);
     setFiscalEn(cfg.fiscalYearStart.en);
     const pct =
@@ -351,6 +365,49 @@ export function GeneralSettingsPanel() {
   }, [cfg]);
 
   const activeCountryProfile = getCountryProfile(countryCode);
+  const showIranOptions = isIranContext(selectedLocale, countryCode);
+  const visibleCountries = getVisibleCountryProfiles(selectedLocale, countryCode);
+  const visibleCurrencies = getVisibleCurrencies(selectedLocale, countryCode, currency);
+  const visibleTimezones = TIMEZONE_OPTIONS.filter(
+    (tz) => showIranOptions || timezone === tz.value || !tz.iranOnly,
+  );
+  const visibleFiscalPresets = FISCAL_YEAR_PRESETS.filter(
+    (preset) => showIranOptions || !preset.iranOnly,
+  );
+  const visibleTaxPresets = TAX_PRESETS.filter(
+    (preset) => showIranOptions || !preset.iranOnly,
+  );
+
+  const handleCountryCodeChange = (nextCode: string) => {
+    const prevCode = countryCode;
+    const profile = getCountryProfile(nextCode);
+    setCountryCode(profile.code);
+    if (profile.code === 'IR') {
+      // Automatically configure all Iran-specific regional defaults
+      setCurrency(profile.currency);
+      setCalendar(profile.calendar);
+      setTimezone(profile.timezone);
+      setFiscalFa(profile.fiscalYearStartFa);
+      setFiscalEn(profile.fiscalYearStartEn);
+      setTaxRatePercentStr(String(Number((profile.defaultTaxRateBps / 100).toFixed(2))));
+      setTaxLabelFa(profile.taxLabelFa);
+      setTaxLabelEn(profile.taxLabelEn);
+    } else if (prevCode === 'IR') {
+      // Cleanly switch Iran-specific values to the newly selected country's defaults
+      setCurrency(profile.currency);
+      setCalendar(profile.calendar);
+      setTimezone(profile.timezone);
+      setFiscalFa(profile.fiscalYearStartFa);
+      setFiscalEn(profile.fiscalYearStartEn);
+      setTaxRatePercentStr(String(Number((profile.defaultTaxRateBps / 100).toFixed(2))));
+      setTaxLabelFa(profile.taxLabelFa);
+      setTaxLabelEn(profile.taxLabelEn);
+    } else if (selectedLocale !== 'fa') {
+      if (calendar === 'jalali') setCalendar('gregorian');
+      if (currency === 'IRT') setCurrency(profile.currency);
+      if (timezone === 'Asia/Tehran') setTimezone(profile.timezone);
+    }
+  };
 
   const handleApplyCountryDefaults = (targetCode: string) => {
     const profile = getCountryProfile(targetCode);
@@ -358,7 +415,6 @@ export function GeneralSettingsPanel() {
     setCurrency(profile.currency);
     setCalendar(profile.calendar);
     setTimezone(profile.timezone);
-    setCountryPack(profile.countryPack);
     setFiscalFa(profile.fiscalYearStartFa);
     setFiscalEn(profile.fiscalYearStartEn);
     setTaxRatePercentStr(String(Number((profile.defaultTaxRateBps / 100).toFixed(2))));
@@ -406,20 +462,33 @@ export function GeneralSettingsPanel() {
       Math.min(365, Math.round(Number(paymentTermsDays) || 0)),
     );
 
+    const resolvedCountryPack: CountryPackId = activeCountryProfile.countryPack;
+    const resolvedCalendar: CalendarSystem = showIranOptions ? calendar : 'gregorian';
+    const cleanNameEn = nameEn.trim() || cfg.name.en;
+    const cleanNameFa = showIranOptions ? nameFa.trim() || cfg.name.fa : cleanNameEn;
+    const cleanFiscalEn = fiscalEn.trim() || cfg.fiscalYearStart.en;
+    const cleanFiscalFa = showIranOptions
+      ? fiscalFa.trim() || cfg.fiscalYearStart.fa
+      : cleanFiscalEn;
+    const cleanTaxLabelEn = taxLabelEn.trim() || null;
+    const cleanTaxLabelFa = showIranOptions
+      ? taxLabelFa.trim() || null
+      : cleanTaxLabelEn;
+
     const ok = await updateGeneralSettings({
-      nameFa: nameFa.trim() || cfg.name.fa,
-      nameEn: nameEn.trim() || cfg.name.en,
+      nameFa: cleanNameFa,
+      nameEn: cleanNameEn,
       locale: selectedLocale,
-      countryCode,
-      calendar,
+      countryCode: activeCountryProfile.code,
+      calendar: resolvedCalendar,
       currency,
-      countryPack,
+      countryPack: resolvedCountryPack,
       timezone,
-      fiscalYearStartFa: fiscalFa.trim() || cfg.fiscalYearStart.fa,
-      fiscalYearStartEn: fiscalEn.trim() || cfg.fiscalYearStart.en,
+      fiscalYearStartFa: cleanFiscalFa,
+      fiscalYearStartEn: cleanFiscalEn,
       defaultTaxRateBps: Math.round(parsedRate * 100),
-      taxLabelFa: taxLabelFa.trim() || null,
-      taxLabelEn: taxLabelEn.trim() || null,
+      taxLabelFa: cleanTaxLabelFa,
+      taxLabelEn: cleanTaxLabelEn,
       taxInclusive,
       invoicePrefix: cleanPrefix,
       defaultPaymentTermsDays: termsNum,
@@ -634,22 +703,28 @@ export function GeneralSettingsPanel() {
         </div>
 
         <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <label className="space-y-1.5">
-            <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
-              {isFa ? 'نام فضای کاری (فارسی)' : 'Workspace Name (Persian)'}
-            </span>
-            <input
-              type="text"
-              disabled={!canManageSettings}
-              value={nameFa}
-              onChange={(e) => setNameFa(e.target.value)}
-              className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
-            />
-          </label>
+          {showIranOptions && (
+            <label className="space-y-1.5">
+              <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
+                {isFa ? 'نام فضای کاری (فارسی)' : 'Workspace Name (Persian)'}
+              </span>
+              <input
+                type="text"
+                disabled={!canManageSettings}
+                value={nameFa}
+                onChange={(e) => setNameFa(e.target.value)}
+                className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
+              />
+            </label>
+          )}
 
-          <label className="space-y-1.5">
+          <label className={`space-y-1.5 ${showIranOptions ? '' : 'md:col-span-2'}`}>
             <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
-              {isFa ? 'نام فضای کاری (انگلیسی)' : 'Workspace Name (English)'}
+              {showIranOptions
+                ? isFa
+                  ? 'نام فضای کاری (انگلیسی)'
+                  : 'Workspace Name (English)'
+                : 'Workspace Name'}
             </span>
             <input
               type="text"
@@ -793,19 +868,23 @@ export function GeneralSettingsPanel() {
               {isFa ? 'کشور فعالیت سازمان' : 'Organization Country / Jurisdiction'}
             </div>
             <div className="text-[12px] text-[#6e6e73] leading-relaxed dark:text-[#a1a1a6]">
-              {isFa
-                ? 'مستقل از زبان پنل است؛ می‌توانید پیش‌فرض‌های ارز، تقویم، منطقه زمانی و مالیات کشور انتخابی را با یک کلیک پر کرده و هر کدام را جداگانه تغییر دهید.'
-                : 'Independent from UI language — optionally apply this country’s default currency, calendar, timezone, and tax rate, then customize any field.'}
+              {activeCountryProfile.code === 'IR'
+                ? isFa
+                  ? 'تنظیمات ایران به‌صورت خودکار اعمال شد: تومان (IRT)، تقویم شمسی، ساعت تهران، سال مالی فروردین، مالیات ۱۰٪، سامانه مودیان، چک صیادی و درگاه‌های داخلی.'
+                  : 'Iran regional configuration is automatically applied: IRT currency, Jalali calendar, Asia/Tehran timezone, Farvardin fiscal year, 10% VAT, Moadian e-invoicing, Sayadi checks, and local payment gateways.'
+                : isFa
+                  ? 'مستقل از زبان پنل است؛ می‌توانید پیش‌فرض‌های ارز، تقویم، منطقه زمانی و مالیات کشور انتخابی را با یک کلیک پر کرده و هر کدام را جداگانه تغییر دهید.'
+                  : 'Independent from UI language — optionally apply this country’s default currency, calendar, timezone, and tax rate, then customize any field.'}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <select
               disabled={!canManageSettings}
               value={activeCountryProfile.code}
-              onChange={(e) => setCountryCode(e.target.value)}
+              onChange={(e) => handleCountryCodeChange(e.target.value)}
               className="h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
             >
-              {COUNTRY_PROFILES.map((c) => (
+              {visibleCountries.map((c) => (
                 <option key={c.code} value={c.code}>
                   {isFa ? `${c.nameFa} (${c.currency})` : `${c.nameEn} (${c.currency})`}
                 </option>
@@ -874,7 +953,12 @@ export function GeneralSettingsPanel() {
                 key={lang.code}
                 type="button"
                 disabled={!canManageSettings}
-                onClick={() => setSelectedLocale(lang.code)}
+                onClick={() => {
+                  setSelectedLocale(lang.code);
+                  if (lang.code !== 'fa' && countryCode !== 'IR' && calendar === 'jalali') {
+                    setCalendar('gregorian');
+                  }
+                }}
                 className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-lg transition-all disabled:opacity-60 ${
                   selectedLocale === lang.code
                     ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
@@ -888,39 +972,43 @@ export function GeneralSettingsPanel() {
         </div>
 
         {/* Calendar & Currency */}
-        <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="space-y-2.5">
-            <div>
-              <div className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
-                {t(locale, 'calendarLabel')}
+        <div
+          className={`p-6 grid grid-cols-1 gap-6 ${showIranOptions ? 'md:grid-cols-2' : ''}`}
+        >
+          {showIranOptions && (
+            <div className="space-y-2.5">
+              <div>
+                <div className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                  {t(locale, 'calendarLabel')}
+                </div>
+                <div className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
+                  {t(locale, 'calendarSubDesc')}
+                </div>
               </div>
-              <div className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
-                {t(locale, 'calendarSubDesc')}
+              <div className="inline-flex p-1 bg-[#f5f5f7] rounded-xl dark:bg-[#2c2c2e]">
+                {(
+                  [
+                    ['jalali', t(locale, 'jalali')],
+                    ['gregorian', t(locale, 'gregorian')],
+                  ] as [CalendarSystem, string][]
+                ).map(([cal, label]) => (
+                  <button
+                    key={cal}
+                    type="button"
+                    disabled={!canManageSettings}
+                    onClick={() => setCalendar(cal)}
+                    className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-lg transition-all disabled:opacity-60 ${
+                      calendar === cal
+                        ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                        : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
             </div>
-            <div className="inline-flex p-1 bg-[#f5f5f7] rounded-xl dark:bg-[#2c2c2e]">
-              {(
-                [
-                  ['jalali', t(locale, 'jalali')],
-                  ['gregorian', t(locale, 'gregorian')],
-                ] as [CalendarSystem, string][]
-              ).map(([cal, label]) => (
-                <button
-                  key={cal}
-                  type="button"
-                  disabled={!canManageSettings}
-                  onClick={() => setCalendar(cal)}
-                  className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-lg transition-all disabled:opacity-60 ${
-                    calendar === cal
-                      ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
+          )}
 
           <div className="space-y-2.5">
             <div>
@@ -939,7 +1027,7 @@ export function GeneralSettingsPanel() {
               onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
               className="w-full max-w-xs h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
             >
-              {SUPPORTED_CURRENCIES.map((cur) => (
+              {visibleCurrencies.map((cur) => (
                 <option key={cur.code} value={cur.code}>
                   {isFa ? cur.labelFa : cur.labelEn}
                 </option>
@@ -949,7 +1037,11 @@ export function GeneralSettingsPanel() {
         </div>
 
         {/* Timezone & Fiscal Year */}
-        <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div
+          className={`p-6 grid grid-cols-1 gap-4 ${
+            showIranOptions ? 'md:grid-cols-3' : 'md:grid-cols-2'
+          }`}
+        >
           <label className="space-y-1.5">
             <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
               {isFa ? 'منطقه زمانی (Timezone)' : 'Timezone'}
@@ -960,7 +1052,7 @@ export function GeneralSettingsPanel() {
               onChange={(e) => setTimezone(e.target.value)}
               className="w-full h-10 px-3 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
             >
-              {TIMEZONE_OPTIONS.map((tz) => (
+              {visibleTimezones.map((tz) => (
                 <option key={tz.value} value={tz.value}>
                   {isFa ? tz.labelFa : tz.labelEn}
                 </option>
@@ -968,22 +1060,28 @@ export function GeneralSettingsPanel() {
             </select>
           </label>
 
-          <label className="space-y-1.5">
-            <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
-              {isFa ? 'شروع سال مالی (فارسی)' : 'Fiscal Year Label (FA)'}
-            </span>
-            <input
-              type="text"
-              disabled={!canManageSettings}
-              value={fiscalFa}
-              onChange={(e) => setFiscalFa(e.target.value)}
-              className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
-            />
-          </label>
+          {showIranOptions && (
+            <label className="space-y-1.5">
+              <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
+                {isFa ? 'شروع سال مالی (فارسی)' : 'Fiscal Year Label (FA)'}
+              </span>
+              <input
+                type="text"
+                disabled={!canManageSettings}
+                value={fiscalFa}
+                onChange={(e) => setFiscalFa(e.target.value)}
+                className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
+              />
+            </label>
+          )}
 
           <label className="space-y-1.5">
             <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
-              {isFa ? 'شروع سال مالی (انگلیسی)' : 'Fiscal Year Label (EN)'}
+              {showIranOptions
+                ? isFa
+                  ? 'شروع سال مالی (انگلیسی)'
+                  : 'Fiscal Year Label (EN)'
+                : 'Fiscal Year Label'}
             </span>
             <input
               type="text"
@@ -995,11 +1093,13 @@ export function GeneralSettingsPanel() {
             />
           </label>
 
-          <div className="md:col-span-3 flex flex-wrap items-center gap-1.5">
+          <div
+            className={`${showIranOptions ? 'md:col-span-3' : 'md:col-span-2'} flex flex-wrap items-center gap-1.5`}
+          >
             <span className="text-[11.5px] text-[#6e6e73] me-1 dark:text-[#a1a1a6]">
               {isFa ? 'انتخاب سریع سال مالی:' : 'Quick presets:'}
             </span>
-            {FISCAL_YEAR_PRESETS.map((preset) => (
+            {visibleFiscalPresets.map((preset) => (
               <button
                 key={preset.en}
                 type="button"
@@ -1029,57 +1129,19 @@ export function GeneralSettingsPanel() {
             </h3>
             <p className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
               {isFa
-                ? 'نرخ مالیات دلخواه، عنوان مالیات، نحوه محاسبه و استاندارد انطباق مالیاتی را بدون محدودیت تنظیم کنید.'
-                : 'Configure custom tax rates (0%–50%), tax labels, inclusive/exclusive pricing, and compliance standard.'}
+                ? 'نرخ مالیات دلخواه، عنوان مالیات، نحوه محاسبه و تنظیمات پیش‌فرض فاکتور را مشخص کنید.'
+                : 'Configure custom tax rates (0%–50%), tax labels, inclusive/exclusive pricing, and invoicing defaults.'}
             </p>
-          </div>
-        </div>
-
-        {/* Regional Compliance Pack */}
-        <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
-              {isFa ? 'استاندارد انطباق و گزارش‌دهی مالیاتی' : 'Regional Compliance Standard'}
-            </div>
-            <div className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
-              {isFa
-                ? 'فرمت اسناد، چک صیادی / سامانه مودیان (ایران) یا استاندارد بین‌المللی ISO/UBL (جهانی) را مشخص می‌کند — نرخ مالیات مستقل است.'
-                : 'Controls document compliance format (Iran Moadian & Sayadi vs Global ISO/UBL) — tax rate is independently configurable below.'}
-            </div>
-          </div>
-          <div className="inline-flex p-1 bg-[#f5f5f7] rounded-xl self-start shrink-0 dark:bg-[#2c2c2e]">
-            {(
-              [
-                [
-                  'pack-ir-essentials',
-                  isFa ? 'استاندارد ایران (مودیان / صیادی)' : 'Iran Standard (Moadian)',
-                ],
-                [
-                  'pack-global-standard',
-                  isFa ? 'استاندارد جهانی (ISO / UBL)' : 'Global Standard (ISO/UBL)',
-                ],
-              ] as [CountryPackId, string][]
-            ).map(([packId, label]) => (
-              <button
-                key={packId}
-                type="button"
-                disabled={!canManageSettings}
-                onClick={() => setCountryPack(packId)}
-                className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-lg transition-all disabled:opacity-60 ${
-                  countryPack === packId
-                    ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
-                    : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
           </div>
         </div>
 
         {/* Custom Tax Rate + Regional Presets */}
         <div className="p-6 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div
+            className={`grid grid-cols-1 gap-4 ${
+              showIranOptions ? 'md:grid-cols-3' : 'md:grid-cols-2'
+            }`}
+          >
             <label className="space-y-1.5">
               <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
                 {isFa ? 'نرخ مالیات پیش‌فرض (٪)' : 'Default Tax Rate (%)'}
@@ -1103,23 +1165,29 @@ export function GeneralSettingsPanel() {
               </div>
             </label>
 
-            <label className="space-y-1.5">
-              <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
-                {isFa ? 'عنوان مالیات در فاکتور (فارسی)' : 'Tax Label (Persian)'}
-              </span>
-              <input
-                type="text"
-                disabled={!canManageSettings}
-                value={taxLabelFa}
-                onChange={(e) => setTaxLabelFa(e.target.value)}
-                placeholder="مالیات بر ارزش افزوده"
-                className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
-              />
-            </label>
+            {showIranOptions && (
+              <label className="space-y-1.5">
+                <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
+                  {isFa ? 'عنوان مالیات در فاکتور (فارسی)' : 'Tax Label (Persian)'}
+                </span>
+                <input
+                  type="text"
+                  disabled={!canManageSettings}
+                  value={taxLabelFa}
+                  onChange={(e) => setTaxLabelFa(e.target.value)}
+                  placeholder="مالیات بر ارزش افزوده"
+                  className="w-full h-10 px-3.5 rounded-xl bg-[#f5f5f7]/60 border border-[#d2d2d7] text-[13px] text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-60 dark:bg-[#2c2c2e]/60 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
+                />
+              </label>
+            )}
 
             <label className="space-y-1.5">
               <span className="text-[12.5px] font-medium text-[#424245] dark:text-[#d1d1d6]">
-                {isFa ? 'عنوان مالیات در فاکتور (انگلیسی)' : 'Tax Label (English)'}
+                {showIranOptions
+                  ? isFa
+                    ? 'عنوان مالیات در فاکتور (انگلیسی)'
+                    : 'Tax Label (English)'
+                  : 'Tax Label'}
               </span>
               <input
                 type="text"
@@ -1141,7 +1209,7 @@ export function GeneralSettingsPanel() {
                 : 'Quick regional rates (or enter any custom percentage above):'}
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {TAX_PRESETS.map((preset) => {
+              {visibleTaxPresets.map((preset) => {
                 const isSelected = currentTaxBps === preset.bps;
                 return (
                   <button
@@ -1395,7 +1463,7 @@ export function GeneralSettingsPanel() {
 
           <div className="p-6">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {SUPPORTED_CURRENCIES.map((cur) => {
+              {visibleCurrencies.map((cur) => {
                 const entry = cfg.fxRateEntries?.find(
                   (e) => e.currency === cur.code,
                 );

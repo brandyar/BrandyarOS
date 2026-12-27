@@ -171,7 +171,12 @@ export function BillingPlansPanel({
   const locale = localeOverride ?? state.config.locale;
   const calendar = state.config.calendar;
   const isFa = locale === 'fa';
-  const defaultCurrency: BillingCurrency = isFa ? 'IRT' : 'USD';
+  const isIranBilling =
+    state.config.countryCode === 'IR' ||
+    state.config.countryPack === 'pack-ir-essentials' ||
+    state.config.currency === 'IRT' ||
+    (isFa && localeOverride === 'fa');
+  const defaultCurrency: BillingCurrency = isIranBilling ? 'IRT' : 'USD';
 
   const [catalog, setCatalog] = useState<UserBillingCatalog | null>(null);
   const [loading, setLoading] = useState(true);
@@ -210,14 +215,14 @@ export function BillingPlansPanel({
   }, [pendingCheckoutUrl]);
 
   useEffect(() => {
-    if (isFa) {
+    if (isIranBilling) {
       setCurrency('IRT');
     } else {
       setCurrency((prev) => (prev === 'IRT' ? 'USD' : prev));
     }
-  }, [isFa]);
+  }, [isIranBilling]);
 
-  const effectiveCurrency: BillingCurrency = isFa
+  const effectiveCurrency: BillingCurrency = isIranBilling
     ? 'IRT'
     : currency === 'IRT'
       ? 'USD'
@@ -462,7 +467,7 @@ export function BillingPlansPanel({
 
   const currentSub = catalog?.subscription ?? user?.subscription;
   const activeGatewaysForCurrency = (catalog?.gateways ?? []).filter((gw) => {
-    if (isFa) {
+    if (isIranBilling) {
       return gw.provider === 'zibal' && gw.supportedCurrencies.includes('IRT');
     }
     return (
@@ -1034,7 +1039,7 @@ export function BillingPlansPanel({
                           onClick={() =>
                             void handleCheckout(
                               plan,
-                              isFa ? 'zibal' : 'stripe',
+                              isIranBilling ? 'zibal' : 'stripe',
                               'plan',
                               1,
                             )

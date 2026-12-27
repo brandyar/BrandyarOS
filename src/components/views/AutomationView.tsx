@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Pencil, Play, Plus, Trash2, X } from 'lucide-react';
+import { Pencil, Play, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import {
   currencyInputToUsd,
   formatDate,
@@ -46,6 +46,7 @@ const ACTION_TYPES: Array<Exclude<AutomationActionType, 'builtin'>> = [
   'create_notification',
   'create_task',
   'webhook',
+  'ai_agent',
 ];
 
 const TARGET_MODULES: ModuleId[] = [
@@ -103,6 +104,8 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
   const [taskAssigneeUserId, setTaskAssigneeUserId] = useState('');
   const [taskDueInDays, setTaskDueInDays] = useState('2');
   const [webhookUrl, setWebhookUrl] = useState('');
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [aiOutputMode, setAiOutputMode] = useState<'notify' | 'create_task' | 'both'>('notify');
 
   const [saving, setSaving] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
@@ -131,6 +134,8 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
     setTaskAssigneeUserId('');
     setTaskDueInDays('2');
     setWebhookUrl('');
+    setAiPrompt('');
+    setAiOutputMode('notify');
   };
 
   const openNewRuleModal = () => {
@@ -193,6 +198,12 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
       );
     } else if (rule.actionType === 'webhook') {
       setWebhookUrl(String(cfg.url ?? ''));
+    } else if (rule.actionType === 'ai_agent') {
+      setAiPrompt(String(cfg.prompt ?? ''));
+      const mode = String(cfg.outputMode ?? 'notify');
+      setAiOutputMode(
+        mode === 'create_task' || mode === 'both' ? mode : 'notify',
+      );
     }
 
     setModalOpen(true);
@@ -255,6 +266,17 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
       actionConfig.url = webhookUrl.trim();
       autoActionFa = `ارسال وب‌هوک به ${actionConfig.url}`;
       autoActionEn = `Send webhook to ${actionConfig.url}`;
+    } else if (actionType === 'ai_agent') {
+      actionConfig.prompt = aiPrompt.trim();
+      actionConfig.outputMode = aiOutputMode;
+      const summaryKey: UiKey =
+        aiOutputMode === 'both'
+          ? 'aiAutoSummaryBoth'
+          : aiOutputMode === 'create_task'
+            ? 'aiAutoSummaryTask'
+            : 'aiAutoSummaryNotify';
+      autoActionFa = t('fa', summaryKey);
+      autoActionEn = t(locale === 'fa' ? 'en' : locale, summaryKey);
     }
 
     const finalCondFa = conditionLabel.trim() || autoCondFa;
@@ -353,6 +375,15 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                     <span className="tabular-nums">
                       {formatNumber(rule.runsCount, locale)} {t(locale, 'runs')}
                     </span>
+                    {rule.actionType === 'ai_agent' && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="inline-flex items-center gap-1 text-[#0071e3] font-medium dark:text-[#2997ff]">
+                          <Sparkles className="w-3 h-3" />
+                          AI
+                        </span>
+                      </>
+                    )}
                     {rule.isCustom && (
                       <>
                         <span aria-hidden="true">·</span>
@@ -813,6 +844,50 @@ export function AutomationView({ activeTab }: AutomationViewProps) {
                 <p className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                   {t(locale, 'autoWebhookUrlHint')}
                 </p>
+              </div>
+            )}
+
+            {actionType === 'ai_agent' && (
+              <div className="space-y-3 p-4 bg-[#f5f5f7]/70 rounded-[16px] dark:bg-[#2c2c2e]/70">
+                <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#0071e3] dark:text-[#2997ff]">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>{t(locale, 'aiAutoInstructionTitle')}</span>
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#1d1d1f] mb-1 dark:text-[#f5f5f7]">
+                    {t(locale, 'aiAutoPromptLabel')}
+                  </label>
+                  <textarea
+                    required
+                    rows={3}
+                    value={aiPrompt}
+                    onChange={(e) => setAiPrompt(e.target.value)}
+                    placeholder={t(locale, 'aiAutoPromptPh')}
+                    className="w-full px-3.5 py-2.5 text-[13px] bg-white border border-[#d2d2d7] rounded-[14px] focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11.5px] font-medium text-[#6e6e73] mb-1 dark:text-[#a1a1a6]">
+                    {t(locale, 'aiAutoOutputLabel')}
+                  </label>
+                  <select
+                    value={aiOutputMode}
+                    onChange={(e) =>
+                      setAiOutputMode(e.target.value as 'notify' | 'create_task' | 'both')
+                    }
+                    className="w-full px-3.5 py-2 text-[12.5px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
+                  >
+                    <option value="notify">
+                      {t(locale, 'aiAutoOutputNotify')}
+                    </option>
+                    <option value="create_task">
+                      {t(locale, 'aiAutoOutputTask')}
+                    </option>
+                    <option value="both">
+                      {t(locale, 'aiAutoOutputBoth')}
+                    </option>
+                  </select>
+                </div>
               </div>
             )}
 

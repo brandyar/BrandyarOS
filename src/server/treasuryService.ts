@@ -1278,14 +1278,25 @@ async function getOrCreateTaxProfile(workspaceId: string) {
     .where(eq(workspaces.id, workspaceId))
     .limit(1);
 
+  const rawTaxDigits = (ws?.businessTaxId || '')
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/\D/g, '');
+  const initialEconomicCode = rawTaxDigits.length >= 12 ? rawTaxDigits.slice(0, 14) : '';
+  const initialNationalId =
+    rawTaxDigits.length > 0 && rawTaxDigits.length < 12 ? rawTaxDigits.slice(0, 11) : '';
+
   const initial = {
     workspaceId,
-    legalName: ws?.locale === 'fa' ? ws?.nameFa || '' : ws?.nameEn || '',
-    economicCode: '',
-    nationalId: '',
+    legalName:
+      ws?.businessLegalName?.trim() ||
+      (ws?.locale === 'fa' || ws?.countryCode === 'IR'
+        ? ws?.nameFa || ''
+        : ws?.nameEn || ''),
+    economicCode: initialEconomicCode,
+    nationalId: initialNationalId,
     branchCode: '0000',
     postalCode: '',
-    address: '',
+    address: ws?.businessAddress?.trim() || '',
     moadianMemoryId: '',
     moadianMode: 'sandbox',
     globalScheme: 'UBL_2_1',

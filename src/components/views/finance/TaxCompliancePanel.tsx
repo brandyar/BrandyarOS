@@ -55,9 +55,9 @@ function complianceStatusColor(status: EInvoiceStatus): string {
 
 export function TaxCompliancePanel() {
   const { state, authToken, hasPermission } = useWorkspace();
-  const { locale, calendar, currency, countryPack } = state.config;
+  const { locale, calendar, currency, countryPack, countryCode } = state.config;
   const isFa = locale === 'fa';
-  const isIran = countryPack === 'pack-ir-essentials';
+  const isIran = countryCode === 'IR' || countryPack === 'pack-ir-essentials';
   const canPay = hasPermission('finance:pay');
 
   const [data, setData] = useState<TaxComplianceOverview | null>(null);

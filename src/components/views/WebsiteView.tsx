@@ -4248,8 +4248,24 @@ export function WebsiteView({
               </p>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              {(['zarinpal', 'zibal', 'stripe'] as PaymentGatewayProvider[]).map(
+            {(() => {
+              const showIranGateways =
+                locale === 'fa' ||
+                state.config.countryCode === 'IR' ||
+                isIranPack ||
+                currency === 'IRT';
+              const visibleProviders: PaymentGatewayProvider[] = showIranGateways
+                ? ['zarinpal', 'zibal', 'stripe']
+                : ['stripe'];
+              return (
+            <div
+              className={
+                showIranGateways
+                  ? 'grid grid-cols-1 lg:grid-cols-3 gap-4'
+                  : 'grid grid-cols-1 max-w-md gap-4'
+              }
+            >
+              {visibleProviders.map(
                 (provider) => {
                   const gwServer = overview.paymentGateways.find(
                     (g) => g.provider === provider,
@@ -4466,6 +4482,8 @@ export function WebsiteView({
                 },
               )}
             </div>
+              );
+            })()}
           </div>
 
           {/* Card 4: Recent Online Payment Transactions */}

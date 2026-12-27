@@ -130,7 +130,8 @@ async function startServer() {
       (req.path.startsWith('/api/workspace/files') ||
         req.path === '/api/workspace/media/upload' ||
         req.path === '/api/workspace/desktop/import-bundle' ||
-        req.path === '/api/workspace/desktop/restore') &&
+        req.path === '/api/workspace/desktop/restore' ||
+        req.path.startsWith('/api/workspace/agent/chat')) &&
       req.method === 'POST'
     ) {
       uploadJsonParser(req, res, next);

@@ -61,7 +61,9 @@ import {
   recurringInvoices,
   salesOrders,
   stockMovements,
+  taxComplianceProfiles,
   timeEntries,
+  treasuryAccounts,
   users,
   vendorBillPayments,
   vendorBills,
@@ -167,6 +169,20 @@ function taxRateBpsForPack(pack: string): number {
 
 const MODULE_MANIFEST_DEFINITIONS = createInitialWorkspaceState().modules;
 
+function parseIranTaxIdentifiers(rawTaxId?: string | null): {
+  nationalId: string;
+  economicCode: string;
+} {
+  const cleaned = (rawTaxId || '')
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/\D/g, '');
+  if (!cleaned) return { nationalId: '', economicCode: '' };
+  if (cleaned.length >= 12) {
+    return { nationalId: '', economicCode: cleaned.slice(0, 14) };
+  }
+  return { nationalId: cleaned.slice(0, 11), economicCode: '' };
+}
+
 export async function seedWorkspaceData(
   workspaceId: string,
   options: {
@@ -230,10 +246,71 @@ export async function seedWorkspaceData(
         defaultTaxRateBps: taxBps,
         taxLabelFa: countryProfile.taxLabelFa,
         taxLabelEn: countryProfile.taxLabelEn,
+        businessLegalName: (isIran ? options.nameFa : options.nameEn)?.trim() || null,
         businessTaxId: options.businessTaxId?.trim() || null,
         timezone: countryProfile.timezone,
         status: 'active',
       });
+
+      if (isIran) {
+        const { nationalId, economicCode } = parseIranTaxIdentifiers(
+          options.businessTaxId,
+        );
+        await tx
+          .insert(taxComplianceProfiles)
+          .values({
+            workspaceId,
+            legalName: (options.nameFa || options.nameEn || '').trim(),
+            economicCode,
+            nationalId,
+            branchCode: '0000',
+            postalCode: '',
+            address: '',
+            moadianMemoryId: '',
+            moadianMode: 'sandbox',
+            globalScheme: 'UBL_2_1',
+            peppolEndpointId: '',
+            defaultInvoiceType: 1,
+          })
+          .onConflictDoNothing({ target: taxComplianceProfiles.workspaceId });
+
+        await tx.insert(treasuryAccounts).values([
+          {
+            id: uid('tracc'),
+            workspaceId,
+            name: 'حساب بانکی اصلی',
+            kind: 'bank',
+            bankName: 'بانک ملت',
+            accountNumber: '',
+            iban: '',
+            cardNumber: null,
+            ledgerAccountCode: '1000',
+            openingBalanceCents: 0,
+            currentBalanceCents: 0,
+            currency: 'IRT',
+            isDefault: true,
+            status: 'active',
+            notes: 'حساب بانکی پیش‌فرض برای واریزی‌ها، تسویه فاکتور و چک‌های صیادی',
+          },
+          {
+            id: uid('tracc'),
+            workspaceId,
+            name: 'صندوق نقدی مرکزی',
+            kind: 'cash',
+            bankName: null,
+            accountNumber: null,
+            iban: null,
+            cardNumber: null,
+            ledgerAccountCode: '1000',
+            openingBalanceCents: 0,
+            currentBalanceCents: 0,
+            currency: 'IRT',
+            isDefault: false,
+            status: 'active',
+            notes: 'صندوق نقدی و تنخواه روزانه دفتر',
+          },
+        ]);
+      }
 
       if (onboardingPlan) {
         const primaryActionMode =
@@ -2685,10 +2762,35 @@ export async function updateWorkspaceSettings(
   if (patch.locale !== undefined) cleanPatch.locale = patch.locale;
   if (patch.calendar !== undefined) cleanPatch.calendar = patch.calendar;
   if (patch.currency !== undefined) cleanPatch.currency = patch.currency;
+  let resolvedCountryOnUpdate: ReturnType<typeof getCountryProfile> | null = null;
   if (patch.countryCode !== undefined) {
-    cleanPatch.countryCode = getCountryProfile(patch.countryCode).code;
+    const resolvedCountry = getCountryProfile(patch.countryCode);
+    resolvedCountryOnUpdate = resolvedCountry;
+    cleanPatch.countryCode = resolvedCountry.code;
+    cleanPatch.countryPack = resolvedCountry.countryPack;
+    if (resolvedCountry.code === 'IR') {
+      if (patch.currency === undefined) cleanPatch.currency = resolvedCountry.currency;
+      if (patch.calendar === undefined) cleanPatch.calendar = resolvedCountry.calendar;
+      if (patch.timezone === undefined) cleanPatch.timezone = resolvedCountry.timezone;
+      if (patch.fiscalYearStartFa === undefined) {
+        cleanPatch.fiscalYearStartFa = resolvedCountry.fiscalYearStartFa;
+      }
+      if (patch.fiscalYearStartEn === undefined) {
+        cleanPatch.fiscalYearStartEn = resolvedCountry.fiscalYearStartEn;
+      }
+      if (patch.defaultTaxRateBps === undefined) {
+        cleanPatch.defaultTaxRateBps = resolvedCountry.defaultTaxRateBps;
+      }
+      if (patch.taxLabelFa === undefined) {
+        cleanPatch.taxLabelFa = resolvedCountry.taxLabelFa;
+      }
+      if (patch.taxLabelEn === undefined) {
+        cleanPatch.taxLabelEn = resolvedCountry.taxLabelEn;
+      }
+    }
+  } else if (patch.countryPack !== undefined) {
+    cleanPatch.countryPack = patch.countryPack;
   }
-  if (patch.countryPack !== undefined) cleanPatch.countryPack = patch.countryPack;
   if (patch.fiscalYearStartFa !== undefined)
     cleanPatch.fiscalYearStartFa = patch.fiscalYearStartFa.trim();
   if (patch.fiscalYearStartEn !== undefined)
@@ -2724,7 +2826,15 @@ export async function updateWorkspaceSettings(
       .update(workspaces)
       .set(cleanPatch)
       .where(eq(workspaces.id, workspaceId))
-      .returning({ organizationId: workspaces.organizationId });
+      .returning({
+        organizationId: workspaces.organizationId,
+        countryCode: workspaces.countryCode,
+        nameFa: workspaces.nameFa,
+        nameEn: workspaces.nameEn,
+        businessLegalName: workspaces.businessLegalName,
+        businessTaxId: workspaces.businessTaxId,
+        businessAddress: workspaces.businessAddress,
+      });
 
     if (
       typeof cleanPatch.countryCode === 'string' &&
@@ -2734,6 +2844,65 @@ export async function updateWorkspaceSettings(
         .update(organizations)
         .set({ country: cleanPatch.countryCode })
         .where(eq(organizations.id, updatedWs.organizationId));
+    }
+
+    if (
+      updatedWs &&
+      (resolvedCountryOnUpdate?.code === 'IR' ||
+        updatedWs.countryCode === 'IR')
+    ) {
+      const { nationalId, economicCode } = parseIranTaxIdentifiers(
+        updatedWs.businessTaxId,
+      );
+      const [existingTaxProfile] = await db
+        .select()
+        .from(taxComplianceProfiles)
+        .where(eq(taxComplianceProfiles.workspaceId, workspaceId))
+        .limit(1);
+      if (!existingTaxProfile) {
+        await db
+          .insert(taxComplianceProfiles)
+          .values({
+            workspaceId,
+            legalName:
+              (updatedWs.businessLegalName || updatedWs.nameFa || updatedWs.nameEn || '').trim(),
+            economicCode,
+            nationalId,
+            branchCode: '0000',
+            postalCode: '',
+            address: (updatedWs.businessAddress || '').trim(),
+            moadianMemoryId: '',
+            moadianMode: 'sandbox',
+            globalScheme: 'UBL_2_1',
+            peppolEndpointId: '',
+            defaultInvoiceType: 1,
+          })
+          .onConflictDoNothing({ target: taxComplianceProfiles.workspaceId });
+      } else {
+        const taxProfilePatch: Record<string, unknown> = {};
+        if (!existingTaxProfile.legalName && (updatedWs.businessLegalName || updatedWs.nameFa)) {
+          taxProfilePatch.legalName = (
+            updatedWs.businessLegalName ||
+            updatedWs.nameFa ||
+            ''
+          ).trim();
+        }
+        if (!existingTaxProfile.nationalId && nationalId) {
+          taxProfilePatch.nationalId = nationalId;
+        }
+        if (!existingTaxProfile.economicCode && economicCode) {
+          taxProfilePatch.economicCode = economicCode;
+        }
+        if (!existingTaxProfile.address && updatedWs.businessAddress) {
+          taxProfilePatch.address = updatedWs.businessAddress.trim();
+        }
+        if (Object.keys(taxProfilePatch).length > 0) {
+          await db
+            .update(taxComplianceProfiles)
+            .set(taxProfilePatch)
+            .where(eq(taxComplianceProfiles.workspaceId, workspaceId));
+        }
+      }
     }
   }
   return getWorkspaceState(workspaceId);
@@ -3073,19 +3242,26 @@ export async function createPartyRecord(
           ? input.roles
           : ['lead'];
 
+    const cleanNameFa = input.nameFa.trim();
+    const cleanNameEn = input.nameEn.trim();
+    const cleanContactFa = input.contactFa.trim();
+    const cleanContactEn = input.contactEn.trim();
+    const cleanCityFa = input.cityFa.trim();
+    const cleanCityEn = input.cityEn.trim();
+
     await tx.insert(parties).values({
       id: partyId,
       workspaceId,
       code,
-      nameFa: input.nameFa,
-      nameEn: input.nameEn,
-      contactFa: input.contactFa,
-      contactEn: input.contactEn,
+      nameFa: cleanNameFa,
+      nameEn: cleanNameEn,
+      contactFa: cleanContactFa,
+      contactEn: cleanContactEn,
       email: input.email?.trim() || '—',
       phone: primaryPhone,
       phones: cleanedPhones,
-      cityFa: input.cityFa,
-      cityEn: input.cityEn,
+      cityFa: cleanCityFa,
+      cityEn: cleanCityEn,
       roles: resolvedRoles,
       source: input.source ?? 'direct',
       leadScore: typeof input.leadScore === 'number' ? input.leadScore : 50,
@@ -3365,16 +3541,48 @@ export async function confirmOrderTransactional(
           const item = catRows.find((c) => c.id === line.itemId);
           if (!item) continue;
           totalUnits += line.quantity;
-          const nextReserved = item.stockReserved + line.quantity;
-          await tx
-            .update(catalogItems)
-            .set({ stockReserved: nextReserved })
-            .where(
-              and(
-                eq(catalogItems.workspaceId, workspaceId),
-                eq(catalogItems.id, item.id),
-              ),
-            );
+
+          let nextReserved = item.stockReserved + line.quantity;
+          if (item.trackInventory) {
+            const updatedRows = await tx
+              .update(catalogItems)
+              .set({
+                stockReserved: sql`${catalogItems.stockReserved} + ${line.quantity}`,
+              })
+              .where(
+                and(
+                  eq(catalogItems.workspaceId, workspaceId),
+                  eq(catalogItems.id, item.id),
+                  sql`(${catalogItems.stockOnHand} - ${catalogItems.stockReserved}) >= ${line.quantity}`,
+                ),
+              )
+              .returning({
+                stockOnHand: catalogItems.stockOnHand,
+                stockReserved: catalogItems.stockReserved,
+              });
+            if (updatedRows.length === 0) {
+              const availableNow = Math.max(0, item.stockOnHand - item.stockReserved);
+              throw new Error(
+                `Insufficient available stock for ${item.sku} (${item.nameEn}): requested ${line.quantity}, available ${availableNow}.`,
+              );
+            }
+            nextReserved = updatedRows[0].stockReserved;
+            item.stockOnHand = updatedRows[0].stockOnHand;
+            item.stockReserved = nextReserved;
+          } else {
+            await tx
+              .update(catalogItems)
+              .set({
+                stockReserved: sql`${catalogItems.stockReserved} + ${line.quantity}`,
+              })
+              .where(
+                and(
+                  eq(catalogItems.workspaceId, workspaceId),
+                  eq(catalogItems.id, item.id),
+                ),
+              );
+            item.stockReserved = nextReserved;
+          }
 
           if (dispatchWarehouseId) {
             const [whStock] = await tx
@@ -3831,6 +4039,9 @@ export async function createOrderRecord(
       Boolean(ws.taxInclusive),
     );
 
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext(${`${workspaceId}:order_num`}))`,
+    );
     const existingOrders = await tx
       .select({ id: salesOrders.id })
       .from(salesOrders)

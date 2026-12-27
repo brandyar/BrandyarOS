@@ -2286,5 +2286,110 @@ export const workspaceTasks = pgTable(
   ],
 );
 
+export const aiThreads = pgTable(
+  'ai_threads',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text('title').notNull().default('New conversation'),
+    entityType: text('entity_type'),
+    entityId: text('entity_id'),
+    entityLabel: text('entity_label'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_ai_threads_ws_user').on(table.workspaceId, table.userId, table.updatedAt),
+    index('idx_ai_threads_entity').on(table.workspaceId, table.entityType, table.entityId),
+  ],
+);
+
+export const aiMessages = pgTable(
+  'ai_messages',
+  {
+    id: text('id').primaryKey(),
+    threadId: text('thread_id')
+      .notNull()
+      .references(() => aiThreads.id, { onDelete: 'cascade' }),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    role: text('role').notNull(),
+    text: text('text').notNull(),
+    attachmentsJson: jsonb('attachments_json').$type<
+      Array<{ name: string; mimeType: string; kind: 'image' | 'document' | 'audio' }>
+    >(),
+    toolTracesJson: jsonb('tool_traces_json').$type<unknown[]>(),
+    pendingActionsJson: jsonb('pending_actions_json').$type<unknown[]>(),
+    cardsJson: jsonb('cards_json').$type<unknown[]>(),
+    navigationJson: jsonb('navigation_json').$type<Record<string, unknown> | null>(),
+    mutated: boolean('mutated').notNull().default(false),
+    feedback: text('feedback'),
+    model: text('model'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_ai_messages_thread').on(table.threadId, table.createdAt),
+    index('idx_ai_messages_ws').on(table.workspaceId),
+  ],
+);
+
+export const aiPendingActions = pgTable(
+  'ai_pending_actions',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    threadId: text('thread_id').references(() => aiThreads.id, {
+      onDelete: 'set null',
+    }),
+    messageId: text('message_id'),
+    toolName: text('tool_name').notNull(),
+    labelFa: text('label_fa').notNull(),
+    labelEn: text('label_en').notNull(),
+    summaryFa: text('summary_fa').notNull(),
+    summaryEn: text('summary_en').notNull(),
+    argsJson: jsonb('args_json').$type<Record<string, unknown>>().notNull(),
+    previewJson: jsonb('preview_json').$type<Record<string, unknown>>(),
+    status: text('status').notNull().default('pending'),
+    resultJson: jsonb('result_json').$type<Record<string, unknown>>(),
+    errorMessage: text('error_message'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('idx_ai_pending_ws_user').on(table.workspaceId, table.userId, table.status),
+  ],
+);
+
+export const aiWorkspaceMemory = pgTable(
+  'ai_workspace_memory',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    category: text('category').notNull().default('general'),
+    title: text('title').notNull(),
+    content: text('content').notNull(),
+    enabled: boolean('enabled').notNull().default(true),
+    createdByName: text('created_by_name').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_ai_memory_ws').on(table.workspaceId, table.enabled),
+  ],
+);
+
 
 

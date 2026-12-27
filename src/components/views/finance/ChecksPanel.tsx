@@ -64,9 +64,9 @@ function checkStatusColor(status: CheckStatus): string {
 
 export function ChecksPanel() {
   const { state, authToken, hasPermission } = useWorkspace();
-  const { locale, calendar, currency, countryPack } = state.config;
+  const { locale, calendar, currency, countryPack, countryCode } = state.config;
   const isFa = locale === 'fa';
-  const isIran = countryPack === 'pack-ir-essentials';
+  const isIran = countryCode === 'IR' || countryPack === 'pack-ir-essentials';
   const canPay = hasPermission('finance:pay');
 
   const [data, setData] = useState<TreasuryOverview | null>(null);
@@ -430,7 +430,11 @@ export function ChecksPanel() {
                         </div>
                         <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
                           {ch.bankName}
-                          {ch.sayadId ? ` · صیاد ${ch.sayadId}` : ''}
+                          {isIran && ch.sayadId
+                            ? isFa
+                              ? ` · صیاد ${ch.sayadId}`
+                              : ` · Sayad ${ch.sayadId}`
+                            : ''}
                         </div>
                       </td>
                       <td className="py-3 px-4">

@@ -1742,6 +1742,76 @@ export function ensureDatabaseSchema(): Promise<void> {
             END IF;
           END $$;
         `);
+
+        // AI-First persistent threads, messages, HITL pending approvals, and workspace memory
+        await client.query(`
+          CREATE TABLE IF NOT EXISTS ai_threads (
+            id TEXT PRIMARY KEY,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            title TEXT NOT NULL DEFAULT 'New conversation',
+            entity_type TEXT,
+            entity_id TEXT,
+            entity_label TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+          CREATE INDEX IF NOT EXISTS idx_ai_threads_ws_user ON ai_threads(workspace_id, user_id, updated_at DESC);
+          CREATE INDEX IF NOT EXISTS idx_ai_threads_entity ON ai_threads(workspace_id, entity_type, entity_id);
+
+          CREATE TABLE IF NOT EXISTS ai_messages (
+            id TEXT PRIMARY KEY,
+            thread_id TEXT NOT NULL REFERENCES ai_threads(id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            role TEXT NOT NULL,
+            text TEXT NOT NULL,
+            attachments_json JSONB,
+            tool_traces_json JSONB,
+            pending_actions_json JSONB,
+            cards_json JSONB,
+            navigation_json JSONB,
+            mutated BOOLEAN NOT NULL DEFAULT FALSE,
+            feedback TEXT,
+            model TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+          CREATE INDEX IF NOT EXISTS idx_ai_messages_thread ON ai_messages(thread_id, created_at ASC);
+          CREATE INDEX IF NOT EXISTS idx_ai_messages_ws ON ai_messages(workspace_id);
+
+          CREATE TABLE IF NOT EXISTS ai_pending_actions (
+            id TEXT PRIMARY KEY,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            thread_id TEXT REFERENCES ai_threads(id) ON DELETE SET NULL,
+            message_id TEXT,
+            tool_name TEXT NOT NULL,
+            label_fa TEXT NOT NULL,
+            label_en TEXT NOT NULL,
+            summary_fa TEXT NOT NULL,
+            summary_en TEXT NOT NULL,
+            args_json JSONB NOT NULL,
+            preview_json JSONB,
+            status TEXT NOT NULL DEFAULT 'pending',
+            result_json JSONB,
+            error_message TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            resolved_at TIMESTAMPTZ
+          );
+          CREATE INDEX IF NOT EXISTS idx_ai_pending_ws_user ON ai_pending_actions(workspace_id, user_id, status);
+
+          CREATE TABLE IF NOT EXISTS ai_workspace_memory (
+            id TEXT PRIMARY KEY,
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            category TEXT NOT NULL DEFAULT 'general',
+            title TEXT NOT NULL,
+            content TEXT NOT NULL,
+            enabled BOOLEAN NOT NULL DEFAULT TRUE,
+            created_by_name TEXT NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+          CREATE INDEX IF NOT EXISTS idx_ai_memory_ws ON ai_workspace_memory(workspace_id, enabled);
+        `);
       } finally {
         client.release();
       }

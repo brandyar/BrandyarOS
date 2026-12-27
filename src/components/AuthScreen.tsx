@@ -74,6 +74,7 @@ export function AuthScreen() {
   const [detectedRegion] = useState(() => detectBrowserRegionAndLocale());
   const [countryCode, setCountryCode] = useState<string>(detectedRegion.countryCode);
   const [userTouchedCountry, setUserTouchedCountry] = useState(false);
+  const [userTouchedLocale, setUserTouchedLocale] = useState(false);
   const [businessTemplate, setBusinessTemplate] =
     useState<OnboardingBusinessTemplateId>('service');
   const [selectedModules, setSelectedModules] = useState<ModuleId[]>([
@@ -351,6 +352,7 @@ export function AuthScreen() {
   }, [authLocale, userTouchedCountry, detectedRegion.countryCode]);
 
   const handleLanguageSwitch = (loc: Locale) => {
+    setUserTouchedLocale(true);
     setAuthLocale(loc);
     if (!userTouchedCountry) {
       setCountryCode(resolveCountryForLocale(loc));
@@ -622,15 +624,17 @@ export function AuthScreen() {
               aria-label={t(authLocale, 'languageLabel')}
               className="h-8 ps-8 pe-7 bg-[#272729] hover:bg-[#323236] text-white text-[12px] font-medium rounded-full border border-white/10 focus:outline-none focus:border-[#2997ff] appearance-none cursor-pointer transition-colors"
             >
-              {languages.map((lang) => (
-                <option
-                  key={lang.code}
-                  value={lang.code}
-                  className="bg-[#1c1c1e] text-white"
-                >
-                  {lang.nameNative}
-                </option>
-              ))}
+              {[...languages]
+                .sort((a, b) => (a.code === 'fa' ? 1 : b.code === 'fa' ? -1 : 0))
+                .map((lang) => (
+                  <option
+                    key={lang.code}
+                    value={lang.code}
+                    className="bg-[#1c1c1e] text-white"
+                  >
+                    {lang.nameNative}
+                  </option>
+                ))}
             </select>
             <ChevronDown className="w-3.5 h-3.5 text-[#a1a1a6] pointer-events-none absolute end-2.5" />
           </div>
@@ -1405,6 +1409,9 @@ export function AuthScreen() {
                     onCountryCodeChange={(code) => {
                       setUserTouchedCountry(true);
                       setCountryCode(code);
+                      if (code === 'IR' && !userTouchedLocale) {
+                        setAuthLocale('fa');
+                      }
                     }}
                     businessTemplate={businessTemplate}
                     onBusinessTemplateChange={setBusinessTemplate}

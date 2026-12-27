@@ -428,6 +428,7 @@ export async function apiRequest<T>(
 
   const isLongRunningRoute =
     path.includes('/ai/') ||
+    path.includes('/agent/') ||
     path.includes('/desktop/backup') ||
     path.includes('/desktop/restore') ||
     path.includes('/migration') ||
@@ -2157,9 +2158,34 @@ export interface AgentToolTraceItem {
   name: string;
   labelFa: string;
   labelEn: string;
-  status: 'ok' | 'error';
+  status: 'ok' | 'error' | 'pending_approval';
   mutated?: boolean;
   summary?: string;
+}
+
+export interface AgentPendingActionItem {
+  id: string;
+  toolName: string;
+  labelFa: string;
+  labelEn: string;
+  summaryFa: string;
+  summaryEn: string;
+  preview: Record<string, unknown>;
+  status: 'pending' | 'executed' | 'rejected' | 'failed';
+  errorMessage?: string;
+  resultSummary?: string;
+}
+
+export interface AgentAttachmentPayload {
+  name: string;
+  mimeType: string;
+  base64Data: string;
+}
+
+export interface AgentEntityContextPayload {
+  entityType: 'party' | 'deal' | 'project' | 'invoice' | 'order';
+  entityId: string;
+  label?: string;
 }
 
 export interface AgentNavigationTarget {
@@ -2169,11 +2195,92 @@ export interface AgentNavigationTarget {
 }
 
 export interface AgentChatApiResponse {
+  threadId?: string;
+  messageId?: string;
   reply: string;
   toolTraces: AgentToolTraceItem[];
+  pendingActions?: AgentPendingActionItem[];
   mutated: boolean;
   navigation?: AgentNavigationTarget;
   model: string;
+}
+
+export type AgentStreamEventItem =
+  | { type: 'status'; phase: 'thinking' | 'tooling' | 'writing'; labelFa: string; labelEn: string }
+  | { type: 'tool_start'; id: string; name: string; labelFa: string; labelEn: string }
+  | { type: 'tool_result'; trace: AgentToolTraceItem }
+  | { type: 'pending_action'; action: AgentPendingActionItem }
+  | { type: 'text_delta'; delta: string }
+  | { type: 'done'; response: AgentChatApiResponse }
+  | { type: 'error'; error: string; code?: string };
+
+export interface AgentThreadSummary {
+  id: string;
+  title: string;
+  entityType: string | null;
+  entityId: string | null;
+  entityLabel: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+
+export interface AgentPersistedMessage {
+  id: string;
+  threadId: string;
+  role: 'user' | 'assistant';
+  text: string;
+  attachments?: Array<{ name: string; mimeType: string; kind: 'image' | 'document' | 'audio' }>;
+  toolTraces?: AgentToolTraceItem[];
+  pendingActions?: AgentPendingActionItem[];
+  navigation?: AgentNavigationTarget | null;
+  mutated?: boolean;
+  feedback?: 'up' | 'down' | null;
+  model?: string | null;
+  createdAt: string;
+}
+
+export type WorkspaceAiMemoryCategory = 'tone' | 'pricing' | 'sop' | 'policy' | 'general';
+
+export interface WorkspaceAiMemoryItem {
+  id: string;
+  category: WorkspaceAiMemoryCategory;
+  title: string;
+  content: string;
+  enabled: boolean;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExecutiveBriefingSignal {
+  id: string;
+  severity: 'high' | 'medium' | 'info';
+  category: 'finance' | 'crm' | 'inventory' | 'tasks' | 'treasury';
+  title?: string;
+  titleFa: string;
+  titleEn: string;
+  metric: string;
+  actionPrompt?: string;
+  actionPromptFa: string;
+  actionPromptEn: string;
+  navSection?: string;
+  navSubTab?: string;
+}
+
+export interface ExecutiveBriefingResponse {
+  generatedAt: string;
+  aiNarrative: string | null;
+  aiPowered: boolean;
+  currency: string;
+  signals: ExecutiveBriefingSignal[];
+  quickPrompts: Array<{
+    label?: string;
+    labelFa: string;
+    labelEn: string;
+    prompt?: string;
+    promptFa: string;
+    promptEn: string;
+  }>;
 }
 
 export function apiGetAgentStatus(token: string) {
@@ -2183,12 +2290,30 @@ export function apiGetAgentStatus(token: string) {
   });
 }
 
+export function apiGetAgentBriefing(
+  token: string,
+  options?: { locale?: string; forceRefresh?: boolean },
+) {
+  const qs = new URLSearchParams();
+  if (options?.locale) qs.set('locale', options.locale);
+  if (options?.forceRefresh) qs.set('refresh', '1');
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return apiRequest<ExecutiveBriefingResponse>(`/api/workspace/agent/briefing${suffix}`, {
+    method: 'GET',
+    token,
+  });
+}
+
 export function apiSendAgentChat(
   token: string,
   payload: {
     messages: Array<{ role: 'user' | 'assistant'; text: string }>;
+    attachments?: AgentAttachmentPayload[];
+    threadId?: string;
     activeSection?: string;
     activeSubTab?: string;
+    entityContext?: AgentEntityContextPayload | null;
+    confirmBeforeMutate?: boolean;
   },
   signal?: AbortSignal,
 ) {
@@ -2198,6 +2323,166 @@ export function apiSendAgentChat(
     body: payload,
     signal,
   });
+}
+
+export async function apiStreamAgentChat(
+  token: string,
+  payload: {
+    messages: Array<{ role: 'user' | 'assistant'; text: string }>;
+    attachments?: AgentAttachmentPayload[];
+    threadId?: string;
+    activeSection?: string;
+    activeSubTab?: string;
+    entityContext?: AgentEntityContextPayload | null;
+    confirmBeforeMutate?: boolean;
+  },
+  onEvent: (event: AgentStreamEventItem) => void,
+  signal?: AbortSignal,
+): Promise<AgentChatApiResponse | null> {
+  const res = await fetch('/api/workspace/agent/chat/stream', {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'BrandYar-OS',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+    signal,
+  });
+
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`;
+    try {
+      const json = (await res.json()) as { error?: string };
+      if (json?.error) message = json.error;
+    } catch {
+      // ignore parse failure
+    }
+    throw new ApiError(message, res.status);
+  }
+
+  if (!res.body) {
+    throw new ApiError('Streaming response body unavailable.', 500);
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let finalResponse: AgentChatApiResponse | null = null;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    let sepIndex: number;
+    while ((sepIndex = buffer.indexOf('\n\n')) !== -1) {
+      const frame = buffer.slice(0, sepIndex).trim();
+      buffer = buffer.slice(sepIndex + 2);
+      if (!frame) continue;
+      for (const line of frame.split('\n')) {
+        if (!line.startsWith('data:')) continue;
+        const jsonStr = line.slice(5).trim();
+        if (!jsonStr) continue;
+        try {
+          const ev = JSON.parse(jsonStr) as AgentStreamEventItem;
+          onEvent(ev);
+          if (ev.type === 'done') {
+            finalResponse = ev.response;
+          } else if (ev.type === 'error') {
+            throw new ApiError(ev.error, 500);
+          }
+        } catch (err) {
+          if (err instanceof ApiError) throw err;
+        }
+      }
+    }
+  }
+
+  return finalResponse;
+}
+
+export function apiListAgentThreads(token: string) {
+  return apiRequest<{ threads: AgentThreadSummary[] }>('/api/workspace/agent/threads', {
+    method: 'GET',
+    token,
+  });
+}
+
+export function apiGetAgentThread(token: string, threadId: string) {
+  return apiRequest<{ thread: AgentThreadSummary; messages: AgentPersistedMessage[] }>(
+    `/api/workspace/agent/threads/${encodeURIComponent(threadId)}`,
+    { method: 'GET', token },
+  );
+}
+
+export function apiDeleteAgentThread(token: string, threadId: string) {
+  return apiRequest<{ ok: boolean }>(
+    `/api/workspace/agent/threads/${encodeURIComponent(threadId)}`,
+    { method: 'DELETE', token },
+  );
+}
+
+export function apiSetAgentMessageFeedback(
+  token: string,
+  messageId: string,
+  feedback: 'up' | 'down' | null,
+) {
+  return apiRequest<{ ok: boolean }>(
+    `/api/workspace/agent/messages/${encodeURIComponent(messageId)}/feedback`,
+    { method: 'POST', token, body: { feedback } },
+  );
+}
+
+export function apiApproveAgentAction(token: string, actionId: string) {
+  return apiRequest<{ action: AgentPendingActionItem; mutated: boolean }>(
+    `/api/workspace/agent/actions/${encodeURIComponent(actionId)}/approve`,
+    { method: 'POST', token },
+  );
+}
+
+export function apiRejectAgentAction(token: string, actionId: string) {
+  return apiRequest<{ action: AgentPendingActionItem }>(
+    `/api/workspace/agent/actions/${encodeURIComponent(actionId)}/reject`,
+    { method: 'POST', token },
+  );
+}
+
+export function apiListAgentMemory(token: string) {
+  return apiRequest<{ items: WorkspaceAiMemoryItem[] }>('/api/workspace/agent/memory', {
+    method: 'GET',
+    token,
+  });
+}
+
+export function apiCreateAgentMemory(
+  token: string,
+  payload: { category: WorkspaceAiMemoryCategory; title: string; content: string },
+) {
+  return apiRequest<{ item: WorkspaceAiMemoryItem }>('/api/workspace/agent/memory', {
+    method: 'POST',
+    token,
+    body: payload,
+  });
+}
+
+export function apiToggleAgentMemory(
+  token: string,
+  memoryId: string,
+  enabled: boolean,
+) {
+  return apiRequest<{ ok: boolean }>(
+    `/api/workspace/agent/memory/${encodeURIComponent(memoryId)}`,
+    { method: 'PATCH', token, body: { enabled } },
+  );
+}
+
+export function apiDeleteAgentMemory(token: string, memoryId: string) {
+  return apiRequest<{ ok: boolean }>(
+    `/api/workspace/agent/memory/${encodeURIComponent(memoryId)}`,
+    { method: 'DELETE', token },
+  );
 }
 
 // --- Multi-Currency & Live FX Rates ---
