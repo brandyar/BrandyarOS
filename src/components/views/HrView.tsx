@@ -14,7 +14,6 @@ import {
   MailCheck,
   Plus,
   Printer,
-  Search,
   Trash2,
   UserPlus,
   Users,
@@ -44,9 +43,11 @@ import type {
   PermissionKey,
   WorkspaceRole,
 } from '../../types/os';
+import { CollapsibleFilterBar } from '../ui/CollapsibleFilterBar';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { DatePicker } from '../ui/DatePicker';
 import { PrintableReportModal } from '../ui/PrintableReportModal';
+import { ResponsiveDataView } from '../ui/ResponsiveDataView';
 import { EmployeeDetailDrawer } from './EmployeeDetailDrawer';
 import { PayslipPrintModal } from './PayslipPrintModal';
 
@@ -1082,69 +1083,69 @@ export function HrView({
       </div>
 
       {/* 4-Card Executive HR KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="flex items-center justify-between text-[12px] text-[#6e6e73] font-medium dark:text-[#a1a1a6]">
-            <span>{t(locale, 'hrKpiHeadcount')}</span>
-            <Users className="w-4 h-4 text-[#0071e3] dark:text-[#2997ff]" />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-3.5 sm:p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="flex items-center justify-between text-[11.5px] sm:text-[12px] text-[#6e6e73] font-medium dark:text-[#a1a1a6]">
+            <span className="truncate">{t(locale, 'hrKpiHeadcount')}</span>
+            <Users className="w-4 h-4 text-[#0071e3] shrink-0 dark:text-[#2997ff]" />
           </div>
-          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
+          <div className="font-display text-[18px] sm:text-[22px] font-semibold text-[#1d1d1f] tabular-nums truncate dark:text-[#f5f5f7]">
             {formatNumber(kpiMetrics.activeCount, locale)} /{' '}
             {formatNumber(kpiMetrics.deptCount, locale)}
           </div>
-          <div className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
+          <div className="text-[11px] sm:text-[12px] text-[#86868b] truncate dark:text-[#8e8e93]">
             {t(locale, 'hrKpiHeadcountSub')}
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="flex items-center justify-between text-[12px] text-[#6e6e73] font-medium dark:text-[#a1a1a6]">
-            <span>{t(locale, 'hrKpiMonthlyPayroll')}</span>
-            <Calculator className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-3.5 sm:p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="flex items-center justify-between text-[11.5px] sm:text-[12px] text-[#6e6e73] font-medium dark:text-[#a1a1a6]">
+            <span className="truncate">{t(locale, 'hrKpiMonthlyPayroll')}</span>
+            <Calculator className="w-4 h-4 text-emerald-600 shrink-0 dark:text-emerald-400" />
           </div>
-          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
+          <div className="font-display text-[18px] sm:text-[22px] font-semibold text-[#1d1d1f] tabular-nums truncate dark:text-[#f5f5f7]">
             {formatMoney(kpiMetrics.totalGrossPayrollUsd, currency, locale)}
           </div>
-          <div className="text-[12px] text-emerald-700 font-medium tabular-nums dark:text-emerald-400">
+          <div className="text-[11px] sm:text-[12px] text-emerald-700 font-medium tabular-nums truncate dark:text-emerald-400">
             +{formatMoney(kpiMetrics.totalCommissionUsd, currency, locale)}{' '}
             {t(locale, 'hrPayrollColCommission')}
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="flex items-center justify-between text-[12px] text-[#6e6e73] font-medium dark:text-[#a1a1a6]">
-            <span>{t(locale, 'hrKpiLeaveOverview')}</span>
-            <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-3.5 sm:p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="flex items-center justify-between text-[11.5px] sm:text-[12px] text-[#6e6e73] font-medium dark:text-[#a1a1a6]">
+            <span className="truncate">{t(locale, 'hrKpiLeaveOverview')}</span>
+            <Clock className="w-4 h-4 text-amber-600 shrink-0 dark:text-amber-400" />
           </div>
-          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
+          <div className="font-display text-[18px] sm:text-[22px] font-semibold text-[#1d1d1f] tabular-nums truncate dark:text-[#f5f5f7]">
             {formatNumber(kpiMetrics.pendingLeavesCount, locale)} ·{' '}
             {formatNumber(kpiMetrics.avgRemainingQuota, locale)}{' '}
-            <span className="text-[13px] font-normal text-[#6e6e73] dark:text-[#a1a1a6]">
+            <span className="text-[12px] sm:text-[13px] font-normal text-[#6e6e73] dark:text-[#a1a1a6]">
               {t(locale, 'hrDaysUnit')}
             </span>
           </div>
-          <div className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
+          <div className="text-[11px] sm:text-[12px] text-[#86868b] truncate dark:text-[#8e8e93]">
             {t(locale, 'hrKpiLeaveOverviewSub')}
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="flex items-center justify-between text-[12px] text-[#6e6e73] font-medium dark:text-[#a1a1a6]">
-            <span>{t(locale, 'hrKpiSalaryAdvances')}</span>
-            <Banknote className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-3.5 sm:p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="flex items-center justify-between text-[11.5px] sm:text-[12px] text-[#6e6e73] font-medium dark:text-[#a1a1a6]">
+            <span className="truncate">{t(locale, 'hrKpiSalaryAdvances')}</span>
+            <Banknote className="w-4 h-4 text-indigo-600 shrink-0 dark:text-indigo-400" />
           </div>
-          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
+          <div className="font-display text-[18px] sm:text-[22px] font-semibold text-[#1d1d1f] tabular-nums truncate dark:text-[#f5f5f7]">
             {formatNumber(kpiMetrics.pendingAdvancesCount, locale)} ·{' '}
             {formatMoney(kpiMetrics.totalDisbursedAdvancesUsd, currency, locale)}
           </div>
-          <div className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
+          <div className="text-[11px] sm:text-[12px] text-[#86868b] truncate dark:text-[#8e8e93]">
             {t(locale, 'hrKpiSalaryAdvancesSub')}
           </div>
         </div>
       </div>
 
       {/* Submenu Switcher Pills */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-[#d2d2d7]/60 pb-3 dark:border-[#38383a]/60">
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar border-b border-[#d2d2d7]/60 pb-3 dark:border-[#38383a]/60">
         {(
           [
             { id: 'employees', labelKey: 'hrTabEmployees' },
@@ -1161,7 +1162,7 @@ export function HrView({
               key={item.id}
               type="button"
               onClick={() => handleSelectTab(item.id)}
-              className={`px-4 py-1.5 text-[13px] font-medium rounded-full transition-all ${
+              className={`px-4 py-1.5 text-[13px] font-medium rounded-full transition-all whitespace-nowrap shrink-0 ${
                 isActive
                   ? 'bg-[#1d1d1f] text-white dark:bg-[#f5f5f7] dark:text-[#1d1d1f]'
                   : 'bg-white border border-[#d2d2d7]/80 text-[#424245] hover:bg-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]/80 dark:text-[#d1d1d6] dark:hover:bg-[#2c2c2e]'
@@ -1238,403 +1239,541 @@ export function HrView({
 
           <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
             {/* Quick Filters & Reports Bar */}
-            <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-2.5 dark:border-[#2c2c2e] dark:bg-[#161618]">
-              <div className="relative flex-1 min-w-[200px] max-w-xs">
-                <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
-                <input
-                  type="text"
-                  value={empSearch}
-                  onChange={(e) => setEmpSearch(e.target.value)}
-                  placeholder={
-                    locale === 'fa'
-                      ? 'جستجوی نام، کد پرسنلی یا ایمیل...'
-                      : 'Search employee, code, email...'
-                  }
-                  className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[12.5px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {departments.length > 0 && (
-                  <select
-                    value={empDeptFilter}
-                    onChange={(e) => setEmpDeptFilter(e.target.value)}
-                    className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
-                  >
-                    <option value="all">
-                      {locale === 'fa' ? 'همه دپارتمان‌ها' : 'All Departments'}
-                    </option>
-                    {departments.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {pickText(d.name, locale)}
-                      </option>
-                    ))}
-                  </select>
-                )}
-
-                <div className="inline-flex items-center p-0.5 bg-[#f5f5f7] rounded-full border border-[#d2d2d7]/60 dark:bg-[#2c2c2e] dark:border-[#38383a]/60">
-                  {(['all', 'active', 'on_leave', 'inactive'] as const).map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setEmpStatusFilter(st)}
-                      className={`px-2.5 py-1 text-[11.5px] font-medium rounded-full transition-colors whitespace-nowrap ${
-                        empStatusFilter === st
-                          ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
-                          : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
-                      }`}
-                    >
-                      {st === 'all'
-                        ? t(locale, 'all')
-                        : t(locale, `hrStatus_${st}` as UiKey)}
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const isFa = locale === 'fa';
-                    downloadCsvRows(
-                      'brandyar-employees',
-                      isFa
-                        ? ['کد پرسنلی', 'نام', 'سمت', 'دپارتمان', 'ایمیل', 'حقوق پایه', 'وضعیت']
-                        : ['Code', 'Name', 'Role', 'Department', 'Email', 'Base Salary', 'Status'],
-                      filteredEmployees.map((emp) => [
-                        emp.employeeCode ?? '',
-                        pickText(emp.name, locale),
-                        pickText(emp.role, locale),
-                        pickText(emp.department, locale),
-                        emp.email,
-                        formatMoney(emp.baseSalaryUsd, currency, locale),
-                        t(locale, `hrStatus_${emp.status}` as UiKey),
-                      ]),
-                    );
-                  }}
-                  title={locale === 'fa' ? 'خروجی اکسل پرسنل' : 'Export Employees CSV'}
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setHrReportModal('employees')}
-                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] transition-colors whitespace-nowrap dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
-                >
-                  <Printer className="w-3.5 h-3.5 text-[#0071e3] dark:text-[#2997ff]" />
-                  <span className="hidden sm:inline">
-                    {locale === 'fa' ? 'گزارش پرسنل' : 'Directory Report'}
-                  </span>
-                </button>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-[13.5px]">
-                <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
-                    <th className="text-start font-medium px-6 py-3.5">
-                      {t(locale, 'name')}
-                    </th>
-                    <th className="text-start font-medium px-4 py-3.5">
-                      {t(locale, 'department')}
-                    </th>
-                    <th className="text-start font-medium px-4 py-3.5">
-                      {t(locale, 'hrSystemAccessCol')}
-                    </th>
-                    <th className="text-start font-medium px-4 py-3.5">
-                      {t(locale, 'hrAssignedCustomRoleLabel')}
-                    </th>
-                    <th className="text-start font-medium px-4 py-3.5">
-                      {t(locale, 'hrCompModelTypeLabel')}
-                    </th>
-                    <th className="text-start font-medium px-4 py-3.5">
-                      {t(locale, 'hrLeaveBalanceLabel')}
-                    </th>
-                    <th className="text-start font-medium px-4 py-3.5">
-                      {t(locale, 'status')}
-                    </th>
-                    {canManageHr && (
-                      <th className="text-end font-medium px-6 py-3.5">
-                        {t(locale, 'actions')}
-                      </th>
-                    )}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
-                  {filteredEmployees.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={canManageHr ? 8 : 7}
-                        className="px-6 py-10 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]"
-                      >
-                        {t(locale, 'hrNoEmployees')}
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredEmployees.map((emp) => {
-                      const dept = emp.departmentId
-                        ? departmentMap.get(emp.departmentId)
-                        : undefined;
-                      const customRole = emp.customRoleId
-                        ? customRoleMap.get(emp.customRoleId)
-                        : undefined;
-                      const payout = employeePayouts.get(emp.id);
-                      const usedDays = leaveUsageByEmployee.get(emp.id) ?? 0;
-                      const quotaDays = emp.annualLeaveQuotaDays ?? 26;
-                      const remainingDays = Math.max(
-                        0,
-                        Number((quotaDays - usedDays).toFixed(1)),
+            <CollapsibleFilterBar
+              locale={locale}
+              className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] dark:border-[#2c2c2e] dark:bg-[#161618]"
+              searchValue={empSearch}
+              onSearchChange={setEmpSearch}
+              searchPlaceholder={
+                locale === 'fa'
+                  ? 'جستجوی نام، کد پرسنلی یا ایمیل...'
+                  : 'Search employee, code, email...'
+              }
+              activeFilterCount={
+                (empDeptFilter !== 'all' ? 1 : 0) + (empStatusFilter !== 'all' ? 1 : 0)
+              }
+              onResetFilters={() => {
+                setEmpDeptFilter('all');
+                setEmpStatusFilter('all');
+              }}
+              endActions={
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const isFa = locale === 'fa';
+                      downloadCsvRows(
+                        'brandyar-employees',
+                        isFa
+                          ? ['کد پرسنلی', 'نام', 'سمت', 'دپارتمان', 'ایمیل', 'حقوق پایه', 'وضعیت']
+                          : ['Code', 'Name', 'Role', 'Department', 'Email', 'Base Salary', 'Status'],
+                        filteredEmployees.map((emp) => [
+                          emp.employeeCode ?? '',
+                          pickText(emp.name, locale),
+                          pickText(emp.role, locale),
+                          pickText(emp.department, locale),
+                          emp.email,
+                          formatMoney(emp.baseSalaryUsd, currency, locale),
+                          t(locale, `hrStatus_${emp.status}` as UiKey),
+                        ]),
                       );
-                      const linkedWorkspaceRole = emp.access?.workspaceRole;
-                      const isAdminOrOwnerRole =
-                        linkedWorkspaceRole === 'owner' ||
-                        linkedWorkspaceRole === 'admin';
-                      const effectivePerms = isAdminOrOwnerRole
-                        ? getPermissionsForWorkspaceRole(linkedWorkspaceRole)
-                        : emp.customPermissions && emp.customPermissions.length > 0
-                          ? emp.customPermissions
-                          : customRole
-                            ? customRole.permissions
-                            : linkedWorkspaceRole
-                              ? getPermissionsForWorkspaceRole(linkedWorkspaceRole)
-                              : [];
-                      const effectivePermCount = effectivePerms.length;
-                      const accessState = emp.access?.state ?? 'none';
+                    }}
+                    title={locale === 'fa' ? 'خروجی اکسل پرسنل' : 'Export Employees CSV'}
+                    className="inline-flex items-center justify-center w-10 h-10 md:w-9 md:h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHrReportModal('employees')}
+                    className="inline-flex items-center gap-1.5 h-10 md:h-9 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] transition-colors whitespace-nowrap dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
+                  >
+                    <Printer className="w-3.5 h-3.5 text-[#0071e3] dark:text-[#2997ff]" />
+                    <span className="hidden sm:inline">
+                      {locale === 'fa' ? 'گزارش پرسنل' : 'Directory Report'}
+                    </span>
+                  </button>
+                </>
+              }
+            >
+              {departments.length > 0 && (
+                <select
+                  value={empDeptFilter}
+                  onChange={(e) => setEmpDeptFilter(e.target.value)}
+                  className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
+                >
+                  <option value="all">
+                    {locale === 'fa' ? 'همه دپارتمان‌ها' : 'All Departments'}
+                  </option>
+                  {departments.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {pickText(d.name, locale)}
+                    </option>
+                  ))}
+                </select>
+              )}
 
-                      return (
-                        <tr key={emp.id} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
-                          <td className="px-6 py-3.5 whitespace-nowrap">
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => setSelectedEmployeeId(emp.id)}
-                                className="font-semibold text-[#1d1d1f] hover:text-[#0066cc] transition-colors text-start dark:text-[#f5f5f7] dark:hover:text-[#2997ff]"
-                              >
-                                {pickText(emp.name, locale)}
-                              </button>
-                              {emp.employeeCode && (
-                                <span className="text-[11px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
-                                  {emp.employeeCode}
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[12px] text-[#6e6e73] font-mono dark:text-[#a1a1a6]">
-                              {emp.email}
-                              {emp.phone ? ` · ${emp.phone}` : ''}
-                            </div>
-                          </td>
+              <div className="inline-flex items-center p-0.5 bg-[#f5f5f7] rounded-full border border-[#d2d2d7]/60 dark:bg-[#2c2c2e] dark:border-[#38383a]/60">
+                {(['all', 'active', 'on_leave', 'inactive'] as const).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setEmpStatusFilter(st)}
+                    className={`px-2.5 py-1 text-[11.5px] font-medium rounded-full transition-colors whitespace-nowrap ${
+                      empStatusFilter === st
+                        ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                        : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
+                    }`}
+                  >
+                    {st === 'all'
+                      ? t(locale, 'all')
+                      : t(locale, `hrStatus_${st}` as UiKey)}
+                  </button>
+                ))}
+              </div>
+            </CollapsibleFilterBar>
 
-                          <td className="px-4 py-3.5 whitespace-nowrap">
-                            <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
-                              {pickText(emp.role, locale)}
-                            </div>
-                            <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                              {dept
-                                ? `${pickText(dept.name, locale)} (${dept.code})`
-                                : pickText(emp.department, locale)}
-                            </div>
-                          </td>
+            <ResponsiveDataView
+              items={filteredEmployees}
+              keyExtractor={(emp) => emp.id}
+              mobileListClassName="p-3 space-y-2.5 bg-[#fbfbfd]/50 dark:bg-[#161618]"
+              emptyState={
+                <div className="px-6 py-10 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]">
+                  {t(locale, 'hrNoEmployees')}
+                </div>
+              }
+              renderMobileCard={(emp) => {
+                const dept = emp.departmentId ? departmentMap.get(emp.departmentId) : undefined;
+                const payout = employeePayouts.get(emp.id);
+                const usedDays = leaveUsageByEmployee.get(emp.id) ?? 0;
+                const quotaDays = emp.annualLeaveQuotaDays ?? 26;
+                const remainingDays = Math.max(0, Number((quotaDays - usedDays).toFixed(1)));
+                const accessState = emp.access?.state ?? 'none';
 
-                          <td className="px-4 py-3.5 whitespace-nowrap">
-                            {accessState === 'active' ? (
-                              <div className="space-y-0.5">
-                                <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full dark:text-emerald-400 dark:bg-emerald-500/15 dark:border-emerald-500/30">
-                                  {t(locale, 'hrAccessActiveBadge')}
-                                </span>
-                                {emp.access?.workspaceRole && (
-                                  <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                                    {tRoleName(locale, emp.access.workspaceRole)}
-                                  </div>
-                                )}
-                              </div>
-                            ) : accessState === 'suspended' ? (
-                              <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
-                                {t(locale, 'hrAccessSuspendedBadge')}
+                return (
+                  <div className="rounded-[16px] border border-[#e5e5ea] bg-white p-3.5 space-y-2.5 dark:border-[#2c2c2e] dark:bg-[#1c1c1e]">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedEmployeeId(emp.id)}
+                            className="font-semibold text-[14px] text-[#1d1d1f] hover:text-[#0066cc] truncate text-start dark:text-[#f5f5f7] dark:hover:text-[#2997ff]"
+                          >
+                            {pickText(emp.name, locale)}
+                          </button>
+                          {emp.employeeCode && (
+                            <span className="text-[11px] font-mono text-[#86868b] shrink-0 dark:text-[#8e8e93]">
+                              {emp.employeeCode}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[12px] text-[#424245] truncate mt-0.5 dark:text-[#d1d1d6]">
+                          {pickText(emp.role, locale)} ·{' '}
+                          {dept ? pickText(dept.name, locale) : pickText(emp.department, locale)}
+                        </div>
+                        <div className="text-[11.5px] font-mono text-[#86868b] truncate mt-0.5 dark:text-[#8e8e93]">
+                          {emp.email}
+                        </div>
+                      </div>
+                      <span
+                        className={`text-[11.5px] font-semibold shrink-0 ${
+                          emp.status === 'active'
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : emp.status === 'on_leave'
+                              ? 'text-amber-700 dark:text-amber-400'
+                              : 'text-[#6e6e73] dark:text-[#a1a1a6]'
+                        }`}
+                      >
+                        {t(locale, `hrStatus_${emp.status}` as UiKey)}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#f2f2f5] text-[12px] tabular-nums dark:border-[#2c2c2e]">
+                      <div>
+                        <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
+                          {t(locale, 'hrCompModelTypeLabel')}
+                        </div>
+                        <div className="font-semibold text-emerald-700 mt-0.5 dark:text-emerald-400">
+                          {payout
+                            ? formatMoney(payout.netPayableUsd, currency, locale)
+                            : formatMoney(emp.baseSalaryUsd, currency, locale)}
+                        </div>
+                      </div>
+                      <div className="text-end">
+                        <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
+                          {t(locale, 'hrLeaveBalanceLabel')}
+                        </div>
+                        <div className="font-medium text-[#1d1d1f] mt-0.5 dark:text-[#f5f5f7]">
+                          {formatNumber(remainingDays, locale)} / {formatNumber(quotaDays, locale)}{' '}
+                          {t(locale, 'hrDaysUnit')}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#f2f2f5] dark:border-[#2c2c2e]">
+                      <div className="text-[11.5px]">
+                        {accessState === 'active' ? (
+                          <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                            {t(locale, 'hrAccessActiveBadge')}
+                          </span>
+                        ) : accessState === 'suspended' ? (
+                          <span className="font-medium text-rose-700 dark:text-rose-400">
+                            {t(locale, 'hrAccessSuspendedBadge')}
+                          </span>
+                        ) : accessState === 'invited' ? (
+                          <span className="font-medium text-amber-700 dark:text-amber-400">
+                            {t(locale, 'hrAccessInvitedBadge')}
+                          </span>
+                        ) : (
+                          <span className="text-[#86868b] dark:text-[#8e8e93]">
+                            {t(locale, 'hrAccessNoneBadge')}
+                          </span>
+                        )}
+                      </div>
+
+                      {canManageHr && (
+                        <div className="inline-flex items-center gap-1.5">
+                          {canInviteMembers && (accessState === 'none' || accessState === 'invited') && (
+                            <button
+                              type="button"
+                              onClick={() => openInviteEmployeeModal(emp)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#0071e3] bg-[#0071e3]/10 rounded-full hover:bg-[#0071e3]/15 dark:text-[#2997ff]"
+                            >
+                              <UserPlus className="w-3 h-3" />
+                              <span>
+                                {accessState === 'invited'
+                                  ? t(locale, 'hrResendInviteBtn')
+                                  : t(locale, 'hrInviteToSystemBtn')}
                               </span>
-                            ) : accessState === 'invited' ? (
-                              <div className="space-y-1">
-                                <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full dark:text-amber-300 dark:bg-amber-500/15 dark:border-amber-500/30">
-                                  {t(locale, 'hrAccessInvitedBadge')}
-                                </span>
-                                {canInviteMembers && (
-                                  <div>
-                                    <button
-                                      type="button"
-                                      onClick={() => openInviteEmployeeModal(emp)}
-                                      className="text-[11.5px] font-medium text-[#0071e3] hover:underline dark:text-[#2997ff]"
-                                    >
-                                      {t(locale, 'hrResendInviteBtn')}
-                                    </button>
-                                  </div>
-                                )}
-                              </div>
-                            ) : (
-                              <div className="space-y-1">
-                                <span className="inline-flex items-center text-[11.5px] text-[#6e6e73] bg-[#f5f5f7] px-2.5 py-0.5 rounded-full dark:text-[#a1a1a6] dark:bg-[#2c2c2e]">
-                                  {t(locale, 'hrAccessNoneBadge')}
-                                </span>
-                                {canInviteMembers && (
-                                  <div>
-                                    <button
-                                      type="button"
-                                      onClick={() => openInviteEmployeeModal(emp)}
-                                      className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0071e3] hover:underline dark:text-[#2997ff]"
-                                    >
-                                      <UserPlus className="w-3 h-3" />
-                                      <span>{t(locale, 'hrInviteToSystemBtn')}</span>
-                                    </button>
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </td>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => openEditEmployeeModal(emp)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full hover:bg-[#e8e8ed] dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a]/80"
+                          >
+                            <Edit3 className="w-3 h-3 text-[#0071e3] dark:text-[#2997ff]" />
+                            <span>{t(locale, 'hrEditEmployeeBtn')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPendingDelete({
+                                kind: 'employee',
+                                id: emp.id,
+                                label: pickText(emp.name, locale),
+                              })
+                            }
+                            aria-label={t(locale, 'remove')}
+                            className="p-1.5 text-[#86868b] hover:text-rose-600 dark:text-[#8e8e93] dark:hover:text-rose-300"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              }}
+              renderDesktopTable={() => (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[13.5px]">
+                    <thead>
+                      <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
+                        <th className="text-start font-medium px-6 py-3.5">
+                          {t(locale, 'name')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'department')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'hrSystemAccessCol')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'hrAssignedCustomRoleLabel')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'hrCompModelTypeLabel')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'hrLeaveBalanceLabel')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'status')}
+                        </th>
+                        {canManageHr && (
+                          <th className="text-end font-medium px-6 py-3.5">
+                            {t(locale, 'actions')}
+                          </th>
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
+                      {filteredEmployees.map((emp) => {
+                        const dept = emp.departmentId
+                          ? departmentMap.get(emp.departmentId)
+                          : undefined;
+                        const customRole = emp.customRoleId
+                          ? customRoleMap.get(emp.customRoleId)
+                          : undefined;
+                        const payout = employeePayouts.get(emp.id);
+                        const usedDays = leaveUsageByEmployee.get(emp.id) ?? 0;
+                        const quotaDays = emp.annualLeaveQuotaDays ?? 26;
+                        const remainingDays = Math.max(
+                          0,
+                          Number((quotaDays - usedDays).toFixed(1)),
+                        );
+                        const linkedWorkspaceRole = emp.access?.workspaceRole;
+                        const isAdminOrOwnerRole =
+                          linkedWorkspaceRole === 'owner' ||
+                          linkedWorkspaceRole === 'admin';
+                        const effectivePerms = isAdminOrOwnerRole
+                          ? getPermissionsForWorkspaceRole(linkedWorkspaceRole)
+                          : emp.customPermissions && emp.customPermissions.length > 0
+                            ? emp.customPermissions
+                            : customRole
+                              ? customRole.permissions
+                              : linkedWorkspaceRole
+                                ? getPermissionsForWorkspaceRole(linkedWorkspaceRole)
+                                : [];
+                        const effectivePermCount = effectivePerms.length;
+                        const accessState = emp.access?.state ?? 'none';
 
-                          <td className="px-4 py-3.5 whitespace-nowrap">
-                            {isAdminOrOwnerRole ? (
-                              <div className="text-[12.5px] font-medium text-amber-700 dark:text-amber-400">
-                                {t(locale, 'hrEffectiveSourceAdmin')}
-                              </div>
-                            ) : emp.customPermissions &&
-                              emp.customPermissions.length > 0 ? (
-                              <div className="text-[12.5px] font-medium text-indigo-700 dark:text-indigo-400">
-                                {t(locale, 'hrCustomOverrideBadge')}
-                              </div>
-                            ) : customRole ? (
-                              <div className="text-[12.5px] font-medium text-[#0071e3] dark:text-[#2997ff]">
-                                {pickText(customRole.name, locale)}
-                              </div>
-                            ) : linkedWorkspaceRole ? (
-                              <div className="text-[12.5px] text-[#424245] dark:text-[#d1d1d6]">
-                                {tRoleName(locale, linkedWorkspaceRole)}
-                              </div>
-                            ) : (
-                              <div className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
-                                {t(locale, 'hrNoCustomRoleOption')}
-                              </div>
-                            )}
-                            {effectivePermCount > 0 && (
-                              <div className="text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
-                                {formatNumber(effectivePermCount, locale)}{' '}
-                                {t(locale, 'hrPermissionsCountSuffix')}
-                              </div>
-                            )}
-                          </td>
-
-                          <td className="px-4 py-3.5 whitespace-nowrap">
-                            <div className="text-[12.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
-                              {t(
-                                locale,
-                                `hrCompType_${emp.compensationType ?? 'fixed'}` as UiKey,
-                              )}
-                            </div>
-                            {emp.compensationType !== 'fixed' && (
-                              <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                                {t(
-                                  locale,
-                                  `hrCommMode_${emp.commissionTierMode ?? 'marginal'}` as UiKey,
-                                )}
-                              </div>
-                            )}
-                            {payout && (
-                              <div className="text-[12.5px] font-semibold text-emerald-700 tabular-nums mt-0.5 dark:text-emerald-400">
-                                {formatMoney(payout.netPayableUsd, currency, locale)}
-                              </div>
-                            )}
-                          </td>
-
-                          <td className="px-4 py-3.5 whitespace-nowrap">
-                            <div className="text-[12.5px] font-medium text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
-                              {t(locale, 'hrLeaveRemainingPrefix')}{' '}
-                              {formatNumber(remainingDays, locale)} /{' '}
-                              {formatNumber(quotaDays, locale)} {t(locale, 'hrDaysUnit')}
-                            </div>
-                            <div className="text-[11.5px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
-                              {t(locale, 'hrLeaveUsedPrefix')}{' '}
-                              {formatNumber(usedDays, locale)} {t(locale, 'hrDaysUnit')}
-                            </div>
-                          </td>
-
-                          <td className="px-4 py-3.5 whitespace-nowrap">
-                            {canManageHr ? (
-                              <select
-                                value={emp.status}
-                                onChange={(e) =>
-                                  void updateEmployee(emp.id, {
-                                    status: e.target.value as
-                                      | 'active'
-                                      | 'on_leave'
-                                      | 'inactive',
-                                  })
-                                }
-                                className="px-3 py-1 text-[12.5px] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
-                              >
-                                {EMP_STATUSES.map((st) => (
-                                  <option key={st} value={st}>
-                                    {t(locale, `hrStatus_${st}` as UiKey)}
-                                  </option>
-                                ))}
-                              </select>
-                            ) : (
-                              <span
-                                className={`text-[13px] font-medium ${
-                                  emp.status === 'active'
-                                    ? 'text-emerald-700 dark:text-emerald-400'
-                                    : emp.status === 'on_leave'
-                                      ? 'text-amber-700 dark:text-amber-400'
-                                      : 'text-[#6e6e73] dark:text-[#a1a1a6]'
-                                }`}
-                              >
-                                {t(locale, `hrStatus_${emp.status}` as UiKey)}
-                              </span>
-                            )}
-                          </td>
-
-                          {canManageHr && (
-                            <td className="px-6 py-4 text-end whitespace-nowrap">
-                              <div className="inline-flex items-center gap-1.5">
-                                {canInviteMembers && accessState === 'none' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => openInviteEmployeeModal(emp)}
-                                    className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#0071e3] bg-[#0071e3]/10 rounded-full hover:bg-[#0071e3]/15 transition-colors dark:text-[#2997ff]"
-                                  >
-                                    <UserPlus className="w-3.5 h-3.5" />
-                                    <span>{t(locale, 'hrInviteToSystemBtn')}</span>
-                                  </button>
-                                )}
+                        return (
+                          <tr key={emp.id} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
+                            <td className="px-6 py-3.5 whitespace-nowrap">
+                              <div className="flex items-center gap-2">
                                 <button
                                   type="button"
-                                  onClick={() => openEditEmployeeModal(emp)}
-                                  className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full hover:bg-[#e8e8ed] transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a]/80 dark:hover:bg-[#3a3a3c]"
+                                  onClick={() => setSelectedEmployeeId(emp.id)}
+                                  className="font-semibold text-[#1d1d1f] hover:text-[#0066cc] transition-colors text-start dark:text-[#f5f5f7] dark:hover:text-[#2997ff]"
                                 >
-                                  <Edit3 className="w-3.5 h-3.5 text-[#0071e3] dark:text-[#2997ff]" />
-                                  <span>{t(locale, 'hrEditEmployeeBtn')}</span>
+                                  {pickText(emp.name, locale)}
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setPendingDelete({
-                                      kind: 'employee',
-                                      id: emp.id,
-                                      label: pickText(emp.name, locale),
-                                    })
-                                  }
-                                  aria-label={t(locale, 'remove')}
-                                  className="p-1.5 text-[#86868b] hover:text-rose-600 transition-colors dark:text-[#8e8e93] dark:hover:text-rose-300"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
+                                {emp.employeeCode && (
+                                  <span className="text-[11px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
+                                    {emp.employeeCode}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[12px] text-[#6e6e73] font-mono dark:text-[#a1a1a6]">
+                                {emp.email}
+                                {emp.phone ? ` · ${emp.phone}` : ''}
                               </div>
                             </td>
-                          )}
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
+
+                            <td className="px-4 py-3.5 whitespace-nowrap">
+                              <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                                {pickText(emp.role, locale)}
+                              </div>
+                              <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                                {dept
+                                  ? `${pickText(dept.name, locale)} (${dept.code})`
+                                  : pickText(emp.department, locale)}
+                              </div>
+                            </td>
+
+                            <td className="px-4 py-3.5 whitespace-nowrap">
+                              {accessState === 'active' ? (
+                                <div className="space-y-0.5">
+                                  <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full dark:text-emerald-400 dark:bg-emerald-500/15 dark:border-emerald-500/30">
+                                    {t(locale, 'hrAccessActiveBadge')}
+                                  </span>
+                                  {emp.access?.workspaceRole && (
+                                    <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                                      {tRoleName(locale, emp.access.workspaceRole)}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : accessState === 'suspended' ? (
+                                <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
+                                  {t(locale, 'hrAccessSuspendedBadge')}
+                                </span>
+                              ) : accessState === 'invited' ? (
+                                <div className="space-y-1">
+                                  <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full dark:text-amber-300 dark:bg-amber-500/15 dark:border-amber-500/30">
+                                    {t(locale, 'hrAccessInvitedBadge')}
+                                  </span>
+                                  {canInviteMembers && (
+                                    <div>
+                                      <button
+                                        type="button"
+                                        onClick={() => openInviteEmployeeModal(emp)}
+                                        className="text-[11.5px] font-medium text-[#0071e3] hover:underline dark:text-[#2997ff]"
+                                      >
+                                        {t(locale, 'hrResendInviteBtn')}
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                <div className="space-y-1">
+                                  <span className="inline-flex items-center text-[11.5px] text-[#6e6e73] bg-[#f5f5f7] px-2.5 py-0.5 rounded-full dark:text-[#a1a1a6] dark:bg-[#2c2c2e]">
+                                    {t(locale, 'hrAccessNoneBadge')}
+                                  </span>
+                                  {canInviteMembers && (
+                                    <div>
+                                      <button
+                                        type="button"
+                                        onClick={() => openInviteEmployeeModal(emp)}
+                                        className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0071e3] hover:underline dark:text-[#2997ff]"
+                                      >
+                                        <UserPlus className="w-3 h-3" />
+                                        <span>{t(locale, 'hrInviteToSystemBtn')}</span>
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </td>
+
+                            <td className="px-4 py-3.5 whitespace-nowrap">
+                              {isAdminOrOwnerRole ? (
+                                <div className="text-[12.5px] font-medium text-amber-700 dark:text-amber-400">
+                                  {t(locale, 'hrEffectiveSourceAdmin')}
+                                </div>
+                              ) : emp.customPermissions &&
+                                emp.customPermissions.length > 0 ? (
+                                <div className="text-[12.5px] font-medium text-indigo-700 dark:text-indigo-400">
+                                  {t(locale, 'hrCustomOverrideBadge')}
+                                </div>
+                              ) : customRole ? (
+                                <div className="text-[12.5px] font-medium text-[#0071e3] dark:text-[#2997ff]">
+                                  {pickText(customRole.name, locale)}
+                                </div>
+                              ) : linkedWorkspaceRole ? (
+                                <div className="text-[12.5px] text-[#424245] dark:text-[#d1d1d6]">
+                                  {tRoleName(locale, linkedWorkspaceRole)}
+                                </div>
+                              ) : (
+                                <div className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
+                                  {t(locale, 'hrNoCustomRoleOption')}
+                                </div>
+                              )}
+                              {effectivePermCount > 0 && (
+                                <div className="text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
+                                  {formatNumber(effectivePermCount, locale)}{' '}
+                                  {t(locale, 'hrPermissionsCountSuffix')}
+                                </div>
+                              )}
+                            </td>
+
+                            <td className="px-4 py-3.5 whitespace-nowrap">
+                              <div className="text-[12.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                                {t(
+                                  locale,
+                                  `hrCompType_${emp.compensationType ?? 'fixed'}` as UiKey,
+                                )}
+                              </div>
+                              {emp.compensationType !== 'fixed' && (
+                                <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                                  {t(
+                                    locale,
+                                    `hrCommMode_${emp.commissionTierMode ?? 'marginal'}` as UiKey,
+                                  )}
+                                </div>
+                              )}
+                              {payout && (
+                                <div className="text-[12.5px] font-semibold text-emerald-700 tabular-nums mt-0.5 dark:text-emerald-400">
+                                  {formatMoney(payout.netPayableUsd, currency, locale)}
+                                </div>
+                              )}
+                            </td>
+
+                            <td className="px-4 py-3.5 whitespace-nowrap">
+                              <div className="text-[12.5px] font-medium text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
+                                {t(locale, 'hrLeaveRemainingPrefix')}{' '}
+                                {formatNumber(remainingDays, locale)} /{' '}
+                                {formatNumber(quotaDays, locale)} {t(locale, 'hrDaysUnit')}
+                              </div>
+                              <div className="text-[11.5px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
+                                {t(locale, 'hrLeaveUsedPrefix')}{' '}
+                                {formatNumber(usedDays, locale)} {t(locale, 'hrDaysUnit')}
+                              </div>
+                            </td>
+
+                            <td className="px-4 py-3.5 whitespace-nowrap">
+                              {canManageHr ? (
+                                <select
+                                  value={emp.status}
+                                  onChange={(e) =>
+                                    void updateEmployee(emp.id, {
+                                      status: e.target.value as
+                                        | 'active'
+                                        | 'on_leave'
+                                        | 'inactive',
+                                    })
+                                  }
+                                  className="px-3 py-1 text-[12.5px] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
+                                >
+                                  {EMP_STATUSES.map((st) => (
+                                    <option key={st} value={st}>
+                                      {t(locale, `hrStatus_${st}` as UiKey)}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <span
+                                  className={`text-[13px] font-medium ${
+                                    emp.status === 'active'
+                                      ? 'text-emerald-700 dark:text-emerald-400'
+                                      : emp.status === 'on_leave'
+                                        ? 'text-amber-700 dark:text-amber-400'
+                                        : 'text-[#6e6e73] dark:text-[#a1a1a6]'
+                                  }`}
+                                >
+                                  {t(locale, `hrStatus_${emp.status}` as UiKey)}
+                                </span>
+                              )}
+                            </td>
+
+                            {canManageHr && (
+                              <td className="px-6 py-4 text-end whitespace-nowrap">
+                                <div className="inline-flex items-center gap-1.5">
+                                  {canInviteMembers && accessState === 'none' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openInviteEmployeeModal(emp)}
+                                      className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#0071e3] bg-[#0071e3]/10 rounded-full hover:bg-[#0071e3]/15 transition-colors dark:text-[#2997ff]"
+                                    >
+                                      <UserPlus className="w-3.5 h-3.5" />
+                                      <span>{t(locale, 'hrInviteToSystemBtn')}</span>
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditEmployeeModal(emp)}
+                                    className="inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full hover:bg-[#e8e8ed] transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a]/80 dark:hover:bg-[#3a3a3c]"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5 text-[#0071e3] dark:text-[#2997ff]" />
+                                    <span>{t(locale, 'hrEditEmployeeBtn')}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPendingDelete({
+                                        kind: 'employee',
+                                        id: emp.id,
+                                        label: pickText(emp.name, locale),
+                                      })
+                                    }
+                                    aria-label={t(locale, 'remove')}
+                                    className="p-1.5 text-[#86868b] hover:text-rose-600 transition-colors dark:text-[#8e8e93] dark:hover:text-rose-300"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            />
           </div>
         </div>
       )}
@@ -1909,53 +2048,88 @@ export function HrView({
                   </div>
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-[13px] tabular-nums">
-                    <thead>
-                      <tr className="border-b border-[#d2d2d7]/60 text-[11.5px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
-                        <th className="text-start font-medium py-2">
-                          {t(locale, 'hrSimBracketRangeCol')}
-                        </th>
-                        <th className="text-start font-medium py-2">
-                          {t(locale, 'hrSimEligibleSalesCol')}
-                        </th>
-                        <th className="text-start font-medium py-2">
-                          {t(locale, 'hrSimTierRateCol')}
-                        </th>
-                        <th className="text-end font-medium py-2">
-                          {t(locale, 'hrSimTierPayoutCol')}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#e8e8ed] dark:divide-[#2c2c2e]">
-                      {simulatedResult.breakdown.map((row) => (
-                        <tr
-                          key={row.tier.id}
-                          className={
-                            row.isReached ? 'text-[#1d1d1f] font-medium dark:text-[#f5f5f7]' : 'text-[#86868b] dark:text-[#8e8e93]'
-                          }
-                        >
-                          <td className="py-2">
-                            {formatMoney(row.tier.minSalesUsd, currency, locale)} →{' '}
-                            {row.tier.maxSalesUsd !== null &&
-                            row.tier.maxSalesUsd !== undefined
-                              ? formatMoney(row.tier.maxSalesUsd, currency, locale)
-                              : '∞'}
-                          </td>
-                          <td className="py-2">
-                            {formatMoney(row.eligibleSalesUsd, currency, locale)}
-                          </td>
-                          <td className="py-2">
-                            {formatNumber(row.tier.ratePercent, locale)}%
-                          </td>
-                          <td className="py-2 text-end text-emerald-700 font-semibold dark:text-emerald-400">
-                            {formatMoney(row.commissionUsd, currency, locale)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <ResponsiveDataView
+                  items={simulatedResult.breakdown}
+                  keyExtractor={(row) => row.tier.id}
+                  mobileListClassName="space-y-2"
+                  renderMobileCard={(row) => (
+                    <div
+                      className={`rounded-[12px] border border-[#d2d2d7]/70 bg-white p-3 space-y-1.5 text-[12px] tabular-nums dark:border-[#38383a]/70 dark:bg-[#1c1c1e] ${
+                        row.isReached ? 'text-[#1d1d1f] dark:text-[#f5f5f7]' : 'text-[#86868b] dark:text-[#8e8e93]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium">
+                          {formatMoney(row.tier.minSalesUsd, currency, locale)} →{' '}
+                          {row.tier.maxSalesUsd !== null && row.tier.maxSalesUsd !== undefined
+                            ? formatMoney(row.tier.maxSalesUsd, currency, locale)
+                            : '∞'}
+                        </span>
+                        <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                          {formatNumber(row.tier.ratePercent, locale)}%
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                        <span>
+                          {t(locale, 'hrSimEligibleSalesCol')}:{' '}
+                          {formatMoney(row.eligibleSalesUsd, currency, locale)}
+                        </span>
+                        <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                          {formatMoney(row.commissionUsd, currency, locale)}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                  renderDesktopTable={() => (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-[13px] tabular-nums">
+                        <thead>
+                          <tr className="border-b border-[#d2d2d7]/60 text-[11.5px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
+                            <th className="text-start font-medium py-2">
+                              {t(locale, 'hrSimBracketRangeCol')}
+                            </th>
+                            <th className="text-start font-medium py-2">
+                              {t(locale, 'hrSimEligibleSalesCol')}
+                            </th>
+                            <th className="text-start font-medium py-2">
+                              {t(locale, 'hrSimTierRateCol')}
+                            </th>
+                            <th className="text-end font-medium py-2">
+                              {t(locale, 'hrSimTierPayoutCol')}
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#e8e8ed] dark:divide-[#2c2c2e]">
+                          {simulatedResult.breakdown.map((row) => (
+                            <tr
+                              key={row.tier.id}
+                              className={
+                                row.isReached ? 'text-[#1d1d1f] font-medium dark:text-[#f5f5f7]' : 'text-[#86868b] dark:text-[#8e8e93]'
+                              }
+                            >
+                              <td className="py-2">
+                                {formatMoney(row.tier.minSalesUsd, currency, locale)} →{' '}
+                                {row.tier.maxSalesUsd !== null &&
+                                row.tier.maxSalesUsd !== undefined
+                                  ? formatMoney(row.tier.maxSalesUsd, currency, locale)
+                                  : '∞'}
+                              </td>
+                              <td className="py-2">
+                                {formatMoney(row.eligibleSalesUsd, currency, locale)}
+                              </td>
+                              <td className="py-2">
+                                {formatNumber(row.tier.ratePercent, locale)}%
+                              </td>
+                              <td className="py-2 text-end text-emerald-700 font-semibold dark:text-emerald-400">
+                                {formatMoney(row.commissionUsd, currency, locale)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                />
 
                 <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-[#d2d2d7]/60 text-[13.5px] dark:border-[#38383a]/60">
                   <div>
@@ -1981,101 +2155,178 @@ export function HrView({
             )}
 
             {/* Employee Monthly Payroll & Commission Payout Table */}
-            <div className="overflow-x-auto pt-2">
-              <table className="w-full text-[13.5px]">
-                <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
-                    <th className="text-start font-medium py-3 pe-4">
-                      {t(locale, 'hrPayrollColEmployee')}
-                    </th>
-                    <th className="text-start font-medium py-3 px-3">
-                      {t(locale, 'hrPayrollColBaseSalary')}
-                    </th>
-                    <th className="text-start font-medium py-3 px-3">
-                      {t(locale, 'hrPayrollColMonthlySales')}
-                    </th>
-                    <th className="text-start font-medium py-3 px-3">
-                      {t(locale, 'hrPayrollColCommission')}
-                    </th>
-                    <th className="text-start font-medium py-3 px-3">
-                      {t(locale, 'hrPayrollColAdvanceDeduction')}
-                    </th>
-                    <th className="text-end font-medium py-3 ps-4">
-                      {t(locale, 'hrPayrollColNetPayable')}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
-                  {state.employees.map((emp) => {
-                    const payout = employeePayouts.get(emp.id);
-                    if (!payout) return null;
-                    return (
-                      <tr key={emp.id} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
-                        <td className="py-3.5 pe-4 whitespace-nowrap">
-                          <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
-                            {pickText(emp.name, locale)}
-                          </div>
-                          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                            {t(
-                              locale,
-                              `hrCompType_${emp.compensationType ?? 'fixed'}` as UiKey,
-                            )}
-                            {emp.compensationType !== 'fixed'
-                              ? ` · ${t(
-                                  locale,
-                                  `hrCommMode_${emp.commissionTierMode ?? 'marginal'}` as UiKey,
-                                )}`
-                              : ''}
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-3 tabular-nums text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
+            <ResponsiveDataView
+              items={state.employees.filter((e) => employeePayouts.has(e.id))}
+              keyExtractor={(emp) => emp.id}
+              mobileListClassName="space-y-2.5 pt-2"
+              renderMobileCard={(emp) => {
+                const payout = employeePayouts.get(emp.id)!;
+                return (
+                  <div className="rounded-[16px] border border-[#e5e5ea] bg-[#fbfbfd] p-3.5 space-y-2.5 dark:border-[#2c2c2e] dark:bg-[#161618]">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[13.5px] text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
+                          {pickText(emp.name, locale)}
+                        </div>
+                        <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                          {t(locale, `hrCompType_${emp.compensationType ?? 'fixed'}` as UiKey)}
+                        </div>
+                      </div>
+                      <div className="text-end tabular-nums shrink-0">
+                        <div className="text-[10.5px] text-[#86868b] dark:text-[#8e8e93]">
+                          {t(locale, 'hrPayrollColNetPayable')}
+                        </div>
+                        <div className="font-semibold text-[14px] text-[#1d1d1f] dark:text-[#f5f5f7]">
+                          {formatMoney(payout.netPayableUsd, currency, locale)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#e5e5ea]/70 text-[11.5px] tabular-nums dark:border-[#2c2c2e]">
+                      <div>
+                        <div className="text-[#86868b] dark:text-[#8e8e93]">{t(locale, 'hrPayrollColBaseSalary')}</div>
+                        <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {formatMoney(payout.baseSalaryUsd, currency, locale)}
-                        </td>
-                        <td className="py-3.5 px-3 tabular-nums whitespace-nowrap">
-                          {canManageHr && emp.compensationType !== 'fixed' ? (
-                            <input
-                              type="number"
-                              min={0}
-                              step={500}
-                              dir="ltr"
-                              defaultValue={emp.monthlySalesVolumeUsd ?? 0}
-                              onBlur={(e) => {
-                                const val = Math.max(0, Number(e.target.value) || 0);
-                                if (val !== (emp.monthlySalesVolumeUsd ?? 0)) {
-                                  void updateEmployee(emp.id, {
-                                    monthlySalesVolumeUsd: val,
-                                  });
-                                }
-                              }}
-                              className="w-32 px-3 py-1 text-[12.5px] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] tabular-nums dark:bg-[#2c2c2e] dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
-                            />
-                          ) : (
-                            <span className="text-[#6e6e73] dark:text-[#a1a1a6]">
-                              {formatMoney(
-                                emp.monthlySalesVolumeUsd ?? 0,
-                                currency,
-                                locale,
-                              )}
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-3 tabular-nums font-medium text-emerald-700 whitespace-nowrap dark:text-emerald-400">
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[#86868b] dark:text-[#8e8e93]">{t(locale, 'hrPayrollColCommission')}</div>
+                        <div className="font-medium text-emerald-700 dark:text-emerald-400">
                           +{formatMoney(payout.commissionUsd, currency, locale)}
-                        </td>
-                        <td className="py-3.5 px-3 tabular-nums text-rose-700 whitespace-nowrap dark:text-rose-400">
+                        </div>
+                      </div>
+                      <div className="text-end">
+                        <div className="text-[#86868b] dark:text-[#8e8e93]">{t(locale, 'hrPayrollColAdvanceDeduction')}</div>
+                        <div className="font-medium text-rose-700 dark:text-rose-400">
                           {payout.paidAdvanceUsd > 0
                             ? `-${formatMoney(payout.paidAdvanceUsd, currency, locale)}`
                             : '—'}
-                        </td>
-                        <td className="py-3.5 ps-4 text-end tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
-                          {formatMoney(payout.netPayableUsd, currency, locale)}
-                        </td>
+                        </div>
+                      </div>
+                    </div>
+
+                    {canManageHr && emp.compensationType !== 'fixed' && (
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#e5e5ea]/70 dark:border-[#2c2c2e]">
+                        <span className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                          {t(locale, 'hrPayrollColMonthlySales')}
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          step={500}
+                          dir="ltr"
+                          defaultValue={emp.monthlySalesVolumeUsd ?? 0}
+                          onBlur={(e) => {
+                            const val = Math.max(0, Number(e.target.value) || 0);
+                            if (val !== (emp.monthlySalesVolumeUsd ?? 0)) {
+                              void updateEmployee(emp.id, { monthlySalesVolumeUsd: val });
+                            }
+                          }}
+                          className="w-28 px-3 py-1 text-[12px] bg-white border border-[#d2d2d7] rounded-full focus:outline-none focus:border-[#0071e3] tabular-nums dark:bg-[#1c1c1e] dark:border-[#38383a]"
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              }}
+              renderDesktopTable={() => (
+                <div className="overflow-x-auto pt-2">
+                  <table className="w-full text-[13.5px]">
+                    <thead>
+                      <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
+                        <th className="text-start font-medium py-3 pe-4">
+                          {t(locale, 'hrPayrollColEmployee')}
+                        </th>
+                        <th className="text-start font-medium py-3 px-3">
+                          {t(locale, 'hrPayrollColBaseSalary')}
+                        </th>
+                        <th className="text-start font-medium py-3 px-3">
+                          {t(locale, 'hrPayrollColMonthlySales')}
+                        </th>
+                        <th className="text-start font-medium py-3 px-3">
+                          {t(locale, 'hrPayrollColCommission')}
+                        </th>
+                        <th className="text-start font-medium py-3 px-3">
+                          {t(locale, 'hrPayrollColAdvanceDeduction')}
+                        </th>
+                        <th className="text-end font-medium py-3 ps-4">
+                          {t(locale, 'hrPayrollColNetPayable')}
+                        </th>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                    </thead>
+                    <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
+                      {state.employees.map((emp) => {
+                        const payout = employeePayouts.get(emp.id);
+                        if (!payout) return null;
+                        return (
+                          <tr key={emp.id} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
+                            <td className="py-3.5 pe-4 whitespace-nowrap">
+                              <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                                {pickText(emp.name, locale)}
+                              </div>
+                              <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                                {t(
+                                  locale,
+                                  `hrCompType_${emp.compensationType ?? 'fixed'}` as UiKey,
+                                )}
+                                {emp.compensationType !== 'fixed'
+                                  ? ` · ${t(
+                                      locale,
+                                      `hrCommMode_${emp.commissionTierMode ?? 'marginal'}` as UiKey,
+                                    )}`
+                                  : ''}
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-3 tabular-nums text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
+                              {formatMoney(payout.baseSalaryUsd, currency, locale)}
+                            </td>
+                            <td className="py-3.5 px-3 tabular-nums whitespace-nowrap">
+                              {canManageHr && emp.compensationType !== 'fixed' ? (
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step={500}
+                                  dir="ltr"
+                                  defaultValue={emp.monthlySalesVolumeUsd ?? 0}
+                                  onBlur={(e) => {
+                                    const val = Math.max(0, Number(e.target.value) || 0);
+                                    if (val !== (emp.monthlySalesVolumeUsd ?? 0)) {
+                                      void updateEmployee(emp.id, {
+                                        monthlySalesVolumeUsd: val,
+                                      });
+                                    }
+                                  }}
+                                  className="w-32 px-3 py-1 text-[12.5px] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] tabular-nums dark:bg-[#2c2c2e] dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
+                                />
+                              ) : (
+                                <span className="text-[#6e6e73] dark:text-[#a1a1a6]">
+                                  {formatMoney(
+                                    emp.monthlySalesVolumeUsd ?? 0,
+                                    currency,
+                                    locale,
+                                  )}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3.5 px-3 tabular-nums font-medium text-emerald-700 whitespace-nowrap dark:text-emerald-400">
+                              +{formatMoney(payout.commissionUsd, currency, locale)}
+                            </td>
+                            <td className="py-3.5 px-3 tabular-nums text-rose-700 whitespace-nowrap dark:text-rose-400">
+                              {payout.paidAdvanceUsd > 0
+                                ? `-${formatMoney(payout.paidAdvanceUsd, currency, locale)}`
+                                : '—'}
+                            </td>
+                            <td className="py-3.5 ps-4 text-end tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
+                              {formatMoney(payout.netPayableUsd, currency, locale)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            />
           </div>
         </div>
       )}
@@ -2094,271 +2345,417 @@ export function HrView({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13.5px]">
-              <thead>
-                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
-                  <th className="text-start font-medium px-6 py-3.5">
-                    {t(locale, 'hrPayslipNumberCol')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'hrEmployeeLabel')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'hrPayslipPeriodCol')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'hrPayrollColNetPayable')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'status')}
-                  </th>
-                  <th className="text-end font-medium px-6 py-3.5">
-                    {t(locale, 'actions')}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
-                {payslips.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={6}
-                      className="px-6 py-10 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]"
-                    >
-                      {t(locale, 'hrNoPayslipsYet')}
-                    </td>
-                  </tr>
-                ) : (
-                  payslips.map((ps) => {
-                    const emp = employeeMap.get(ps.employeeId);
+          <ResponsiveDataView
+            items={payslips}
+            keyExtractor={(ps) => ps.id}
+            mobileListClassName="p-3 space-y-2.5 bg-[#fbfbfd]/50 dark:bg-[#161618]"
+            emptyState={
+              <div className="px-6 py-10 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]">
+                {t(locale, 'hrNoPayslipsYet')}
+              </div>
+            }
+            renderMobileCard={(ps) => {
+              const emp = employeeMap.get(ps.employeeId);
+              return (
+                <div className="rounded-[16px] border border-[#e5e5ea] bg-white p-3.5 space-y-2.5 dark:border-[#2c2c2e] dark:bg-[#1c1c1e]">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-[13.5px] text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
+                        {emp ? pickText(emp.name, locale) : ps.employeeId}
+                      </div>
+                      <div className="text-[11.5px] font-mono text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
+                        {ps.number} · {ps.periodLabel}
+                      </div>
+                    </div>
+                    <div className="text-end shrink-0">
+                      <span
+                        className={`text-[12px] font-semibold ${
+                          ps.status === 'paid'
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-amber-700 dark:text-amber-400'
+                        }`}
+                      >
+                        {t(locale, `hrPayslipStatus_${ps.status}` as UiKey)}
+                      </span>
+                      {ps.paidAt && (
+                        <div className="text-[10.5px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
+                          {formatDate(ps.paidAt, calendar, locale)}
+                        </div>
+                      )}
+                    </div>
+                  </div>
 
-                    return (
-                      <tr key={ps.id} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
-                        <td className="px-6 py-3.5 font-mono text-[12.5px] font-semibold text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
-                          {ps.number}
-                        </td>
-                        <td className="px-4 py-3.5 whitespace-nowrap">
-                          <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
-                            {emp ? pickText(emp.name, locale) : ps.employeeId}
-                          </div>
-                          {emp && (
-                            <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                              {pickText(emp.department, locale)}
-                              {emp.employeeCode ? ` · ${emp.employeeCode}` : ''}
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-3.5 font-mono text-[12.5px] text-[#424245] whitespace-nowrap dark:text-[#d1d1d6]">
-                          {ps.periodLabel}
-                        </td>
-                        <td className="px-4 py-3.5 tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
-                          {formatMoney(ps.netPayableUsd, currency, locale)}
-                        </td>
-                        <td className="px-4 py-3.5 whitespace-nowrap">
-                          <span
-                            className={`text-[12.5px] font-semibold ${
-                              ps.status === 'paid'
-                                ? 'text-emerald-700 dark:text-emerald-400'
-                                : 'text-amber-700 dark:text-amber-400'
-                            }`}
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#f2f2f5] dark:border-[#2c2c2e]">
+                    <div className="font-mono text-[14px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
+                      {formatMoney(ps.netPayableUsd, currency, locale)}
+                    </div>
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setViewingPayslip(ps)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full hover:bg-[#e8e8ed] dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a]/80"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>{t(locale, 'hrPayslipViewBtn')}</span>
+                      </button>
+                      {canManageHr && ps.status === 'issued' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void payPayslip(ps.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-white bg-emerald-600 rounded-full hover:bg-emerald-700"
                           >
-                            {t(locale, `hrPayslipStatus_${ps.status}` as UiKey)}
-                          </span>
-                          {ps.paidAt && (
-                            <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
-                              {formatDate(ps.paidAt, calendar, locale)}
+                            <Check className="w-3.5 h-3.5" />
+                            <span>{t(locale, 'hrPayslipPayBtn')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPendingDelete({
+                                kind: 'payslip',
+                                id: ps.id,
+                                label: `${ps.number} · ${ps.periodLabel}`,
+                              })
+                            }
+                            className="p-1.5 text-[#6e6e73] hover:text-rose-600 dark:text-[#a1a1a6] dark:hover:text-rose-300"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            }}
+            renderDesktopTable={() => (
+              <div className="overflow-x-auto">
+                <table className="w-full text-[13.5px]">
+                  <thead>
+                    <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
+                      <th className="text-start font-medium px-6 py-3.5">
+                        {t(locale, 'hrPayslipNumberCol')}
+                      </th>
+                      <th className="text-start font-medium px-4 py-3.5">
+                        {t(locale, 'hrEmployeeLabel')}
+                      </th>
+                      <th className="text-start font-medium px-4 py-3.5">
+                        {t(locale, 'hrPayslipPeriodCol')}
+                      </th>
+                      <th className="text-start font-medium px-4 py-3.5">
+                        {t(locale, 'hrPayrollColNetPayable')}
+                      </th>
+                      <th className="text-start font-medium px-4 py-3.5">
+                        {t(locale, 'status')}
+                      </th>
+                      <th className="text-end font-medium px-6 py-3.5">
+                        {t(locale, 'actions')}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
+                    {payslips.map((ps) => {
+                      const emp = employeeMap.get(ps.employeeId);
+
+                      return (
+                        <tr key={ps.id} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
+                          <td className="px-6 py-3.5 font-mono text-[12.5px] font-semibold text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
+                            {ps.number}
+                          </td>
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                              {emp ? pickText(emp.name, locale) : ps.employeeId}
                             </div>
-                          )}
-                        </td>
-                        <td className="px-6 py-3.5 text-end whitespace-nowrap">
-                          <div className="inline-flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setViewingPayslip(ps)}
-                              className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full hover:bg-[#e8e8ed] dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a]/80 dark:hover:bg-[#3a3a3c]"
-                            >
-                              <Printer className="w-3.5 h-3.5" />
-                              <span>{t(locale, 'hrPayslipViewBtn')}</span>
-                            </button>
-                            {canManageHr && ps.status === 'issued' && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => void payPayslip(ps.id)}
-                                  className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-white bg-emerald-600 rounded-full hover:bg-emerald-700"
-                                >
-                                  <Check className="w-3.5 h-3.5" />
-                                  <span>{t(locale, 'hrPayslipPayBtn')}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setPendingDelete({
-                                      kind: 'payslip',
-                                      id: ps.id,
-                                      label: `${ps.number} · ${ps.periodLabel}`,
-                                    })
-                                  }
-                                  className="p-1.5 text-[#6e6e73] hover:text-rose-600 dark:text-[#a1a1a6] dark:hover:text-rose-300"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              </>
+                            {emp && (
+                              <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                                {pickText(emp.department, locale)}
+                                {emp.employeeCode ? ` · ${emp.employeeCode}` : ''}
+                              </div>
                             )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+                          </td>
+                          <td className="px-4 py-3.5 font-mono text-[12.5px] text-[#424245] whitespace-nowrap dark:text-[#d1d1d6]">
+                            {ps.periodLabel}
+                          </td>
+                          <td className="px-4 py-3.5 tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
+                            {formatMoney(ps.netPayableUsd, currency, locale)}
+                          </td>
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <span
+                              className={`text-[12.5px] font-semibold ${
+                                ps.status === 'paid'
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-amber-700 dark:text-amber-400'
+                              }`}
+                            >
+                              {t(locale, `hrPayslipStatus_${ps.status}` as UiKey)}
+                            </span>
+                            {ps.paidAt && (
+                              <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
+                                {formatDate(ps.paidAt, calendar, locale)}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-6 py-3.5 text-end whitespace-nowrap">
+                            <div className="inline-flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setViewingPayslip(ps)}
+                                className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full hover:bg-[#e8e8ed] dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a]/80 dark:hover:bg-[#3a3a3c]"
+                              >
+                                <Printer className="w-3.5 h-3.5" />
+                                <span>{t(locale, 'hrPayslipViewBtn')}</span>
+                              </button>
+                              {canManageHr && ps.status === 'issued' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => void payPayslip(ps.id)}
+                                    className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-white bg-emerald-600 rounded-full hover:bg-emerald-700"
+                                  >
+                                    <Check className="w-3.5 h-3.5" />
+                                    <span>{t(locale, 'hrPayslipPayBtn')}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPendingDelete({
+                                        kind: 'payslip',
+                                        id: ps.id,
+                                        label: `${ps.number} · ${ps.periodLabel}`,
+                                      })
+                                    }
+                                    className="p-1.5 text-[#6e6e73] hover:text-rose-600 dark:text-[#a1a1a6] dark:hover:text-rose-300"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          />
         </div>
       )}
 
       {/* TAB 6: DAILY & HOURLY LEAVE REQUESTS */}
       {tab === 'leaves' && (
         <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13.5px]">
-              <thead>
-                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
-                  <th className="text-start font-medium px-6 py-3.5">
-                    {t(locale, 'hrEmployeeLabel')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'hrLeaveTypeLabel')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'hrLeaveDurationUnitLabel')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'hrStartDateLabel')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'hrLeaveReasonLabel')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'status')}
-                  </th>
-                  {canManageHr && (
-                    <th className="text-end font-medium px-6 py-3.5">
-                      {t(locale, 'actions')}
-                    </th>
-                  )}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
-                {state.hrLeaveRequests.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={canManageHr ? 7 : 6}
-                      className="px-6 py-10 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]"
-                    >
-                      {t(locale, 'hrNoLeaves')}
-                    </td>
-                  </tr>
-                ) : (
-                  state.hrLeaveRequests.map((lv) => {
-                    const emp = employeeMap.get(lv.employeeId);
-                    const statusColor =
-                      lv.status === 'approved'
-                        ? 'text-emerald-700 dark:text-emerald-400'
-                        : lv.status === 'rejected'
-                          ? 'text-rose-700 dark:text-rose-400'
-                          : 'text-amber-700 dark:text-amber-400';
+          <ResponsiveDataView
+            items={state.hrLeaveRequests}
+            keyExtractor={(lv) => lv.id}
+            mobileListClassName="p-3 space-y-2.5 bg-[#fbfbfd]/50 dark:bg-[#161618]"
+            emptyState={
+              <div className="px-6 py-10 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]">
+                {t(locale, 'hrNoLeaves')}
+              </div>
+            }
+            renderMobileCard={(lv) => {
+              const emp = employeeMap.get(lv.employeeId);
+              const statusColor =
+                lv.status === 'approved'
+                  ? 'text-emerald-700 dark:text-emerald-400'
+                  : lv.status === 'rejected'
+                    ? 'text-rose-700 dark:text-rose-400'
+                    : 'text-amber-700 dark:text-amber-400';
 
-                    return (
-                      <tr key={lv.id} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
-                        <td className="px-6 py-3.5 whitespace-nowrap">
-                          <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
-                            {emp ? pickText(emp.name, locale) : lv.employeeId}
-                          </div>
-                          {emp && (
-                            <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                              {pickText(emp.department, locale)}
+              return (
+                <div className="rounded-[16px] border border-[#e5e5ea] bg-white p-3.5 space-y-2.5 dark:border-[#2c2c2e] dark:bg-[#1c1c1e]">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-[13.5px] text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
+                        {emp ? pickText(emp.name, locale) : lv.employeeId}
+                      </div>
+                      <div className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
+                        {t(locale, `leaveType_${lv.leaveType}` as UiKey)} ·{' '}
+                        {lv.durationUnit === 'hourly'
+                          ? `${t(locale, 'hrLeaveUnit_hourly')} (${formatNumber(lv.hoursCount ?? 2, locale)} ${t(locale, 'hrHoursUnit')})`
+                          : t(locale, 'hrLeaveUnit_daily')}
+                      </div>
+                    </div>
+                    <span className={`text-[12px] font-semibold shrink-0 ${statusColor}`}>
+                      {t(locale, `leaveStatus_${lv.status}` as UiKey)}
+                    </span>
+                  </div>
+
+                  <div className="text-[12px] text-[#424245] tabular-nums dark:text-[#d1d1d6]">
+                    {lv.durationUnit === 'hourly' ? (
+                      <>
+                        {formatDate(lv.startDate, calendar, locale)} ·{' '}
+                        <span className="font-mono">
+                          {lv.startTime || '09:00'} → {lv.endTime || '11:00'}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        {formatDate(lv.startDate, calendar, locale)} →{' '}
+                        {formatDate(lv.endDate, calendar, locale)}
+                      </>
+                    )}
+                  </div>
+
+                  {lv.reason && (
+                    <p className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">{lv.reason}</p>
+                  )}
+
+                  {canManageHr && lv.status === 'pending' && (
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#f2f2f5] dark:border-[#2c2c2e]">
+                      <button
+                        type="button"
+                        onClick={() => void reviewLeaveRequest(lv.id, 'approved')}
+                        className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-white bg-emerald-600 rounded-full hover:bg-emerald-700"
+                      >
+                        <Check className="w-3 h-3" />
+                        <span>{t(locale, 'hrApproveBtn')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void reviewLeaveRequest(lv.id, 'rejected')}
+                        className="px-3 py-1 text-[12px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full hover:bg-rose-100 dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30"
+                      >
+                        {t(locale, 'hrRejectBtn')}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            }}
+            renderDesktopTable={() => (
+              <div className="overflow-x-auto">
+                <table className="w-full text-[13.5px]">
+                  <thead>
+                    <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
+                      <th className="text-start font-medium px-6 py-3.5">
+                        {t(locale, 'hrEmployeeLabel')}
+                      </th>
+                      <th className="text-start font-medium px-4 py-3.5">
+                        {t(locale, 'hrLeaveTypeLabel')}
+                      </th>
+                      <th className="text-start font-medium px-4 py-3.5">
+                        {t(locale, 'hrLeaveDurationUnitLabel')}
+                      </th>
+                      <th className="text-start font-medium px-4 py-3.5">
+                        {t(locale, 'hrStartDateLabel')}
+                      </th>
+                      <th className="text-start font-medium px-4 py-3.5">
+                        {t(locale, 'hrLeaveReasonLabel')}
+                      </th>
+                      <th className="text-start font-medium px-4 py-3.5">
+                        {t(locale, 'status')}
+                      </th>
+                      {canManageHr && (
+                        <th className="text-end font-medium px-6 py-3.5">
+                          {t(locale, 'actions')}
+                        </th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
+                    {state.hrLeaveRequests.map((lv) => {
+                      const emp = employeeMap.get(lv.employeeId);
+                      const statusColor =
+                        lv.status === 'approved'
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : lv.status === 'rejected'
+                            ? 'text-rose-700 dark:text-rose-400'
+                            : 'text-amber-700 dark:text-amber-400';
+
+                      return (
+                        <tr key={lv.id} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
+                          <td className="px-6 py-3.5 whitespace-nowrap">
+                            <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                              {emp ? pickText(emp.name, locale) : lv.employeeId}
                             </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-3.5 text-[13px] text-[#424245] whitespace-nowrap dark:text-[#d1d1d6]">
-                          {t(locale, `leaveType_${lv.leaveType}` as UiKey)}
-                        </td>
-                        <td className="px-4 py-3.5 text-[13px] text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
-                          {lv.durationUnit === 'hourly' ? (
-                            <span className="font-medium text-[#0071e3] dark:text-[#2997ff]">
-                              {t(locale, 'hrLeaveUnit_hourly')} (
-                              {formatNumber(lv.hoursCount ?? 2, locale)}{' '}
-                              {t(locale, 'hrHoursUnit')})
-                            </span>
-                          ) : (
-                            <span>{t(locale, 'hrLeaveUnit_daily')}</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3.5 text-[13px] text-[#1d1d1f] tabular-nums whitespace-nowrap dark:text-[#f5f5f7]">
-                          {lv.durationUnit === 'hourly' ? (
-                            <div>
-                              <div>{formatDate(lv.startDate, calendar, locale)}</div>
-                              <div className="text-[12px] text-[#6e6e73] font-mono dark:text-[#a1a1a6]">
-                                {lv.startTime || '09:00'} → {lv.endTime || '11:00'}
+                            {emp && (
+                              <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                                {pickText(emp.department, locale)}
                               </div>
-                            </div>
-                          ) : (
-                            <span>
-                              {formatDate(lv.startDate, calendar, locale)} →{' '}
-                              {formatDate(lv.endDate, calendar, locale)}
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3.5 text-[13px] text-[#424245] max-w-xs truncate dark:text-[#d1d1d6]">
-                          {lv.reason}
-                        </td>
-                        <td className="px-4 py-3.5 whitespace-nowrap">
-                          <div className={`text-[13px] font-medium ${statusColor}`}>
-                            {t(locale, `leaveStatus_${lv.status}` as UiKey)}
-                          </div>
-                          {lv.reviewedByName && (
-                            <div className="text-[11.5px] text-[#86868b] dark:text-[#8e8e93]">
-                              {lv.reviewedByName}
-                            </div>
-                          )}
-                        </td>
-                        {canManageHr && (
-                          <td className="px-6 py-3.5 text-end whitespace-nowrap">
-                            {lv.status === 'pending' ? (
-                              <div className="inline-flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    void reviewLeaveRequest(lv.id, 'approved')
-                                  }
-                                  className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-white bg-emerald-600 rounded-full hover:bg-emerald-700"
-                                >
-                                  <Check className="w-3 h-3" />
-                                  <span>{t(locale, 'hrApproveBtn')}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    void reviewLeaveRequest(lv.id, 'rejected')
-                                  }
-                                  className="px-3 py-1 text-[12px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full hover:bg-rose-100 dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30 dark:hover:bg-rose-500/25"
-                                >
-                                  {t(locale, 'hrRejectBtn')}
-                                </button>
-                              </div>
-                            ) : (
-                              <span className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">—</span>
                             )}
                           </td>
-                        )}
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+                          <td className="px-4 py-3.5 text-[13px] text-[#424245] whitespace-nowrap dark:text-[#d1d1d6]">
+                            {t(locale, `leaveType_${lv.leaveType}` as UiKey)}
+                          </td>
+                          <td className="px-4 py-3.5 text-[13px] text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
+                            {lv.durationUnit === 'hourly' ? (
+                              <span className="font-medium text-[#0071e3] dark:text-[#2997ff]">
+                                {t(locale, 'hrLeaveUnit_hourly')} (
+                                {formatNumber(lv.hoursCount ?? 2, locale)}{' '}
+                                {t(locale, 'hrHoursUnit')})
+                              </span>
+                            ) : (
+                              <span>{t(locale, 'hrLeaveUnit_daily')}</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 text-[13px] text-[#1d1d1f] tabular-nums whitespace-nowrap dark:text-[#f5f5f7]">
+                            {lv.durationUnit === 'hourly' ? (
+                              <div>
+                                <div>{formatDate(lv.startDate, calendar, locale)}</div>
+                                <div className="text-[12px] text-[#6e6e73] font-mono dark:text-[#a1a1a6]">
+                                  {lv.startTime || '09:00'} → {lv.endTime || '11:00'}
+                                </div>
+                              </div>
+                            ) : (
+                              <span>
+                                {formatDate(lv.startDate, calendar, locale)} →{' '}
+                                {formatDate(lv.endDate, calendar, locale)}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 text-[13px] text-[#424245] max-w-xs truncate dark:text-[#d1d1d6]">
+                            {lv.reason}
+                          </td>
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <div className={`text-[13px] font-medium ${statusColor}`}>
+                              {t(locale, `leaveStatus_${lv.status}` as UiKey)}
+                            </div>
+                            {lv.reviewedByName && (
+                              <div className="text-[11.5px] text-[#86868b] dark:text-[#8e8e93]">
+                                {lv.reviewedByName}
+                              </div>
+                            )}
+                          </td>
+                          {canManageHr && (
+                            <td className="px-6 py-3.5 text-end whitespace-nowrap">
+                              {lv.status === 'pending' ? (
+                                <div className="inline-flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void reviewLeaveRequest(lv.id, 'approved')
+                                    }
+                                    className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-white bg-emerald-600 rounded-full hover:bg-emerald-700"
+                                  >
+                                    <Check className="w-3 h-3" />
+                                    <span>{t(locale, 'hrApproveBtn')}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void reviewLeaveRequest(lv.id, 'rejected')
+                                    }
+                                    className="px-3 py-1 text-[12px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full hover:bg-rose-100 dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30 dark:hover:bg-rose-500/25"
+                                  >
+                                    {t(locale, 'hrRejectBtn')}
+                                  </button>
+                                </div>
+                              ) : (
+                                <span className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">—</span>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          />
         </div>
       )}
 
@@ -2370,137 +2767,215 @@ export function HrView({
           </div>
 
           <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-            <div className="overflow-x-auto">
-              <table className="w-full text-[13.5px]">
-                <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
-                    <th className="text-start font-medium px-6 py-3.5">
-                      {t(locale, 'hrEmployeeLabel')}
-                    </th>
-                    <th className="text-start font-medium px-4 py-3.5">
-                      {t(locale, 'hrAdvanceAmountLabel')}
-                    </th>
-                    <th className="text-start font-medium px-4 py-3.5">
-                      {t(locale, 'hrAdvanceRepaymentMonthLabel')}
-                    </th>
-                    <th className="text-start font-medium px-4 py-3.5">
-                      {t(locale, 'hrAdvanceReasonLabel')}
-                    </th>
-                    <th className="text-start font-medium px-4 py-3.5">
-                      {t(locale, 'status')}
-                    </th>
-                    {canManageHr && (
-                      <th className="text-end font-medium px-6 py-3.5">
-                        {t(locale, 'actions')}
-                      </th>
-                    )}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
-                  {salaryAdvances.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={canManageHr ? 6 : 5}
-                        className="px-6 py-10 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]"
-                      >
-                        {t(locale, 'hrNoAdvancesYet')}
-                      </td>
-                    </tr>
-                  ) : (
-                    salaryAdvances.map((adv) => {
-                      const emp = employeeMap.get(adv.employeeId);
-                      const statusColor =
-                        adv.status === 'paid'
-                          ? 'text-emerald-700 dark:text-emerald-400'
-                          : adv.status === 'approved'
-                            ? 'text-[#0071e3] dark:text-[#2997ff]'
-                            : adv.status === 'rejected'
-                              ? 'text-rose-700 dark:text-rose-400'
-                              : 'text-amber-700 dark:text-amber-400';
+            <ResponsiveDataView
+              items={salaryAdvances}
+              keyExtractor={(adv) => adv.id}
+              mobileListClassName="p-3 space-y-2.5 bg-[#fbfbfd]/50 dark:bg-[#161618]"
+              emptyState={
+                <div className="px-6 py-10 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]">
+                  {t(locale, 'hrNoAdvancesYet')}
+                </div>
+              }
+              renderMobileCard={(adv) => {
+                const emp = employeeMap.get(adv.employeeId);
+                const statusColor =
+                  adv.status === 'paid'
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : adv.status === 'approved'
+                      ? 'text-[#0071e3] dark:text-[#2997ff]'
+                      : adv.status === 'rejected'
+                        ? 'text-rose-700 dark:text-rose-400'
+                        : 'text-amber-700 dark:text-amber-400';
 
-                      return (
-                        <tr key={adv.id} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
-                          <td className="px-6 py-3.5 whitespace-nowrap">
-                            <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
-                              {emp ? pickText(emp.name, locale) : adv.employeeId}
-                            </div>
-                            {emp && (
-                              <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                                {pickText(emp.department, locale)}
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-4 py-3.5 font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap dark:text-[#f5f5f7]">
-                            {formatMoney(adv.amountUsd, currency, locale)}
-                          </td>
-                          <td className="px-4 py-3.5 text-[13px] text-[#424245] font-mono whitespace-nowrap dark:text-[#d1d1d6]">
-                            {adv.repaymentMonth}
-                          </td>
-                          <td className="px-4 py-3.5 text-[13px] text-[#424245] max-w-xs truncate dark:text-[#d1d1d6]">
-                            {adv.reason}
-                          </td>
-                          <td className="px-4 py-3.5 whitespace-nowrap">
-                            <div className={`text-[13px] font-medium ${statusColor}`}>
-                              {t(locale, `hrAdvanceStatus_${adv.status}` as UiKey)}
-                            </div>
-                            {adv.reviewedByName && (
-                              <div className="text-[11.5px] text-[#86868b] dark:text-[#8e8e93]">
-                                {adv.reviewedByName}
-                              </div>
-                            )}
-                          </td>
-                          {canManageHr && (
-                            <td className="px-6 py-4 text-end whitespace-nowrap">
-                              <div className="inline-flex items-center gap-2">
-                                {adv.status === 'pending' && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        void reviewSalaryAdvance(adv.id, 'approved')
-                                      }
-                                      className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-white bg-emerald-600 rounded-full hover:bg-emerald-700"
-                                    >
-                                      <Check className="w-3 h-3" />
-                                      <span>{t(locale, 'hrApproveBtn')}</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        void reviewSalaryAdvance(adv.id, 'rejected')
-                                      }
-                                      className="px-3 py-1 text-[12px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full hover:bg-rose-100 dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30 dark:hover:bg-rose-500/25"
-                                    >
-                                      {t(locale, 'hrRejectBtn')}
-                                    </button>
-                                  </>
-                                )}
-                                {(adv.status === 'pending' ||
-                                  adv.status === 'approved') && (
-                                  <button
-                                    type="button"
-                                    onClick={() => void paySalaryAdvance(adv.id)}
-                                    className="inline-flex items-center gap-1 px-3.5 py-1 text-[12px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed]"
-                                  >
-                                    <Banknote className="w-3.5 h-3.5" />
-                                    <span>{t(locale, 'hrAdvanceDisburseBtn')}</span>
-                                  </button>
-                                )}
-                                {adv.status === 'paid' && (
-                                  <span className="text-[12px] font-mono text-emerald-700 dark:text-emerald-400">
-                                    Dr 1150 / Cr 1010
-                                  </span>
-                                )}
-                              </div>
-                            </td>
+                return (
+                  <div className="rounded-[16px] border border-[#e5e5ea] bg-white p-3.5 space-y-2.5 dark:border-[#2c2c2e] dark:bg-[#1c1c1e]">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[13.5px] text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
+                          {emp ? pickText(emp.name, locale) : adv.employeeId}
+                        </div>
+                        <div className="text-[11.5px] font-mono text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
+                          {t(locale, 'hrAdvanceRepaymentMonthLabel')}: {adv.repaymentMonth}
+                        </div>
+                      </div>
+                      <span className={`text-[12px] font-semibold shrink-0 ${statusColor}`}>
+                        {t(locale, `hrAdvanceStatus_${adv.status}` as UiKey)}
+                      </span>
+                    </div>
+
+                    {adv.reason && (
+                      <p className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">{adv.reason}</p>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#f2f2f5] dark:border-[#2c2c2e]">
+                      <div className="font-mono text-[14px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
+                        {formatMoney(adv.amountUsd, currency, locale)}
+                      </div>
+                      {canManageHr && (
+                        <div className="inline-flex flex-wrap items-center gap-1.5">
+                          {adv.status === 'pending' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => void reviewSalaryAdvance(adv.id, 'approved')}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-white bg-emerald-600 rounded-full hover:bg-emerald-700"
+                              >
+                                <Check className="w-3 h-3" />
+                                <span>{t(locale, 'hrApproveBtn')}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void reviewSalaryAdvance(adv.id, 'rejected')}
+                                className="px-2.5 py-1 text-[11.5px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30"
+                              >
+                                {t(locale, 'hrRejectBtn')}
+                              </button>
+                            </>
                           )}
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
+                          {(adv.status === 'pending' || adv.status === 'approved') && (
+                            <button
+                              type="button"
+                              onClick={() => void paySalaryAdvance(adv.id)}
+                              className="inline-flex items-center gap-1 px-3 py-1 text-[11.5px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed]"
+                            >
+                              <Banknote className="w-3.5 h-3.5" />
+                              <span>{t(locale, 'hrAdvanceDisburseBtn')}</span>
+                            </button>
+                          )}
+                          {adv.status === 'paid' && (
+                            <span className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400">
+                              Dr 1150 / Cr 1010
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              }}
+              renderDesktopTable={() => (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[13.5px]">
+                    <thead>
+                      <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] whitespace-nowrap dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
+                        <th className="text-start font-medium px-6 py-3.5">
+                          {t(locale, 'hrEmployeeLabel')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'hrAdvanceAmountLabel')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'hrAdvanceRepaymentMonthLabel')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'hrAdvanceReasonLabel')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'status')}
+                        </th>
+                        {canManageHr && (
+                          <th className="text-end font-medium px-6 py-3.5">
+                            {t(locale, 'actions')}
+                          </th>
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
+                      {salaryAdvances.map((adv) => {
+                        const emp = employeeMap.get(adv.employeeId);
+                        const statusColor =
+                          adv.status === 'paid'
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : adv.status === 'approved'
+                              ? 'text-[#0071e3] dark:text-[#2997ff]'
+                              : adv.status === 'rejected'
+                                ? 'text-rose-700 dark:text-rose-400'
+                                : 'text-amber-700 dark:text-amber-400';
+
+                        return (
+                          <tr key={adv.id} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
+                            <td className="px-6 py-3.5 whitespace-nowrap">
+                              <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                                {emp ? pickText(emp.name, locale) : adv.employeeId}
+                              </div>
+                              {emp && (
+                                <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                                  {pickText(emp.department, locale)}
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-4 py-3.5 font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap dark:text-[#f5f5f7]">
+                              {formatMoney(adv.amountUsd, currency, locale)}
+                            </td>
+                            <td className="px-4 py-3.5 text-[13px] text-[#424245] font-mono whitespace-nowrap dark:text-[#d1d1d6]">
+                              {adv.repaymentMonth}
+                            </td>
+                            <td className="px-4 py-3.5 text-[13px] text-[#424245] max-w-xs truncate dark:text-[#d1d1d6]">
+                              {adv.reason}
+                            </td>
+                            <td className="px-4 py-3.5 whitespace-nowrap">
+                              <div className={`text-[13px] font-medium ${statusColor}`}>
+                                {t(locale, `hrAdvanceStatus_${adv.status}` as UiKey)}
+                              </div>
+                              {adv.reviewedByName && (
+                                <div className="text-[11.5px] text-[#86868b] dark:text-[#8e8e93]">
+                                  {adv.reviewedByName}
+                                </div>
+                              )}
+                            </td>
+                            {canManageHr && (
+                              <td className="px-6 py-4 text-end whitespace-nowrap">
+                                <div className="inline-flex items-center gap-2">
+                                  {adv.status === 'pending' && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          void reviewSalaryAdvance(adv.id, 'approved')
+                                        }
+                                        className="inline-flex items-center gap-1 px-3 py-1 text-[12px] font-medium text-white bg-emerald-600 rounded-full hover:bg-emerald-700"
+                                      >
+                                        <Check className="w-3 h-3" />
+                                        <span>{t(locale, 'hrApproveBtn')}</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          void reviewSalaryAdvance(adv.id, 'rejected')
+                                        }
+                                        className="px-3 py-1 text-[12px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-full hover:bg-rose-100 dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30 dark:hover:bg-rose-500/25"
+                                      >
+                                        {t(locale, 'hrRejectBtn')}
+                                      </button>
+                                    </>
+                                  )}
+                                  {(adv.status === 'pending' ||
+                                    adv.status === 'approved') && (
+                                    <button
+                                      type="button"
+                                      onClick={() => void paySalaryAdvance(adv.id)}
+                                      className="inline-flex items-center gap-1 px-3.5 py-1 text-[12px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed]"
+                                    >
+                                      <Banknote className="w-3.5 h-3.5" />
+                                      <span>{t(locale, 'hrAdvanceDisburseBtn')}</span>
+                                    </button>
+                                  )}
+                                  {adv.status === 'paid' && (
+                                    <span className="text-[12px] font-mono text-emerald-700 dark:text-emerald-400">
+                                      Dr 1150 / Cr 1010
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            />
           </div>
         </div>
       )}

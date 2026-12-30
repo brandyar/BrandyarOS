@@ -1837,7 +1837,7 @@ export function AgentSidebar({
 
   if (isFullscreen) {
     return (
-      <section className="flex-1 min-w-0 h-[calc(100vh-56px)] flex bg-white dark:bg-[#161618] overflow-hidden">
+      <section className="flex-1 min-w-0 h-[calc(100dvh-116px-env(safe-area-inset-bottom,0px))] lg:h-[calc(100vh-56px)] flex bg-white dark:bg-[#161618] overflow-hidden">
         {/* Desktop Persistent Thread History Rail (ChatGPT / Gemini style) */}
         {!isDesktopOfflineProGate && (
           <aside className="hidden lg:flex flex-col w-[264px] xl:w-[280px] shrink-0 bg-[#f9f9fb] dark:bg-[#1c1c1e] border-e border-[#e5e5ea] dark:border-[#2c2c2e]">
@@ -1947,7 +1947,7 @@ export function AgentSidebar({
           onClick={onClose}
           className="flex-1 bg-black/45 backdrop-blur-[2px]"
         />
-        <div className="w-[92vw] max-w-[390px] h-full bg-white dark:bg-[#1c1c1e] border-s border-[#d2d2d7]/70 dark:border-[#38383a]/80 flex flex-col shadow-2xl">
+        <div className="w-[92vw] max-w-[390px] h-full bg-white dark:bg-[#1c1c1e] border-s border-[#d2d2d7]/70 dark:border-[#38383a]/80 flex flex-col shadow-2xl pb-safe">
           {panelBody}
         </div>
       </div>

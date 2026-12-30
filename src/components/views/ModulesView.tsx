@@ -103,15 +103,15 @@ export function ModulesView() {
                   {lockedCloudOnly && (
                     <div className="text-[#424245] font-medium dark:text-[#d1d1d6]">
                       {isFa
-                        ? 'این ماژول برای دامنه عمومی و فروشگاه اینترنتی نیاز به پلن کلود یا سازمانی (Self-Hosted) دارد.'
-                        : 'Requires Cloud or Self-Hosted Enterprise edition for public domain hosting and online storefront.'}
+                        ? 'این ماژول برای دامنه عمومی و فروشگاه اینترنتی نیاز به پلن ابری یا استقرار اختصاصی دارد.'
+                        : 'Requires Cloud or Self-Hosted plan for public domain hosting and online storefront.'}
                     </div>
                   )}
                   {lockedProLan && (
                     <div className="text-[#424245] font-medium dark:text-[#d1d1d6]">
                       {isFa
-                        ? 'این ماژول در نسخه شروع (رایگان) قفل است. با فعال‌سازی پلن پرو (شبکه محلی) یا کلود باز می‌شود.'
-                        : 'Locked in Start (Free). Upgrade to Pro (LAN) or Cloud to unlock.'}
+                        ? 'این ماژول در پلن انفرادی قفل است. با فعال‌سازی پلن شبکه یا ابری باز می‌شود.'
+                        : 'Locked in Start. Upgrade to LAN or Cloud to unlock.'}
                     </div>
                   )}
                   {lockedOn && (

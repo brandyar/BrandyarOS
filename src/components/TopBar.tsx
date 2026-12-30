@@ -4,20 +4,16 @@ import {
   FileSignature,
   FolderKanban,
   Handshake,
-  Menu,
-  Moon,
   Plus,
   Receipt,
   Search,
   ShoppingCart,
   Sparkles,
-  Sun,
   Upload,
   UserPlus,
 } from 'lucide-react';
 import { t, tModuleName } from '../lib/i18n';
 import { getSubmenuLabelKey } from '../lib/navigation';
-import { useTheme } from '../lib/theme';
 import { useWorkspace } from '../store/useWorkspaceStore';
 import type { NavSection } from '../types/os';
 import { NotificationBell } from './NotificationBell';
@@ -36,7 +32,6 @@ interface TopBarProps {
   activeSection: NavSection;
   activeSubTab?: string;
   onNavigate: (section: NavSection) => void;
-  onOpenMobileNav: () => void;
   onOpenCommand: () => void;
   onQuickCreate: (target: QuickCreateTarget) => void;
   agentOpen: boolean;
@@ -47,14 +42,12 @@ export function TopBar({
   activeSection,
   activeSubTab,
   onNavigate,
-  onOpenMobileNav,
   onOpenCommand,
   onQuickCreate,
   agentOpen,
   onToggleAgent,
 }: TopBarProps) {
   const { state, hasPermission, isModuleEnabled } = useWorkspace();
-  const { isDark, toggleLightDark } = useTheme();
   const { locale, uiConfig } = state.config;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -174,31 +167,19 @@ export function TopBar({
       : undefined;
 
   const copilotTooltip = t(locale, 'copilotTooltip');
-  const themeTooltip = isDark
-    ? t(locale, 'lightModeLabel')
-    : t(locale, 'darkModeLabel');
   const shortCreateLabel = t(locale, 'quickNewShort');
 
   return (
-    <header className="sticky top-0 z-30 h-[56px] bg-white/85 dark:bg-[#1c1c1e]/85 backdrop-blur-xl border-b border-[#d2d2d7]/70 dark:border-[#38383a]/80 px-4 lg:px-8 flex items-center justify-between gap-4">
-      <div className="flex items-center gap-2.5 min-w-0">
-        <button
-          type="button"
-          onClick={onOpenMobileNav}
-          aria-label="Menu"
-          className="lg:hidden h-9 w-9 -ms-1.5 flex items-center justify-center rounded-full text-[#424245] dark:text-[#d1d1d6] hover:bg-[#f5f5f7] dark:hover:bg-[#2c2c2e] hover:text-[#1d1d1f] dark:hover:text-[#f5f5f7] transition-colors shrink-0"
-        >
-          <Menu className="h-4.5 w-4.5" />
-        </button>
-
+    <header className="sticky top-0 z-30 h-[56px] bg-white/85 dark:bg-[#1c1c1e]/85 backdrop-blur-xl border-b border-[#d2d2d7]/70 dark:border-[#38383a]/80 px-3.5 sm:px-5 lg:px-8 flex items-center justify-between gap-2.5 sm:gap-4">
+      <div className="flex items-center gap-2 min-w-0">
         <nav
           aria-label="Breadcrumb"
-          className="flex items-center gap-2 text-[14px] min-w-0"
+          className="flex items-center gap-2 text-[14.5px] sm:text-[14px] min-w-0"
         >
           <span
             className={`whitespace-nowrap shrink-0 ${
               subLabel
-                ? 'text-[#6e6e73] dark:text-[#a1a1a6]'
+                ? 'hidden sm:inline text-[#6e6e73] dark:text-[#a1a1a6]'
                 : 'font-semibold text-[#1d1d1f] dark:text-[#f5f5f7] truncate'
             }`}
           >
@@ -206,7 +187,10 @@ export function TopBar({
           </span>
           {subLabel && (
             <>
-              <span className="text-[#d2d2d7] dark:text-[#48484a] shrink-0" aria-hidden="true">
+              <span
+                className="hidden sm:inline text-[#d2d2d7] dark:text-[#48484a] shrink-0"
+                aria-hidden="true"
+              >
                 /
               </span>
               <span className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7] truncate">
@@ -223,10 +207,10 @@ export function TopBar({
           onClick={onOpenCommand}
           title={`${t(locale, 'topBarSearchAiPlaceholder')} (${t(locale, 'searchShortcut')})`}
           aria-label={t(locale, 'topBarSearchAiPlaceholder')}
-          className="h-9 w-9 sm:w-auto sm:px-3 md:min-w-[215px] lg:min-w-[250px] flex items-center justify-center md:justify-between gap-2 text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6] bg-[#f5f5f7] dark:bg-[#2c2c2e] border border-[#d2d2d7]/80 dark:border-[#38383a] rounded-full hover:border-[#86868b] dark:hover:border-[#636366] hover:text-[#1d1d1f] dark:hover:text-[#f5f5f7] transition-colors whitespace-nowrap shrink-0"
+          className="h-10 w-10 sm:h-9 sm:w-auto sm:px-3 md:min-w-[215px] lg:min-w-[250px] flex items-center justify-center md:justify-between gap-2 text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6] bg-[#f5f5f7] dark:bg-[#2c2c2e] border border-[#d2d2d7]/80 dark:border-[#38383a] rounded-full hover:border-[#86868b] dark:hover:border-[#636366] hover:text-[#1d1d1f] dark:hover:text-[#f5f5f7] transition-colors whitespace-nowrap shrink-0"
         >
           <span className="flex items-center gap-2 min-w-0">
-            <Search className="h-3.5 w-3.5 shrink-0" />
+            <Search className="h-4 w-4 sm:h-3.5 sm:w-3.5 shrink-0" />
             <span className="hidden md:inline truncate">
               {t(locale, 'topBarSearchAiPlaceholder')}
             </span>
@@ -234,17 +218,6 @@ export function TopBar({
           <kbd className="hidden sm:inline font-mono text-[10.5px] text-[#86868b] dark:text-[#8e8e93] shrink-0">
             {t(locale, 'searchShortcut')}
           </kbd>
-        </button>
-
-        <button
-          type="button"
-          onClick={toggleLightDark}
-          title={themeTooltip}
-          aria-label={themeTooltip}
-          aria-pressed={isDark}
-          className="h-9 w-9 flex items-center justify-center rounded-full bg-[#f5f5f7] dark:bg-[#2c2c2e] text-[#424245] dark:text-[#d1d1d6] border border-[#d2d2d7]/80 dark:border-[#38383a] hover:border-[#86868b] dark:hover:border-[#636366] hover:text-[#1d1d1f] dark:hover:text-[#f5f5f7] transition-colors shrink-0"
-        >
-          {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
         </button>
 
         <NotificationBell onNavigate={onNavigate} />
@@ -255,7 +228,7 @@ export function TopBar({
           aria-pressed={agentOpen || activeSection === 'ai'}
           aria-label={copilotTooltip}
           title={activeSection === 'ai' ? t(locale, 'aiDockSidePanel') : copilotTooltip}
-          className={`h-9 px-3 sm:px-3.5 inline-flex items-center justify-center gap-1.5 rounded-full border text-[13px] font-medium transition-all active:scale-[0.98] whitespace-nowrap shrink-0 ${
+          className={`hidden lg:inline-flex h-9 px-3.5 items-center justify-center gap-1.5 rounded-full border text-[13px] font-medium transition-all active:scale-[0.98] whitespace-nowrap shrink-0 ${
             agentOpen || activeSection === 'ai'
               ? 'bg-[#1d1d1f] dark:bg-[#f5f5f7] text-white dark:text-[#1d1d1f] border-[#1d1d1f] dark:border-[#f5f5f7] shadow-xs'
               : 'bg-[#0071e3]/[0.08] dark:bg-[#2997ff]/[0.14] text-[#0066cc] dark:text-[#4aa8ff] border-[#0071e3]/25 dark:border-[#2997ff]/30 hover:bg-[#0071e3]/[0.14] dark:hover:bg-[#2997ff]/[0.22] hover:border-[#0071e3]/45 dark:hover:border-[#2997ff]/50'
@@ -278,10 +251,12 @@ export function TopBar({
           <button
             type="button"
             onClick={() => onQuickCreate(directAction.target)}
-            className="h-9 flex items-center gap-1.5 px-3.5 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all whitespace-nowrap shrink-0"
+            title={directAction.label}
+            aria-label={directAction.label}
+            className="h-10 w-10 sm:h-9 sm:w-auto sm:px-3.5 flex items-center justify-center gap-1.5 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all whitespace-nowrap shrink-0"
           >
             <Plus className="h-4 w-4 shrink-0" />
-            <span>{directAction.label}</span>
+            <span className="hidden sm:inline">{directAction.label}</span>
           </button>
         ) : availableActions.length > 0 ? (
           <div className="relative" ref={menuRef}>
@@ -291,7 +266,8 @@ export function TopBar({
               aria-expanded={menuOpen}
               aria-haspopup="menu"
               title={t(locale, 'quickCreateTitle')}
-              className="h-9 flex items-center gap-1.5 px-3.5 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all whitespace-nowrap shrink-0"
+              aria-label={t(locale, 'quickCreateTitle')}
+              className="h-10 w-10 sm:h-9 sm:w-auto sm:px-3.5 flex items-center justify-center gap-1.5 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all whitespace-nowrap shrink-0"
             >
               <Plus className="h-4 w-4 shrink-0" />
               <span className="hidden sm:inline">{shortCreateLabel}</span>

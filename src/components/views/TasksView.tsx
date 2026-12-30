@@ -14,7 +14,6 @@ import {
   Phone,
   Plus,
   Repeat,
-  Search,
   Trash2,
   Users,
   Video,
@@ -53,6 +52,7 @@ import type {
   WorkspaceTaskEntityType,
   WorkspaceTaskType,
 } from '../../types/os';
+import { CollapsibleFilterBar } from '../ui/CollapsibleFilterBar';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { DatePicker } from '../ui/DatePicker';
 import { LocalSearchableSelect } from '../ui/LocalSearchableSelect';
@@ -993,14 +993,29 @@ export function TasksView({
         )}
       </div>
 
-      {/* Dedicated Unified Filter Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+      {/* Dedicated Collapsible Filter Bar */}
+      <CollapsibleFilterBar
+        locale={locale}
+        searchValue={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder={isFa ? 'جستجو در وظایف...' : 'Search tasks...'}
+        activeFilterCount={
+          (scopeFilter !== 'mine' ? 1 : 0) +
+          (deptFilter !== 'all' ? 1 : 0) +
+          (entityFilter !== 'all' ? 1 : 0)
+        }
+        onResetFilters={() => {
+          setScopeFilter('mine');
+          setDeptFilter('all');
+          setEntityFilter('all');
+        }}
+      >
         {/* Scope segmented toggle */}
-        <div className="inline-flex flex-wrap items-center p-0.5 bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full self-start dark:bg-[#2c2c2e] dark:border-[#38383a]/70">
+        <div className="inline-flex items-center p-0.5 bg-[#f5f5f7] border border-[#d2d2d7]/70 rounded-full overflow-x-auto no-scrollbar max-w-full dark:bg-[#2c2c2e] dark:border-[#38383a]/70">
           <button
             type="button"
             onClick={() => setScopeFilter('mine')}
-            className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
+            className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap shrink-0 ${
               scopeFilter === 'mine'
                 ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
                 : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
@@ -1012,7 +1027,7 @@ export function TasksView({
             <button
               type="button"
               onClick={() => setScopeFilter('delegated')}
-              className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
+              className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 scopeFilter === 'delegated'
                   ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
                   : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
@@ -1036,7 +1051,7 @@ export function TasksView({
             <button
               type="button"
               onClick={() => setScopeFilter('department')}
-              className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
+              className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap shrink-0 ${
                 scopeFilter === 'department'
                   ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
                   : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
@@ -1055,7 +1070,7 @@ export function TasksView({
             <button
               type="button"
               onClick={() => setScopeFilter('all')}
-              className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
+              className={`px-3 py-1.5 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap shrink-0 ${
                 scopeFilter === 'all'
                   ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
                   : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
@@ -1066,68 +1081,53 @@ export function TasksView({
           )}
         </div>
 
-        {/* Right-side secondary filters & search */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Department filter for full-organization managers */}
-          {canSeeAllScope &&
-            scopeFilter === 'all' &&
-            (state.hrDepartments ?? []).length > 0 && (
-              <select
-                value={deptFilter}
-                onChange={(e) => setDeptFilter(e.target.value)}
-                aria-label={isFa ? 'فیلتر دپارتمان' : 'Filter department'}
-                className="h-9 px-3.5 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7]/80 rounded-full focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]/80"
-              >
-                <option value="all">
-                  {isFa ? 'همه دپارتمان‌ها' : 'All Departments'}
+        {/* Department filter for full-organization managers */}
+        {canSeeAllScope &&
+          scopeFilter === 'all' &&
+          (state.hrDepartments ?? []).length > 0 && (
+            <select
+              value={deptFilter}
+              onChange={(e) => setDeptFilter(e.target.value)}
+              aria-label={isFa ? 'فیلتر دپارتمان' : 'Filter department'}
+              className="h-9 px-3.5 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a]/80"
+            >
+              <option value="all">
+                {isFa ? 'همه دپارتمان‌ها' : 'All Departments'}
+              </option>
+              {(state.hrDepartments ?? []).map((dept) => (
+                <option key={dept.id} value={dept.id}>
+                  {pickText(dept.name, locale)}
                 </option>
-                {(state.hrDepartments ?? []).map((dept) => (
-                  <option key={dept.id} value={dept.id}>
-                    {pickText(dept.name, locale)}
-                  </option>
-                ))}
-              </select>
-            )}
+              ))}
+            </select>
+          )}
 
-          {/* Entity filter */}
-          <select
-            value={entityFilter}
-            onChange={(e) =>
-              setEntityFilter(e.target.value as 'all' | WorkspaceTaskEntityType)
-            }
-            aria-label={isFa ? 'فیلتر منبع' : 'Filter source'}
-            className="h-9 px-3.5 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7]/80 rounded-full focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]/80"
-          >
-            <option value="all">{isFa ? 'همه بخش‌ها' : 'All Sources'}</option>
-            <option value="general">{isFa ? 'وظایف عمومی' : 'General'}</option>
-            <option value="party">{isFa ? 'مشتریان (CRM)' : 'Customers'}</option>
-            <option value="deal">{isFa ? 'معاملات' : 'Deals'}</option>
-            <option value="contract">{isFa ? 'قراردادها' : 'Contracts'}</option>
-            <option value="project">{isFa ? 'پروژه‌ها' : 'Projects'}</option>
-            <option value="invoice">
-              {isFa ? 'فاکتورها و سفارشات' : 'Invoices & Orders'}
-            </option>
-          </select>
-
-          {/* Search */}
-          <div className="relative flex-1 sm:flex-initial">
-            <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={isFa ? 'جستجو در وظایف...' : 'Search tasks...'}
-              className="h-9 ps-8 pe-3.5 text-[12.5px] bg-white border border-[#d2d2d7]/80 rounded-full w-full sm:w-48 focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]/80"
-            />
-          </div>
-        </div>
-      </div>
+        {/* Entity filter */}
+        <select
+          value={entityFilter}
+          onChange={(e) =>
+            setEntityFilter(e.target.value as 'all' | WorkspaceTaskEntityType)
+          }
+          aria-label={isFa ? 'فیلتر منبع' : 'Filter source'}
+          className="h-9 px-3.5 text-[12.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/80 rounded-full focus:outline-none focus:border-[#0071e3] dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a]/80"
+        >
+          <option value="all">{isFa ? 'همه بخش‌ها' : 'All Sources'}</option>
+          <option value="general">{isFa ? 'وظایف عمومی' : 'General'}</option>
+          <option value="party">{isFa ? 'مشتریان (CRM)' : 'Customers'}</option>
+          <option value="deal">{isFa ? 'معاملات' : 'Deals'}</option>
+          <option value="contract">{isFa ? 'قراردادها' : 'Contracts'}</option>
+          <option value="project">{isFa ? 'پروژه‌ها' : 'Projects'}</option>
+          <option value="invoice">
+            {isFa ? 'فاکتورها و سفارشات' : 'Invoices & Orders'}
+          </option>
+        </select>
+      </CollapsibleFilterBar>
 
       {/* ==================== TAB 1: LIST VIEW ==================== */}
       {tab === 'list' && (
         <div className="space-y-4">
-          {/* Time Bucket Pills */}
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Time Bucket Pills (Single-line horizontally touch-scrollable on mobile) */}
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
             {(
               [
                 { id: 'open', label: isFa ? 'همه باز' : 'All Open', count: counts.open },
@@ -1153,7 +1153,7 @@ export function TasksView({
                   key={b.id}
                   type="button"
                   onClick={() => setBucket(b.id)}
-                  className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full border transition-colors inline-flex items-center gap-1.5 ${
+                  className={`min-h-[36px] px-3.5 py-1.5 text-[12.5px] font-medium rounded-full border transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                     active
                       ? 'bg-[#1d1d1f] text-white border-[#1d1d1f] dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:border-[#f5f5f7]'
                       : b.danger

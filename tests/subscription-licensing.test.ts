@@ -241,55 +241,34 @@ describe('Subscription Strategy — 4-Tier Matrix & Pricing Math', () => {
 });
 
 describe('Pro LAN Checkout, Ed25519 Offline License & Admin Issuance', () => {
-  it('supports both monthly and annual pro_lan checkout and auto-issues signed BYL1 offline licenses', async () => {
+  it('supports perpetual one-time pro_lan checkout, rejects monthly, and handles optional 25% annual maintenance renewal', async () => {
     const ownerAuth = await buildResolvedAuthContext(fixtures.users.owner, fixtures.workspaces.alpha);
 
-    // Monthly checkout (10 base seats = 1,490,000 IRT, ~30-day license key)
-    const monthlyCheckout = await initiateSubscriptionCheckout(
+    // Monthly checkout must be rejected for perpetual LAN
+    await assert.rejects(
+      () =>
+        initiateSubscriptionCheckout(
+          ownerAuth,
+          {
+            planId: 'plan_pro_lan',
+            billingCycle: 'monthly',
+            provider: 'zibal',
+            currency: 'IRT',
+            seatCount: 10,
+          },
+          'http://localhost:3000',
+          '127.0.0.1',
+        ),
+      /perpetual/i,
+      'pro_lan must reject monthly subscription checkout',
+    );
+
+    // One-time perpetual checkout (13 seats = 10 base + 3 extra, perpetual + 1yr updates)
+    const perpetualCheckout = await initiateSubscriptionCheckout(
       ownerAuth,
       {
         planId: 'plan_pro_lan',
-        billingCycle: 'monthly',
-        provider: 'zibal',
-        currency: 'IRT',
-        seatCount: 10,
-      },
-      'http://localhost:3000',
-      '127.0.0.1',
-    );
-    assert.ok(monthlyCheckout.paymentId);
-    assert.equal(monthlyCheckout.amountMinor, 1_490_000);
-
-    const monthlySettled = await completeSandboxSubscriptionPayment(
-      monthlyCheckout.paymentId,
-      'success',
-      '127.0.0.1',
-    );
-    assert.equal(monthlySettled.status, 'paid');
-
-    const monthlyLicenses = await listDesktopLicensesForUser(ownerAuth);
-    assert.ok(monthlyLicenses.length >= 1, 'Monthly pro_lan checkout must emit an offline license key');
-    const latestMonthly = monthlyLicenses[0];
-    assert.equal(latestMonthly.plan, 'pro_lan');
-    assert.equal(latestMonthly.maxSeats, 10);
-    assert.ok(latestMonthly.licenseKey.startsWith('BYL1.'));
-    const verifiedMonthly = verifySignedDesktopLicense(latestMonthly.licenseKey);
-    assert.equal(verifiedMonthly.valid, true);
-    assert.equal(verifiedMonthly.status, 'active');
-    const monthlyDays =
-      (new Date(latestMonthly.expiresAt).getTime() - new Date(latestMonthly.issuedAt).getTime()) /
-      86400_000;
-    assert.ok(
-      monthlyDays >= 27 && monthlyDays <= 35,
-      `Monthly pro_lan license should expire in ~30 days (got ${monthlyDays.toFixed(1)})`,
-    );
-
-    // Annual checkout (13 seats = 10 base + 3 extra, ~365-day license key)
-    const annualCheckout = await initiateSubscriptionCheckout(
-      ownerAuth,
-      {
-        planId: 'plan_pro_lan',
-        billingCycle: 'annual',
+        billingCycle: 'one_time',
         provider: 'zibal',
         currency: 'IRT',
         seatCount: 13,
@@ -297,15 +276,15 @@ describe('Pro LAN Checkout, Ed25519 Offline License & Admin Issuance', () => {
       'http://localhost:3000',
       '127.0.0.1',
     );
-    assert.ok(annualCheckout.paymentId);
-    assert.equal(annualCheckout.amountMinor, 14_900_000 + 3 * 1_500_000);
+    assert.ok(perpetualCheckout.paymentId);
+    assert.equal(perpetualCheckout.amountMinor, 14_900_000 + 3 * 1_500_000);
 
-    const annualSettled = await completeSandboxSubscriptionPayment(
-      annualCheckout.paymentId,
+    const perpetualSettled = await completeSandboxSubscriptionPayment(
+      perpetualCheckout.paymentId,
       'success',
       '127.0.0.1',
     );
-    assert.equal(annualSettled.status, 'paid');
+    assert.equal(perpetualSettled.status, 'paid');
 
     const [updatedOwner] = await db
       .select({ desktopOnlineAccess: users.desktopOnlineAccess })
@@ -318,30 +297,106 @@ describe('Pro LAN Checkout, Ed25519 Offline License & Admin Issuance', () => {
     );
 
     const userLicenses = await listDesktopLicensesForUser(ownerAuth);
-    const latestAnnual = userLicenses.find((l) => l.maxSeats === 13) ?? userLicenses[0];
-    assert.ok(latestAnnual, 'Annual pro_lan checkout must emit a 13-seat offline license key');
-    assert.equal(latestAnnual.plan, 'pro_lan');
-    assert.equal(latestAnnual.maxSeats, 13);
-    assert.ok(latestAnnual.licenseKey.startsWith('BYL1.'));
+    const latestPerpetual = userLicenses.find((l) => l.maxSeats === 13) ?? userLicenses[0];
+    assert.ok(latestPerpetual, 'Perpetual pro_lan checkout must emit a 13-seat offline license key');
+    assert.equal(latestPerpetual.plan, 'pro_lan');
+    assert.equal(latestPerpetual.licenseModel, 'perpetual');
+    assert.equal(latestPerpetual.maxSeats, 13);
+    assert.ok(latestPerpetual.licenseKey.startsWith('BYL1.'));
 
-    const verifiedAnnual = verifySignedDesktopLicense(latestAnnual.licenseKey);
-    assert.equal(verifiedAnnual.valid, true);
-    assert.equal(verifiedAnnual.status, 'active');
-    assert.equal(verifiedAnnual.payload?.maxSeats, 13);
-    const annualDays =
-      (new Date(latestAnnual.expiresAt).getTime() - new Date(latestAnnual.issuedAt).getTime()) /
+    const verifiedPerpetual = verifySignedDesktopLicense(latestPerpetual.licenseKey);
+    assert.equal(verifiedPerpetual.valid, true);
+    assert.equal(verifiedPerpetual.status, 'active');
+    assert.equal(verifiedPerpetual.isPerpetual, true);
+    assert.equal(verifiedPerpetual.maintenanceStatus, 'active');
+    assert.equal(verifiedPerpetual.payload?.maxSeats, 13);
+    const includedUpdateDays =
+      (new Date(latestPerpetual.updatesUntil).getTime() - new Date(latestPerpetual.issuedAt).getTime()) /
       86400_000;
     assert.ok(
-      annualDays >= 360 && annualDays <= 370,
-      `Annual pro_lan license should expire in ~365 days (got ${annualDays.toFixed(1)})`,
+      includedUpdateDays >= 360 && includedUpdateDays <= 370,
+      `Perpetual pro_lan license should include ~365 days of updates (got ${includedUpdateDays.toFixed(1)})`,
+    );
+
+    // Optional annual updates & support renewal (25% of perpetual total, extends updatesUntil by +365 days)
+    const renewalCheckout = await initiateSubscriptionCheckout(
+      ownerAuth,
+      {
+        planId: 'plan_pro_lan',
+        billingCycle: 'annual',
+        checkoutMode: 'maintenance_renewal',
+        provider: 'zibal',
+        currency: 'IRT',
+        seatCount: 13,
+      },
+      'http://localhost:3000',
+      '127.0.0.1',
+    );
+    const expectedRenewal = Math.round((14_900_000 + 3 * 1_500_000) * 0.25);
+    assert.equal(renewalCheckout.amountMinor, expectedRenewal);
+
+    const renewalSettled = await completeSandboxSubscriptionPayment(
+      renewalCheckout.paymentId,
+      'success',
+      '127.0.0.1',
+    );
+    assert.equal(renewalSettled.status, 'paid');
+
+    const afterRenewal = await listDesktopLicensesForUser(ownerAuth);
+    const renewedLicense = afterRenewal[0];
+    assert.equal(renewedLicense.licenseModel, 'perpetual');
+    const extendedDays =
+      (new Date(renewedLicense.updatesUntil).getTime() - new Date(latestPerpetual.updatesUntil).getTime()) /
+      86400_000;
+    assert.ok(
+      extendedDays >= 364 && extendedDays <= 366,
+      `Maintenance renewal should extend updatesUntil by ~365 days (got ${extendedDays.toFixed(1)})`,
     );
   });
 
-  it('rejects tampered signatures, wrong machineId, and handles 14-day grace period + non-destructive expiry', () => {
+  it('rejects tampered signatures, wrong machineId, keeps perpetual licenses unlocked forever, and handles legacy subscription expiry', () => {
     const now = new Date('2026-06-01T12:00:00Z');
     const exp = new Date(now.getTime() + 10 * 86400_000);
+    const perpetual = issueSignedDesktopLicense({
+      plan: 'pro_lan',
+      licenseModel: 'perpetual',
+      maxSeats: 12,
+      updatesUntil: exp,
+      graceDays: 14,
+      licenseeEmail: 'office@acme.test',
+      orgName: 'Acme Office',
+      machineId: 'BYM-AAAA-BBBB-CCCC',
+    });
+
+    // Valid perpetual license on bound machine before maintenance ends
+    const perpOk = verifySignedDesktopLicense(perpetual.licenseKey, {
+      expectedMachineId: 'BYM-AAAA-BBBB-CCCC',
+      now,
+    });
+    assert.equal(perpOk.valid, true);
+    assert.equal(perpOk.status, 'active');
+    assert.equal(perpOk.isPerpetual, true);
+    assert.equal(perpOk.maintenanceStatus, 'active');
+
+    // 400 days after maintenance ends -> perpetual app & LAN NEVER lock out
+    const farFuture = new Date(exp.getTime() + 400 * 86400_000);
+    const perpAfter = resolveDesktopEntitlementFromConfig(
+      { licenseKey: perpetual.licenseKey },
+      'BYM-AAAA-BBBB-CCCC',
+      { now: farFuture },
+    );
+    assert.equal(perpAfter.licenseStatus, 'active');
+    assert.equal(perpAfter.isPerpetual, true);
+    assert.equal(perpAfter.maintenanceStatus, 'expired');
+    assert.equal(perpAfter.tier, 'pro_lan');
+    assert.equal(perpAfter.maxSeats, 12);
+    assert.equal(perpAfter.lanAllowed, true);
+    assert.equal(perpAfter.licenseError, null);
+
+    // Legacy subscription token preserves exact historical grace + expiry fallback semantics
     const issued = issueSignedDesktopLicense({
       plan: 'pro_lan',
+      licenseModel: 'subscription',
       maxSeats: 12,
       expiresAt: exp,
       graceDays: 14,
@@ -409,7 +464,7 @@ describe('Pro LAN Checkout, Ed25519 Offline License & Admin Issuance', () => {
     assert.equal(expiredEnt.maxSeats, 1);
     assert.equal(expiredEnt.lanAllowed, false);
 
-    // Grandfathered install after Pro LAN license expires falls back to grandfathered seats, not 1
+    // Grandfathered install after legacy Pro LAN license expires falls back to grandfathered seats, not 1
     const gfExpiredEnt = resolveDesktopEntitlementFromConfig(
       { licenseKey: issued.licenseKey, grandfatheredSeats: 3 },
       'BYM-AAAA-BBBB-CCCC',

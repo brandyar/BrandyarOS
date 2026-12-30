@@ -8,7 +8,6 @@ import {
   FolderKanban,
   Plus,
   Receipt,
-  Search,
   Trash2,
   X,
 } from 'lucide-react';
@@ -37,6 +36,7 @@ import type {
   WorkspaceFile,
 } from '../../types/os';
 import { QuickTaskModal, type QuickTaskTarget } from '../QuickTaskModal';
+import { CollapsibleFilterBar } from '../ui/CollapsibleFilterBar';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { DatePicker } from '../ui/DatePicker';
 import { PaginationBar } from '../ui/PaginationBar';
@@ -343,107 +343,111 @@ export function ContractsView({
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 sm:p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
           <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {t(locale, 'contractActiveCount')}
           </div>
-          <div className="font-display text-[26px] font-semibold text-[#1d1d1f] tabular-nums mt-1 dark:text-[#f5f5f7]">
+          <div className="font-display text-[20px] sm:text-[26px] font-semibold text-[#1d1d1f] tabular-nums truncate mt-1 dark:text-[#f5f5f7]">
             {kpis.activeCount}
           </div>
         </div>
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 sm:p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
           <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {t(locale, 'contractTotalValue')}
           </div>
-          <div className="font-display text-[26px] font-semibold text-[#1d1d1f] tabular-nums mt-1 dark:text-[#f5f5f7]">
+          <div className="font-display text-[20px] sm:text-[26px] font-semibold text-[#1d1d1f] tabular-nums truncate mt-1 dark:text-[#f5f5f7]">
             {formatMoney(kpis.totalUsd, currency, locale)}
           </div>
         </div>
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+        <div className="col-span-2 sm:col-span-1 bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 sm:p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
           <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {t(locale, 'contractPendingMilestones')}
           </div>
-          <div className="font-display text-[26px] font-semibold text-[#0071e3] tabular-nums mt-1 dark:text-[#2997ff]">
+          <div className="font-display text-[20px] sm:text-[26px] font-semibold text-[#0071e3] tabular-nums truncate mt-1 dark:text-[#2997ff]">
             {kpis.pendingMilestones}
           </div>
         </div>
       </div>
 
       {/* Filter Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-        <div className="relative flex-1">
-          <Search className="h-4 w-4 text-[#86868b] absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none dark:text-[#8e8e93]" />
-          <input
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setPage(1);
-            }}
-            placeholder={t(locale, 'pagSearchRecordsPh')}
-            className="w-full h-9 ps-10 pe-4 text-[13px] bg-white border border-[#d2d2d7]/80 rounded-full text-[#1d1d1f] placeholder:text-[#86868b] focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 dark:bg-[#1c1c1e] dark:border-[#38383a]/80 dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label={t(locale, 'contractStatus')}
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value as 'all' | ContractStatus);
-              setPage(1);
-            }}
-            className="h-9 px-3.5 text-[12.5px] bg-white border border-[#d2d2d7]/80 rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]/80 dark:text-[#f5f5f7]"
-          >
-            <option value="all">{t(locale, 'contractAllStatuses')}</option>
-            {CONTRACT_STATUSES.map((st) => (
-              <option key={st} value={st}>
-                {tContractStatus(locale, st)}
-              </option>
-            ))}
-          </select>
+      <CollapsibleFilterBar
+        locale={locale}
+        searchValue={query}
+        onSearchChange={(val) => {
+          setQuery(val);
+          setPage(1);
+        }}
+        searchPlaceholder={t(locale, 'pagSearchRecordsPh')}
+        activeFilterCount={statusFilter !== 'all' ? 1 : 0}
+        onResetFilters={() => {
+          setStatusFilter('all');
+          setPage(1);
+        }}
+        endActions={
+          <>
+            <div className="hidden md:inline-flex">
+              <ViewModeSwitcher
+                value={displayMode}
+                onChange={setDisplayMode}
+                locale={locale}
+              />
+            </div>
 
-          <ViewModeSwitcher
-            value={displayMode}
-            onChange={setDisplayMode}
-            locale={locale}
-          />
-
-          <button
-            type="button"
-            disabled={contractsQuery.items.length === 0}
-            onClick={() => {
-              const isFa = locale === 'fa';
-              downloadCsvRows(
-                'brandyar-contracts',
-                isFa
-                  ? ['شماره قرارداد', 'عنوان', 'طرف‌حساب', 'وضعیت', 'دوره صورت‌حساب', 'مراحل فاکتور شده', 'مبلغ کل', 'تاریخ شروع', 'تاریخ پایان']
-                  : ['Contract #', 'Title', 'Party', 'Status', 'Billing Cycle', 'Milestones', 'Total Value', 'Start Date', 'End Date'],
-                contractsQuery.items.map((ctr) => {
-                  const invoicedCount = ctr.milestones.filter(
-                    (m) => m.status === 'invoiced' || m.status === 'paid',
-                  ).length;
-                  return [
-                    ctr.number,
-                    ctr.title,
-                    ctr.partyName ? pickText(ctr.partyName, locale) : '',
-                    tContractStatus(locale, ctr.status),
-                    tContractBillingCycle(locale, ctr.billingCycle),
-                    `${invoicedCount}/${ctr.milestones.length}`,
-                    formatMoney(ctr.totalUsd, currency, locale),
-                    ctr.startDate ? formatDate(ctr.startDate, calendar, locale) : '',
-                    ctr.endDate ? formatDate(ctr.endDate, calendar, locale) : '',
-                  ];
-                }),
-              );
-            }}
-            title={locale === 'fa' ? 'خروجی اکسل (CSV) قراردادها' : 'Export contracts to CSV'}
-            aria-label={locale === 'fa' ? 'خروجی اکسل (CSV) قراردادها' : 'Export contracts to CSV'}
-            className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7]/80 hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a]/80 dark:hover:border-[#636366] dark:text-[#f5f5f7]"
-          >
-            <Download className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
+            <button
+              type="button"
+              disabled={contractsQuery.items.length === 0}
+              onClick={() => {
+                const isFa = locale === 'fa';
+                downloadCsvRows(
+                  'brandyar-contracts',
+                  isFa
+                    ? ['شماره قرارداد', 'عنوان', 'طرف‌حساب', 'وضعیت', 'دوره صورت‌حساب', 'مراحل فاکتور شده', 'مبلغ کل', 'تاریخ شروع', 'تاریخ پایان']
+                    : ['Contract #', 'Title', 'Party', 'Status', 'Billing Cycle', 'Milestones', 'Total Value', 'Start Date', 'End Date'],
+                  contractsQuery.items.map((ctr) => {
+                    const invoicedCount = ctr.milestones.filter(
+                      (m) => m.status === 'invoiced' || m.status === 'paid',
+                    ).length;
+                    return [
+                      ctr.number,
+                      ctr.title,
+                      ctr.partyName ? pickText(ctr.partyName, locale) : '',
+                      tContractStatus(locale, ctr.status),
+                      tContractBillingCycle(locale, ctr.billingCycle),
+                      `${invoicedCount}/${ctr.milestones.length}`,
+                      formatMoney(ctr.totalUsd, currency, locale),
+                      ctr.startDate ? formatDate(ctr.startDate, calendar, locale) : '',
+                      ctr.endDate ? formatDate(ctr.endDate, calendar, locale) : '',
+                    ];
+                  }),
+                );
+              }}
+              title={locale === 'fa' ? 'خروجی اکسل (CSV) قراردادها' : 'Export contracts to CSV'}
+              aria-label={locale === 'fa' ? 'خروجی اکسل (CSV) قراردادها' : 'Export contracts to CSV'}
+              className="inline-flex items-center justify-center w-10 h-10 md:w-9 md:h-9 rounded-full bg-white border border-[#d2d2d7]/80 hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a]/80 dark:hover:border-[#636366] dark:text-[#f5f5f7]"
+            >
+              <Download className="w-3.5 h-3.5" />
+            </button>
+          </>
+        }
+      >
+        <select
+          aria-label={t(locale, 'contractStatus')}
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value as 'all' | ContractStatus);
+            setPage(1);
+          }}
+          className="h-9 px-3.5 text-[12.5px] bg-white border border-[#d2d2d7]/80 rounded-full text-[#1d1d1f] focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]/80 dark:text-[#f5f5f7]"
+        >
+          <option value="all">{t(locale, 'contractAllStatuses')}</option>
+          {CONTRACT_STATUSES.map((st) => (
+            <option key={st} value={st}>
+              {tContractStatus(locale, st)}
+            </option>
+          ))}
+        </select>
+      </CollapsibleFilterBar>
 
       {/* Contracts List / Cards */}
       <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
@@ -457,16 +461,23 @@ export function ContractsView({
               {t(locale, 'contractNoContractsDesc')}
             </p>
           </div>
-        ) : displayMode === 'cards' ? (
-          <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 bg-[#fbfbfd]/50 dark:bg-[#161618]">
-            {contractsQuery.items.map((ctr) => {
-              const invoicedCount = ctr.milestones.filter(
-                (m) => m.status === 'invoiced' || m.status === 'paid',
-              ).length;
-              return (
-                <div
-                  key={ctr.id}
-                  onClick={() => setSelectedContractId(ctr.id)}
+        ) : (
+          <>
+            <div
+              className={
+                displayMode === 'cards'
+                  ? 'p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 bg-[#fbfbfd]/50 dark:bg-[#161618]'
+                  : 'p-3 grid grid-cols-1 gap-3 bg-[#fbfbfd]/50 dark:bg-[#161618] md:hidden'
+              }
+            >
+              {contractsQuery.items.map((ctr) => {
+                const invoicedCount = ctr.milestones.filter(
+                  (m) => m.status === 'invoiced' || m.status === 'paid',
+                ).length;
+                return (
+                  <div
+                    key={ctr.id}
+                    onClick={() => setSelectedContractId(ctr.id)}
                   className="rounded-[16px] border border-[#e5e5ea] bg-white p-4 hover:border-[#c7c7cc] hover:shadow-[0_4px_16px_rgba(0,0,0,0.04)] cursor-pointer transition-all flex flex-col justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#1c1c1e]"
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -566,9 +577,9 @@ export function ContractsView({
                 </div>
               );
             })}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
+            </div>
+            {displayMode !== 'cards' && (
+              <div className="hidden md:block overflow-x-auto">
             <table className={`w-full ${displayMode === 'compact' ? 'text-[12.5px]' : 'text-[13.5px]'}`}>
               <thead>
                 <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
@@ -688,6 +699,8 @@ export function ContractsView({
               </tbody>
             </table>
           </div>
+            )}
+          </>
         )}
 
         <PaginationBar

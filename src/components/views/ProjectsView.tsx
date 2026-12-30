@@ -64,6 +64,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { DatePicker } from '../ui/DatePicker';
 import { PaginationBar } from '../ui/PaginationBar';
 import { PrintableReportModal } from '../ui/PrintableReportModal';
+import { ResponsiveDataView } from '../ui/ResponsiveDataView';
 import { SearchableSelect } from '../ui/SearchableSelect';
 import { ViewModeSwitcher } from '../ui/ViewModeSwitcher';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
@@ -892,43 +893,42 @@ export function ProjectsView({
 
   return (
     <div className="space-y-6">
-      {/* KPI Summary Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
+      {/* KPI Summary Strip (2x2 on Mobile) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[16px] sm:rounded-[18px] p-3.5 sm:p-5 min-w-0 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[12px] font-medium text-[#6e6e73] truncate dark:text-[#a1a1a6]">
             {t(locale, 'projectsKpiActive')}
           </div>
-          <div className="mt-2 flex items-baseline justify-between gap-2">
-            <span className="text-[26px] font-semibold tracking-tight text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
+          <div className="mt-1.5 sm:mt-2 flex flex-wrap items-baseline justify-between gap-1.5">
+            <span className="text-[20px] sm:text-[26px] font-semibold tracking-tight text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
               {formatNumber(kpis.activeProjectsCount, locale)}
             </span>
-            <span className="text-[12.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
-              {t(locale, 'projectsKpiTasksDone')}: {formatNumber(kpis.doneTasks, locale)}/
-              {formatNumber(kpis.totalTasks, locale)}
+            <span className="text-[11.5px] sm:text-[12.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
+              {formatNumber(kpis.doneTasks, locale)}/{formatNumber(kpis.totalTasks, locale)}
             </span>
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[16px] sm:rounded-[18px] p-3.5 sm:p-5 min-w-0 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[12px] font-medium text-[#6e6e73] truncate dark:text-[#a1a1a6]">
             {t(locale, 'projectsKpiLoggedHours')}
           </div>
-          <div className="mt-2 text-[26px] font-semibold tracking-tight text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
+          <div className="mt-1.5 sm:mt-2 text-[20px] sm:text-[26px] font-semibold tracking-tight text-[#1d1d1f] tabular-nums truncate dark:text-[#f5f5f7]">
             {formatNumber(Number(kpis.totalLoggedHours.toFixed(1)), locale)}h
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[16px] sm:rounded-[18px] p-3.5 sm:p-5 min-w-0 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[12px] font-medium text-[#6e6e73] truncate dark:text-[#a1a1a6]">
             {t(locale, 'projectsKpiUnbilledValue')}
           </div>
-          <div className="mt-2 text-[26px] font-semibold tracking-tight text-[#0066cc] tabular-nums dark:text-[#2997ff]">
+          <div className="mt-1.5 sm:mt-2 text-[20px] sm:text-[26px] font-semibold tracking-tight text-[#0066cc] tabular-nums truncate dark:text-[#2997ff]">
             {formatMoney(kpis.unbilledUsd, currency, locale)}
           </div>
         </div>
 
         <div
-          className={`border rounded-[18px] p-5 transition-colors ${
+          className={`border rounded-[16px] sm:rounded-[18px] p-3.5 sm:p-5 min-w-0 transition-colors ${
             activeTimer
               ? 'bg-[#1d1d1f] border-[#1d1d1f] text-white dark:bg-[#f5f5f7] dark:border-[#f5f5f7] dark:text-[#1d1d1f]'
               : 'bg-white border-[#d2d2d7]/60 text-[#1d1d1f] dark:bg-[#1c1c1e] dark:border-[#38383a]/60 dark:text-[#f5f5f7]'
@@ -1038,11 +1038,13 @@ export function ProjectsView({
           </div>
 
           {activeTab === 'list' && state.projects.length > 0 && (
-            <ViewModeSwitcher
-              value={listDisplayMode}
-              onChange={setListDisplayMode}
-              locale={locale}
-            />
+            <div className="hidden md:block">
+              <ViewModeSwitcher
+                value={listDisplayMode}
+                onChange={setListDisplayMode}
+                locale={locale}
+              />
+            </div>
           )}
 
           {filteredProjects.length > 0 && (
@@ -1557,133 +1559,214 @@ export function ProjectsView({
             })}
           </div>
         ) : listDisplayMode === 'compact' ? (
-          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-            <div className="overflow-x-auto">
-              <table className="w-full text-start border-collapse">
-                <thead>
-                  <tr className="border-b border-[#f5f5f7] text-[11.5px] font-medium text-[#6e6e73] dark:border-[#2c2c2e] dark:text-[#a1a1a6]">
-                    <th className="py-2.5 ps-5 pe-3 text-start">
-                      {locale === 'fa' ? 'کد' : 'Code'}
-                    </th>
-                    <th className="py-2.5 px-3 text-start">
-                      {locale === 'fa' ? 'پروژه' : 'Project'}
-                    </th>
-                    <th className="py-2.5 px-3 text-start">
-                      {locale === 'fa' ? 'مشتری' : 'Customer'}
-                    </th>
-                    <th className="py-2.5 px-3 text-start">
-                      {locale === 'fa' ? 'وضعیت' : 'Status'}
-                    </th>
-                    <th className="py-2.5 px-3 text-end">
-                      {t(locale, 'tasks')}
-                    </th>
-                    <th className="py-2.5 px-3 text-end">
-                      {locale === 'fa' ? 'نرخ ساعتی' : 'Rate'}
-                    </th>
-                    <th className="py-2.5 px-3 text-end">
-                      {locale === 'fa' ? 'فاکتورنشده' : 'Unbilled'}
-                    </th>
-                    <th className="py-2.5 ps-3 pe-5 text-end">
-                      {locale === 'fa' ? 'عملیات' : 'Actions'}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#f5f5f7] text-[12.5px] dark:divide-[#2c2c2e]">
-                  {filteredProjects.map((project) => {
-                    const party = partyById.get(project.partyId);
-                    const prjTasks = tasksByProject.get(project.id) ?? [];
-                    const totalCount = prjTasks.length;
-                    const doneCount = prjTasks.filter(
-                      (tk) => tk.status === 'done',
-                    ).length;
-                    const unbilled = unbilledByProjectId.get(project.id);
-                    return (
-                      <tr
-                        key={project.id}
-                        className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60"
-                      >
-                        <td className="py-2.5 ps-5 pe-3 font-mono font-semibold text-[#0066cc] whitespace-nowrap dark:text-[#2997ff]">
-                          {project.code}
-                        </td>
-                        <td className="py-2.5 px-3 font-medium text-[#1d1d1f] max-w-[240px] truncate dark:text-[#f5f5f7]">
-                          {pickText(project.title, locale)}
-                        </td>
-                        <td className="py-2.5 px-3 text-[#6e6e73] max-w-[180px] truncate dark:text-[#a1a1a6]">
-                          {party ? pickText(party.name, locale) : '—'}
-                        </td>
-                        <td className="py-2.5 px-3 whitespace-nowrap">
-                          <span
-                            className={
-                              project.status === 'completed'
-                                ? 'text-emerald-700 font-medium dark:text-emerald-400'
-                                : 'text-[#0066cc] font-medium dark:text-[#2997ff]'
-                            }
+          <ResponsiveDataView
+            items={filteredProjects}
+            keyExtractor={(project) => project.id}
+            renderMobileCard={(project) => {
+              const party = partyById.get(project.partyId);
+              const prjTasks = tasksByProject.get(project.id) ?? [];
+              const totalCount = prjTasks.length;
+              const doneCount = prjTasks.filter((tk) => tk.status === 'done').length;
+              const unbilled = unbilledByProjectId.get(project.id);
+              return (
+                <div className="bg-white border border-[#d2d2d7]/70 rounded-[16px] p-4 space-y-2.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/70">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-mono text-[11.5px] font-semibold text-[#0066cc] dark:text-[#2997ff]">
+                        {project.code}
+                      </div>
+                      <div className="font-semibold text-[14.5px] text-[#1d1d1f] truncate mt-0.5 dark:text-[#f5f5f7]">
+                        {pickText(project.title, locale)}
+                      </div>
+                    </div>
+                    <span
+                      className={`text-[12px] font-medium shrink-0 ${
+                        project.status === 'completed'
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-[#0066cc] dark:text-[#2997ff]'
+                      }`}
+                    >
+                      {t(locale, project.status)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                    <span className="truncate">{party ? pickText(party.name, locale) : '—'}</span>
+                    <span className="tabular-nums shrink-0">
+                      {formatNumber(doneCount, locale)}/{formatNumber(totalCount, locale)} {t(locale, 'tasks')}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#f5f5f7] dark:border-[#2c2c2e]">
+                    <span className="text-[12.5px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
+                      {unbilled && unbilled.amountUsd > 0
+                        ? formatMoney(unbilled.amountUsd, currency, locale)
+                        : `${formatMoney(project.hourlyRateUsd, currency, locale)}${t(locale, 'projectsPerHour')}`}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {canWrite && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openEditProjectModal(project)}
+                            className="p-2 text-[#6e6e73] hover:text-[#1d1d1f] bg-[#f5f5f7] rounded-full dark:text-[#a1a1a6] dark:bg-[#2c2c2e]"
+                            aria-label={locale === 'fa' ? 'ویرایش پروژه' : 'Edit Project'}
                           >
-                            {t(locale, project.status)}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-3 text-end tabular-nums text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
-                          {formatNumber(doneCount, locale)}/
-                          {formatNumber(totalCount, locale)}
-                        </td>
-                        <td className="py-2.5 px-3 text-end tabular-nums text-[#6e6e73] whitespace-nowrap dark:text-[#a1a1a6]">
-                          {formatMoney(project.hourlyRateUsd, currency, locale)}
-                        </td>
-                        <td className="py-2.5 px-3 text-end tabular-nums font-medium text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
-                          {unbilled && unbilled.amountUsd > 0
-                            ? formatMoney(unbilled.amountUsd, currency, locale)
-                            : '—'}
-                        </td>
-                        <td className="py-2.5 ps-3 pe-5 text-end whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
-                            {canWrite && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => openEditProjectModal(project)}
-                                  title={locale === 'fa' ? 'ویرایش پروژه' : 'Edit Project'}
-                                  className="p-1.5 text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-[#f5f5f7] rounded-full transition-colors dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
-                                >
-                                  <Pencil className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => openNewTaskModal(project.id)}
-                                  className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
-                                >
-                                  <Plus className="w-3 h-3" />
-                                  {t(locale, 'newTask')}
-                                </button>
-                              </>
-                            )}
-                            {canInvoice && unbilled && unbilled.count > 0 && (
-                              <button
-                                type="button"
-                                disabled={invoicingProjectId === project.id}
-                                onClick={() => handleGenerateInvoice(project.id)}
-                                className="px-2.5 py-1 text-[11.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full transition-colors"
-                              >
-                                {t(locale, 'projectsGenerateInvoiceBtn')}
-                              </button>
-                            )}
-                            {canWrite && project.status === 'active' && (
-                              <button
-                                type="button"
-                                onClick={() => completeProject(project.id)}
-                                className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] hover:bg-[#f5f5f7] rounded-full transition-colors dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:bg-[#2c2c2e]"
-                              >
-                                {t(locale, 'completeProject')}
-                              </button>
-                            )}
-                          </div>
-                        </td>
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openNewTaskModal(project.id)}
+                            className="px-3 py-1.5 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] rounded-full inline-flex items-center gap-1 dark:text-[#f5f5f7] dark:bg-[#2c2c2e]"
+                          >
+                            <Plus className="w-3 h-3" />
+                            <span>{t(locale, 'newTask')}</span>
+                          </button>
+                        </>
+                      )}
+                      {canInvoice && unbilled && unbilled.count > 0 && (
+                        <button
+                          type="button"
+                          disabled={invoicingProjectId === project.id}
+                          onClick={() => handleGenerateInvoice(project.id)}
+                          className="px-3 py-1.5 text-[11.5px] font-medium text-white bg-[#0071e3] rounded-full"
+                        >
+                          {t(locale, 'projectsGenerateInvoiceBtn')}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            }}
+            renderDesktopTable={() => (
+              <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-start border-collapse">
+                    <thead>
+                      <tr className="border-b border-[#f5f5f7] text-[11.5px] font-medium text-[#6e6e73] dark:border-[#2c2c2e] dark:text-[#a1a1a6]">
+                        <th className="py-2.5 ps-5 pe-3 text-start">
+                          {locale === 'fa' ? 'کد' : 'Code'}
+                        </th>
+                        <th className="py-2.5 px-3 text-start">
+                          {locale === 'fa' ? 'پروژه' : 'Project'}
+                        </th>
+                        <th className="py-2.5 px-3 text-start">
+                          {locale === 'fa' ? 'مشتری' : 'Customer'}
+                        </th>
+                        <th className="py-2.5 px-3 text-start">
+                          {locale === 'fa' ? 'وضعیت' : 'Status'}
+                        </th>
+                        <th className="py-2.5 px-3 text-end">
+                          {t(locale, 'tasks')}
+                        </th>
+                        <th className="py-2.5 px-3 text-end">
+                          {locale === 'fa' ? 'نرخ ساعتی' : 'Rate'}
+                        </th>
+                        <th className="py-2.5 px-3 text-end">
+                          {locale === 'fa' ? 'فاکتورنشده' : 'Unbilled'}
+                        </th>
+                        <th className="py-2.5 ps-3 pe-5 text-end">
+                          {locale === 'fa' ? 'عملیات' : 'Actions'}
+                        </th>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                    </thead>
+                    <tbody className="divide-y divide-[#f5f5f7] text-[12.5px] dark:divide-[#2c2c2e]">
+                      {filteredProjects.map((project) => {
+                        const party = partyById.get(project.partyId);
+                        const prjTasks = tasksByProject.get(project.id) ?? [];
+                        const totalCount = prjTasks.length;
+                        const doneCount = prjTasks.filter(
+                          (tk) => tk.status === 'done',
+                        ).length;
+                        const unbilled = unbilledByProjectId.get(project.id);
+                        return (
+                          <tr
+                            key={project.id}
+                            className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60"
+                          >
+                            <td className="py-2.5 ps-5 pe-3 font-mono font-semibold text-[#0066cc] whitespace-nowrap dark:text-[#2997ff]">
+                              {project.code}
+                            </td>
+                            <td className="py-2.5 px-3 font-medium text-[#1d1d1f] max-w-[240px] truncate dark:text-[#f5f5f7]">
+                              {pickText(project.title, locale)}
+                            </td>
+                            <td className="py-2.5 px-3 text-[#6e6e73] max-w-[180px] truncate dark:text-[#a1a1a6]">
+                              {party ? pickText(party.name, locale) : '—'}
+                            </td>
+                            <td className="py-2.5 px-3 whitespace-nowrap">
+                              <span
+                                className={
+                                  project.status === 'completed'
+                                    ? 'text-emerald-700 font-medium dark:text-emerald-400'
+                                    : 'text-[#0066cc] font-medium dark:text-[#2997ff]'
+                                }
+                              >
+                                {t(locale, project.status)}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 text-end tabular-nums text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
+                              {formatNumber(doneCount, locale)}/
+                              {formatNumber(totalCount, locale)}
+                            </td>
+                            <td className="py-2.5 px-3 text-end tabular-nums text-[#6e6e73] whitespace-nowrap dark:text-[#a1a1a6]">
+                              {formatMoney(project.hourlyRateUsd, currency, locale)}
+                            </td>
+                            <td className="py-2.5 px-3 text-end tabular-nums font-medium text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
+                              {unbilled && unbilled.amountUsd > 0
+                                ? formatMoney(unbilled.amountUsd, currency, locale)
+                                : '—'}
+                            </td>
+                            <td className="py-2.5 ps-3 pe-5 text-end whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                {canWrite && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditProjectModal(project)}
+                                      title={locale === 'fa' ? 'ویرایش پروژه' : 'Edit Project'}
+                                      className="p-1.5 text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-[#f5f5f7] rounded-full transition-colors dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
+                                    >
+                                      <Pencil className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => openNewTaskModal(project.id)}
+                                      className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
+                                    >
+                                      <Plus className="w-3 h-3" />
+                                      {t(locale, 'newTask')}
+                                    </button>
+                                  </>
+                                )}
+                                {canInvoice && unbilled && unbilled.count > 0 && (
+                                  <button
+                                    type="button"
+                                    disabled={invoicingProjectId === project.id}
+                                    onClick={() => handleGenerateInvoice(project.id)}
+                                    className="px-2.5 py-1 text-[11.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full transition-colors"
+                                  >
+                                    {t(locale, 'projectsGenerateInvoiceBtn')}
+                                  </button>
+                                )}
+                                {canWrite && project.status === 'active' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => completeProject(project.id)}
+                                    className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] hover:bg-[#f5f5f7] rounded-full transition-colors dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:bg-[#2c2c2e]"
+                                  >
+                                    {t(locale, 'completeProject')}
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          />
         ) : (
         <div className="space-y-5">
           {filteredProjects.map((project) => {
@@ -2472,158 +2555,262 @@ export function ProjectsView({
                 </button>
               </div>
             </div>
-            {timeEntriesQuery.items.length === 0 ? (
-              <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
-                {timeQuery
-                  ? t(locale, 'noResults')
-                  : t(locale, 'projectsNoTimeEntries')}
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-[13.5px]">
-                  <thead>
-                    <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
-                      <th className="text-start font-medium px-6 py-3.5">
-                        {t(locale, 'projectsColProjectTask')}
-                      </th>
-                      <th className="text-start font-medium px-4 py-3.5">
-                        {t(locale, 'projectsColWorkDesc')}
-                      </th>
-                      <th className="text-start font-medium px-4 py-3.5">
-                        {t(locale, 'projectsColMember')}
-                      </th>
-                      <th className="text-end font-medium px-4 py-3.5">
-                        {t(locale, 'projectsColDuration')}
-                      </th>
-                      <th className="text-end font-medium px-4 py-3.5">
-                        {t(locale, 'projectsColAmount')}
-                      </th>
-                      <th className="text-start font-medium px-4 py-3.5">
-                        {t(locale, 'projectsColBilling')}
-                      </th>
-                      <th className="text-end font-medium px-6 py-3.5">
-                        {t(locale, 'actions')}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
-                    {timeEntriesQuery.items.map((entry: TimeEntry) => {
-                      const prj = projectById.get(entry.projectId);
-                      const tsk = entry.taskId
-                        ? taskById.get(entry.taskId)?.task
-                        : undefined;
-                      const linkedInv = entry.invoiceId
-                        ? invoiceById.get(entry.invoiceId)
-                        : undefined;
-                      const isRunning = !entry.endedAt;
-                      const amountUsd =
-                        entry.billable && !isRunning
-                          ? (entry.durationMinutes / 60) * entry.hourlyRateUsd
-                          : 0;
+            <ResponsiveDataView
+              items={timeEntriesQuery.items}
+              keyExtractor={(entry: TimeEntry) => entry.id}
+              mobileListClassName="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]"
+              emptyState={
+                <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
+                  {timeQuery
+                    ? t(locale, 'noResults')
+                    : t(locale, 'projectsNoTimeEntries')}
+                </div>
+              }
+              renderMobileCard={(entry: TimeEntry) => {
+                const prj = projectById.get(entry.projectId);
+                const tsk = entry.taskId ? taskById.get(entry.taskId)?.task : undefined;
+                const linkedInv = entry.invoiceId ? invoiceById.get(entry.invoiceId) : undefined;
+                const isRunning = !entry.endedAt;
+                const amountUsd =
+                  entry.billable && !isRunning
+                    ? (entry.durationMinutes / 60) * entry.hourlyRateUsd
+                    : 0;
 
-                      return (
-                        <tr
-                          key={entry.id}
-                          className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60"
-                        >
-                          <td className="px-6 py-3.5">
-                            <div className="font-mono text-[12px] text-[#0066cc] font-medium dark:text-[#2997ff]">
-                              {prj?.code ?? '—'}
-                            </div>
-                            {tsk && (
-                              <div className="text-[12.5px] text-[#6e6e73] truncate max-w-[200px] dark:text-[#a1a1a6]">
-                                {tsk.title}
+                return (
+                  <div className="px-4 py-3.5 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 text-[11.5px]">
+                          <span className="font-mono font-semibold text-[#0066cc] dark:text-[#2997ff]">
+                            {prj?.code ?? '—'}
+                          </span>
+                          {tsk && (
+                            <span className="text-[#6e6e73] truncate dark:text-[#a1a1a6]">
+                              · {tsk.title}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[13.5px] font-medium text-[#1d1d1f] mt-0.5 dark:text-[#f5f5f7]">
+                          {entry.description}
+                        </div>
+                      </div>
+                      <div className="text-end shrink-0">
+                        <div className="font-mono text-[13px] font-semibold tabular-nums">
+                          {isRunning ? (
+                            <span className="text-rose-600 dark:text-rose-400">
+                              {formatElapsedHms(entry.startedAt, nowMs)}
+                            </span>
+                          ) : (
+                            <span className="text-[#1d1d1f] dark:text-[#f5f5f7]">
+                              {formatDurationShort(entry.durationMinutes)}
+                            </span>
+                          )}
+                        </div>
+                        {entry.billable && !isRunning && (
+                          <div className="font-mono text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
+                            {formatMoney(amountUsd, currency, locale)}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                      <span className="truncate">
+                        {entry.userName} · {formatDate(entry.startedAt, calendar, locale, true)}
+                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {isRunning ? (
+                          <span className="text-rose-600 font-medium dark:text-rose-400">
+                            {t(locale, 'projectsTimerRunning')}
+                          </span>
+                        ) : !entry.billable ? (
+                          <span>{t(locale, 'projectsNonBillableLabel')}</span>
+                        ) : entry.invoiceId ? (
+                          <span className="text-emerald-700 font-mono font-medium dark:text-emerald-400">
+                            {linkedInv?.number ?? t(locale, 'projectsInvoicedLabel')}
+                          </span>
+                        ) : (
+                          <span className="text-amber-700 font-medium dark:text-amber-400">
+                            {t(locale, 'projectsUnbilledLabel')}
+                          </span>
+                        )}
+                        {isRunning && canWrite ? (
+                          <button
+                            type="button"
+                            onClick={() => stopTimer(entry.id)}
+                            className="px-2.5 py-1 text-[11px] font-medium bg-rose-500 text-white rounded-full inline-flex items-center gap-1"
+                          >
+                            <Square className="w-2.5 h-2.5 fill-current" />
+                            {t(locale, 'projectsStopTimer')}
+                          </button>
+                        ) : canWrite && !entry.invoiceId ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPendingDelete({
+                                kind: 'timeEntry',
+                                id: entry.id,
+                                label: entry.description || entry.id,
+                              })
+                            }
+                            className="p-1 text-[#86868b] hover:text-rose-600 dark:text-[#8e8e93]"
+                            aria-label={t(locale, 'remove')}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                );
+              }}
+              renderDesktopTable={() => (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[13.5px]">
+                    <thead>
+                      <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
+                        <th className="text-start font-medium px-6 py-3.5">
+                          {t(locale, 'projectsColProjectTask')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'projectsColWorkDesc')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'projectsColMember')}
+                        </th>
+                        <th className="text-end font-medium px-4 py-3.5">
+                          {t(locale, 'projectsColDuration')}
+                        </th>
+                        <th className="text-end font-medium px-4 py-3.5">
+                          {t(locale, 'projectsColAmount')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'projectsColBilling')}
+                        </th>
+                        <th className="text-end font-medium px-6 py-3.5">
+                          {t(locale, 'actions')}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
+                      {timeEntriesQuery.items.map((entry: TimeEntry) => {
+                        const prj = projectById.get(entry.projectId);
+                        const tsk = entry.taskId
+                          ? taskById.get(entry.taskId)?.task
+                          : undefined;
+                        const linkedInv = entry.invoiceId
+                          ? invoiceById.get(entry.invoiceId)
+                          : undefined;
+                        const isRunning = !entry.endedAt;
+                        const amountUsd =
+                          entry.billable && !isRunning
+                            ? (entry.durationMinutes / 60) * entry.hourlyRateUsd
+                            : 0;
+
+                        return (
+                          <tr
+                            key={entry.id}
+                            className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60"
+                          >
+                            <td className="px-6 py-3.5">
+                              <div className="font-mono text-[12px] text-[#0066cc] font-medium dark:text-[#2997ff]">
+                                {prj?.code ?? '—'}
                               </div>
-                            )}
-                          </td>
-                          <td className="px-4 py-3.5 text-[#1d1d1f] dark:text-[#f5f5f7]">
-                            <div className="font-medium">
-                              {entry.description}
-                            </div>
-                            <div className="text-[11.5px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
-                              {formatDate(
-                                entry.startedAt,
-                                calendar,
-                                locale,
-                                true,
+                              {tsk && (
+                                <div className="text-[12.5px] text-[#6e6e73] truncate max-w-[200px] dark:text-[#a1a1a6]">
+                                  {tsk.title}
+                                </div>
                               )}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3.5 text-[#424245] whitespace-nowrap dark:text-[#d1d1d6]">
-                            {entry.userName}
-                          </td>
-                          <td className="px-4 py-3.5 text-end font-mono tabular-nums whitespace-nowrap">
-                            {isRunning ? (
-                              <span className="text-rose-600 font-semibold dark:text-rose-400">
-                                {formatElapsedHms(entry.startedAt, nowMs)}
-                              </span>
-                            ) : (
-                              <span className="text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
-                                {formatDurationShort(entry.durationMinutes)}
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3.5 text-end font-mono tabular-nums whitespace-nowrap text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
-                            {entry.billable && !isRunning
-                              ? formatMoney(amountUsd, currency, locale)
-                              : '—'}
-                          </td>
-                          <td className="px-4 py-3.5 whitespace-nowrap text-[12.5px]">
-                            {isRunning ? (
-                              <span className="text-rose-600 font-medium dark:text-rose-400">
-                                {t(locale, 'projectsTimerRunning')}
-                              </span>
-                            ) : !entry.billable ? (
-                              <span className="text-[#86868b] dark:text-[#8e8e93]">
-                                {t(locale, 'projectsNonBillableLabel')}
-                              </span>
-                            ) : entry.invoiceId ? (
-                              <span className="text-emerald-700 font-medium font-mono text-[12px] dark:text-emerald-400">
-                                {linkedInv?.number ??
-                                  t(locale, 'projectsInvoicedLabel')}
-                              </span>
-                            ) : (
-                              <span className="text-amber-700 font-medium dark:text-amber-400">
-                                {t(locale, 'projectsUnbilledLabel')}
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-6 py-3.5 text-end whitespace-nowrap">
-                            {isRunning && canWrite ? (
-                              <button
-                                type="button"
-                                onClick={() => stopTimer(entry.id)}
-                                className="px-3 py-1 text-[12px] font-medium bg-rose-500 hover:bg-rose-600 text-white rounded-full inline-flex items-center gap-1 transition-colors"
-                              >
-                                <Square className="w-2.5 h-2.5 fill-current" />
-                                {t(locale, 'projectsStopTimer')}
-                              </button>
-                            ) : canWrite && !entry.invoiceId ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setPendingDelete({
-                                    kind: 'timeEntry',
-                                    id: entry.id,
-                                    label: entry.description || entry.id,
-                                  })
-                                }
-                                className="text-[#86868b] hover:text-rose-600 p-1 transition-colors dark:text-[#8e8e93] dark:hover:text-rose-300"
-                                aria-label={t(locale, 'remove')}
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            ) : (
-                              <span className="text-[#d2d2d7]">—</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                            </td>
+                            <td className="px-4 py-3.5 text-[#1d1d1f] dark:text-[#f5f5f7]">
+                              <div className="font-medium">
+                                {entry.description}
+                              </div>
+                              <div className="text-[11.5px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
+                                {formatDate(
+                                  entry.startedAt,
+                                  calendar,
+                                  locale,
+                                  true,
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3.5 text-[#424245] whitespace-nowrap dark:text-[#d1d1d6]">
+                              {entry.userName}
+                            </td>
+                            <td className="px-4 py-3.5 text-end font-mono tabular-nums whitespace-nowrap">
+                              {isRunning ? (
+                                <span className="text-rose-600 font-semibold dark:text-rose-400">
+                                  {formatElapsedHms(entry.startedAt, nowMs)}
+                                </span>
+                              ) : (
+                                <span className="text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
+                                  {formatDurationShort(entry.durationMinutes)}
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3.5 text-end font-mono tabular-nums whitespace-nowrap text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
+                              {entry.billable && !isRunning
+                                ? formatMoney(amountUsd, currency, locale)
+                                : '—'}
+                            </td>
+                            <td className="px-4 py-3.5 whitespace-nowrap text-[12.5px]">
+                              {isRunning ? (
+                                <span className="text-rose-600 font-medium dark:text-rose-400">
+                                  {t(locale, 'projectsTimerRunning')}
+                                </span>
+                              ) : !entry.billable ? (
+                                <span className="text-[#86868b] dark:text-[#8e8e93]">
+                                  {t(locale, 'projectsNonBillableLabel')}
+                                </span>
+                              ) : entry.invoiceId ? (
+                                <span className="text-emerald-700 font-medium font-mono text-[12px] dark:text-emerald-400">
+                                  {linkedInv?.number ??
+                                    t(locale, 'projectsInvoicedLabel')}
+                                </span>
+                              ) : (
+                                <span className="text-amber-700 font-medium dark:text-amber-400">
+                                  {t(locale, 'projectsUnbilledLabel')}
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-6 py-3.5 text-end whitespace-nowrap">
+                              {isRunning && canWrite ? (
+                                <button
+                                  type="button"
+                                  onClick={() => stopTimer(entry.id)}
+                                  className="px-3 py-1 text-[12px] font-medium bg-rose-500 hover:bg-rose-600 text-white rounded-full inline-flex items-center gap-1 transition-colors"
+                                >
+                                  <Square className="w-2.5 h-2.5 fill-current" />
+                                  {t(locale, 'projectsStopTimer')}
+                                </button>
+                              ) : canWrite && !entry.invoiceId ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPendingDelete({
+                                      kind: 'timeEntry',
+                                      id: entry.id,
+                                      label: entry.description || entry.id,
+                                    })
+                                  }
+                                  className="text-[#86868b] hover:text-rose-600 p-1 transition-colors dark:text-[#8e8e93] dark:hover:text-rose-300"
+                                  aria-label={t(locale, 'remove')}
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              ) : (
+                                <span className="text-[#d2d2d7]">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            />
             <PaginationBar
               page={timeEntriesQuery.page}
               pageSize={timeEntriesQuery.pageSize}

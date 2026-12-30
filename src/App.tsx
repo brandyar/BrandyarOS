@@ -13,6 +13,7 @@ import {
   type LegalPageSlug,
 } from './components/PublicLegalPage';
 import { AgentSidebar, type AgentPromptTrigger } from './components/AgentSidebar';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import { SectionSubTabBar } from './components/SectionSubTabBar';
 import { Sidebar } from './components/Sidebar';
 import { TopBar, type QuickCreateTarget } from './components/TopBar';
@@ -1054,7 +1055,6 @@ function BrandyarShell() {
           activeSection={activeSection}
           activeSubTab={activeSubTab}
           onNavigate={(next) => handleNavigate(next)}
-          onOpenMobileNav={() => setMobileNavOpen(true)}
           onOpenCommand={() => setCommandOpen(true)}
           onQuickCreate={handleQuickCreate}
           agentOpen={agentSidebarOpen}
@@ -1063,7 +1063,7 @@ function BrandyarShell() {
 
         <div className="flex-1 min-h-0 flex relative">
         {activeSection !== 'ai' && (
-        <main className="flex-1 min-w-0 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 lg:py-8">
+        <main className="flex-1 min-w-0 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 pt-5 pb-[88px] sm:pt-6 lg:py-8">
           {!publicPlatformConfig?.isDesktop &&
             !user?.isPlatformAdmin &&
             user?.subscription?.status === 'trial' &&
@@ -1099,7 +1099,7 @@ function BrandyarShell() {
                       onClick={() => handleSelectSubTab('settings', 'billing')}
                       className="h-8 px-3.5 rounded-lg bg-[#0071e3] hover:bg-[#0077ed] text-white text-[12px] font-medium transition-colors"
                     >
-                      {isFa ? 'ارتقا به پرو' : 'Upgrade to Pro'}
+                      {isFa ? 'ارتقا به ابری' : 'Upgrade to Cloud'}
                     </button>
                   )}
                   {hasPermission('settings:manage') && (
@@ -1487,6 +1487,13 @@ function BrandyarShell() {
         />
         </div>
       </div>
+
+      <MobileBottomNav
+        activeSection={activeSection}
+        mobileMenuOpen={mobileNavOpen}
+        onSelectSection={(next) => handleNavigate(next)}
+        onToggleMobileMenu={() => setMobileNavOpen((prev) => !prev)}
+      />
 
       <CommandPalette
         open={commandOpen}

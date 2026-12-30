@@ -68,8 +68,10 @@ import type {
   VendorBill,
   VendorBillStatus,
 } from '../../types/os';
+import { CollapsibleFilterBar } from '../ui/CollapsibleFilterBar';
 import { DatePicker } from '../ui/DatePicker';
 import { PaginationBar } from '../ui/PaginationBar';
+import { ResponsiveDataView } from '../ui/ResponsiveDataView';
 import { SearchableSelect } from '../ui/SearchableSelect';
 import { ViewModeSwitcher } from '../ui/ViewModeSwitcher';
 import type { FinanceTab } from '../../lib/navigation';
@@ -1190,34 +1192,34 @@ export function FinanceView({
   return (
     <div className="space-y-6">
       {/* Executive Financial KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 sm:p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[11.5px] sm:text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
             {t(locale, 'finKpiRevenue')}
           </div>
-          <div className="mt-2 text-[24px] font-semibold tracking-tight text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
+          <div className="mt-1.5 sm:mt-2 text-[18px] sm:text-[24px] font-semibold tracking-tight text-[#1d1d1f] tabular-nums truncate dark:text-[#f5f5f7]">
             {formatMoney(ledgerSummary.totalRevenue, currency, locale)}
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 sm:p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[11.5px] sm:text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
             {t(locale, 'finKpiExpenses')}
           </div>
-          <div className="mt-2 text-[24px] font-semibold tracking-tight text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
+          <div className="mt-1.5 sm:mt-2 text-[18px] sm:text-[24px] font-semibold tracking-tight text-[#1d1d1f] tabular-nums truncate dark:text-[#f5f5f7]">
             {formatMoney(ledgerSummary.totalExpenses, currency, locale)}
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="flex items-center justify-between text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
-            <span>{t(locale, 'finKpiNetProfit')}</span>
-            <span className="tabular-nums text-[#0066cc] dark:text-[#2997ff]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 sm:p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="flex items-center justify-between text-[11.5px] sm:text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
+            <span className="truncate">{t(locale, 'finKpiNetProfit')}</span>
+            <span className="tabular-nums text-[#0066cc] shrink-0 ms-1 dark:text-[#2997ff]">
               {ledgerSummary.profitMargin}%
             </span>
           </div>
           <div
-            className={`mt-2 text-[24px] font-semibold tracking-tight tabular-nums ${
+            className={`mt-1.5 sm:mt-2 text-[18px] sm:text-[24px] font-semibold tracking-tight tabular-nums truncate ${
               ledgerSummary.netIncome >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
             }`}
           >
@@ -1225,14 +1227,14 @@ export function FinanceView({
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 sm:p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[11.5px] sm:text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
             {t(locale, 'finKpiCashBalance')}
           </div>
-          <div className="mt-2 text-[24px] font-semibold tracking-tight text-[#0066cc] tabular-nums dark:text-[#2997ff]">
+          <div className="mt-1.5 sm:mt-2 text-[18px] sm:text-[24px] font-semibold tracking-tight text-[#0066cc] tabular-nums truncate dark:text-[#2997ff]">
             {formatMoney(ledgerSummary.cashBalance, currency, locale)}
           </div>
-          <div className="mt-1 text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
+          <div className="mt-1 text-[11px] sm:text-[11.5px] text-[#6e6e73] tabular-nums truncate dark:text-[#a1a1a6]">
             {t(locale, 'finKpiReceivables')}:{' '}
             {formatMoney(ledgerSummary.receivablesBalance, currency, locale)} ·{' '}
             {t(locale, 'finKpiPayables')}:{' '}
@@ -1387,23 +1389,84 @@ export function FinanceView({
 
       {/* ==================== TAB 1: INVOICES & PARTIAL PAYMENTS ==================== */}
       {tab === 'invoices' && (
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
-            <div className="relative flex-1 min-w-[220px] max-w-sm">
-              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
-              <input
-                type="text"
-                value={invQuery}
-                onChange={(e) => {
-                  setInvQuery(e.target.value);
-                  setInvPage(1);
-                }}
-                placeholder={t(locale, 'pagSearchRecordsPh')}
-                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center p-0.5 bg-[#f5f5f7] rounded-full border border-[#d2d2d7]/60 dark:bg-[#2c2c2e] dark:border-[#38383a]/60">
+        <div className="space-y-3">
+          <CollapsibleFilterBar
+            locale={locale}
+            searchValue={invQuery}
+            onSearchChange={(val) => {
+              setInvQuery(val);
+              setInvPage(1);
+            }}
+            searchPlaceholder={t(locale, 'pagSearchRecordsPh')}
+            activeFilterCount={
+              (invStatus !== 'all' ? 1 : 0) +
+              (canManageOwners && invOwnerFilter !== 'all' ? 1 : 0)
+            }
+            onResetFilters={() => {
+              setInvStatus('all');
+              setInvOwnerFilter('all');
+              setInvQuery('');
+              setInvPage(1);
+            }}
+            endActions={
+              <div className="flex items-center gap-2">
+                <div className="hidden md:inline-flex">
+                  <ViewModeSwitcher
+                    value={invDisplayMode}
+                    onChange={setInvDisplayMode}
+                    locale={locale}
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={invoicesQuery.items.length === 0}
+                  onClick={() => {
+                    const isFa = locale === 'fa';
+                    downloadCsvRows(
+                      'brandyar-invoices',
+                      isFa
+                        ? ['شماره فاکتور', 'مشتری / طرف‌حساب', 'تاریخ صدور', 'سررسید', 'وضعیت', 'مبلغ کل', 'برگشت/اعتبار', 'پرداخت‌شده', 'مانده']
+                        : ['Invoice #', 'Customer', 'Issued Date', 'Due Date', 'Status', 'Total', 'Credited', 'Paid', 'Remaining'],
+                      invoicesQuery.items.map((inv) => {
+                        const party = state.parties.find((p) => p.id === inv.partyId);
+                        const creditedUsd = inv.creditedUsd ?? 0;
+                        const remainingUsd = Math.max(
+                          0,
+                          Number((inv.totalUsd - creditedUsd - inv.paidUsd).toFixed(2)),
+                        );
+                        const statusLabel =
+                          inv.status === 'credited'
+                            ? t(locale, 'finStatusCredited')
+                            : inv.status === 'paid'
+                              ? t(locale, 'markPaid')
+                              : inv.status === 'partial'
+                                ? t(locale, 'finPartialStatus')
+                                : t(locale, 'unpaid');
+                        return [
+                          inv.number,
+                          party ? pickText(party.name, locale) : '',
+                          formatDate(inv.issuedAt, calendar, locale),
+                          inv.dueDate ? formatDate(inv.dueDate, calendar, locale) : '',
+                          statusLabel,
+                          formatMoney(inv.totalUsd, currency, locale),
+                          creditedUsd > 0.005 ? formatMoney(creditedUsd, currency, locale) : '',
+                          formatMoney(inv.paidUsd, currency, locale),
+                          formatMoney(remainingUsd, currency, locale),
+                        ];
+                      }),
+                    );
+                  }}
+                  title={locale === 'fa' ? 'خروجی اکسل (CSV) فاکتورهای فعلی' : 'Export current invoices to CSV'}
+                  aria-label={locale === 'fa' ? 'خروجی اکسل (CSV) فاکتورهای فعلی' : 'Export current invoices to CSV'}
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            }
+          >
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="inline-flex items-center p-0.5 bg-[#f5f5f7] rounded-full border border-[#d2d2d7]/60 overflow-x-auto no-scrollbar max-w-full dark:bg-[#2c2c2e] dark:border-[#38383a]/60">
                 {(
                   [
                     { key: 'all', label: t(locale, 'all') },
@@ -1419,7 +1482,7 @@ export function FinanceView({
                       setInvStatus(opt.key);
                       setInvPage(1);
                     }}
-                    className={`px-3 py-1 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
+                    className={`px-3 py-1 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap shrink-0 ${
                       invStatus === opt.key
                         ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
                         : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
@@ -1455,69 +1518,24 @@ export function FinanceView({
                   </option>
                 </select>
               )}
-
-              <ViewModeSwitcher
-                value={invDisplayMode}
-                onChange={setInvDisplayMode}
-                locale={locale}
-              />
-
-              <button
-                type="button"
-                disabled={invoicesQuery.items.length === 0}
-                onClick={() => {
-                  const isFa = locale === 'fa';
-                  downloadCsvRows(
-                    'brandyar-invoices',
-                    isFa
-                      ? ['شماره فاکتور', 'مشتری / طرف‌حساب', 'تاریخ صدور', 'سررسید', 'وضعیت', 'مبلغ کل', 'برگشت/اعتبار', 'پرداخت‌شده', 'مانده']
-                      : ['Invoice #', 'Customer', 'Issued Date', 'Due Date', 'Status', 'Total', 'Credited', 'Paid', 'Remaining'],
-                    invoicesQuery.items.map((inv) => {
-                      const party = state.parties.find((p) => p.id === inv.partyId);
-                      const creditedUsd = inv.creditedUsd ?? 0;
-                      const remainingUsd = Math.max(
-                        0,
-                        Number((inv.totalUsd - creditedUsd - inv.paidUsd).toFixed(2)),
-                      );
-                      const statusLabel =
-                        inv.status === 'credited'
-                          ? t(locale, 'finStatusCredited')
-                          : inv.status === 'paid'
-                            ? t(locale, 'markPaid')
-                            : inv.status === 'partial'
-                              ? t(locale, 'finPartialStatus')
-                              : t(locale, 'unpaid');
-                      return [
-                        inv.number,
-                        party ? pickText(party.name, locale) : '',
-                        formatDate(inv.issuedAt, calendar, locale),
-                        inv.dueDate ? formatDate(inv.dueDate, calendar, locale) : '',
-                        statusLabel,
-                        formatMoney(inv.totalUsd, currency, locale),
-                        creditedUsd > 0.005 ? formatMoney(creditedUsd, currency, locale) : '',
-                        formatMoney(inv.paidUsd, currency, locale),
-                        formatMoney(remainingUsd, currency, locale),
-                      ];
-                    }),
-                  );
-                }}
-                title={locale === 'fa' ? 'خروجی اکسل (CSV) فاکتورهای فعلی' : 'Export current invoices to CSV'}
-                aria-label={locale === 'fa' ? 'خروجی اکسل (CSV) فاکتورهای فعلی' : 'Export current invoices to CSV'}
-                className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
-              >
-                <Download className="w-3.5 h-3.5" />
-              </button>
             </div>
-          </div>
+          </CollapsibleFilterBar>
 
-          {invDisplayMode === 'cards' ? (
-            invoicesQuery.items.length === 0 ? (
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            {invoicesQuery.items.length === 0 ? (
               <div className="px-6 py-10 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]">
                 {t(locale, 'noResults')}
               </div>
             ) : (
-              <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 bg-[#fbfbfd]/50 dark:bg-[#161618]">
-                {invoicesQuery.items.map((inv) => {
+              <>
+                <div
+                  className={
+                    invDisplayMode === 'cards'
+                      ? 'p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 bg-[#fbfbfd]/50 dark:bg-[#161618]'
+                      : 'p-3 grid grid-cols-1 gap-3 bg-[#fbfbfd]/50 dark:bg-[#161618] md:hidden'
+                  }
+                >
+                  {invoicesQuery.items.map((inv) => {
                   const party = state.parties.find((p) => p.id === inv.partyId);
                   const linkedProject = inv.projectId
                     ? state.projects.find((pr) => pr.id === inv.projectId)
@@ -1762,11 +1780,10 @@ export function FinanceView({
                     </div>
                   );
                 })}
-              </div>
-            )
-          ) : (
-          <div className="overflow-x-auto">
-            <table className={`w-full ${invDisplayMode === 'compact' ? 'text-[12.5px]' : 'text-[13.5px]'}`}>
+                </div>
+                {invDisplayMode !== 'cards' && (
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className={`w-full ${invDisplayMode === 'compact' ? 'text-[12.5px]' : 'text-[13.5px]'}`}>
               <thead>
                 <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                   <th className={`text-start font-medium ${invDisplayMode === 'compact' ? 'px-4 py-2.5' : 'px-6 py-3.5'}`}>
@@ -2097,39 +2114,87 @@ export function FinanceView({
                   })
                 )}
               </tbody>
-            </table>
+                </table>
+                  </div>
+                )}
+              </>
+            )}
+            <PaginationBar
+              page={invoicesQuery.page}
+              pageSize={invoicesQuery.pageSize}
+              total={invoicesQuery.total}
+              totalPages={invoicesQuery.totalPages}
+              loading={invoicesQuery.loading}
+              onPageChange={setInvPage}
+              onPageSizeChange={setInvPageSize}
+            />
           </div>
-          )}
-          <PaginationBar
-            page={invoicesQuery.page}
-            pageSize={invoicesQuery.pageSize}
-            total={invoicesQuery.total}
-            totalPages={invoicesQuery.totalPages}
-            loading={invoicesQuery.loading}
-            onPageChange={setInvPage}
-            onPageSizeChange={setInvPageSize}
-          />
         </div>
       )}
 
       {/* ==================== TAB 2: QUOTES & ESTIMATES ==================== */}
       {tab === 'quotes' && (
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
-            <div className="relative flex-1 min-w-[220px] max-w-sm">
-              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
-              <input
-                type="text"
-                value={qtQuery}
-                onChange={(e) => {
-                  setQtQuery(e.target.value);
-                  setQtPage(1);
-                }}
-                placeholder={t(locale, 'pagSearchRecordsPh')}
-                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
+        <div className="space-y-3">
+          <CollapsibleFilterBar
+            locale={locale}
+            searchValue={qtQuery}
+            onSearchChange={(val) => {
+              setQtQuery(val);
+              setQtPage(1);
+            }}
+            searchPlaceholder={t(locale, 'pagSearchRecordsPh')}
+            activeFilterCount={
+              (qtStatus !== 'all' ? 1 : 0) +
+              (canManageOwners && qtOwnerFilter !== 'all' ? 1 : 0)
+            }
+            onResetFilters={() => {
+              setQtStatus('all');
+              setQtOwnerFilter('all');
+              setQtQuery('');
+              setQtPage(1);
+            }}
+            endActions={
+              <div className="flex items-center gap-2">
+                <div className="hidden md:inline-flex">
+                  <ViewModeSwitcher
+                    value={qtDisplayMode}
+                    onChange={setQtDisplayMode}
+                    locale={locale}
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={quotesQuery.items.length === 0}
+                  onClick={() => {
+                    const isFa = locale === 'fa';
+                    downloadCsvRows(
+                      'brandyar-quotes',
+                      isFa
+                        ? ['شماره پیش‌فاکتور', 'مشتری / طرف‌حساب', 'اعتبار تا', 'وضعیت', 'مبلغ کل', 'مالیات %']
+                        : ['Quote #', 'Customer', 'Valid Until', 'Status', 'Total', 'Tax %'],
+                      quotesQuery.items.map((qt) => {
+                        const party = state.parties.find((p) => p.id === qt.partyId);
+                        return [
+                          qt.number,
+                          party ? pickText(party.name, locale) : '',
+                          formatDate(qt.validUntil, calendar, locale),
+                          tQuoteStatus(locale, qt.status),
+                          formatMoney(qt.totalUsd, currency, locale),
+                          `${(qt.taxRate * 100).toFixed(1)}%`,
+                        ];
+                      }),
+                    );
+                  }}
+                  title={locale === 'fa' ? 'خروجی اکسل (CSV) پیش‌فاکتورها' : 'Export quotes to CSV'}
+                  aria-label={locale === 'fa' ? 'خروجی اکسل (CSV) پیش‌فاکتورها' : 'Export quotes to CSV'}
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            }
+          >
+            <div className="flex flex-wrap items-center gap-2.5">
               <select
                 value={qtStatus}
                 onChange={(e) => {
@@ -2173,53 +2238,26 @@ export function FinanceView({
                   </option>
                 </select>
               )}
-
-              <ViewModeSwitcher
-                value={qtDisplayMode}
-                onChange={setQtDisplayMode}
-                locale={locale}
-              />
-
-              <button
-                type="button"
-                disabled={quotesQuery.items.length === 0}
-                onClick={() => {
-                  const isFa = locale === 'fa';
-                  downloadCsvRows(
-                    'brandyar-quotes',
-                    isFa
-                      ? ['شماره پیش‌فاکتور', 'مشتری / طرف‌حساب', 'اعتبار تا', 'وضعیت', 'مبلغ کل', 'مالیات %']
-                      : ['Quote #', 'Customer', 'Valid Until', 'Status', 'Total', 'Tax %'],
-                    quotesQuery.items.map((qt) => {
-                      const party = state.parties.find((p) => p.id === qt.partyId);
-                      return [
-                        qt.number,
-                        party ? pickText(party.name, locale) : '',
-                        formatDate(qt.validUntil, calendar, locale),
-                        tQuoteStatus(locale, qt.status),
-                        formatMoney(qt.totalUsd, currency, locale),
-                        `${(qt.taxRate * 100).toFixed(1)}%`,
-                      ];
-                    }),
-                  );
-                }}
-                title={locale === 'fa' ? 'خروجی اکسل (CSV) پیش‌فاکتورها' : 'Export quotes to CSV'}
-                aria-label={locale === 'fa' ? 'خروجی اکسل (CSV) پیش‌فاکتورها' : 'Export quotes to CSV'}
-                className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
-              >
-                <Download className="w-3.5 h-3.5" />
-              </button>
             </div>
-          </div>
-          {quotesQuery.items.length === 0 ? (
-            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
-              {qtQuery || qtStatus !== 'all' || qtOwnerFilter !== 'all'
-                ? t(locale, 'noResults')
-                : t(locale, 'finNoQuotesYet')}
-            </div>
-          ) : qtDisplayMode === 'cards' ? (
-            <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 bg-[#fbfbfd]/50 dark:bg-[#161618]">
-              {quotesQuery.items.map((qt) => {
+          </CollapsibleFilterBar>
+
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            {quotesQuery.items.length === 0 ? (
+              <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
+                {qtQuery || qtStatus !== 'all' || qtOwnerFilter !== 'all'
+                  ? t(locale, 'noResults')
+                  : t(locale, 'finNoQuotesYet')}
+              </div>
+            ) : (
+              <>
+                <div
+                  className={
+                    qtDisplayMode === 'cards'
+                      ? 'p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 bg-[#fbfbfd]/50 dark:bg-[#161618]'
+                      : 'p-3 grid grid-cols-1 gap-3 bg-[#fbfbfd]/50 dark:bg-[#161618] md:hidden'
+                  }
+                >
+                  {quotesQuery.items.map((qt) => {
                 const party = state.parties.find((p) => p.id === qt.partyId);
                 const linkedInv = qt.linkedInvoiceId
                   ? state.invoices.find((i) => i.id === qt.linkedInvoiceId)
@@ -2364,10 +2402,10 @@ export function FinanceView({
                   </div>
                 );
               })}
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className={`w-full ${qtDisplayMode === 'compact' ? 'text-[12.5px]' : 'text-[13.5px]'}`}>
+                </div>
+                {qtDisplayMode !== 'cards' && (
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className={`w-full ${qtDisplayMode === 'compact' ? 'text-[12.5px]' : 'text-[13.5px]'}`}>
                 <thead>
                   <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                     <th className={`text-start font-medium ${qtDisplayMode === 'compact' ? 'px-4 py-2.5' : 'px-6 py-3.5'}`}>
@@ -2535,18 +2573,21 @@ export function FinanceView({
                     );
                   })}
                 </tbody>
-              </table>
-            </div>
-          )}
-          <PaginationBar
-            page={quotesQuery.page}
-            pageSize={quotesQuery.pageSize}
-            total={quotesQuery.total}
-            totalPages={quotesQuery.totalPages}
-            loading={quotesQuery.loading}
-            onPageChange={setQtPage}
-            onPageSizeChange={setQtPageSize}
-          />
+                    </table>
+                  </div>
+                )}
+              </>
+            )}
+            <PaginationBar
+              page={quotesQuery.page}
+              pageSize={quotesQuery.pageSize}
+              total={quotesQuery.total}
+              totalPages={quotesQuery.totalPages}
+              loading={quotesQuery.loading}
+              onPageChange={setQtPage}
+              onPageSizeChange={setQtPageSize}
+            />
+          </div>
         </div>
       )}
 
@@ -2569,87 +2610,144 @@ export function FinanceView({
             </div>
           </div>
 
-          {creditNotesQuery.items.length === 0 ? (
-            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
-              {cnQuery ? t(locale, 'noResults') : t(locale, 'finNoCreditNotesYet')}
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-[13.5px]">
-                <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
-                    <th className="text-start font-medium px-6 py-3.5">
-                      {t(locale, 'finCreditNoteNumber')}
-                    </th>
-                    <th className="text-start font-medium px-4 py-3.5">
-                      {t(locale, 'finSourceInvoice')}
-                    </th>
-                    <th className="text-start font-medium px-4 py-3.5">
-                      {t(locale, 'party')}
-                    </th>
-                    <th className="text-start font-medium px-4 py-3.5">
-                      {t(locale, 'finCreditReasonLabel')}
-                    </th>
-                    <th className="text-end font-medium px-6 py-3.5">
-                      {t(locale, 'total')}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
-                  {creditNotesQuery.items.map((cn) => {
-                    const party = state.parties.find((p) => p.id === cn.partyId);
-                    const inv = state.invoices.find((i) => i.id === cn.invoiceId);
-                    return (
-                      <tr
-                        key={cn.id}
-                        className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60"
-                      >
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="font-mono text-[13px] font-semibold text-rose-700 dark:text-rose-400">
-                            {cn.number}
-                          </div>
-                          <div className="text-[11.5px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
-                            {formatDate(cn.issuedAt, calendar, locale)}
-                          </div>
-                        </td>
-                        <td className="px-4 py-4 font-mono text-[13px] text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
-                          {inv?.number ?? cn.invoiceId}
-                        </td>
-                        <td className="px-4 py-4 font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
-                          {party ? pickText(party.name, locale) : '—'}
-                        </td>
-                        <td className="px-4 py-4 text-[#424245] dark:text-[#d1d1d6]">
-                          <div>{cn.reason}</div>
-                          <div className="text-[11.5px] text-[#86868b] mt-0.5 tabular-nums dark:text-[#8e8e93]">
-                            {cn.arReducedUsd > 0 && (
-                              <span className="me-3">
-                                {t(locale, 'finCreditArHint')}:{' '}
-                                {formatMoney(cn.arReducedUsd, currency, locale)}
-                              </span>
-                            )}
-                            {cn.refundUsd > 0 && (
-                              <span>
-                                {t(locale, 'finCreditRefundHint')}:{' '}
-                                {formatMoney(cn.refundUsd, currency, locale)}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-6 py-4 text-end tabular-nums whitespace-nowrap">
-                          <div className="font-semibold text-rose-700 dark:text-rose-400">
-                            -{formatMoney(cn.totalUsd, currency, locale)}
-                          </div>
-                          <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
-                            {cn.createdByName}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <ResponsiveDataView
+            items={creditNotesQuery.items}
+            keyExtractor={(cn) => cn.id}
+            mobileListClassName="p-3 space-y-2.5 bg-[#fbfbfd]/50 dark:bg-[#161618]"
+            emptyState={
+              <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
+                {cnQuery ? t(locale, 'noResults') : t(locale, 'finNoCreditNotesYet')}
+              </div>
+            }
+            renderMobileCard={(cn) => {
+              const party = state.parties.find((p) => p.id === cn.partyId);
+              const inv = state.invoices.find((i) => i.id === cn.invoiceId);
+              return (
+                <div className="bg-white border border-[#e5e5ea] rounded-[14px] p-3.5 space-y-2 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-[13px] font-semibold text-rose-700 dark:text-rose-400">
+                          {cn.number}
+                        </span>
+                        <span className="text-[11.5px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
+                          {formatDate(cn.issuedAt, calendar, locale)}
+                        </span>
+                      </div>
+                      <div className="text-[13px] font-medium text-[#1d1d1f] truncate mt-0.5 dark:text-[#f5f5f7]">
+                        {party ? pickText(party.name, locale) : '—'}
+                      </div>
+                    </div>
+                    <div className="text-end shrink-0 tabular-nums">
+                      <div className="font-mono text-[14px] font-semibold text-rose-700 dark:text-rose-400">
+                        -{formatMoney(cn.totalUsd, currency, locale)}
+                      </div>
+                      <div className="font-mono text-[11px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                        {inv?.number ?? cn.invoiceId}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-[12.5px] text-[#424245] dark:text-[#d1d1d6]">
+                    {cn.reason}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#f2f2f5] text-[11.5px] text-[#86868b] tabular-nums dark:border-[#2c2c2e] dark:text-[#8e8e93]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {cn.arReducedUsd > 0 && (
+                        <span>
+                          {t(locale, 'finCreditArHint')}:{' '}
+                          {formatMoney(cn.arReducedUsd, currency, locale)}
+                        </span>
+                      )}
+                      {cn.refundUsd > 0 && (
+                        <span>
+                          {t(locale, 'finCreditRefundHint')}:{' '}
+                          {formatMoney(cn.refundUsd, currency, locale)}
+                        </span>
+                      )}
+                    </div>
+                    <span>{cn.createdByName}</span>
+                  </div>
+                </div>
+              );
+            }}
+            renderDesktopTable={() => (
+              <div className="overflow-x-auto">
+                <table className="w-full text-[13.5px]">
+                  <thead>
+                    <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
+                      <th className="text-start font-medium px-6 py-3.5">
+                        {t(locale, 'finCreditNoteNumber')}
+                      </th>
+                      <th className="text-start font-medium px-4 py-3.5">
+                        {t(locale, 'finSourceInvoice')}
+                      </th>
+                      <th className="text-start font-medium px-4 py-3.5">
+                        {t(locale, 'party')}
+                      </th>
+                      <th className="text-start font-medium px-4 py-3.5">
+                        {t(locale, 'finCreditReasonLabel')}
+                      </th>
+                      <th className="text-end font-medium px-6 py-3.5">
+                        {t(locale, 'total')}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
+                    {creditNotesQuery.items.map((cn) => {
+                      const party = state.parties.find((p) => p.id === cn.partyId);
+                      const inv = state.invoices.find((i) => i.id === cn.invoiceId);
+                      return (
+                        <tr
+                          key={cn.id}
+                          className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60"
+                        >
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <div className="font-mono text-[13px] font-semibold text-rose-700 dark:text-rose-400">
+                              {cn.number}
+                            </div>
+                            <div className="text-[11.5px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
+                              {formatDate(cn.issuedAt, calendar, locale)}
+                            </div>
+                          </td>
+                          <td className="px-4 py-4 font-mono text-[13px] text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
+                            {inv?.number ?? cn.invoiceId}
+                          </td>
+                          <td className="px-4 py-4 font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                            {party ? pickText(party.name, locale) : '—'}
+                          </td>
+                          <td className="px-4 py-4 text-[#424245] dark:text-[#d1d1d6]">
+                            <div>{cn.reason}</div>
+                            <div className="text-[11.5px] text-[#86868b] mt-0.5 tabular-nums dark:text-[#8e8e93]">
+                              {cn.arReducedUsd > 0 && (
+                                <span className="me-3">
+                                  {t(locale, 'finCreditArHint')}:{' '}
+                                  {formatMoney(cn.arReducedUsd, currency, locale)}
+                                </span>
+                              )}
+                              {cn.refundUsd > 0 && (
+                                <span>
+                                  {t(locale, 'finCreditRefundHint')}:{' '}
+                                  {formatMoney(cn.refundUsd, currency, locale)}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-6 py-4 text-end tabular-nums whitespace-nowrap">
+                            <div className="font-semibold text-rose-700 dark:text-rose-400">
+                              -{formatMoney(cn.totalUsd, currency, locale)}
+                            </div>
+                            <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
+                              {cn.createdByName}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          />
           <PaginationBar
             page={creditNotesQuery.page}
             pageSize={creditNotesQuery.pageSize}
@@ -2664,21 +2762,22 @@ export function FinanceView({
 
       {/* ==================== TAB 2C: RECURRING INVOICES ==================== */}
       {tab === 'recurring' && (
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
-            <div className="relative flex-1 min-w-[220px] max-w-sm">
-              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
-              <input
-                type="text"
-                value={recQuery}
-                onChange={(e) => {
-                  setRecQuery(e.target.value);
-                  setRecPage(1);
-                }}
-                placeholder={t(locale, 'pagSearchRecordsPh')}
-                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
-              />
-            </div>
+        <div className="space-y-3">
+          <CollapsibleFilterBar
+            locale={locale}
+            searchValue={recQuery}
+            onSearchChange={(val) => {
+              setRecQuery(val);
+              setRecPage(1);
+            }}
+            searchPlaceholder={t(locale, 'pagSearchRecordsPh')}
+            activeFilterCount={recStatus !== 'all' ? 1 : 0}
+            onResetFilters={() => {
+              setRecStatus('all');
+              setRecQuery('');
+              setRecPage(1);
+            }}
+          >
             <select
               value={recStatus}
               onChange={(e) => {
@@ -2696,280 +2795,430 @@ export function FinanceView({
                 </option>
               ))}
             </select>
-          </div>
+          </CollapsibleFilterBar>
 
-          {recurringQuery.items.length === 0 ? (
-            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
-              {recQuery || recStatus !== 'all'
-                ? t(locale, 'noResults')
-                : t(locale, 'finNoRecurringYet')}
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-[13.5px]">
-                <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
-                    <th className="text-start font-medium px-6 py-3.5">
-                      {t(locale, 'finRecurringTitleLabel')}
-                    </th>
-                    <th className="text-start font-medium px-4 py-3.5">
-                      {t(locale, 'party')}
-                    </th>
-                    <th className="text-start font-medium px-4 py-3.5">
-                      {t(locale, 'finNextRunDate')}
-                    </th>
-                    <th className="text-start font-medium px-4 py-3.5">
-                      {t(locale, 'finGeneratedCountLabel')}
-                    </th>
-                    <th className="text-start font-medium px-4 py-3.5">
-                      {t(locale, 'status')}
-                    </th>
-                    <th className="text-end font-medium px-4 py-3.5">
-                      {t(locale, 'total')}
-                    </th>
-                    <th className="text-end font-medium px-6 py-3.5">
-                      {t(locale, 'actions')}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
-                  {recurringQuery.items.map((rec) => {
-                    const party = state.parties.find((p) => p.id === rec.partyId);
-                    const isDue =
-                      rec.status === 'active' &&
-                      new Date(rec.nextRunDate).getTime() <= Date.now();
-                    return (
-                      <tr
-                        key={rec.id}
-                        className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60"
-                      >
-                        <td className="px-6 py-4">
-                          <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
-                            {rec.title}
-                          </div>
-                          <div className="text-[11.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
-                            {tRecurringFrequency(locale, rec.frequency)} ·{' '}
-                            {formatNumber(rec.lines.length, locale)}{' '}
-                            {t(locale, 'itemsSummary')}
-                          </div>
-                        </td>
-                        <td className="px-4 py-4 font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
-                          {party ? pickText(party.name, locale) : '—'}
-                        </td>
-                        <td className="px-4 py-4 text-[12.5px] tabular-nums whitespace-nowrap">
-                          <div
-                            className={
-                              isDue ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-[#424245] dark:text-[#d1d1d6]'
-                            }
-                          >
-                            {formatDate(rec.nextRunDate, calendar, locale)}
-                            {isDue && (
-                              <span className="ms-2 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
-                                · {t(locale, 'finDueBadge')}
-                              </span>
-                            )}
-                          </div>
-                          {rec.endDate && (
-                            <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
-                              {t(locale, 'finEndDateOptional')}:{' '}
-                              {formatDate(rec.endDate, calendar, locale)}
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-4 font-mono tabular-nums text-[#424245] dark:text-[#d1d1d6]">
-                          {formatNumber(rec.generatedCount, locale)}
-                        </td>
-                        <td className="px-4 py-4 whitespace-nowrap text-[12.5px] font-medium">
-                          {rec.status === 'active' ? (
-                            <span className="text-emerald-700 dark:text-emerald-400">
-                              {tRecurringScheduleStatus(locale, rec.status)}
-                            </span>
-                          ) : rec.status === 'paused' ? (
-                            <span className="text-amber-700 dark:text-amber-400">
-                              {tRecurringScheduleStatus(locale, rec.status)}
-                            </span>
-                          ) : (
-                            <span className="text-[#6e6e73] dark:text-[#a1a1a6]">
-                              {tRecurringScheduleStatus(locale, rec.status)}
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-4 py-4 text-end font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap dark:text-[#f5f5f7]">
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <ResponsiveDataView
+              items={recurringQuery.items}
+              keyExtractor={(rec) => rec.id}
+              mobileListClassName="p-3 space-y-2.5 bg-[#fbfbfd]/50 dark:bg-[#161618]"
+              emptyState={
+                <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
+                  {recQuery || recStatus !== 'all'
+                    ? t(locale, 'noResults')
+                    : t(locale, 'finNoRecurringYet')}
+                </div>
+              }
+              renderMobileCard={(rec) => {
+                const party = state.parties.find((p) => p.id === rec.partyId);
+                const isDue =
+                  rec.status === 'active' &&
+                  new Date(rec.nextRunDate).getTime() <= Date.now();
+                return (
+                  <div className="bg-white border border-[#e5e5ea] rounded-[14px] p-3.5 space-y-2.5 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[14px] font-semibold text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
+                          {rec.title}
+                        </div>
+                        <div className="text-[12px] text-[#6e6e73] truncate mt-0.5 dark:text-[#a1a1a6]">
+                          {party ? pickText(party.name, locale) : '—'} ·{' '}
+                          {tRecurringFrequency(locale, rec.frequency)}
+                        </div>
+                      </div>
+                      <div className="text-end shrink-0 tabular-nums">
+                        <div className="font-mono text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {formatMoney(rec.totalUsd, currency, locale)}
-                        </td>
-                        <td className="px-6 py-4 text-end whitespace-nowrap">
-                          <div className="inline-flex items-center gap-2">
-                            {canConvertQuotes && rec.status !== 'completed' && (
-                              <button
-                                type="button"
-                                disabled={runningRecId === rec.id}
-                                onClick={async () => {
-                                  setRunningRecId(rec.id);
-                                  await runRecurringInvoiceNow(rec.id);
-                                  setRunningRecId(null);
-                                }}
-                                className="px-3 py-1.5 text-[12px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full inline-flex items-center gap-1 transition-colors"
-                              >
-                                <RefreshCw className="w-3.5 h-3.5" />
-                                {t(locale, 'finGenerateNowBtn')}
-                              </button>
-                            )}
-                            {canWriteQuotes && rec.status !== 'completed' && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  updateRecurringStatus(
-                                    rec.id,
-                                    rec.status === 'active' ? 'paused' : 'active',
-                                  )
-                                }
-                                className="px-3 py-1.5 text-[12px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
-                              >
-                                {rec.status === 'active' ? (
-                                  <>
-                                    <Pause className="w-3.5 h-3.5" />
-                                    {t(locale, 'finPauseScheduleBtn')}
-                                  </>
-                                ) : (
-                                  <>
-                                    <Play className="w-3.5 h-3.5" />
-                                    {t(locale, 'finResumeScheduleBtn')}
-                                  </>
-                                )}
-                              </button>
-                            )}
-                            {canWriteQuotes &&
-                              (confirmDeleteRecId === rec.id ? (
-                                <div className="inline-flex items-center gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={async () => {
-                                      await deleteRecurringInvoice(rec.id);
-                                      setConfirmDeleteRecId(null);
-                                    }}
-                                    className="px-2.5 py-1 text-[11.5px] font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-full"
-                                  >
-                                    {t(locale, 'finConfirmDeleteSchedule')}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setConfirmDeleteRecId(null)}
-                                    className="px-2 py-1 text-[11.5px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
-                                  >
-                                    {t(locale, 'cancel')}
-                                  </button>
-                                </div>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteRecId(rec.id)}
-                                  className="text-[#86868b] hover:text-rose-600 p-1 transition-colors dark:text-[#8e8e93] dark:hover:text-rose-300"
-                                  aria-label={t(locale, 'remove')}
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              ))}
+                        </div>
+                        <div
+                          className={`text-[11.5px] font-medium mt-0.5 ${
+                            rec.status === 'active'
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : rec.status === 'paused'
+                                ? 'text-amber-700 dark:text-amber-400'
+                                : 'text-[#6e6e73] dark:text-[#a1a1a6]'
+                          }`}
+                        >
+                          {tRecurringScheduleStatus(locale, rec.status)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] tabular-nums text-[#6e6e73] dark:text-[#a1a1a6]">
+                      <div
+                        className={
+                          isDue
+                            ? 'font-semibold text-amber-700 dark:text-amber-400'
+                            : ''
+                        }
+                      >
+                        {t(locale, 'finNextRunDate')}:{' '}
+                        {formatDate(rec.nextRunDate, calendar, locale)}
+                        {isDue && ` · ${t(locale, 'finDueBadge')}`}
+                      </div>
+                      <div>
+                        {t(locale, 'finGeneratedCountLabel')}:{' '}
+                        <span className="font-mono font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                          {formatNumber(rec.generatedCount, locale)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 pt-2 border-t border-[#f2f2f5] dark:border-[#2c2c2e]">
+                      {canConvertQuotes && rec.status !== 'completed' && (
+                        <button
+                          type="button"
+                          disabled={runningRecId === rec.id}
+                          onClick={async () => {
+                            setRunningRecId(rec.id);
+                            await runRecurringInvoiceNow(rec.id);
+                            setRunningRecId(null);
+                          }}
+                          className="px-3 py-1.5 text-[11.5px] font-medium text-white bg-[#0071e3] rounded-full inline-flex items-center gap-1 disabled:opacity-60"
+                        >
+                          <RefreshCw className="w-3 h-3" />
+                          {t(locale, 'finGenerateNowBtn')}
+                        </button>
+                      )}
+                      {canWriteQuotes && rec.status !== 'completed' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateRecurringStatus(
+                              rec.id,
+                              rec.status === 'active' ? 'paused' : 'active',
+                            )
+                          }
+                          className="px-3 py-1.5 text-[11.5px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full inline-flex items-center gap-1 dark:text-[#d1d1d6] dark:bg-[#2c2c2e]"
+                        >
+                          {rec.status === 'active' ? (
+                            <>
+                              <Pause className="w-3 h-3" />
+                              {t(locale, 'finPauseScheduleBtn')}
+                            </>
+                          ) : (
+                            <>
+                              <Play className="w-3 h-3" />
+                              {t(locale, 'finResumeScheduleBtn')}
+                            </>
+                          )}
+                        </button>
+                      )}
+                      {canWriteQuotes &&
+                        (confirmDeleteRecId === rec.id ? (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await deleteRecurringInvoice(rec.id);
+                                setConfirmDeleteRecId(null);
+                              }}
+                              className="px-2.5 py-1 text-[11.5px] font-medium text-white bg-rose-600 rounded-full"
+                            >
+                              {t(locale, 'finConfirmDeleteSchedule')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteRecId(null)}
+                              className="px-2 py-1 text-[11.5px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]"
+                            >
+                              {t(locale, 'cancel')}
+                            </button>
                           </div>
-                        </td>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteRecId(rec.id)}
+                            className="text-[#86868b] hover:text-rose-600 p-1.5 dark:text-[#8e8e93]"
+                            aria-label={t(locale, 'remove')}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                );
+              }}
+              renderDesktopTable={() => (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[13.5px]">
+                    <thead>
+                      <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
+                        <th className="text-start font-medium px-6 py-3.5">
+                          {t(locale, 'finRecurringTitleLabel')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'party')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'finNextRunDate')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'finGeneratedCountLabel')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'status')}
+                        </th>
+                        <th className="text-end font-medium px-4 py-3.5">
+                          {t(locale, 'total')}
+                        </th>
+                        <th className="text-end font-medium px-6 py-3.5">
+                          {t(locale, 'actions')}
+                        </th>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-          <PaginationBar
-            page={recurringQuery.page}
-            pageSize={recurringQuery.pageSize}
-            total={recurringQuery.total}
-            totalPages={recurringQuery.totalPages}
-            loading={recurringQuery.loading}
-            onPageChange={setRecPage}
-            onPageSizeChange={setRecPageSize}
-          />
+                    </thead>
+                    <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
+                      {recurringQuery.items.map((rec) => {
+                        const party = state.parties.find((p) => p.id === rec.partyId);
+                        const isDue =
+                          rec.status === 'active' &&
+                          new Date(rec.nextRunDate).getTime() <= Date.now();
+                        return (
+                          <tr
+                            key={rec.id}
+                            className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60"
+                          >
+                            <td className="px-6 py-4">
+                              <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                                {rec.title}
+                              </div>
+                              <div className="text-[11.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
+                                {tRecurringFrequency(locale, rec.frequency)} ·{' '}
+                                {formatNumber(rec.lines.length, locale)}{' '}
+                                {t(locale, 'itemsSummary')}
+                              </div>
+                            </td>
+                            <td className="px-4 py-4 font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                              {party ? pickText(party.name, locale) : '—'}
+                            </td>
+                            <td className="px-4 py-4 text-[12.5px] tabular-nums whitespace-nowrap">
+                              <div
+                                className={
+                                  isDue ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-[#424245] dark:text-[#d1d1d6]'
+                                }
+                              >
+                                {formatDate(rec.nextRunDate, calendar, locale)}
+                                {isDue && (
+                                  <span className="ms-2 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                                    · {t(locale, 'finDueBadge')}
+                                  </span>
+                                )}
+                              </div>
+                              {rec.endDate && (
+                                <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
+                                  {t(locale, 'finEndDateOptional')}:{' '}
+                                  {formatDate(rec.endDate, calendar, locale)}
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-4 py-4 font-mono tabular-nums text-[#424245] dark:text-[#d1d1d6]">
+                              {formatNumber(rec.generatedCount, locale)}
+                            </td>
+                            <td className="px-4 py-4 whitespace-nowrap text-[12.5px] font-medium">
+                              {rec.status === 'active' ? (
+                                <span className="text-emerald-700 dark:text-emerald-400">
+                                  {tRecurringScheduleStatus(locale, rec.status)}
+                                </span>
+                              ) : rec.status === 'paused' ? (
+                                <span className="text-amber-700 dark:text-amber-400">
+                                  {tRecurringScheduleStatus(locale, rec.status)}
+                                </span>
+                              ) : (
+                                <span className="text-[#6e6e73] dark:text-[#a1a1a6]">
+                                  {tRecurringScheduleStatus(locale, rec.status)}
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-4 py-4 text-end font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap dark:text-[#f5f5f7]">
+                              {formatMoney(rec.totalUsd, currency, locale)}
+                            </td>
+                            <td className="px-6 py-4 text-end whitespace-nowrap">
+                              <div className="inline-flex items-center gap-2">
+                                {canConvertQuotes && rec.status !== 'completed' && (
+                                  <button
+                                    type="button"
+                                    disabled={runningRecId === rec.id}
+                                    onClick={async () => {
+                                      setRunningRecId(rec.id);
+                                      await runRecurringInvoiceNow(rec.id);
+                                      setRunningRecId(null);
+                                    }}
+                                    className="px-3 py-1.5 text-[12px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] disabled:opacity-60 rounded-full inline-flex items-center gap-1 transition-colors"
+                                  >
+                                    <RefreshCw className="w-3.5 h-3.5" />
+                                    {t(locale, 'finGenerateNowBtn')}
+                                  </button>
+                                )}
+                                {canWriteQuotes && rec.status !== 'completed' && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateRecurringStatus(
+                                        rec.id,
+                                        rec.status === 'active' ? 'paused' : 'active',
+                                      )
+                                    }
+                                    className="px-3 py-1.5 text-[12px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full inline-flex items-center gap-1 transition-colors dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
+                                  >
+                                    {rec.status === 'active' ? (
+                                      <>
+                                        <Pause className="w-3.5 h-3.5" />
+                                        {t(locale, 'finPauseScheduleBtn')}
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Play className="w-3.5 h-3.5" />
+                                        {t(locale, 'finResumeScheduleBtn')}
+                                      </>
+                                    )}
+                                  </button>
+                                )}
+                                {canWriteQuotes &&
+                                  (confirmDeleteRecId === rec.id ? (
+                                    <div className="inline-flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          await deleteRecurringInvoice(rec.id);
+                                          setConfirmDeleteRecId(null);
+                                        }}
+                                        className="px-2.5 py-1 text-[11.5px] font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-full"
+                                      >
+                                        {t(locale, 'finConfirmDeleteSchedule')}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteRecId(null)}
+                                        className="px-2 py-1 text-[11.5px] font-medium text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
+                                      >
+                                        {t(locale, 'cancel')}
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteRecId(rec.id)}
+                                      className="text-[#86868b] hover:text-rose-600 p-1 transition-colors dark:text-[#8e8e93] dark:hover:text-rose-300"
+                                      aria-label={t(locale, 'remove')}
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                  ))}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            />
+            <PaginationBar
+              page={recurringQuery.page}
+              pageSize={recurringQuery.pageSize}
+              total={recurringQuery.total}
+              totalPages={recurringQuery.totalPages}
+              loading={recurringQuery.loading}
+              onPageChange={setRecPage}
+              onPageSizeChange={setRecPageSize}
+            />
+          </div>
         </div>
       )}
 
       {/* ==================== TAB 3: EXPENSES ==================== */}
       {tab === 'expenses' && (
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
-            <div className="relative flex-1 min-w-[220px] max-w-sm">
-              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
-              <input
-                type="text"
-                value={expQuery}
-                onChange={(e) => {
-                  setExpQuery(e.target.value);
-                  setExpPage(1);
-                }}
-                placeholder={t(locale, 'pagSearchRecordsPh')}
-                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={expStatus}
-                onChange={(e) => {
-                  setExpStatus(e.target.value as 'all' | ExpenseStatus);
-                  setExpPage(1);
-                }}
-                className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
-              >
-                <option value="all">{t(locale, 'all')}</option>
-                <option value="pending">{tExpenseStatus(locale, 'pending')}</option>
-                <option value="approved">{tExpenseStatus(locale, 'approved')}</option>
-                <option value="rejected">{tExpenseStatus(locale, 'rejected')}</option>
-              </select>
+        <div className="space-y-3">
+          <CollapsibleFilterBar
+            locale={locale}
+            searchValue={expQuery}
+            onSearchChange={(val) => {
+              setExpQuery(val);
+              setExpPage(1);
+            }}
+            searchPlaceholder={t(locale, 'pagSearchRecordsPh')}
+            activeFilterCount={expStatus !== 'all' ? 1 : 0}
+            onResetFilters={() => {
+              setExpStatus('all');
+              setExpQuery('');
+              setExpPage(1);
+            }}
+            endActions={
+              <div className="flex items-center gap-2">
+                <div className="hidden md:inline-flex">
+                  <ViewModeSwitcher
+                    value={expDisplayMode}
+                    onChange={setExpDisplayMode}
+                    locale={locale}
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={expensesQuery.items.length === 0}
+                  onClick={() => {
+                    const isFa = locale === 'fa';
+                    downloadCsvRows(
+                      'brandyar-expenses',
+                      isFa
+                        ? ['شماره هزینه', 'تاریخ', 'تأمین‌کننده / فروشنده', 'شرح', 'حساب هزینه', 'وضعیت', 'مبلغ', 'ثبت‌کننده']
+                        : ['Expense #', 'Date', 'Vendor', 'Description', 'Account', 'Status', 'Amount', 'Submitted By'],
+                      expensesQuery.items.map((exp) => {
+                        const acc = state.accounts.find((a) => a.code === exp.accountCode);
+                        return [
+                          exp.number,
+                          formatDate(exp.expenseDate, calendar, locale),
+                          exp.vendorName,
+                          exp.description,
+                          `${exp.accountCode}${acc ? ` - ${pickText(acc.name, locale)}` : ''}`,
+                          tExpenseStatus(locale, exp.status),
+                          formatMoney(exp.amountUsd, currency, locale),
+                          exp.createdByName,
+                        ];
+                      }),
+                    );
+                  }}
+                  title={locale === 'fa' ? 'خروجی اکسل (CSV) هزینه‌ها' : 'Export expenses to CSV'}
+                  aria-label={locale === 'fa' ? 'خروجی اکسل (CSV) هزینه‌ها' : 'Export expenses to CSV'}
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            }
+          >
+            <select
+              value={expStatus}
+              onChange={(e) => {
+                setExpStatus(e.target.value as 'all' | ExpenseStatus);
+                setExpPage(1);
+              }}
+              className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
+            >
+              <option value="all">{t(locale, 'all')}</option>
+              <option value="pending">{tExpenseStatus(locale, 'pending')}</option>
+              <option value="approved">{tExpenseStatus(locale, 'approved')}</option>
+              <option value="rejected">{tExpenseStatus(locale, 'rejected')}</option>
+            </select>
+          </CollapsibleFilterBar>
 
-              <ViewModeSwitcher
-                value={expDisplayMode}
-                onChange={setExpDisplayMode}
-                locale={locale}
-              />
-
-              <button
-                type="button"
-                disabled={expensesQuery.items.length === 0}
-                onClick={() => {
-                  const isFa = locale === 'fa';
-                  downloadCsvRows(
-                    'brandyar-expenses',
-                    isFa
-                      ? ['شماره هزینه', 'تاریخ', 'تأمین‌کننده / فروشنده', 'شرح', 'حساب هزینه', 'وضعیت', 'مبلغ', 'ثبت‌کننده']
-                      : ['Expense #', 'Date', 'Vendor', 'Description', 'Account', 'Status', 'Amount', 'Submitted By'],
-                    expensesQuery.items.map((exp) => {
-                      const acc = state.accounts.find((a) => a.code === exp.accountCode);
-                      return [
-                        exp.number,
-                        formatDate(exp.expenseDate, calendar, locale),
-                        exp.vendorName,
-                        exp.description,
-                        `${exp.accountCode}${acc ? ` - ${pickText(acc.name, locale)}` : ''}`,
-                        tExpenseStatus(locale, exp.status),
-                        formatMoney(exp.amountUsd, currency, locale),
-                        exp.createdByName,
-                      ];
-                    }),
-                  );
-                }}
-                title={locale === 'fa' ? 'خروجی اکسل (CSV) هزینه‌ها' : 'Export expenses to CSV'}
-                aria-label={locale === 'fa' ? 'خروجی اکسل (CSV) هزینه‌ها' : 'Export expenses to CSV'}
-                className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
-              >
-                <Download className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-          {expensesQuery.items.length === 0 ? (
-            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
-              {expQuery || expStatus !== 'all'
-                ? t(locale, 'noResults')
-                : t(locale, 'finNoExpensesYet')}
-            </div>
-          ) : expDisplayMode === 'cards' ? (
-            <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 bg-[#fbfbfd]/50 dark:bg-[#161618]">
-              {expensesQuery.items.map((exp) => {
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            {expensesQuery.items.length === 0 ? (
+              <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
+                {expQuery || expStatus !== 'all'
+                  ? t(locale, 'noResults')
+                  : t(locale, 'finNoExpensesYet')}
+              </div>
+            ) : (
+              <>
+                <div
+                  className={
+                    expDisplayMode === 'cards'
+                      ? 'p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 bg-[#fbfbfd]/50 dark:bg-[#161618]'
+                      : 'p-3 grid grid-cols-1 gap-3 bg-[#fbfbfd]/50 dark:bg-[#161618] md:hidden'
+                  }
+                >
+                  {expensesQuery.items.map((exp) => {
                 const acc = state.accounts.find((a) => a.code === exp.accountCode);
                 const prj = exp.projectId
                   ? state.projects.find((p) => p.id === exp.projectId)
@@ -3072,10 +3321,10 @@ export function FinanceView({
                   </div>
                 );
               })}
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className={`w-full ${expDisplayMode === 'compact' ? 'text-[12.5px]' : 'text-[13.5px]'}`}>
+                </div>
+                {expDisplayMode !== 'cards' && (
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className={`w-full ${expDisplayMode === 'compact' ? 'text-[12.5px]' : 'text-[13.5px]'}`}>
                 <thead>
                   <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                     <th className={`text-start font-medium ${expDisplayMode === 'compact' ? 'px-4 py-2.5' : 'px-6 py-3.5'}`}>
@@ -3212,38 +3461,42 @@ export function FinanceView({
                     );
                   })}
                 </tbody>
-              </table>
-            </div>
-          )}
-          <PaginationBar
-            page={expensesQuery.page}
-            pageSize={expensesQuery.pageSize}
-            total={expensesQuery.total}
-            totalPages={expensesQuery.totalPages}
-            loading={expensesQuery.loading}
-            onPageChange={setExpPage}
-            onPageSizeChange={setExpPageSize}
-          />
+                    </table>
+                  </div>
+                )}
+              </>
+            )}
+            <PaginationBar
+              page={expensesQuery.page}
+              pageSize={expensesQuery.pageSize}
+              total={expensesQuery.total}
+              totalPages={expensesQuery.totalPages}
+              loading={expensesQuery.loading}
+              onPageChange={setExpPage}
+              onPageSizeChange={setExpPageSize}
+            />
+          </div>
         </div>
       )}
 
       {/* ==================== TAB 3B: VENDOR BILLS & ACCOUNTS PAYABLE ==================== */}
       {tab === 'vendorBills' && (
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
-            <div className="relative flex-1 min-w-[220px] max-w-sm">
-              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
-              <input
-                type="text"
-                value={billQuery}
-                onChange={(e) => {
-                  setBillQuery(e.target.value);
-                  setBillPage(1);
-                }}
-                placeholder={t(locale, 'pagSearchRecordsPh')}
-                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
-              />
-            </div>
+        <div className="space-y-3">
+          <CollapsibleFilterBar
+            locale={locale}
+            searchValue={billQuery}
+            onSearchChange={(val) => {
+              setBillQuery(val);
+              setBillPage(1);
+            }}
+            searchPlaceholder={t(locale, 'pagSearchRecordsPh')}
+            activeFilterCount={billStatus !== 'all' ? 1 : 0}
+            onResetFilters={() => {
+              setBillStatus('all');
+              setBillQuery('');
+              setBillPage(1);
+            }}
+          >
             <select
               value={billStatus}
               onChange={(e) => {
@@ -3257,217 +3510,346 @@ export function FinanceView({
               <option value="partial">{tVendorBillStatus(locale, 'partial')}</option>
               <option value="paid">{tVendorBillStatus(locale, 'paid')}</option>
             </select>
-          </div>
+          </CollapsibleFilterBar>
 
-          {vendorBillsQuery.items.length === 0 ? (
-            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
-              {billQuery || billStatus !== 'all'
-                ? t(locale, 'noResults')
-                : t(locale, 'finNoVendorBillsYet')}
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-[13.5px]">
-                <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
-                    <th className="text-start font-medium px-6 py-3.5">
-                      {t(locale, 'finBillNumberCol')}
-                    </th>
-                    <th className="text-start font-medium px-4 py-3.5">
-                      {t(locale, 'finVendorLabel')}
-                    </th>
-                    <th className="text-start font-medium px-4 py-3.5">
-                      {t(locale, 'issuedAt')}
-                    </th>
-                    <th className="text-start font-medium px-4 py-3.5">
-                      {t(locale, 'status')}
-                    </th>
-                    <th className="text-end font-medium px-4 py-3.5">
-                      {t(locale, 'total')}
-                    </th>
-                    <th className="text-end font-medium px-6 py-3.5">
-                      {t(locale, 'actions')}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
-                  {vendorBillsQuery.items.map((bill) => {
-                    const vendor = state.parties.find((p) => p.id === bill.vendorId);
-                    const linkedPo = bill.purchaseOrderId
-                      ? state.purchaseOrders.find((p) => p.id === bill.purchaseOrderId)
-                      : undefined;
-                    const remainingUsd = Math.max(
-                      0,
-                      Number((bill.totalUsd - bill.paidUsd).toFixed(2)),
-                    );
-                    const isExpanded = expandedBillId === bill.id;
-
-                    return (
-                      <Fragment key={bill.id}>
-                        <tr className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60">
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="font-mono text-[13px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
-                              {bill.number}
-                            </div>
-                            {linkedPo && (
-                              <div className="text-[11.5px] text-[#6e6e73] font-mono mt-0.5 dark:text-[#a1a1a6]">
-                                {t(locale, 'finLinkedPoPrefix')} · {linkedPo.number}
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-4 py-4">
-                            <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
-                              {vendor ? pickText(vendor.name, locale) : '—'}
-                            </div>
-                            {bill.notes && (
-                              <div className="text-[11.5px] text-[#6e6e73] truncate max-w-[260px] dark:text-[#a1a1a6]">
-                                {bill.notes}
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-4 py-4 text-[12.5px] text-[#6e6e73] tabular-nums whitespace-nowrap dark:text-[#a1a1a6]">
-                            <div>{formatDate(bill.issuedAt, calendar, locale)}</div>
-                            {bill.dueDate && (
-                              <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
-                                {t(locale, 'finPrintDueDate')}:{' '}
-                                {formatDate(bill.dueDate, calendar, locale)}
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-4 py-4 whitespace-nowrap text-[12.5px] font-medium">
-                            <span
-                              className={
-                                bill.status === 'paid'
-                                  ? 'text-emerald-700 dark:text-emerald-400'
-                                  : bill.status === 'partial'
-                                    ? 'text-[#0066cc] dark:text-[#2997ff]'
-                                    : 'text-amber-700 dark:text-amber-400'
-                              }
-                            >
-                              {tVendorBillStatus(locale, bill.status)}
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <ResponsiveDataView
+              items={vendorBillsQuery.items}
+              keyExtractor={(bill) => bill.id}
+              mobileListClassName="p-3 space-y-2.5 bg-[#fbfbfd]/50 dark:bg-[#161618]"
+              emptyState={
+                <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
+                  {billQuery || billStatus !== 'all'
+                    ? t(locale, 'noResults')
+                    : t(locale, 'finNoVendorBillsYet')}
+                </div>
+              }
+              renderMobileCard={(bill) => {
+                const vendor = state.parties.find((p) => p.id === bill.vendorId);
+                const linkedPo = bill.purchaseOrderId
+                  ? state.purchaseOrders.find((p) => p.id === bill.purchaseOrderId)
+                  : undefined;
+                const remainingUsd = Math.max(
+                  0,
+                  Number((bill.totalUsd - bill.paidUsd).toFixed(2)),
+                );
+                const isExpanded = expandedBillId === bill.id;
+                return (
+                  <div className="bg-white border border-[#e5e5ea] rounded-[14px] p-3.5 space-y-2.5 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono text-[13.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                            {bill.number}
+                          </span>
+                          {linkedPo && (
+                            <span className="font-mono text-[11px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                              · {linkedPo.number}
                             </span>
-                            {bill.payments.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setExpandedBillId(isExpanded ? null : bill.id)
-                                }
-                                className="ms-2 inline-flex items-center gap-0.5 text-[11.5px] text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
-                              >
-                                ({bill.payments.length})
-                                {isExpanded ? (
-                                  <ChevronUp className="w-3 h-3" />
-                                ) : (
-                                  <ChevronDown className="w-3 h-3" />
-                                )}
-                              </button>
-                            )}
-                          </td>
-                          <td className="px-4 py-4 text-end tabular-nums whitespace-nowrap">
-                            <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
-                              {formatMoney(bill.totalUsd, currency, locale)}
-                            </div>
-                            {remainingUsd > 0.005 ? (
-                              <div className="text-[11.5px] text-amber-700 dark:text-amber-400">
-                                {t(locale, 'finRemainingBalance')}:{' '}
-                                {formatMoney(remainingUsd, currency, locale)}
-                              </div>
-                            ) : (
-                              <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                                {t(locale, 'tax')} {(bill.taxRate * 100).toFixed(1)}%
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-6 py-4 text-end whitespace-nowrap">
-                            {canPay && bill.status !== 'paid' && remainingUsd > 0.005 ? (
-                              <button
-                                type="button"
-                                onClick={() => openPayBillModal(bill)}
-                                className="px-3.5 py-1.5 text-[12px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1 transition-colors"
-                              >
-                                <CreditCard className="w-3.5 h-3.5" />
-                                {t(locale, 'finRecordPaymentBtn')}
-                              </button>
-                            ) : (
-                              <span className="text-[#d2d2d7]">—</span>
-                            )}
-                          </td>
-                        </tr>
-
-                        {isExpanded && bill.payments.length > 0 && (
-                          <tr key={`${bill.id}-pay-history`} className="bg-[#f5f5f7]/40 dark:bg-[#2c2c2e]/40">
-                            <td colSpan={6} className="px-6 py-3.5">
-                              <div className="text-[12px] font-semibold text-[#6e6e73] mb-2 dark:text-[#a1a1a6]">
-                                {t(locale, 'finPaymentHistoryTitle')}
-                              </div>
-                              <div className="space-y-1.5">
-                                {bill.payments.map((pay) => (
-                                  <div
-                                    key={pay.id}
-                                    className="flex flex-wrap items-center justify-between gap-3 text-[12.5px] bg-white border border-[#d2d2d7]/50 rounded-[12px] px-4 py-2 dark:bg-[#1c1c1e] dark:border-[#38383a]/50"
-                                  >
-                                    <div className="flex flex-wrap items-center gap-2 text-[#424245] dark:text-[#d1d1d6]">
-                                      <span className="font-mono font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
-                                        {pay.reference}
-                                      </span>
-                                      <span>·</span>
-                                      <span>{tPaymentMethod(locale, pay.method)}</span>
-                                      <span>·</span>
-                                      <span className="tabular-nums text-[#6e6e73] dark:text-[#a1a1a6]">
-                                        {formatDate(pay.paidAt, calendar, locale, true)}
-                                      </span>
-                                      {pay.note && (
-                                        <>
-                                          <span>·</span>
-                                          <span className="text-[#6e6e73] dark:text-[#a1a1a6]">{pay.note}</span>
-                                        </>
-                                      )}
-                                    </div>
-                                    <span className="font-mono tabular-nums font-semibold text-rose-700 dark:text-rose-400">
-                                      -{formatMoney(pay.amountUsd, currency, locale)}
-                                    </span>
-                                  </div>
-                                ))}
-                              </div>
-                            </td>
-                          </tr>
+                          )}
+                        </div>
+                        <div className="text-[13px] font-medium text-[#1d1d1f] truncate mt-0.5 dark:text-[#f5f5f7]">
+                          {vendor ? pickText(vendor.name, locale) : '—'}
+                        </div>
+                        {bill.notes && (
+                          <div className="text-[11.5px] text-[#6e6e73] truncate dark:text-[#a1a1a6]">
+                            {bill.notes}
+                          </div>
                         )}
-                      </Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-          <PaginationBar
-            page={vendorBillsQuery.page}
-            pageSize={vendorBillsQuery.pageSize}
-            total={vendorBillsQuery.total}
-            totalPages={vendorBillsQuery.totalPages}
-            loading={vendorBillsQuery.loading}
-            onPageChange={setBillPage}
-            onPageSizeChange={setBillPageSize}
-          />
+                      </div>
+                      <div className="text-end shrink-0 tabular-nums">
+                        <div className="font-mono text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                          {formatMoney(bill.totalUsd, currency, locale)}
+                        </div>
+                        {remainingUsd > 0.005 && (
+                          <div className="text-[11px] text-amber-700 dark:text-amber-400">
+                            {t(locale, 'finRemainingBalance')}:{' '}
+                            {formatMoney(remainingUsd, currency, locale)}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] tabular-nums text-[#6e6e73] dark:text-[#a1a1a6]">
+                      <div>
+                        {formatDate(bill.issuedAt, calendar, locale)}
+                        {bill.dueDate
+                          ? ` · ${t(locale, 'finPrintDueDate')}: ${formatDate(bill.dueDate, calendar, locale)}`
+                          : ''}
+                      </div>
+                      <div className="inline-flex items-center gap-1.5">
+                        <span
+                          className={`font-medium ${
+                            bill.status === 'paid'
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : bill.status === 'partial'
+                                ? 'text-[#0066cc] dark:text-[#2997ff]'
+                                : 'text-amber-700 dark:text-amber-400'
+                          }`}
+                        >
+                          {tVendorBillStatus(locale, bill.status)}
+                        </span>
+                        {bill.payments.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedBillId(isExpanded ? null : bill.id)
+                            }
+                            className="inline-flex items-center gap-0.5 text-[#6e6e73] dark:text-[#a1a1a6]"
+                          >
+                            ({bill.payments.length})
+                            {isExpanded ? (
+                              <ChevronUp className="w-3 h-3" />
+                            ) : (
+                              <ChevronDown className="w-3 h-3" />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {isExpanded && bill.payments.length > 0 && (
+                      <div className="pt-2 border-t border-[#f2f2f5] space-y-1.5 dark:border-[#2c2c2e]">
+                        {bill.payments.map((pay) => (
+                          <div
+                            key={pay.id}
+                            className="flex items-center justify-between gap-2 text-[11.5px] bg-[#f5f5f7]/60 rounded-[10px] px-3 py-1.5 dark:bg-[#2c2c2e]/60"
+                          >
+                            <span className="truncate text-[#424245] dark:text-[#d1d1d6]">
+                              <span className="font-mono font-medium">
+                                {pay.reference}
+                              </span>{' '}
+                              · {tPaymentMethod(locale, pay.method)}
+                            </span>
+                            <span className="font-mono tabular-nums font-semibold text-rose-700 shrink-0 dark:text-rose-400">
+                              -{formatMoney(pay.amountUsd, currency, locale)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {canPay && bill.status !== 'paid' && remainingUsd > 0.005 && (
+                      <div className="flex justify-end pt-2 border-t border-[#f2f2f5] dark:border-[#2c2c2e]">
+                        <button
+                          type="button"
+                          onClick={() => openPayBillModal(bill)}
+                          className="px-3.5 py-1.5 text-[12px] font-medium text-white bg-[#0071e3] rounded-full inline-flex items-center gap-1"
+                        >
+                          <CreditCard className="w-3.5 h-3.5" />
+                          {t(locale, 'finRecordPaymentBtn')}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              }}
+              renderDesktopTable={() => (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[13.5px]">
+                    <thead>
+                      <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
+                        <th className="text-start font-medium px-6 py-3.5">
+                          {t(locale, 'finBillNumberCol')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'finVendorLabel')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'issuedAt')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'status')}
+                        </th>
+                        <th className="text-end font-medium px-4 py-3.5">
+                          {t(locale, 'total')}
+                        </th>
+                        <th className="text-end font-medium px-6 py-3.5">
+                          {t(locale, 'actions')}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
+                      {vendorBillsQuery.items.map((bill) => {
+                        const vendor = state.parties.find((p) => p.id === bill.vendorId);
+                        const linkedPo = bill.purchaseOrderId
+                          ? state.purchaseOrders.find((p) => p.id === bill.purchaseOrderId)
+                          : undefined;
+                        const remainingUsd = Math.max(
+                          0,
+                          Number((bill.totalUsd - bill.paidUsd).toFixed(2)),
+                        );
+                        const isExpanded = expandedBillId === bill.id;
+
+                        return (
+                          <Fragment key={bill.id}>
+                            <tr className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60">
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                <div className="font-mono text-[13px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                                  {bill.number}
+                                </div>
+                                {linkedPo && (
+                                  <div className="text-[11.5px] text-[#6e6e73] font-mono mt-0.5 dark:text-[#a1a1a6]">
+                                    {t(locale, 'finLinkedPoPrefix')} · {linkedPo.number}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-4 py-4">
+                                <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                                  {vendor ? pickText(vendor.name, locale) : '—'}
+                                </div>
+                                {bill.notes && (
+                                  <div className="text-[11.5px] text-[#6e6e73] truncate max-w-[260px] dark:text-[#a1a1a6]">
+                                    {bill.notes}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-4 py-4 text-[12.5px] text-[#6e6e73] tabular-nums whitespace-nowrap dark:text-[#a1a1a6]">
+                                <div>{formatDate(bill.issuedAt, calendar, locale)}</div>
+                                {bill.dueDate && (
+                                  <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
+                                    {t(locale, 'finPrintDueDate')}:{' '}
+                                    {formatDate(bill.dueDate, calendar, locale)}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-4 py-4 whitespace-nowrap text-[12.5px] font-medium">
+                                <span
+                                  className={
+                                    bill.status === 'paid'
+                                      ? 'text-emerald-700 dark:text-emerald-400'
+                                      : bill.status === 'partial'
+                                        ? 'text-[#0066cc] dark:text-[#2997ff]'
+                                        : 'text-amber-700 dark:text-amber-400'
+                                  }
+                                >
+                                  {tVendorBillStatus(locale, bill.status)}
+                                </span>
+                                {bill.payments.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedBillId(isExpanded ? null : bill.id)
+                                    }
+                                    className="ms-2 inline-flex items-center gap-0.5 text-[11.5px] text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]"
+                                  >
+                                    ({bill.payments.length})
+                                    {isExpanded ? (
+                                      <ChevronUp className="w-3 h-3" />
+                                    ) : (
+                                      <ChevronDown className="w-3 h-3" />
+                                    )}
+                                  </button>
+                                )}
+                              </td>
+                              <td className="px-4 py-4 text-end tabular-nums whitespace-nowrap">
+                                <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                                  {formatMoney(bill.totalUsd, currency, locale)}
+                                </div>
+                                {remainingUsd > 0.005 ? (
+                                  <div className="text-[11.5px] text-amber-700 dark:text-amber-400">
+                                    {t(locale, 'finRemainingBalance')}:{' '}
+                                    {formatMoney(remainingUsd, currency, locale)}
+                                  </div>
+                                ) : (
+                                  <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                                    {t(locale, 'tax')} {(bill.taxRate * 100).toFixed(1)}%
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-6 py-4 text-end whitespace-nowrap">
+                                {canPay && bill.status !== 'paid' && remainingUsd > 0.005 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => openPayBillModal(bill)}
+                                    className="px-3.5 py-1.5 text-[12px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                                  >
+                                    <CreditCard className="w-3.5 h-3.5" />
+                                    {t(locale, 'finRecordPaymentBtn')}
+                                  </button>
+                                ) : (
+                                  <span className="text-[#d2d2d7]">—</span>
+                                )}
+                              </td>
+                            </tr>
+
+                            {isExpanded && bill.payments.length > 0 && (
+                              <tr key={`${bill.id}-pay-history`} className="bg-[#f5f5f7]/40 dark:bg-[#2c2c2e]/40">
+                                <td colSpan={6} className="px-6 py-3.5">
+                                  <div className="text-[12px] font-semibold text-[#6e6e73] mb-2 dark:text-[#a1a1a6]">
+                                    {t(locale, 'finPaymentHistoryTitle')}
+                                  </div>
+                                  <div className="space-y-1.5">
+                                    {bill.payments.map((pay) => (
+                                      <div
+                                        key={pay.id}
+                                        className="flex flex-wrap items-center justify-between gap-3 text-[12.5px] bg-white border border-[#d2d2d7]/50 rounded-[12px] px-4 py-2 dark:bg-[#1c1c1e] dark:border-[#38383a]/50"
+                                      >
+                                        <div className="flex flex-wrap items-center gap-2 text-[#424245] dark:text-[#d1d1d6]">
+                                          <span className="font-mono font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                                            {pay.reference}
+                                          </span>
+                                          <span>·</span>
+                                          <span>{tPaymentMethod(locale, pay.method)}</span>
+                                          <span>·</span>
+                                          <span className="tabular-nums text-[#6e6e73] dark:text-[#a1a1a6]">
+                                            {formatDate(pay.paidAt, calendar, locale, true)}
+                                          </span>
+                                          {pay.note && (
+                                            <>
+                                              <span>·</span>
+                                              <span className="text-[#6e6e73] dark:text-[#a1a1a6]">{pay.note}</span>
+                                            </>
+                                          )}
+                                        </div>
+                                        <span className="font-mono tabular-nums font-semibold text-rose-700 dark:text-rose-400">
+                                          -{formatMoney(pay.amountUsd, currency, locale)}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            />
+            <PaginationBar
+              page={vendorBillsQuery.page}
+              pageSize={vendorBillsQuery.pageSize}
+              total={vendorBillsQuery.total}
+              totalPages={vendorBillsQuery.totalPages}
+              loading={vendorBillsQuery.loading}
+              onPageChange={setBillPage}
+              onPageSizeChange={setBillPageSize}
+            />
+          </div>
         </div>
       )}
 
       {/* ==================== TAB 4: CHART OF ACCOUNTS ==================== */}
       {tab === 'accounts' && (
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
-            <div className="relative flex-1 min-w-[220px] max-w-sm">
-              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
-              <input
-                type="text"
-                value={accQuery}
-                onChange={(e) => {
-                  setAccQuery(e.target.value);
-                  setAccPage(1);
-                }}
-                placeholder={t(locale, 'pagSearchRecordsPh')}
-                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
-              />
-            </div>
+        <div className="space-y-3">
+          <CollapsibleFilterBar
+            locale={locale}
+            searchValue={accQuery}
+            onSearchChange={(val) => {
+              setAccQuery(val);
+              setAccPage(1);
+            }}
+            searchPlaceholder={t(locale, 'pagSearchRecordsPh')}
+            activeFilterCount={accTypeFilter !== 'all' ? 1 : 0}
+            onResetFilters={() => {
+              setAccTypeFilter('all');
+              setAccQuery('');
+              setAccPage(1);
+            }}
+          >
             <select
               value={accTypeFilter}
               onChange={(e) => {
@@ -3483,79 +3865,109 @@ export function FinanceView({
                 </option>
               ))}
             </select>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13.5px]">
-              <thead>
-                <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
-                  <th className="text-start font-medium px-6 py-3.5">
-                    {t(locale, 'finAccountCodeLabel')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'account')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'finAccountTypeLabel')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3.5">
-                    {t(locale, 'type')}
-                  </th>
-                  <th className="text-end font-medium px-6 py-3.5">
-                    {t(locale, 'finAccountBalanceCol')}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
-                {accountsQuery.items.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={5}
-                      className="px-6 py-10 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]"
-                    >
-                      {t(locale, 'noResults')}
-                    </td>
-                  </tr>
-                ) : (
-                  accountsQuery.items.map((acc) => {
-                    const balance = ledgerSummary.accountBalances.get(acc.code) ?? 0;
-                    return (
-                      <tr
-                        key={acc.id}
-                        className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60"
-                      >
-                        <td className="px-6 py-3.5 font-mono text-[13px] font-semibold text-[#0066cc] whitespace-nowrap dark:text-[#2997ff]">
+          </CollapsibleFilterBar>
+
+          <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <ResponsiveDataView
+              items={accountsQuery.items}
+              keyExtractor={(acc) => acc.id}
+              mobileListClassName="p-3 space-y-2.5 bg-[#fbfbfd]/50 dark:bg-[#161618]"
+              emptyState={
+                <div className="px-6 py-10 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]">
+                  {t(locale, 'noResults')}
+                </div>
+              }
+              renderMobileCard={(acc) => {
+                const balance = ledgerSummary.accountBalances.get(acc.code) ?? 0;
+                return (
+                  <div className="bg-white border border-[#e5e5ea] rounded-[14px] p-3.5 flex items-center justify-between gap-3 dark:bg-[#1c1c1e] dark:border-[#2c2c2e]">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[13px] font-semibold text-[#0066cc] dark:text-[#2997ff]">
                           {acc.code}
-                        </td>
-                        <td className="px-4 py-3.5 text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
+                        </span>
+                        <span className="text-[13.5px] font-medium text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
                           {pickText(acc.name, locale)}
-                        </td>
-                        <td className="px-4 py-3.5 text-[12.5px] text-[#424245] whitespace-nowrap dark:text-[#d1d1d6]">
-                          {tAccountType(locale, acc.type)}
-                        </td>
-                        <td className="px-4 py-3.5 text-[12px] text-[#86868b] whitespace-nowrap dark:text-[#8e8e93]">
-                          {acc.isSystem
-                            ? t(locale, 'finSystemAccountLabel')
-                            : t(locale, 'finCustomAccountLabel')}
-                        </td>
-                        <td className="px-6 py-3.5 text-end font-mono tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
-                          {formatMoney(balance, currency, locale)}
-                        </td>
+                        </span>
+                      </div>
+                      <div className="text-[11.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
+                        {tAccountType(locale, acc.type)} ·{' '}
+                        {acc.isSystem
+                          ? t(locale, 'finSystemAccountLabel')
+                          : t(locale, 'finCustomAccountLabel')}
+                      </div>
+                    </div>
+                    <div className="font-mono text-[14px] font-semibold text-[#1d1d1f] tabular-nums shrink-0 dark:text-[#f5f5f7]">
+                      {formatMoney(balance, currency, locale)}
+                    </div>
+                  </div>
+                );
+              }}
+              renderDesktopTable={() => (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[13.5px]">
+                    <thead>
+                      <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
+                        <th className="text-start font-medium px-6 py-3.5">
+                          {t(locale, 'finAccountCodeLabel')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'account')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'finAccountTypeLabel')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3.5">
+                          {t(locale, 'type')}
+                        </th>
+                        <th className="text-end font-medium px-6 py-3.5">
+                          {t(locale, 'finAccountBalanceCol')}
+                        </th>
                       </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+                    </thead>
+                    <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
+                      {accountsQuery.items.map((acc) => {
+                        const balance = ledgerSummary.accountBalances.get(acc.code) ?? 0;
+                        return (
+                          <tr
+                            key={acc.id}
+                            className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60"
+                          >
+                            <td className="px-6 py-3.5 font-mono text-[13px] font-semibold text-[#0066cc] whitespace-nowrap dark:text-[#2997ff]">
+                              {acc.code}
+                            </td>
+                            <td className="px-4 py-3.5 text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
+                              {pickText(acc.name, locale)}
+                            </td>
+                            <td className="px-4 py-3.5 text-[12.5px] text-[#424245] whitespace-nowrap dark:text-[#d1d1d6]">
+                              {tAccountType(locale, acc.type)}
+                            </td>
+                            <td className="px-4 py-3.5 text-[12px] text-[#86868b] whitespace-nowrap dark:text-[#8e8e93]">
+                              {acc.isSystem
+                                ? t(locale, 'finSystemAccountLabel')
+                                : t(locale, 'finCustomAccountLabel')}
+                            </td>
+                            <td className="px-6 py-3.5 text-end font-mono tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
+                              {formatMoney(balance, currency, locale)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            />
+            <PaginationBar
+              page={accountsQuery.page}
+              pageSize={accountsQuery.pageSize}
+              total={accountsQuery.total}
+              totalPages={accountsQuery.totalPages}
+              loading={accountsQuery.loading}
+              onPageChange={setAccPage}
+              onPageSizeChange={setAccPageSize}
+            />
           </div>
-          <PaginationBar
-            page={accountsQuery.page}
-            pageSize={accountsQuery.pageSize}
-            total={accountsQuery.total}
-            totalPages={accountsQuery.totalPages}
-            loading={accountsQuery.loading}
-            onPageChange={setAccPage}
-            onPageSizeChange={setAccPageSize}
-          />
         </div>
       )}
 
@@ -3941,18 +4353,48 @@ export function FinanceView({
                 key={entry.id}
                 className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60"
               >
-                <div className="px-6 py-4 border-b border-[#f5f5f7] flex flex-wrap items-center justify-between gap-2 dark:border-[#2c2c2e]">
-                  <div className="text-[14.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#f5f5f7] flex flex-wrap items-center justify-between gap-2 dark:border-[#2c2c2e]">
+                  <div className="text-[14px] sm:text-[14.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                     <span className="font-mono text-[12.5px] text-[#0066cc] me-2.5 font-medium dark:text-[#2997ff]">
                       {entry.reference}
                     </span>
                     {pickText(entry.description, locale)}
                   </div>
-                  <div className="text-[12.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
+                  <div className="text-[12px] sm:text-[12.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
                     {formatDate(entry.createdAt, calendar, locale, true)}
                   </div>
                 </div>
-                <table className="w-full text-[13px]">
+                <div className="divide-y divide-[#f5f5f7] md:hidden dark:divide-[#2c2c2e]">
+                  {entry.lines.map((line, i) => (
+                    <div key={i} className="px-4 py-2.5 flex items-center justify-between gap-3">
+                      <div className="min-w-0 text-[13px] text-[#424245] dark:text-[#d1d1d6]">
+                        <span className="font-mono text-[12px] text-[#86868b] me-2 dark:text-[#8e8e93]">
+                          {line.accountCode}
+                        </span>
+                        <span className="truncate">{pickText(line.accountName, locale)}</span>
+                      </div>
+                      <div className="text-end shrink-0 font-mono text-[12.5px] tabular-nums">
+                        {line.debitUsd > 0 && (
+                          <div className="text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
+                            <span className="text-[10.5px] text-[#86868b] me-1 dark:text-[#8e8e93]">
+                              {t(locale, 'debit')}
+                            </span>
+                            {formatMoney(line.debitUsd, currency, locale)}
+                          </div>
+                        )}
+                        {line.creditUsd > 0 && (
+                          <div className="text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
+                            <span className="text-[10.5px] text-[#86868b] me-1 dark:text-[#8e8e93]">
+                              {t(locale, 'credit')}
+                            </span>
+                            {formatMoney(line.creditUsd, currency, locale)}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <table className="hidden md:table w-full text-[13px]">
                   <thead>
                     <tr className="text-[#6e6e73] border-b border-[#f5f5f7] dark:text-[#a1a1a6] dark:border-[#2c2c2e]">
                       <th className="text-start font-medium px-6 py-2.5">

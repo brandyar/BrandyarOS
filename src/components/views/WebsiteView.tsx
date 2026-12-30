@@ -90,6 +90,8 @@ import {
   getProductRouteKey,
   StorefrontRenderer,
 } from '../storefront/StorefrontRenderer';
+import { CollapsibleFilterBar } from '../ui/CollapsibleFilterBar';
+import { ResponsiveDataView } from '../ui/ResponsiveDataView';
 import { SearchableSelect } from '../ui/SearchableSelect';
 
 const THEME_PREVIEW_IMG: Record<StoreThemeId, string> = {
@@ -1382,7 +1384,7 @@ export function WebsiteView({
       )}
 
       {/* Segmented Navigation Bar */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
         {subTabs.map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
@@ -1391,7 +1393,7 @@ export function WebsiteView({
               key={tab.id}
               type="button"
               onClick={() => onTabChange(tab.id)}
-              className={`h-10 px-4 rounded-full text-[13px] font-medium inline-flex items-center gap-2 whitespace-nowrap transition-colors ${
+              className={`h-10 px-4 rounded-full text-[13px] font-medium inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors ${
                 active
                   ? 'bg-[#1d1d1f] text-white dark:bg-[#f5f5f7] dark:text-[#1d1d1f]'
                   : 'bg-white border border-[#e5e5ea] text-[#1d1d1f] hover:bg-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#2c2c2e] dark:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]'
@@ -2846,18 +2848,21 @@ export function WebsiteView({
             <Globe className="w-3.5 h-3.5 text-[#0071e3] shrink-0 dark:text-[#2997ff]" />
             <span>{t(locale, 'webCategoriesAutoSyncNote')}</span>
           </div>
-          <div className="p-5 border-b border-[#f0f0f3] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e]">
-            <div className="relative flex-1 min-w-[200px] max-w-sm">
-              <Search className="w-4 h-4 text-[#86868b] absolute top-1/2 -translate-y-1/2 start-3.5 dark:text-[#8e8e93]" />
-              <input
-                type="search"
-                value={catalogSearch}
-                onChange={(e) => setCatalogSearch(e.target.value)}
-                placeholder={t(locale, 'search')}
-                className="w-full h-10 ps-10 pe-4 rounded-full border border-[#d2d2d7] text-[13px] outline-none focus:border-[#0071e3] dark:border-[#38383a]"
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="p-4 sm:p-5 border-b border-[#f0f0f3] dark:border-[#2c2c2e]">
+            <CollapsibleFilterBar
+              locale={locale}
+              searchValue={catalogSearch}
+              onSearchChange={setCatalogSearch}
+              searchPlaceholder={t(locale, 'search')}
+              activeFilterCount={
+                (catalogCategoryFilter !== 'all' ? 1 : 0) +
+                (catalogFilter !== 'all' ? 1 : 0)
+              }
+              onResetFilters={() => {
+                setCatalogCategoryFilter('all');
+                setCatalogFilter('all');
+              }}
+            >
               <select
                 value={catalogCategoryFilter}
                 onChange={(e) => setCatalogCategoryFilter(e.target.value)}
@@ -2873,13 +2878,13 @@ export function WebsiteView({
                   </option>
                 ))}
               </select>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                 {(['all', 'published', 'draft'] as const).map((f) => (
                   <button
                     key={f}
                     type="button"
                     onClick={() => setCatalogFilter(f)}
-                    className={`h-9 px-3.5 rounded-full text-[12px] font-medium transition-colors ${
+                    className={`h-9 px-3.5 rounded-full text-[12px] font-medium whitespace-nowrap shrink-0 transition-colors ${
                       catalogFilter === f
                         ? 'bg-[#1d1d1f] text-white dark:bg-[#f5f5f7] dark:text-[#1d1d1f]'
                         : 'bg-[#f5f5f7] text-[#1d1d1f] hover:bg-[#e8e8ed] dark:bg-[#2c2c2e] dark:text-[#f5f5f7] dark:hover:bg-[#3a3a3c]'
@@ -2896,145 +2901,257 @@ export function WebsiteView({
                   </button>
                 ))}
               </div>
-            </div>
+            </CollapsibleFilterBar>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
-              <thead>
-                <tr className="border-b border-[#f0f0f3] text-[#6e6e73] text-[12px] dark:border-[#2c2c2e] dark:text-[#a1a1a6]">
-                  <th className="py-3 px-4 text-start font-medium">
-                    {t(locale, 'webColProduct')}
-                  </th>
-                  <th className="py-3 px-4 text-start font-medium">
-                    {t(locale, 'invCategoryCol')}
-                  </th>
-                  <th className="py-3 px-4 text-start font-medium">
-                    {t(locale, 'unitPrice')}
-                  </th>
-                  <th className="py-3 px-4 text-center font-medium">
-                    {t(locale, 'webColStock')}
-                  </th>
-                  <th className="py-3 px-4 text-center font-medium">
-                    {t(locale, 'webColPublished')}
-                  </th>
-                  <th className="py-3 px-4 text-center font-medium">
-                    {t(locale, 'webColFeatured')}
-                  </th>
-                  <th className="py-3 px-4 text-end font-medium">
-                    {t(locale, 'actions')}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f0f0f3] dark:divide-[#2c2c2e]">
-                {filteredCatalog.map((item) => {
-                  const isPub = item.isPublished !== false;
-                  const cat = item.categoryId
-                    ? websiteCategoryMap.get(item.categoryId)
-                    : undefined;
-                  const avail = Math.max(
-                    0,
-                    (item.stockOnHand ?? 0) - (item.stockReserved ?? 0),
-                  );
-                  return (
-                    <tr key={item.id} className="hover:bg-[#fafafa] dark:hover:bg-[#242426]">
-                      <td className="py-3.5 px-4">
-                        <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
-                          {pickText(item.name, locale)}
-                        </div>
-                        <div className="text-[11px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
-                          {item.sku}
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        {cat ? (
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#f5f5f7] text-[#1d1d1f] border border-[#e5e5ea] dark:bg-[#2c2c2e] dark:text-[#f5f5f7] dark:border-[#2c2c2e]">
-                            {pickText(cat.name, locale)}
-                          </span>
-                        ) : (
-                          <span className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">—</span>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-4 tabular-nums">
-                        <div className="font-medium">
-                          {formatMoney(item.unitPriceUsd, currency, locale)}
-                        </div>
-                        {item.compareAtPriceUsd &&
-                          item.compareAtPriceUsd > item.unitPriceUsd && (
-                            <div className="text-[11px] line-through text-[#86868b] dark:text-[#8e8e93]">
-                              {formatMoney(item.compareAtPriceUsd, currency, locale)}
-                            </div>
-                          )}
-                      </td>
-                      <td className="py-3.5 px-4 text-center tabular-nums">
-                        {item.trackInventory && item.itemType !== 'SERVICE'
-                          ? avail
-                          : '—'}
-                      </td>
-                      <td className="py-3.5 px-4 text-center">
-                        <button
-                          type="button"
-                          disabled={!canEdit}
-                          onClick={() => handleToggleItemPublished(item)}
-                          className={`h-7 px-3 rounded-full text-[11px] font-medium transition-colors ${
-                            isPub
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30'
-                              : 'bg-[#f5f5f7] text-[#6e6e73] border border-[#e5e5ea] dark:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:border-[#2c2c2e]'
-                          }`}
-                        >
-                          {isPub
-                            ? t(locale, 'webPublishedYes')
-                            : t(locale, 'webPublishedNo')}
-                        </button>
-                      </td>
-                      <td className="py-3.5 px-4 text-center">
-                        <button
-                          type="button"
-                          disabled={!canEdit}
-                          onClick={() => handleToggleItemFeatured(item)}
-                          className="p-1.5 rounded-full hover:bg-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
-                          title={t(locale, 'webColFeatured')}
-                        >
-                          <Star
-                            className={`w-4 h-4 ${
-                              item.isFeatured
-                                ? 'fill-amber-400 text-amber-500'
-                                : 'text-[#c7c7cc]'
-                            }`}
-                          />
-                        </button>
-                      </td>
-                      <td className="py-3.5 px-4 text-end">
-                        <div className="inline-flex items-center gap-1.5">
-                          {isPub && (
-                            <a
-                              href={`/?store=${encodeURIComponent(overview.storeConfig.slug)}&product=${encodeURIComponent(getProductRouteKey(item))}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              title={t(locale, 'storeViewProductPage')}
-                              className="h-8 w-8 rounded-full border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#f5f5f7] dark:border-[#38383a] dark:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
-                            >
-                              <ExternalLink className="w-3.5 h-3.5" />
-                            </a>
-                          )}
-                          <button
-                            type="button"
-                            disabled={!canEdit}
-                            onClick={() => openEditItemModal(item)}
-                            title={t(locale, 'edit')}
-                            aria-label={t(locale, 'edit')}
-                            className="h-8 w-8 rounded-full border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#f5f5f7] dark:border-[#38383a] dark:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
+          <ResponsiveDataView
+            items={filteredCatalog}
+            keyExtractor={(item) => item.id}
+            mobileListClassName="p-3 space-y-2.5 bg-[#fbfbfd]/50 dark:bg-[#161618]"
+            renderDesktopTable={() => (
+              <div className="overflow-x-auto">
+                <table className="w-full text-[13px]">
+                  <thead>
+                    <tr className="border-b border-[#f0f0f3] text-[#6e6e73] text-[12px] dark:border-[#2c2c2e] dark:text-[#a1a1a6]">
+                      <th className="py-3 px-4 text-start font-medium">
+                        {t(locale, 'webColProduct')}
+                      </th>
+                      <th className="py-3 px-4 text-start font-medium">
+                        {t(locale, 'invCategoryCol')}
+                      </th>
+                      <th className="py-3 px-4 text-start font-medium">
+                        {t(locale, 'unitPrice')}
+                      </th>
+                      <th className="py-3 px-4 text-center font-medium">
+                        {t(locale, 'webColStock')}
+                      </th>
+                      <th className="py-3 px-4 text-center font-medium">
+                        {t(locale, 'webColPublished')}
+                      </th>
+                      <th className="py-3 px-4 text-center font-medium">
+                        {t(locale, 'webColFeatured')}
+                      </th>
+                      <th className="py-3 px-4 text-end font-medium">
+                        {t(locale, 'actions')}
+                      </th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                  </thead>
+                  <tbody className="divide-y divide-[#f0f0f3] dark:divide-[#2c2c2e]">
+                    {filteredCatalog.map((item) => {
+                      const isPub = item.isPublished !== false;
+                      const cat = item.categoryId
+                        ? websiteCategoryMap.get(item.categoryId)
+                        : undefined;
+                      const avail = Math.max(
+                        0,
+                        (item.stockOnHand ?? 0) - (item.stockReserved ?? 0),
+                      );
+                      return (
+                        <tr key={item.id} className="hover:bg-[#fafafa] dark:hover:bg-[#242426]">
+                          <td className="py-3.5 px-4">
+                            <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                              {pickText(item.name, locale)}
+                            </div>
+                            <div className="text-[11px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
+                              {item.sku}
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            {cat ? (
+                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#f5f5f7] text-[#1d1d1f] border border-[#e5e5ea] dark:bg-[#2c2c2e] dark:text-[#f5f5f7] dark:border-[#2c2c2e]">
+                                {pickText(cat.name, locale)}
+                              </span>
+                            ) : (
+                              <span className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">—</span>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4 tabular-nums">
+                            <div className="font-medium">
+                              {formatMoney(item.unitPriceUsd, currency, locale)}
+                            </div>
+                            {item.compareAtPriceUsd &&
+                              item.compareAtPriceUsd > item.unitPriceUsd && (
+                                <div className="text-[11px] line-through text-[#86868b] dark:text-[#8e8e93]">
+                                  {formatMoney(item.compareAtPriceUsd, currency, locale)}
+                                </div>
+                              )}
+                          </td>
+                          <td className="py-3.5 px-4 text-center tabular-nums">
+                            {item.trackInventory && item.itemType !== 'SERVICE'
+                              ? avail
+                              : '—'}
+                          </td>
+                          <td className="py-3.5 px-4 text-center">
+                            <button
+                              type="button"
+                              disabled={!canEdit}
+                              onClick={() => handleToggleItemPublished(item)}
+                              className={`h-7 px-3 rounded-full text-[11px] font-medium transition-colors ${
+                                isPub
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30'
+                                  : 'bg-[#f5f5f7] text-[#6e6e73] border border-[#e5e5ea] dark:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:border-[#2c2c2e]'
+                              }`}
+                            >
+                              {isPub
+                                ? t(locale, 'webPublishedYes')
+                                : t(locale, 'webPublishedNo')}
+                            </button>
+                          </td>
+                          <td className="py-3.5 px-4 text-center">
+                            <button
+                              type="button"
+                              disabled={!canEdit}
+                              onClick={() => handleToggleItemFeatured(item)}
+                              className="p-1.5 rounded-full hover:bg-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
+                              title={t(locale, 'webColFeatured')}
+                            >
+                              <Star
+                                className={`w-4 h-4 ${
+                                  item.isFeatured
+                                    ? 'fill-amber-400 text-amber-500'
+                                    : 'text-[#c7c7cc]'
+                                }`}
+                              />
+                            </button>
+                          </td>
+                          <td className="py-3.5 px-4 text-end">
+                            <div className="inline-flex items-center gap-1.5">
+                              {isPub && (
+                                <a
+                                  href={`/?store=${encodeURIComponent(overview.storeConfig.slug)}&product=${encodeURIComponent(getProductRouteKey(item))}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  title={t(locale, 'storeViewProductPage')}
+                                  className="h-8 w-8 rounded-full border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#f5f5f7] dark:border-[#38383a] dark:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                              )}
+                              <button
+                                type="button"
+                                disabled={!canEdit}
+                                onClick={() => openEditItemModal(item)}
+                                title={t(locale, 'edit')}
+                                aria-label={t(locale, 'edit')}
+                                className="h-8 w-8 rounded-full border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#f5f5f7] dark:border-[#38383a] dark:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            renderMobileCard={(item) => {
+              const isPub = item.isPublished !== false;
+              const cat = item.categoryId
+                ? websiteCategoryMap.get(item.categoryId)
+                : undefined;
+              const avail = Math.max(
+                0,
+                (item.stockOnHand ?? 0) - (item.stockReserved ?? 0),
+              );
+              return (
+                <div className="bg-white border border-[#d2d2d7]/70 rounded-[16px] p-4 space-y-3 dark:bg-[#1c1c1e] dark:border-[#38383a]/70">
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-[14.5px] text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
+                        {pickText(item.name, locale)}
+                      </div>
+                      <div className="text-[11.5px] font-mono text-[#6e6e73] mt-0.5 flex flex-wrap items-center gap-1.5 dark:text-[#a1a1a6]">
+                        <span>{item.sku}</span>
+                        {cat && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-sans">
+                              {pickText(cat.name, locale)}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <div className="text-end shrink-0 tabular-nums">
+                      <div className="font-semibold text-[14px] text-[#1d1d1f] dark:text-[#f5f5f7]">
+                        {formatMoney(item.unitPriceUsd, currency, locale)}
+                      </div>
+                      {item.compareAtPriceUsd &&
+                        item.compareAtPriceUsd > item.unitPriceUsd && (
+                          <div className="text-[11px] line-through text-[#86868b] dark:text-[#8e8e93]">
+                            {formatMoney(item.compareAtPriceUsd, currency, locale)}
+                          </div>
+                        )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#f5f5f7] dark:border-[#2c2c2e]">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={!canEdit}
+                        onClick={() => handleToggleItemPublished(item)}
+                        className={`h-7 px-3 rounded-full text-[11px] font-medium transition-colors ${
+                          isPub
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30'
+                            : 'bg-[#f5f5f7] text-[#6e6e73] border border-[#e5e5ea] dark:bg-[#2c2c2e] dark:text-[#a1a1a6] dark:border-[#2c2c2e]'
+                        }`}
+                      >
+                        {isPub
+                          ? t(locale, 'webPublishedYes')
+                          : t(locale, 'webPublishedNo')}
+                      </button>
+                      {item.trackInventory && item.itemType !== 'SERVICE' && (
+                        <span className="text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
+                          {t(locale, 'webColStock')}: {avail}
+                        </span>
+                      )}
+                    </div>
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={!canEdit}
+                        onClick={() => handleToggleItemFeatured(item)}
+                        className="h-8 w-8 rounded-full border border-[#d2d2d7] flex items-center justify-center hover:bg-[#f5f5f7] dark:border-[#38383a] dark:hover:bg-[#2c2c2e]"
+                        title={t(locale, 'webColFeatured')}
+                      >
+                        <Star
+                          className={`w-3.5 h-3.5 ${
+                            item.isFeatured
+                              ? 'fill-amber-400 text-amber-500'
+                              : 'text-[#c7c7cc]'
+                          }`}
+                        />
+                      </button>
+                      {isPub && (
+                        <a
+                          href={`/?store=${encodeURIComponent(overview.storeConfig.slug)}&product=${encodeURIComponent(getProductRouteKey(item))}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={t(locale, 'storeViewProductPage')}
+                          className="h-8 w-8 rounded-full border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#f5f5f7] dark:border-[#38383a] dark:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        disabled={!canEdit}
+                        onClick={() => openEditItemModal(item)}
+                        title={t(locale, 'edit')}
+                        aria-label={t(locale, 'edit')}
+                        className="h-8 w-8 rounded-full border border-[#d2d2d7] flex items-center justify-center text-[#1d1d1f] hover:bg-[#f5f5f7] dark:border-[#38383a] dark:text-[#f5f5f7] dark:hover:bg-[#2c2c2e]"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            }}
+          />
         </div>
       )}
 
@@ -4493,80 +4610,128 @@ export function WebsiteView({
                 {t(locale, 'webGatewayTransactionsTitle')}
               </h3>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-[13px]">
-                <thead>
-                  <tr className="border-b border-[#f0f0f3] text-[#6e6e73] text-[12px] dark:border-[#2c2c2e] dark:text-[#a1a1a6]">
-                    <th className="py-3 px-4 text-start font-medium">
-                      {t(locale, 'storePaymentMethodLabel')}
-                    </th>
-                    <th className="py-3 px-4 text-start font-medium">
-                      {t(locale, 'projectsColAmount')}
-                    </th>
-                    <th className="py-3 px-4 text-start font-medium">
-                      {t(locale, 'status')}
-                    </th>
-                    <th className="py-3 px-4 text-start font-medium">Ref ID</th>
-                    <th className="py-3 px-4 text-end font-medium">
-                      {t(locale, 'created')}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#f0f0f3] dark:divide-[#2c2c2e]">
-                  {(overview.recentTransactions ?? []).length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={5}
-                        className="py-10 text-center text-[#6e6e73] text-[13px] dark:text-[#a1a1a6]"
-                      >
-                        {t(locale, 'webGatewayNoTransactions')}
-                      </td>
-                    </tr>
-                  ) : (
-                    overview.recentTransactions.map((tx) => (
-                      <tr key={tx.id}>
-                        <td className="py-3 px-4 font-medium uppercase text-[12px]">
-                          <span>{tx.provider}</span>
-                          {tx.sandbox && (
-                            <span className="ms-2 text-[10px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30">
-                              SANDBOX
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 tabular-nums font-medium">
-                          {formatMoney(tx.amountUsd, tx.currency, locale)}
-                        </td>
-                        <td className="py-3 px-4">
-                          <span
-                            className={`text-[12px] font-medium ${
-                              tx.status === 'paid'
-                                ? 'text-emerald-700 dark:text-emerald-400'
-                                : tx.status === 'pending'
-                                  ? 'text-amber-700 dark:text-amber-400'
-                                  : 'text-rose-700 dark:text-rose-400'
-                            }`}
-                          >
-                            {tx.status === 'paid'
-                              ? t(locale, 'webTxStatusPaid')
-                              : tx.status === 'pending'
-                                ? t(locale, 'webTxStatusPending')
-                                : tx.status === 'cancelled'
-                                  ? t(locale, 'webTxStatusCancelled')
-                                  : t(locale, 'webTxStatusFailed')}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 font-mono text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]" dir="ltr">
-                          {tx.refId || '—'}
-                        </td>
-                        <td className="py-3 px-4 text-end text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                          {formatDate(tx.verifiedAt || tx.createdAt, calendar, locale)}
-                        </td>
+            <ResponsiveDataView
+              items={overview.recentTransactions ?? []}
+              keyExtractor={(tx) => tx.id}
+              emptyState={
+                <div className="py-10 text-center text-[#6e6e73] text-[13px] dark:text-[#a1a1a6]">
+                  {t(locale, 'webGatewayNoTransactions')}
+                </div>
+              }
+              mobileListClassName="p-3 space-y-2.5 bg-[#fbfbfd]/50 dark:bg-[#161618]"
+              renderDesktopTable={() => (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[13px]">
+                    <thead>
+                      <tr className="border-b border-[#f0f0f3] text-[#6e6e73] text-[12px] dark:border-[#2c2c2e] dark:text-[#a1a1a6]">
+                        <th className="py-3 px-4 text-start font-medium">
+                          {t(locale, 'storePaymentMethodLabel')}
+                        </th>
+                        <th className="py-3 px-4 text-start font-medium">
+                          {t(locale, 'projectsColAmount')}
+                        </th>
+                        <th className="py-3 px-4 text-start font-medium">
+                          {t(locale, 'status')}
+                        </th>
+                        <th className="py-3 px-4 text-start font-medium">Ref ID</th>
+                        <th className="py-3 px-4 text-end font-medium">
+                          {t(locale, 'created')}
+                        </th>
                       </tr>
-                    ))
+                    </thead>
+                    <tbody className="divide-y divide-[#f0f0f3] dark:divide-[#2c2c2e]">
+                      {overview.recentTransactions.map((tx) => (
+                        <tr key={tx.id}>
+                          <td className="py-3 px-4 font-medium uppercase text-[12px]">
+                            <span>{tx.provider}</span>
+                            {tx.sandbox && (
+                              <span className="ms-2 text-[10px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30">
+                                SANDBOX
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 tabular-nums font-medium">
+                            {formatMoney(tx.amountUsd, tx.currency, locale)}
+                          </td>
+                          <td className="py-3 px-4">
+                            <span
+                              className={`text-[12px] font-medium ${
+                                tx.status === 'paid'
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : tx.status === 'pending'
+                                    ? 'text-amber-700 dark:text-amber-400'
+                                    : 'text-rose-700 dark:text-rose-400'
+                              }`}
+                            >
+                              {tx.status === 'paid'
+                                ? t(locale, 'webTxStatusPaid')
+                                : tx.status === 'pending'
+                                  ? t(locale, 'webTxStatusPending')
+                                  : tx.status === 'cancelled'
+                                    ? t(locale, 'webTxStatusCancelled')
+                                    : t(locale, 'webTxStatusFailed')}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 font-mono text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]" dir="ltr">
+                            {tx.refId || '—'}
+                          </td>
+                          <td className="py-3 px-4 text-end text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                            {formatDate(tx.verifiedAt || tx.createdAt, calendar, locale)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              renderMobileCard={(tx) => (
+                <div className="bg-white border border-[#d2d2d7]/70 rounded-[16px] p-3.5 space-y-2 dark:bg-[#1c1c1e] dark:border-[#38383a]/70">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-1.5 font-medium uppercase text-[12.5px] text-[#1d1d1f] dark:text-[#f5f5f7]">
+                      <span>{tx.provider}</span>
+                      {tx.sandbox && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30">
+                          SANDBOX
+                        </span>
+                      )}
+                    </div>
+                    <div className="font-semibold tabular-nums text-[14px] text-[#1d1d1f] dark:text-[#f5f5f7]">
+                      {formatMoney(tx.amountUsd, tx.currency, locale)}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] pt-1.5 border-t border-[#f5f5f7] dark:border-[#2c2c2e]">
+                    <span
+                      className={`font-medium ${
+                        tx.status === 'paid'
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : tx.status === 'pending'
+                            ? 'text-amber-700 dark:text-amber-400'
+                            : 'text-rose-700 dark:text-rose-400'
+                      }`}
+                    >
+                      {tx.status === 'paid'
+                        ? t(locale, 'webTxStatusPaid')
+                        : tx.status === 'pending'
+                          ? t(locale, 'webTxStatusPending')
+                          : tx.status === 'cancelled'
+                            ? t(locale, 'webTxStatusCancelled')
+                            : t(locale, 'webTxStatusFailed')}
+                    </span>
+                    <span className="text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
+                      {formatDate(tx.verifiedAt || tx.createdAt, calendar, locale)}
+                    </span>
+                  </div>
+                  {tx.refId && (
+                    <div
+                      dir="ltr"
+                      className="text-[11px] font-mono text-[#6e6e73] truncate dark:text-[#a1a1a6]"
+                    >
+                      Ref: {tx.refId}
+                    </div>
                   )}
-                </tbody>
-              </table>
-            </div>
+                </div>
+              )}
+            />
           </div>
         </div>
       )}
@@ -4701,87 +4866,138 @@ export function WebsiteView({
                 {t(locale, 'webPortalLinksListTitle')}
               </h3>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-[13px]">
-                <thead>
-                  <tr className="border-b border-[#f0f0f3] text-[#6e6e73] text-[12px] dark:border-[#2c2c2e] dark:text-[#a1a1a6]">
-                    <th className="py-3 px-4 text-start font-medium">
-                      {t(locale, 'party')}
-                    </th>
-                    <th className="py-3 px-4 text-start font-medium">
-                      {t(locale, 'webPortalLabelField')}
-                    </th>
-                    <th className="py-3 px-4 text-start font-medium">
-                      {t(locale, 'status')}
-                    </th>
-                    <th className="py-3 px-4 text-start font-medium">
-                      {t(locale, 'webLastAccessed')}
-                    </th>
-                    <th className="py-3 px-4 text-end font-medium">
-                      {t(locale, 'actions')}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#f0f0f3] dark:divide-[#2c2c2e]">
-                  {overview.portalTokens.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={5}
-                        className="py-10 text-center text-[#6e6e73] text-[13px] dark:text-[#a1a1a6]"
-                      >
-                        {t(locale, 'webNoPortalLinks')}
-                      </td>
-                    </tr>
-                  ) : (
-                    overview.portalTokens.map((tok) => (
-                      <tr key={tok.id}>
-                        <td className="py-3.5 px-4">
-                          <div className="font-medium">
-                            {pickText(tok.partyName, locale)}
-                          </div>
-                          <div className="text-[11px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
-                            {tok.partyCode} · {tok.tokenPrefix}…
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4">{tok.label}</td>
-                        <td className="py-3.5 px-4">
-                          <span
-                            className={`text-[12px] font-medium ${
-                              tok.status === 'active'
-                                ? 'text-emerald-700 dark:text-emerald-400'
-                                : 'text-[#86868b] dark:text-[#8e8e93]'
-                            }`}
-                          >
-                            {tok.status === 'active'
-                              ? t(locale, 'active')
-                              : tok.status === 'revoked'
-                                ? t(locale, 'webStatusRevoked')
-                                : t(locale, 'webStatusExpired')}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4 text-[#6e6e73] text-[12px] dark:text-[#a1a1a6]">
-                          {tok.lastAccessedAt
-                            ? formatDate(tok.lastAccessedAt, calendar, locale)
-                            : '—'}
-                        </td>
-                        <td className="py-3.5 px-4 text-end">
-                          {tok.status === 'active' && canEdit && (
-                            <button
-                              type="button"
-                              onClick={() => handleRevokePortalToken(tok.id)}
-                              className="h-8 px-3 rounded-full border border-rose-200 text-rose-700 text-[12px] font-medium inline-flex items-center gap-1 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-400 dark:hover:bg-rose-500/15"
-                            >
-                              <ShieldOff className="w-3.5 h-3.5" />
-                              <span>{t(locale, 'revoke')}</span>
-                            </button>
-                          )}
-                        </td>
+            <ResponsiveDataView
+              items={overview.portalTokens}
+              keyExtractor={(tok) => tok.id}
+              emptyState={
+                <div className="py-10 text-center text-[#6e6e73] text-[13px] dark:text-[#a1a1a6]">
+                  {t(locale, 'webNoPortalLinks')}
+                </div>
+              }
+              mobileListClassName="p-3 space-y-2.5 bg-[#fbfbfd]/50 dark:bg-[#161618]"
+              renderDesktopTable={() => (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[13px]">
+                    <thead>
+                      <tr className="border-b border-[#f0f0f3] text-[#6e6e73] text-[12px] dark:border-[#2c2c2e] dark:text-[#a1a1a6]">
+                        <th className="py-3 px-4 text-start font-medium">
+                          {t(locale, 'party')}
+                        </th>
+                        <th className="py-3 px-4 text-start font-medium">
+                          {t(locale, 'webPortalLabelField')}
+                        </th>
+                        <th className="py-3 px-4 text-start font-medium">
+                          {t(locale, 'status')}
+                        </th>
+                        <th className="py-3 px-4 text-start font-medium">
+                          {t(locale, 'webLastAccessed')}
+                        </th>
+                        <th className="py-3 px-4 text-end font-medium">
+                          {t(locale, 'actions')}
+                        </th>
                       </tr>
-                    ))
+                    </thead>
+                    <tbody className="divide-y divide-[#f0f0f3] dark:divide-[#2c2c2e]">
+                      {overview.portalTokens.map((tok) => (
+                        <tr key={tok.id}>
+                          <td className="py-3.5 px-4">
+                            <div className="font-medium">
+                              {pickText(tok.partyName, locale)}
+                            </div>
+                            <div className="text-[11px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
+                              {tok.partyCode} · {tok.tokenPrefix}…
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4">{tok.label}</td>
+                          <td className="py-3.5 px-4">
+                            <span
+                              className={`text-[12px] font-medium ${
+                                tok.status === 'active'
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-[#86868b] dark:text-[#8e8e93]'
+                              }`}
+                            >
+                              {tok.status === 'active'
+                                ? t(locale, 'active')
+                                : tok.status === 'revoked'
+                                  ? t(locale, 'webStatusRevoked')
+                                  : t(locale, 'webStatusExpired')}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-[#6e6e73] text-[12px] dark:text-[#a1a1a6]">
+                            {tok.lastAccessedAt
+                              ? formatDate(tok.lastAccessedAt, calendar, locale)
+                              : '—'}
+                          </td>
+                          <td className="py-3.5 px-4 text-end">
+                            {tok.status === 'active' && canEdit && (
+                              <button
+                                type="button"
+                                onClick={() => handleRevokePortalToken(tok.id)}
+                                className="h-8 px-3 rounded-full border border-rose-200 text-rose-700 text-[12px] font-medium inline-flex items-center gap-1 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-400 dark:hover:bg-rose-500/15"
+                              >
+                                <ShieldOff className="w-3.5 h-3.5" />
+                                <span>{t(locale, 'revoke')}</span>
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              renderMobileCard={(tok) => (
+                <div className="bg-white border border-[#d2d2d7]/70 rounded-[16px] p-4 space-y-2.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/70">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-[14px] text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
+                        {pickText(tok.partyName, locale)}
+                      </div>
+                      <div className="text-[11.5px] font-mono text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
+                        {tok.partyCode} · {tok.tokenPrefix}…
+                      </div>
+                    </div>
+                    <span
+                      className={`text-[12px] font-medium shrink-0 ${
+                        tok.status === 'active'
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-[#86868b] dark:text-[#8e8e93]'
+                      }`}
+                    >
+                      {tok.status === 'active'
+                        ? t(locale, 'active')
+                        : tok.status === 'revoked'
+                          ? t(locale, 'webStatusRevoked')
+                          : t(locale, 'webStatusExpired')}
+                    </span>
+                  </div>
+                  {tok.label && (
+                    <div className="text-[12.5px] text-[#424245] dark:text-[#d1d1d6]">
+                      {tok.label}
+                    </div>
                   )}
-                </tbody>
-              </table>
-            </div>
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#f5f5f7] dark:border-[#2c2c2e]">
+                    <span className="text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
+                      {t(locale, 'webLastAccessed')}:{' '}
+                      {tok.lastAccessedAt
+                        ? formatDate(tok.lastAccessedAt, calendar, locale)
+                        : '—'}
+                    </span>
+                    {tok.status === 'active' && canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => handleRevokePortalToken(tok.id)}
+                        className="h-8 px-3 rounded-full border border-rose-200 text-rose-700 text-[12px] font-medium inline-flex items-center gap-1 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-400 dark:hover:bg-rose-500/15"
+                      >
+                        <ShieldOff className="w-3.5 h-3.5" />
+                        <span>{t(locale, 'revoke')}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            />
           </div>
         </div>
       )}

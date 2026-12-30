@@ -18,7 +18,6 @@ import {
   Printer,
   Receipt,
   RefreshCw,
-  Search,
   ShoppingCart,
   Tag,
   Trash2,
@@ -54,8 +53,10 @@ import type {
   StockMovement,
   StockMovementType,
 } from '../../types/os';
+import { CollapsibleFilterBar } from '../ui/CollapsibleFilterBar';
 import { DatePicker } from '../ui/DatePicker';
 import { PaginationBar } from '../ui/PaginationBar';
+import { ResponsiveDataView } from '../ui/ResponsiveDataView';
 import { SearchableSelect } from '../ui/SearchableSelect';
 import { ViewModeSwitcher } from '../ui/ViewModeSwitcher';
 import { VariantMatrixModal } from '../inventory/VariantMatrixModal';
@@ -1050,61 +1051,61 @@ export function InventoryView({
       {tab === 'catalog' && (
         <div className="space-y-6">
           {/* Executive Inventory & Catalog KPI Summary Strip */}
-          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-col justify-between gap-2 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-3.5 sm:p-4 flex flex-col justify-between gap-1.5 sm:gap-2 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
               <div className="flex items-center justify-between text-[#6e6e73] dark:text-[#a1a1a6]">
-                <span className="text-[12px] font-medium">{t(locale, 'invKpiTotalCatalog')}</span>
-                <Package className="w-4 h-4 text-[#0071e3] dark:text-[#2997ff]" />
+                <span className="text-[11.5px] sm:text-[12px] font-medium truncate">{t(locale, 'invKpiTotalCatalog')}</span>
+                <Package className="w-4 h-4 text-[#0071e3] shrink-0 dark:text-[#2997ff]" />
               </div>
-              <div className="font-display text-[24px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
+              <div className="font-display text-[20px] sm:text-[24px] font-semibold text-[#1d1d1f] tabular-nums truncate dark:text-[#f5f5f7]">
                 {formatNumber(totalCatalogCount, locale)}
               </div>
-              <div className="text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
+              <div className="text-[11px] sm:text-[11.5px] text-[#6e6e73] tabular-nums truncate dark:text-[#a1a1a6]">
                 {formatNumber(physicalItemsCount, locale)} · {formatNumber(serviceItemsCount, locale)} ({t(locale, 'invKpiPhysicalVsService')})
               </div>
             </div>
 
-            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-col justify-between gap-2 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-3.5 sm:p-4 flex flex-col justify-between gap-1.5 sm:gap-2 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
               <div className="flex items-center justify-between text-[#6e6e73] dark:text-[#a1a1a6]">
-                <span className="text-[12px] font-medium">{t(locale, 'invKpiAvailableUnits')}</span>
-                <WarehouseIcon className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span className="text-[11.5px] sm:text-[12px] font-medium truncate">{t(locale, 'invKpiAvailableUnits')}</span>
+                <WarehouseIcon className="w-4 h-4 text-emerald-600 shrink-0 dark:text-emerald-400" />
               </div>
-              <div className="font-display text-[24px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
+              <div className="font-display text-[20px] sm:text-[24px] font-semibold text-[#1d1d1f] tabular-nums truncate dark:text-[#f5f5f7]">
                 {formatNumber(catalogStockMetrics.availableUnits, locale)}
               </div>
-              <div className="text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
+              <div className="text-[11px] sm:text-[11.5px] text-[#6e6e73] tabular-nums truncate dark:text-[#a1a1a6]">
                 {t(locale, 'invKpiReservedUnits')}: {formatNumber(catalogStockMetrics.reservedUnits, locale)}
               </div>
             </div>
 
-            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-col justify-between gap-2 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-3.5 sm:p-4 flex flex-col justify-between gap-1.5 sm:gap-2 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
               <div className="flex items-center justify-between text-[#6e6e73] dark:text-[#a1a1a6]">
-                <span className="text-[12px] font-medium">{t(locale, 'invKpiStockCostValue')}</span>
-                <Layers className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                <span className="text-[11.5px] sm:text-[12px] font-medium truncate">{t(locale, 'invKpiStockCostValue')}</span>
+                <Layers className="w-4 h-4 text-indigo-600 shrink-0 dark:text-indigo-400" />
               </div>
-              <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums truncate dark:text-[#f5f5f7]">
+              <div className="font-display text-[18px] sm:text-[22px] font-semibold text-[#1d1d1f] tabular-nums truncate dark:text-[#f5f5f7]">
                 {formatMoney(catalogStockMetrics.totalCostValueUsd, currency, locale)}
               </div>
-              <div className="text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
+              <div className="text-[11px] sm:text-[11.5px] text-[#6e6e73] tabular-nums truncate dark:text-[#a1a1a6]">
                 {formatNumber(state.warehouses.length, locale)} · {t(locale, 'invKpiAcrossWarehouses')}
               </div>
             </div>
 
-            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 flex flex-col justify-between gap-2 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-3.5 sm:p-4 flex flex-col justify-between gap-1.5 sm:gap-2 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
               <div className="flex items-center justify-between text-[#6e6e73] dark:text-[#a1a1a6]">
-                <span className="text-[12px] font-medium">{t(locale, 'invKpiLowStockStatus')}</span>
+                <span className="text-[11.5px] sm:text-[12px] font-medium truncate">{t(locale, 'invKpiLowStockStatus')}</span>
                 <AlertTriangle
-                  className={`w-4 h-4 ${lowStockCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}
+                  className={`w-4 h-4 shrink-0 ${lowStockCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}
                 />
               </div>
               <div
-                className={`font-display text-[24px] font-semibold tabular-nums ${
+                className={`font-display text-[20px] sm:text-[24px] font-semibold tabular-nums truncate ${
                   lowStockCount > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'
                 }`}
               >
                 {formatNumber(lowStockCount, locale)}
               </div>
-              <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+              <div className="text-[11px] sm:text-[11.5px] text-[#6e6e73] truncate dark:text-[#a1a1a6]">
                 {lowStockCount > 0 ? t(locale, 'invKpiNeedsReorder') : t(locale, 'healthyStock')}
               </div>
             </div>
@@ -1112,145 +1113,154 @@ export function InventoryView({
 
           {/* Unified Catalog & Multi-Warehouse Stock Table */}
           <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-            <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
-              <div className="relative flex-1 min-w-[220px] max-w-sm">
-                <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
-                <input
-                  type="text"
-                  value={catQuery}
-                  onChange={(e) => {
-                    setCatQuery(e.target.value);
-                    setCatPage(1);
-                  }}
-                  placeholder={t(locale, 'invSearchCatalogPh')}
-                  className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
-                />
-              </div>
+            <CollapsibleFilterBar
+              locale={locale}
+              className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] dark:border-[#2c2c2e] dark:bg-[#161618]"
+              searchValue={catQuery}
+              onSearchChange={(val) => {
+                setCatQuery(val);
+                setCatPage(1);
+              }}
+              searchPlaceholder={t(locale, 'invSearchCatalogPh')}
+              activeFilterCount={
+                (catStockFilter !== 'all' ? 1 : 0) +
+                (catCategoryFilter !== 'all' ? 1 : 0) +
+                (catTypeFilter !== 'all' ? 1 : 0)
+              }
+              onResetFilters={() => {
+                setCatStockFilter('all');
+                setCatCategoryFilter('all');
+                setCatTypeFilter('all');
+                setCatPage(1);
+              }}
+              endActions={
+                <>
+                  <div className="hidden md:inline-flex">
+                    <ViewModeSwitcher
+                      value={catDisplayMode}
+                      onChange={setCatDisplayMode}
+                      locale={locale}
+                    />
+                  </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex items-center p-0.5 bg-[#f5f5f7] rounded-full border border-[#d2d2d7]/60 dark:bg-[#2c2c2e] dark:border-[#38383a]/60">
                   <button
                     type="button"
+                    disabled={catalogQuery.items.length === 0}
                     onClick={() => {
-                      setCatStockFilter('all');
-                      setCatPage(1);
+                      const isFa = locale === 'fa';
+                      downloadCsvRows(
+                        'brandyar-catalog',
+                        isFa
+                          ? ['کد کالا (SKU)', 'نام کالا', 'دسته‌بندی', 'نوع', 'قیمت فروش', 'قیمت تمام‌شده', 'موجودی کل', 'رزرو', 'قابل فروش', 'وضعیت فروشگاه']
+                          : ['SKU', 'Product Name', 'Category', 'Type', 'Selling Price', 'Cost Price', 'On Hand', 'Reserved', 'Available', 'Storefront'],
+                        catalogQuery.items.map((item) => {
+                          const cat = item.categoryId ? categoryMap.get(item.categoryId) : undefined;
+                          const available = item.stockOnHand - item.stockReserved;
+                          return [
+                            item.sku,
+                            pickText(item.name, locale),
+                            cat ? pickText(cat.name, locale) : '',
+                            item.itemType === 'PHYSICAL_PRODUCT'
+                              ? t(locale, 'physicalProduct')
+                              : t(locale, 'serviceItem'),
+                            formatMoney(item.unitPriceUsd, currency, locale),
+                            (item.costPriceUsd ?? 0) > 0
+                              ? formatMoney(item.costPriceUsd ?? 0, currency, locale)
+                              : '',
+                            item.trackInventory ? item.stockOnHand : '',
+                            item.trackInventory ? item.stockReserved : '',
+                            item.trackInventory ? available : '',
+                            item.isPublished !== false
+                              ? t(locale, 'invStoreStatusPublished')
+                              : t(locale, 'invStoreStatusHidden'),
+                          ];
+                        }),
+                      );
                     }}
-                    className={`px-3 py-1 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
-                      catStockFilter === 'all'
-                        ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
-                        : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
-                    }`}
+                    title={locale === 'fa' ? 'خروجی اکسل (CSV) لیست فعلی' : 'Export current list to CSV'}
+                    aria-label={locale === 'fa' ? 'خروجی اکسل (CSV) لیست فعلی' : 'Export current list to CSV'}
+                    className="inline-flex items-center justify-center w-10 h-10 md:w-9 md:h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
                   >
-                    {t(locale, 'invFilterAllStock')}
+                    <Download className="w-3.5 h-3.5" />
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setCatStockFilter('low_stock');
-                      setCatPage(1);
-                    }}
-                    className={`px-3 py-1 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
-                      catStockFilter === 'low_stock'
-                        ? 'bg-white text-amber-700 shadow-xs dark:bg-[#1c1c1e] dark:text-amber-400'
-                        : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
-                    }`}
+                    onClick={() => setStockReportOpen(true)}
+                    title={locale === 'fa' ? 'گزارش چاپی و ارزش موجودی انبار' : 'Print Stock Valuation Report'}
+                    aria-label={locale === 'fa' ? 'گزارش چاپی و ارزش موجودی انبار' : 'Print Stock Valuation Report'}
+                    className="inline-flex items-center justify-center gap-1.5 h-10 md:h-9 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] transition-colors whitespace-nowrap dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
                   >
-                    {t(locale, 'invFilterLowStockOnly')}
+                    <Printer className="w-3.5 h-3.5 text-[#0071e3] dark:text-[#2997ff]" />
+                    <span className="hidden sm:inline">
+                      {locale === 'fa' ? 'گزارش موجودی' : 'Stock Report'}
+                    </span>
                   </button>
-                </div>
-
-                <select
-                  value={catCategoryFilter}
-                  onChange={(e) => {
-                    setCatCategoryFilter(e.target.value);
-                    setCatPage(1);
-                  }}
-                  className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
-                >
-                  <option value="all">{t(locale, 'invAllCategoriesOption')}</option>
-                  <option value="uncategorized">
-                    {t(locale, 'invUncategorizedFilterOption')}
-                  </option>
-                  {state.categories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {pickText(cat.name, locale)}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  value={catTypeFilter}
-                  onChange={(e) => {
-                    setCatTypeFilter(e.target.value as 'all' | CatalogItemType);
-                    setCatPage(1);
-                  }}
-                  className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
-                >
-                  <option value="all">{t(locale, 'all')}</option>
-                  <option value="PHYSICAL_PRODUCT">{t(locale, 'physicalProduct')}</option>
-                  <option value="SERVICE">{t(locale, 'serviceItem')}</option>
-                </select>
-
-                <ViewModeSwitcher
-                  value={catDisplayMode}
-                  onChange={setCatDisplayMode}
-                  locale={locale}
-                />
-
+                </>
+              }
+            >
+              <div className="inline-flex items-center p-0.5 bg-[#f5f5f7] rounded-full border border-[#d2d2d7]/60 dark:bg-[#2c2c2e] dark:border-[#38383a]/60">
                 <button
                   type="button"
-                  disabled={catalogQuery.items.length === 0}
                   onClick={() => {
-                    const isFa = locale === 'fa';
-                    downloadCsvRows(
-                      'brandyar-catalog',
-                      isFa
-                        ? ['کد کالا (SKU)', 'نام کالا', 'دسته‌بندی', 'نوع', 'قیمت فروش', 'قیمت تمام‌شده', 'موجودی کل', 'رزرو', 'قابل فروش', 'وضعیت فروشگاه']
-                        : ['SKU', 'Product Name', 'Category', 'Type', 'Selling Price', 'Cost Price', 'On Hand', 'Reserved', 'Available', 'Storefront'],
-                      catalogQuery.items.map((item) => {
-                        const cat = item.categoryId ? categoryMap.get(item.categoryId) : undefined;
-                        const available = item.stockOnHand - item.stockReserved;
-                        return [
-                          item.sku,
-                          pickText(item.name, locale),
-                          cat ? pickText(cat.name, locale) : '',
-                          item.itemType === 'PHYSICAL_PRODUCT'
-                            ? t(locale, 'physicalProduct')
-                            : t(locale, 'serviceItem'),
-                          formatMoney(item.unitPriceUsd, currency, locale),
-                          (item.costPriceUsd ?? 0) > 0
-                            ? formatMoney(item.costPriceUsd ?? 0, currency, locale)
-                            : '',
-                          item.trackInventory ? item.stockOnHand : '',
-                          item.trackInventory ? item.stockReserved : '',
-                          item.trackInventory ? available : '',
-                          item.isPublished !== false
-                            ? t(locale, 'invStoreStatusPublished')
-                            : t(locale, 'invStoreStatusHidden'),
-                        ];
-                      }),
-                    );
+                    setCatStockFilter('all');
+                    setCatPage(1);
                   }}
-                  title={locale === 'fa' ? 'خروجی اکسل (CSV) لیست فعلی' : 'Export current list to CSV'}
-                  aria-label={locale === 'fa' ? 'خروجی اکسل (CSV) لیست فعلی' : 'Export current list to CSV'}
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[#1d1d1f] disabled:opacity-40 transition-colors dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
+                  className={`px-3 py-1 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
+                    catStockFilter === 'all'
+                      ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                      : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
+                  }`}
                 >
-                  <Download className="w-3.5 h-3.5" />
+                  {t(locale, 'invFilterAllStock')}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setStockReportOpen(true)}
-                  title={locale === 'fa' ? 'گزارش چاپی و ارزش موجودی انبار' : 'Print Stock Valuation Report'}
-                  aria-label={locale === 'fa' ? 'گزارش چاپی و ارزش موجودی انبار' : 'Print Stock Valuation Report'}
-                  className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-full bg-white border border-[#d2d2d7] hover:border-[#86868b] text-[12px] font-medium text-[#1d1d1f] transition-colors whitespace-nowrap dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366] dark:text-[#f5f5f7]"
+                  onClick={() => {
+                    setCatStockFilter('low_stock');
+                    setCatPage(1);
+                  }}
+                  className={`px-3 py-1 text-[12px] font-medium rounded-full transition-colors whitespace-nowrap ${
+                    catStockFilter === 'low_stock'
+                      ? 'bg-white text-amber-700 shadow-xs dark:bg-[#1c1c1e] dark:text-amber-400'
+                      : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
+                  }`}
                 >
-                  <Printer className="w-3.5 h-3.5 text-[#0071e3] dark:text-[#2997ff]" />
-                  <span className="hidden sm:inline">
-                    {locale === 'fa' ? 'گزارش موجودی' : 'Stock Report'}
-                  </span>
+                  {t(locale, 'invFilterLowStockOnly')}
                 </button>
               </div>
-            </div>
+
+              <select
+                value={catCategoryFilter}
+                onChange={(e) => {
+                  setCatCategoryFilter(e.target.value);
+                  setCatPage(1);
+                }}
+                className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
+              >
+                <option value="all">{t(locale, 'invAllCategoriesOption')}</option>
+                <option value="uncategorized">
+                  {t(locale, 'invUncategorizedFilterOption')}
+                </option>
+                {state.categories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {pickText(cat.name, locale)}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={catTypeFilter}
+                onChange={(e) => {
+                  setCatTypeFilter(e.target.value as 'all' | CatalogItemType);
+                  setCatPage(1);
+                }}
+                className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
+              >
+                <option value="all">{t(locale, 'all')}</option>
+                <option value="PHYSICAL_PRODUCT">{t(locale, 'physicalProduct')}</option>
+                <option value="SERVICE">{t(locale, 'serviceItem')}</option>
+              </select>
+            </CollapsibleFilterBar>
 
             {/* Bulk Actions Toolbar (shown when 1+ rows are selected) */}
             {canWriteInventory && selectedItemIds.length > 0 && (
@@ -1368,13 +1378,19 @@ export function InventoryView({
               </div>
             )}
 
-            {catDisplayMode === 'cards' ? (
-              catalogQuery.items.length === 0 ? (
-                <div className="px-6 py-12 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]">
-                  {t(locale, 'noResults')}
-                </div>
-              ) : (
-                <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 bg-[#fbfbfd]/50 dark:bg-[#161618]">
+            {catalogQuery.items.length === 0 ? (
+              <div className="px-6 py-12 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]">
+                {t(locale, 'noResults')}
+              </div>
+            ) : (
+              <>
+                <div
+                  className={
+                    catDisplayMode === 'cards'
+                      ? 'p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 bg-[#fbfbfd]/50 dark:bg-[#161618]'
+                      : 'p-3 grid grid-cols-1 gap-3 bg-[#fbfbfd]/50 dark:bg-[#161618] md:hidden'
+                  }
+                >
                   {catalogQuery.items.map((item) => {
                     const available = item.stockOnHand - item.stockReserved;
                     const isLow = item.trackInventory && available <= item.reorderPoint;
@@ -1437,9 +1453,13 @@ export function InventoryView({
                               </div>
                             )}
                             <div className="min-w-0 flex-1">
-                              <div className="font-semibold text-[14px] text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedProductId(item.id)}
+                                className="font-semibold text-[14px] text-[#1d1d1f] hover:text-[#0066cc] transition-colors truncate block max-w-full text-start dark:text-[#f5f5f7] dark:hover:text-[#2997ff]"
+                              >
                                 {pickText(item.name, locale)}
-                              </div>
+                              </button>
                               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#6e6e73] dark:text-[#a1a1a6]">
                                 <span className="font-mono text-[#424245] dark:text-[#d1d1d6]">{item.sku}</span>
                                 <span>
@@ -1607,10 +1627,9 @@ export function InventoryView({
                     );
                   })}
                 </div>
-              )
-            ) : (
-            <div className="overflow-x-auto">
-              <table className={`w-full border-collapse ${catDisplayMode === 'compact' ? 'text-[12px]' : 'text-[13px]'}`}>
+                {catDisplayMode !== 'cards' && (
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className={`w-full border-collapse ${catDisplayMode === 'compact' ? 'text-[12px]' : 'text-[13px]'}`}>
                 <thead>
                   <tr className="border-b border-[#e5e5ea] bg-[#fbfbfd]/70 dark:bg-[#161618]/80 text-[11.5px] text-[#6e6e73] dark:border-[#2c2c2e] dark:text-[#a1a1a6]">
                     {canWriteInventory && (
@@ -1906,6 +1925,8 @@ export function InventoryView({
                 </tbody>
               </table>
             </div>
+                )}
+              </>
             )}
             <PaginationBar
               page={catalogQuery.page}
@@ -1955,128 +1976,214 @@ export function InventoryView({
 
           {/* Categories Table */}
           <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-            {state.categories.length === 0 ? (
-              <div className="px-6 py-12 text-center space-y-2">
-                <FolderTree className="w-8 h-8 text-[#86868b] mx-auto opacity-60 dark:text-[#8e8e93]" />
-                <div className="text-[14.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
-                  {t(locale, 'invCategoriesEmptyTitle')}
+            <ResponsiveDataView
+              items={state.categories}
+              keyExtractor={(cat) => cat.id}
+              mobileListClassName="p-3 space-y-2.5 bg-[#fbfbfd]/50 dark:bg-[#161618]"
+              emptyState={
+                <div className="px-6 py-12 text-center space-y-2">
+                  <FolderTree className="w-8 h-8 text-[#86868b] mx-auto opacity-60 dark:text-[#8e8e93]" />
+                  <div className="text-[14.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                    {t(locale, 'invCategoriesEmptyTitle')}
+                  </div>
+                  <p className="text-[12.5px] text-[#6e6e73] max-w-md mx-auto dark:text-[#a1a1a6]">
+                    {t(locale, 'invCategoriesEmptyDesc')}
+                  </p>
                 </div>
-                <p className="text-[12.5px] text-[#6e6e73] max-w-md mx-auto dark:text-[#a1a1a6]">
-                  {t(locale, 'invCategoriesEmptyDesc')}
-                </p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-[13px]">
-                  <thead>
-                    <tr className="border-b border-[#e5e5ea] bg-[#fbfbfd]/70 dark:bg-[#161618]/80 text-[11.5px] text-[#6e6e73] dark:border-[#2c2c2e] dark:text-[#a1a1a6]">
-                      <th className="text-start font-medium px-5 py-3">
-                        {t(locale, 'invCategoryCol')}
-                      </th>
-                      <th className="text-start font-medium px-4 py-3">
-                        {t(locale, 'invCategorySlugLabel')}
-                      </th>
-                      <th className="text-center font-medium px-4 py-3">
-                        {t(locale, 'itemsSummary')}
-                      </th>
-                      <th className="text-center font-medium px-4 py-3">
-                        {t(locale, 'invCategoryPublishedCount')}
-                      </th>
-                      <th className="text-end font-medium px-5 py-3">
-                        {t(locale, 'actions')}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#f2f2f5] dark:divide-[#2c2c2e]">
-                    {state.categories.map((cat) => {
-                      const catItems = state.catalog.filter((i) => i.categoryId === cat.id);
-                      const totalCount = cat.itemCount ?? catItems.length;
-                      const publishedCount = catItems.filter(
-                        (i) => i.isPublished !== false,
-                      ).length;
+              }
+              renderMobileCard={(cat) => {
+                const catItems = state.catalog.filter((i) => i.categoryId === cat.id);
+                const totalCount = cat.itemCount ?? catItems.length;
+                const publishedCount = catItems.filter((i) => i.isPublished !== false).length;
+                return (
+                  <div className="rounded-[16px] border border-[#e5e5ea] bg-white p-3.5 space-y-2.5 dark:border-[#2c2c2e] dark:bg-[#1c1c1e]">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[14px] text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
+                          {pickText(cat.name, locale)}
+                        </div>
+                        <div className="text-[11.5px] font-mono text-[#6e6e73] mt-0.5 truncate dark:text-[#a1a1a6]" dir="ltr">
+                          {cat.slug}
+                        </div>
+                      </div>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11.5px] font-medium shrink-0 tabular-nums ${
+                          publishedCount > 0
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30'
+                            : 'bg-[#f5f5f7] text-[#86868b] dark:bg-[#2c2c2e] dark:text-[#8e8e93]'
+                        }`}
+                      >
+                        <Globe className="w-3 h-3" />
+                        {formatNumber(publishedCount, locale)}
+                      </span>
+                    </div>
 
-                      return (
-                        <tr key={cat.id} className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60">
-                          <td className="px-5 py-3.5">
-                            <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
-                              {pickText(cat.name, locale)}
-                            </div>
-                            {state.config.countryPack === 'pack-ir-essentials' &&
-                              cat.name.fa !== cat.name.en && (
-                                <div className="text-[11.5px] text-[#86868b] dark:text-[#8e8e93]" dir="ltr">
-                                  {locale === 'fa' ? cat.name.en : cat.name.fa}
-                                </div>
-                              )}
-                          </td>
-                          <td className="px-4 py-3.5 font-mono text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]" dir="ltr">
-                            {cat.slug}
-                          </td>
-                          <td className="px-4 py-3.5 text-center tabular-nums font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
-                            {formatNumber(totalCount, locale)}
-                          </td>
-                          <td className="px-4 py-3.5 text-center tabular-nums">
-                            <span
-                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11.5px] font-medium ${
-                                publishedCount > 0
-                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30'
-                                  : 'bg-[#f5f5f7] text-[#86868b] dark:bg-[#2c2c2e] dark:text-[#8e8e93]'
-                              }`}
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#f2f2f5] dark:border-[#2c2c2e]">
+                      <div className="text-[12px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
+                        {t(locale, 'itemsSummary')}:{' '}
+                        <span className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                          {formatNumber(totalCount, locale)}
+                        </span>
+                      </div>
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCatCategoryFilter(cat.id);
+                            setCatPage(1);
+                            onTabChange?.('catalog');
+                          }}
+                          title={t(locale, 'invCategoryViewItemsBtn')}
+                          aria-label={t(locale, 'invCategoryViewItemsBtn')}
+                          className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#424245] hover:text-[#0071e3] bg-[#f5f5f7] hover:bg-[#e8e8ed] transition-colors dark:text-[#d1d1d6] dark:hover:text-[#2997ff] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
+                        >
+                          <Package className="w-3.5 h-3.5" />
+                        </button>
+                        {canWriteInventory && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openEditCategory(cat)}
+                              title={t(locale, 'invEditCategoryTitle')}
+                              aria-label={t(locale, 'invEditCategoryTitle')}
+                              className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#424245] hover:text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] transition-colors dark:text-[#d1d1d6] dark:hover:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
                             >
-                              <Globe className="w-3 h-3" />
-                              {formatNumber(publishedCount, locale)}
-                            </span>
-                          </td>
-                          <td className="px-5 py-3.5 text-end whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setCatCategoryFilter(cat.id);
-                                  setCatPage(1);
-                                  onTabChange?.('catalog');
-                                }}
-                                title={t(locale, 'invCategoryViewItemsBtn')}
-                                aria-label={t(locale, 'invCategoryViewItemsBtn')}
-                                className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#424245] hover:text-[#0071e3] bg-[#f5f5f7] hover:bg-[#e8e8ed] transition-colors dark:text-[#d1d1d6] dark:hover:text-[#2997ff] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPendingDeleteCategory({
+                                  id: cat.id,
+                                  name: pickText(cat.name, locale),
+                                })
+                              }
+                              title={t(locale, 'remove')}
+                              aria-label={t(locale, 'remove')}
+                              className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#86868b] hover:text-rose-600 hover:bg-rose-50 transition-colors dark:text-[#8e8e93] dark:hover:text-rose-300 dark:hover:bg-rose-500/15"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              }}
+              renderDesktopTable={() => (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[13px]">
+                    <thead>
+                      <tr className="border-b border-[#e5e5ea] bg-[#fbfbfd]/70 dark:bg-[#161618]/80 text-[11.5px] text-[#6e6e73] dark:border-[#2c2c2e] dark:text-[#a1a1a6]">
+                        <th className="text-start font-medium px-5 py-3">
+                          {t(locale, 'invCategoryCol')}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3">
+                          {t(locale, 'invCategorySlugLabel')}
+                        </th>
+                        <th className="text-center font-medium px-4 py-3">
+                          {t(locale, 'itemsSummary')}
+                        </th>
+                        <th className="text-center font-medium px-4 py-3">
+                          {t(locale, 'invCategoryPublishedCount')}
+                        </th>
+                        <th className="text-end font-medium px-5 py-3">
+                          {t(locale, 'actions')}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#f2f2f5] dark:divide-[#2c2c2e]">
+                      {state.categories.map((cat) => {
+                        const catItems = state.catalog.filter((i) => i.categoryId === cat.id);
+                        const totalCount = cat.itemCount ?? catItems.length;
+                        const publishedCount = catItems.filter(
+                          (i) => i.isPublished !== false,
+                        ).length;
+
+                        return (
+                          <tr key={cat.id} className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60">
+                            <td className="px-5 py-3.5">
+                              <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                                {pickText(cat.name, locale)}
+                              </div>
+                              {state.config.countryPack === 'pack-ir-essentials' &&
+                                cat.name.fa !== cat.name.en && (
+                                  <div className="text-[11.5px] text-[#86868b] dark:text-[#8e8e93]" dir="ltr">
+                                    {locale === 'fa' ? cat.name.en : cat.name.fa}
+                                  </div>
+                                )}
+                            </td>
+                            <td className="px-4 py-3.5 font-mono text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]" dir="ltr">
+                              {cat.slug}
+                            </td>
+                            <td className="px-4 py-3.5 text-center tabular-nums font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                              {formatNumber(totalCount, locale)}
+                            </td>
+                            <td className="px-4 py-3.5 text-center tabular-nums">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11.5px] font-medium ${
+                                  publishedCount > 0
+                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30'
+                                    : 'bg-[#f5f5f7] text-[#86868b] dark:bg-[#2c2c2e] dark:text-[#8e8e93]'
+                                }`}
                               >
-                                <Package className="w-3.5 h-3.5" />
-                              </button>
-                              {canWriteInventory && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => openEditCategory(cat)}
-                                    title={t(locale, 'invEditCategoryTitle')}
-                                    aria-label={t(locale, 'invEditCategoryTitle')}
-                                    className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#424245] hover:text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] transition-colors dark:text-[#d1d1d6] dark:hover:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
-                                  >
-                                    <Edit3 className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setPendingDeleteCategory({
-                                        id: cat.id,
-                                        name: pickText(cat.name, locale),
-                                      })
-                                    }
-                                    title={t(locale, 'remove')}
-                                    aria-label={t(locale, 'remove')}
-                                    className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#86868b] hover:text-rose-600 hover:bg-rose-50 transition-colors dark:text-[#8e8e93] dark:hover:text-rose-300 dark:hover:bg-rose-500/15"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                                <Globe className="w-3 h-3" />
+                                {formatNumber(publishedCount, locale)}
+                              </span>
+                            </td>
+                            <td className="px-5 py-3.5 text-end whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setCatCategoryFilter(cat.id);
+                                    setCatPage(1);
+                                    onTabChange?.('catalog');
+                                  }}
+                                  title={t(locale, 'invCategoryViewItemsBtn')}
+                                  aria-label={t(locale, 'invCategoryViewItemsBtn')}
+                                  className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#424245] hover:text-[#0071e3] bg-[#f5f5f7] hover:bg-[#e8e8ed] transition-colors dark:text-[#d1d1d6] dark:hover:text-[#2997ff] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
+                                >
+                                  <Package className="w-3.5 h-3.5" />
+                                </button>
+                                {canWriteInventory && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditCategory(cat)}
+                                      title={t(locale, 'invEditCategoryTitle')}
+                                      aria-label={t(locale, 'invEditCategoryTitle')}
+                                      className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#424245] hover:text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] transition-colors dark:text-[#d1d1d6] dark:hover:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
+                                    >
+                                      <Edit3 className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setPendingDeleteCategory({
+                                          id: cat.id,
+                                          name: pickText(cat.name, locale),
+                                        })
+                                      }
+                                      title={t(locale, 'remove')}
+                                      aria-label={t(locale, 'remove')}
+                                      className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#86868b] hover:text-rose-600 hover:bg-rose-50 transition-colors dark:text-[#8e8e93] dark:hover:text-rose-300 dark:hover:bg-rose-500/15"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            />
           </section>
         </div>
       )}
@@ -2137,143 +2244,216 @@ export function InventoryView({
 
           {/* Stock Movements Audit Table */}
           <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-            <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
-              <div className="relative flex-1 min-w-[220px] max-w-sm">
-                <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
-                <input
-                  type="text"
-                  value={movQuery}
-                  onChange={(e) => {
-                    setMovQuery(e.target.value);
-                    setMovPage(1);
-                  }}
-                  placeholder={t(locale, 'pagSearchRecordsPh')}
-                  className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
-                />
-              </div>
+            <CollapsibleFilterBar
+              locale={locale}
+              className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] dark:border-[#2c2c2e] dark:bg-[#161618]"
+              searchValue={movQuery}
+              onSearchChange={(val) => {
+                setMovQuery(val);
+                setMovPage(1);
+              }}
+              searchPlaceholder={t(locale, 'pagSearchRecordsPh')}
+              activeFilterCount={
+                (movWhFilter !== 'all' ? 1 : 0) + (movTypeFilter !== 'all' ? 1 : 0)
+              }
+              onResetFilters={() => {
+                setMovWhFilter('all');
+                setMovTypeFilter('all');
+                setMovPage(1);
+              }}
+            >
+              <select
+                value={movWhFilter}
+                onChange={(e) => {
+                  setMovWhFilter(e.target.value);
+                  setMovPage(1);
+                }}
+                className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
+              >
+                <option value="all">{t(locale, 'invAllWarehousesOption')}</option>
+                {state.warehouses.map((wh) => (
+                  <option key={wh.id} value={wh.id}>
+                    {wh.code} · {pickText(wh.name, locale)}
+                  </option>
+                ))}
+              </select>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={movWhFilter}
-                  onChange={(e) => {
-                    setMovWhFilter(e.target.value);
-                    setMovPage(1);
-                  }}
-                  className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
-                >
-                  <option value="all">{t(locale, 'invAllWarehousesOption')}</option>
-                  {state.warehouses.map((wh) => (
-                    <option key={wh.id} value={wh.id}>
-                      {wh.code} · {pickText(wh.name, locale)}
+              <select
+                value={movTypeFilter}
+                onChange={(e) => {
+                  setMovTypeFilter(e.target.value as 'all' | StockMovementType);
+                  setMovPage(1);
+                }}
+                className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
+              >
+                <option value="all">{t(locale, 'all')}</option>
+                {(['receipt', 'issue', 'transfer', 'adjustment', 'po_receipt', 'sales_issue'] as const).map(
+                  (mt) => (
+                    <option key={mt} value={mt}>
+                      {tStockMovementType(locale, mt)}
                     </option>
-                  ))}
-                </select>
+                  ),
+                )}
+              </select>
+            </CollapsibleFilterBar>
 
-                <select
-                  value={movTypeFilter}
-                  onChange={(e) => {
-                    setMovTypeFilter(e.target.value as 'all' | StockMovementType);
-                    setMovPage(1);
-                  }}
-                  className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
-                >
-                  <option value="all">{t(locale, 'all')}</option>
-                  {(['receipt', 'issue', 'transfer', 'adjustment', 'po_receipt', 'sales_issue'] as const).map(
-                    (mt) => (
-                      <option key={mt} value={mt}>
-                        {tStockMovementType(locale, mt)}
-                      </option>
-                    ),
-                  )}
-                </select>
-              </div>
-            </div>
+            <ResponsiveDataView
+              items={movementsQuery.items}
+              keyExtractor={(mov) => mov.id}
+              loading={movementsQuery.loading}
+              mobileListClassName="p-3 space-y-2.5 bg-[#fbfbfd]/50 dark:bg-[#161618]"
+              emptyState={
+                <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
+                  {t(locale, 'invNoMovementsYet')}
+                </div>
+              }
+              renderMobileCard={(mov) => {
+                const cat = catalogMap.get(mov.catalogItemId);
+                const variant = mov.variantId
+                  ? cat?.variants?.find((v) => v.id === mov.variantId)
+                  : undefined;
+                const fromWh = mov.fromWarehouseId ? warehouseMap.get(mov.fromWarehouseId) : undefined;
+                const toWh = mov.toWarehouseId ? warehouseMap.get(mov.toWarehouseId) : undefined;
 
-            {movementsQuery.items.length === 0 ? (
-              <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
-                {t(locale, 'invNoMovementsYet')}
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-[13.5px]">
-                  <thead>
-                    <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
-                      <th className="text-start font-medium px-6 py-3.5">{t(locale, 'invMovementNumCol')}</th>
-                      <th className="text-start font-medium px-4 py-3.5">{t(locale, 'type')}</th>
-                      <th className="text-start font-medium px-4 py-3.5">{t(locale, 'invItemCol')}</th>
-                      <th className="text-start font-medium px-4 py-3.5">{t(locale, 'invRouteCol')}</th>
-                      <th className="text-end font-medium px-4 py-3.5">{t(locale, 'quantity')}</th>
-                      <th className="text-start font-medium px-6 py-3.5">{t(locale, 'notesLabel')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
-                    {movementsQuery.items.map((mov) => {
-                      const cat = catalogMap.get(mov.catalogItemId);
-                      const variant = mov.variantId
-                        ? cat?.variants?.find((v) => v.id === mov.variantId)
-                        : undefined;
-                      const fromWh = mov.fromWarehouseId ? warehouseMap.get(mov.fromWarehouseId) : undefined;
-                      const toWh = mov.toWarehouseId ? warehouseMap.get(mov.toWarehouseId) : undefined;
+                return (
+                  <div className="rounded-[16px] border border-[#e5e5ea] bg-white p-3.5 space-y-2.5 dark:border-[#2c2c2e] dark:bg-[#1c1c1e]">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[13.5px] text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
+                          {mov.itemName
+                            ? pickText(mov.itemName, locale)
+                            : cat
+                              ? pickText(cat.name, locale)
+                              : mov.catalogItemId}
+                        </div>
+                        <div className="text-[11px] font-mono text-[#6e6e73] mt-0.5 tabular-nums dark:text-[#a1a1a6]">
+                          {mov.number} · {formatDate(mov.createdAt, calendar, locale, true)}
+                        </div>
+                      </div>
+                      <span
+                        className={`text-[12px] font-semibold shrink-0 ${
+                          mov.movementType === 'receipt' || mov.movementType === 'po_receipt'
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : mov.movementType === 'transfer'
+                              ? 'text-[#0066cc] dark:text-[#2997ff]'
+                              : mov.movementType === 'adjustment'
+                                ? 'text-amber-700 dark:text-amber-400'
+                                : 'text-rose-700 dark:text-rose-400'
+                        }`}
+                      >
+                        {tStockMovementType(locale, mov.movementType)}
+                      </span>
+                    </div>
 
-                      return (
-                        <tr key={mov.id} className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60">
-                          <td className="px-6 py-3.5 whitespace-nowrap">
-                            <div className="font-mono text-[12.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
-                              {mov.number}
-                            </div>
-                            <div className="text-[11px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
-                              {formatDate(mov.createdAt, calendar, locale, true)}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3.5 text-[12.5px] font-medium whitespace-nowrap">
-                            <span
-                              className={
-                                mov.movementType === 'receipt' || mov.movementType === 'po_receipt'
-                                  ? 'text-emerald-700 dark:text-emerald-400'
-                                  : mov.movementType === 'transfer'
-                                    ? 'text-[#0066cc] dark:text-[#2997ff]'
-                                    : mov.movementType === 'adjustment'
-                                      ? 'text-amber-700 dark:text-amber-400'
-                                      : 'text-rose-700 dark:text-rose-400'
-                              }
-                            >
-                              {tStockMovementType(locale, mov.movementType)}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
-                              {mov.itemName
-                                ? pickText(mov.itemName, locale)
-                                : cat
-                                  ? pickText(cat.name, locale)
-                                  : mov.catalogItemId}
-                            </div>
-                            {(mov.variantSku || variant) && (
-                              <div className="text-[11.5px] text-[#6e6e73] font-mono dark:text-[#a1a1a6]">
-                                {mov.variantSku ?? variant?.sku}
-                                {(mov.variantName || variant?.name) && (
-                                  <> · {pickText((mov.variantName ?? variant?.name)!, locale)}</>
-                                )}
+                    {(mov.variantSku || variant) && (
+                      <div className="text-[11.5px] text-[#6e6e73] font-mono dark:text-[#a1a1a6]">
+                        {mov.variantSku ?? variant?.sku}
+                        {(mov.variantName || variant?.name) && (
+                          <> · {pickText((mov.variantName ?? variant?.name)!, locale)}</>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#f2f2f5] dark:border-[#2c2c2e]">
+                      <div className="text-[12px] font-mono text-[#424245] dark:text-[#d1d1d6]">
+                        {fromWh ? fromWh.code : '—'} → {toWh ? toWh.code : '—'}
+                      </div>
+                      <div className="font-mono text-[14px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
+                        {formatNumber(mov.quantity, locale)}
+                      </div>
+                    </div>
+
+                    {(mov.note || mov.createdByName) && (
+                      <div className="text-[11.5px] text-[#6e6e73] flex items-center justify-between gap-2 dark:text-[#a1a1a6]">
+                        <span className="truncate">{mov.note || '—'}</span>
+                        <span className="shrink-0 text-[#86868b] dark:text-[#8e8e93]">{mov.createdByName}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              }}
+              renderDesktopTable={() => (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[13.5px]">
+                    <thead>
+                      <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
+                        <th className="text-start font-medium px-6 py-3.5">{t(locale, 'invMovementNumCol')}</th>
+                        <th className="text-start font-medium px-4 py-3.5">{t(locale, 'type')}</th>
+                        <th className="text-start font-medium px-4 py-3.5">{t(locale, 'invItemCol')}</th>
+                        <th className="text-start font-medium px-4 py-3.5">{t(locale, 'invRouteCol')}</th>
+                        <th className="text-end font-medium px-4 py-3.5">{t(locale, 'quantity')}</th>
+                        <th className="text-start font-medium px-6 py-3.5">{t(locale, 'notesLabel')}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
+                      {movementsQuery.items.map((mov) => {
+                        const cat = catalogMap.get(mov.catalogItemId);
+                        const variant = mov.variantId
+                          ? cat?.variants?.find((v) => v.id === mov.variantId)
+                          : undefined;
+                        const fromWh = mov.fromWarehouseId ? warehouseMap.get(mov.fromWarehouseId) : undefined;
+                        const toWh = mov.toWarehouseId ? warehouseMap.get(mov.toWarehouseId) : undefined;
+
+                        return (
+                          <tr key={mov.id} className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60">
+                            <td className="px-6 py-3.5 whitespace-nowrap">
+                              <div className="font-mono text-[12.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                                {mov.number}
                               </div>
-                            )}
-                          </td>
-                          <td className="px-4 py-3.5 text-[12.5px] text-[#424245] whitespace-nowrap font-mono dark:text-[#d1d1d6]">
-                            {fromWh ? fromWh.code : '—'} → {toWh ? toWh.code : '—'}
-                          </td>
-                          <td className="px-4 py-3.5 text-end font-mono tabular-nums font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
-                            {formatNumber(mov.quantity, locale)}
-                          </td>
-                          <td className="px-6 py-3.5 text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                            <div>{mov.note || '—'}</div>
-                            <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">{mov.createdByName}</div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                              <div className="text-[11px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
+                                {formatDate(mov.createdAt, calendar, locale, true)}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3.5 text-[12.5px] font-medium whitespace-nowrap">
+                              <span
+                                className={
+                                  mov.movementType === 'receipt' || mov.movementType === 'po_receipt'
+                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                    : mov.movementType === 'transfer'
+                                      ? 'text-[#0066cc] dark:text-[#2997ff]'
+                                      : mov.movementType === 'adjustment'
+                                        ? 'text-amber-700 dark:text-amber-400'
+                                        : 'text-rose-700 dark:text-rose-400'
+                                }
+                              >
+                                {tStockMovementType(locale, mov.movementType)}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3.5">
+                              <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                                {mov.itemName
+                                  ? pickText(mov.itemName, locale)
+                                  : cat
+                                    ? pickText(cat.name, locale)
+                                    : mov.catalogItemId}
+                              </div>
+                              {(mov.variantSku || variant) && (
+                                <div className="text-[11.5px] text-[#6e6e73] font-mono dark:text-[#a1a1a6]">
+                                  {mov.variantSku ?? variant?.sku}
+                                  {(mov.variantName || variant?.name) && (
+                                    <> · {pickText((mov.variantName ?? variant?.name)!, locale)}</>
+                                  )}
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-4 py-3.5 text-[12.5px] text-[#424245] whitespace-nowrap font-mono dark:text-[#d1d1d6]">
+                              {fromWh ? fromWh.code : '—'} → {toWh ? toWh.code : '—'}
+                            </td>
+                            <td className="px-4 py-3.5 text-end font-mono tabular-nums font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                              {formatNumber(mov.quantity, locale)}
+                            </td>
+                            <td className="px-6 py-3.5 text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                              <div>{mov.note || '—'}</div>
+                              <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">{mov.createdByName}</div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            />
             <PaginationBar
               page={movementsQuery.page}
               pageSize={movementsQuery.pageSize}
@@ -2290,190 +2470,304 @@ export function InventoryView({
       {/* ==================== TAB 3: PROCUREMENT & PURCHASE ORDERS ==================== */}
       {tab === 'purchaseOrders' && (
         <section className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
-            <div className="relative flex-1 min-w-[220px] max-w-sm">
-              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
-              <input
-                type="text"
-                value={poQuery}
-                onChange={(e) => {
-                  setPoQuery(e.target.value);
-                  setPoPage(1);
-                }}
-                placeholder={t(locale, 'pagSearchRecordsPh')}
-                className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
-              />
-            </div>
+          <CollapsibleFilterBar
+            locale={locale}
+            className="px-4 py-3 border-b border-[#e5e5ea] bg-[#fbfbfd] dark:border-[#2c2c2e] dark:bg-[#161618]"
+            searchValue={poQuery}
+            onSearchChange={(val) => {
+              setPoQuery(val);
+              setPoPage(1);
+            }}
+            searchPlaceholder={t(locale, 'pagSearchRecordsPh')}
+            activeFilterCount={
+              (poWhFilter !== 'all' ? 1 : 0) + (poStatusFilter !== 'all' ? 1 : 0)
+            }
+            onResetFilters={() => {
+              setPoWhFilter('all');
+              setPoStatusFilter('all');
+              setPoPage(1);
+            }}
+          >
+            <select
+              value={poWhFilter}
+              onChange={(e) => {
+                setPoWhFilter(e.target.value);
+                setPoPage(1);
+              }}
+              className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
+            >
+              <option value="all">{t(locale, 'invAllWarehousesOption')}</option>
+              {state.warehouses.map((wh) => (
+                <option key={wh.id} value={wh.id}>
+                  {wh.code} · {pickText(wh.name, locale)}
+                </option>
+              ))}
+            </select>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={poWhFilter}
-                onChange={(e) => {
-                  setPoWhFilter(e.target.value);
-                  setPoPage(1);
-                }}
-                className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
-              >
-                <option value="all">{t(locale, 'invAllWarehousesOption')}</option>
-                {state.warehouses.map((wh) => (
-                  <option key={wh.id} value={wh.id}>
-                    {wh.code} · {pickText(wh.name, locale)}
+            <select
+              value={poStatusFilter}
+              onChange={(e) => {
+                setPoStatusFilter(e.target.value as 'all' | PurchaseOrderStatus);
+                setPoPage(1);
+              }}
+              className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
+            >
+              <option value="all">{t(locale, 'all')}</option>
+              {(['draft', 'ordered', 'partial_received', 'received', 'cancelled'] as const).map(
+                (st) => (
+                  <option key={st} value={st}>
+                    {tPurchaseOrderStatus(locale, st)}
                   </option>
-                ))}
-              </select>
+                ),
+              )}
+            </select>
+          </CollapsibleFilterBar>
 
-              <select
-                value={poStatusFilter}
-                onChange={(e) => {
-                  setPoStatusFilter(e.target.value as 'all' | PurchaseOrderStatus);
-                  setPoPage(1);
-                }}
-                className="h-9 rounded-full bg-white border border-[#d2d2d7] ps-3.5 pe-7 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
-              >
-                <option value="all">{t(locale, 'all')}</option>
-                {(['draft', 'ordered', 'partial_received', 'received', 'cancelled'] as const).map(
-                  (st) => (
-                    <option key={st} value={st}>
-                      {tPurchaseOrderStatus(locale, st)}
-                    </option>
-                  ),
-                )}
-              </select>
-            </div>
-          </div>
+          <ResponsiveDataView
+            items={purchaseOrdersQuery.items}
+            keyExtractor={(po) => po.id}
+            loading={purchaseOrdersQuery.loading}
+            mobileListClassName="p-3 space-y-2.5 bg-[#fbfbfd]/50 dark:bg-[#161618]"
+            emptyState={
+              <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
+                {t(locale, 'invNoPosYet')}
+              </div>
+            }
+            renderMobileCard={(po) => {
+              const vendor = partyMap.get(po.vendorId);
+              const wh = warehouseMap.get(po.warehouseId);
+              const orderedTotal = po.lines.reduce((s, l) => s + l.orderedQty, 0);
+              const receivedTotal = po.lines.reduce((s, l) => s + l.receivedQty, 0);
+              const linkedBill = po.linkedBillId
+                ? state.vendorBills.find((b) => b.id === po.linkedBillId)
+                : undefined;
 
-          {purchaseOrdersQuery.items.length === 0 ? (
-            <div className="px-6 py-12 text-center text-[13.5px] text-[#86868b] dark:text-[#8e8e93]">
-              {t(locale, 'invNoPosYet')}
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-[13.5px]">
-                <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
-                    <th className="text-start font-medium px-6 py-3.5">{t(locale, 'invPoNumberCol')}</th>
-                    <th className="text-start font-medium px-4 py-3.5">{t(locale, 'finVendorLabel')}</th>
-                    <th className="text-start font-medium px-4 py-3.5">{t(locale, 'invDestWarehouseCol')}</th>
-                    <th className="text-start font-medium px-4 py-3.5">{t(locale, 'invPoReceiptProgress')}</th>
-                    <th className="text-start font-medium px-4 py-3.5">{t(locale, 'status')}</th>
-                    <th className="text-end font-medium px-4 py-3.5">{t(locale, 'total')}</th>
-                    <th className="text-end font-medium px-6 py-3.5">{t(locale, 'actions')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
-                  {purchaseOrdersQuery.items.map((po) => {
-                    const vendor = partyMap.get(po.vendorId);
-                    const wh = warehouseMap.get(po.warehouseId);
-                    const orderedTotal = po.lines.reduce((s, l) => s + l.orderedQty, 0);
-                    const receivedTotal = po.lines.reduce((s, l) => s + l.receivedQty, 0);
-                    const linkedBill = po.linkedBillId
-                      ? state.vendorBills.find((b) => b.id === po.linkedBillId)
-                      : undefined;
+              return (
+                <div className="rounded-[16px] border border-[#e5e5ea] bg-white p-3.5 space-y-2.5 dark:border-[#2c2c2e] dark:bg-[#1c1c1e]">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-mono text-[13.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                        {po.number}
+                      </div>
+                      <div className="text-[12.5px] font-medium text-[#424245] truncate mt-0.5 dark:text-[#d1d1d6]">
+                        {vendor ? pickText(vendor.name, locale) : '—'}
+                      </div>
+                      <div className="text-[11px] text-[#86868b] tabular-nums mt-0.5 dark:text-[#8e8e93]">
+                        {formatDate(po.createdAt, calendar, locale)}
+                        {wh && <> · {wh.code}</>}
+                      </div>
+                    </div>
+                    <div className="text-end shrink-0">
+                      <span
+                        className={`text-[12px] font-semibold ${
+                          po.status === 'received'
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : po.status === 'partial_received' || po.status === 'ordered'
+                              ? 'text-[#0066cc] dark:text-[#2997ff]'
+                              : po.status === 'cancelled'
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-[#6e6e73] dark:text-[#a1a1a6]'
+                        }`}
+                      >
+                        {tPurchaseOrderStatus(locale, po.status)}
+                      </span>
+                      {linkedBill && (
+                        <div className="font-mono text-[10.5px] text-emerald-700 mt-0.5 dark:text-emerald-400">
+                          → {linkedBill.number}
+                        </div>
+                      )}
+                    </div>
+                  </div>
 
-                    return (
-                      <tr key={po.id} className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60">
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="font-mono text-[13px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
-                            {po.number}
-                          </div>
-                          <div className="text-[11px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
-                            {formatDate(po.createdAt, calendar, locale)}
-                            {po.expectedDate && (
-                              <> · {t(locale, 'invExpectedPrefix')} {formatDate(po.expectedDate, calendar, locale)}</>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-4 py-4 font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
-                          {vendor ? pickText(vendor.name, locale) : '—'}
-                        </td>
-                        <td className="px-4 py-4 text-[12.5px] text-[#424245] whitespace-nowrap dark:text-[#d1d1d6]">
-                          {wh ? `${wh.code} · ${pickText(wh.name, locale)}` : '—'}
-                        </td>
-                        <td className="px-4 py-4 text-[12.5px] tabular-nums">
-                          <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
-                            {formatNumber(receivedTotal, locale)} / {formatNumber(orderedTotal, locale)}{' '}
-                            {t(locale, 'invUnitsLabel')}
-                          </div>
-                          <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                            {formatNumber(po.lines.length, locale)} {t(locale, 'itemsSummary')}
-                          </div>
-                        </td>
-                        <td className="px-4 py-4 whitespace-nowrap text-[12.5px] font-medium">
-                          <span
-                            className={
-                              po.status === 'received'
-                                ? 'text-emerald-700 dark:text-emerald-400'
-                                : po.status === 'partial_received' || po.status === 'ordered'
-                                  ? 'text-[#0066cc] dark:text-[#2997ff]'
-                                  : po.status === 'cancelled'
-                                    ? 'text-rose-600 dark:text-rose-400'
-                                    : 'text-[#6e6e73] dark:text-[#a1a1a6]'
-                            }
-                          >
-                            {tPurchaseOrderStatus(locale, po.status)}
-                          </span>
-                          {linkedBill && (
-                            <div className="font-mono text-[11px] text-emerald-700 mt-0.5 dark:text-emerald-400">
-                              → {linkedBill.number}
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#f2f2f5] tabular-nums dark:border-[#2c2c2e]">
+                    <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                      <span className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                        {formatNumber(receivedTotal, locale)} / {formatNumber(orderedTotal, locale)}{' '}
+                        {t(locale, 'invUnitsLabel')}
+                      </span>{' '}
+                      · {formatNumber(po.lines.length, locale)} {t(locale, 'itemsSummary')}
+                    </div>
+                    <div className="font-mono text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                      {formatMoney(po.totalUsd, currency, locale)}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-1.5 pt-2 border-t border-[#f2f2f5] dark:border-[#2c2c2e]">
+                    {canWriteInventory && po.status === 'draft' && (
+                      <button
+                        type="button"
+                        onClick={() => updatePurchaseOrderStatus(po.id, 'ordered')}
+                        className="px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
+                      >
+                        {t(locale, 'invMarkOrderedBtn')}
+                      </button>
+                    )}
+                    {canWriteInventory &&
+                      (po.status === 'ordered' || po.status === 'partial_received') && (
+                        <button
+                          type="button"
+                          onClick={() => openReceivePoModal(po)}
+                          className="px-3 py-1.5 text-[12px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                        >
+                          <PackageCheck className="w-3.5 h-3.5" />
+                          {t(locale, 'invReceiveGoodsBtn')}
+                        </button>
+                      )}
+                    {(canWriteInventory || canPayFinance) &&
+                      !po.linkedBillId &&
+                      po.status !== 'cancelled' && (
+                        <button
+                          type="button"
+                          onClick={() => createVendorBill({ purchaseOrderId: po.id })}
+                          className="px-3 py-1.5 text-[12px] font-medium text-[#0066cc] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full inline-flex items-center gap-1 transition-colors dark:text-[#2997ff]"
+                        >
+                          <Receipt className="w-3.5 h-3.5" />
+                          {t(locale, 'invIssueVendorBillBtn')}
+                        </button>
+                      )}
+                    {canWriteInventory &&
+                      (po.status === 'draft' || po.status === 'ordered') && (
+                        <button
+                          type="button"
+                          onClick={() => updatePurchaseOrderStatus(po.id, 'cancelled')}
+                          className="px-2.5 py-1.5 text-[12px] font-medium text-rose-700 hover:bg-rose-50 rounded-full transition-colors dark:text-rose-400 dark:hover:bg-rose-500/15"
+                        >
+                          {t(locale, 'invCancelPoBtn')}
+                        </button>
+                      )}
+                  </div>
+                </div>
+              );
+            }}
+            renderDesktopTable={() => (
+              <div className="overflow-x-auto">
+                <table className="w-full text-[13.5px]">
+                  <thead>
+                    <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
+                      <th className="text-start font-medium px-6 py-3.5">{t(locale, 'invPoNumberCol')}</th>
+                      <th className="text-start font-medium px-4 py-3.5">{t(locale, 'finVendorLabel')}</th>
+                      <th className="text-start font-medium px-4 py-3.5">{t(locale, 'invDestWarehouseCol')}</th>
+                      <th className="text-start font-medium px-4 py-3.5">{t(locale, 'invPoReceiptProgress')}</th>
+                      <th className="text-start font-medium px-4 py-3.5">{t(locale, 'status')}</th>
+                      <th className="text-end font-medium px-4 py-3.5">{t(locale, 'total')}</th>
+                      <th className="text-end font-medium px-6 py-3.5">{t(locale, 'actions')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
+                    {purchaseOrdersQuery.items.map((po) => {
+                      const vendor = partyMap.get(po.vendorId);
+                      const wh = warehouseMap.get(po.warehouseId);
+                      const orderedTotal = po.lines.reduce((s, l) => s + l.orderedQty, 0);
+                      const receivedTotal = po.lines.reduce((s, l) => s + l.receivedQty, 0);
+                      const linkedBill = po.linkedBillId
+                        ? state.vendorBills.find((b) => b.id === po.linkedBillId)
+                        : undefined;
+
+                      return (
+                        <tr key={po.id} className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60">
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <div className="font-mono text-[13px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                              {po.number}
                             </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-4 text-end font-mono tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
-                          {formatMoney(po.totalUsd, currency, locale)}
-                        </td>
-                        <td className="px-6 py-4 text-end whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
-                            {canWriteInventory && po.status === 'draft' && (
-                              <button
-                                type="button"
-                                onClick={() => updatePurchaseOrderStatus(po.id, 'ordered')}
-                                className="px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
-                              >
-                                {t(locale, 'invMarkOrderedBtn')}
-                              </button>
+                            <div className="text-[11px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
+                              {formatDate(po.createdAt, calendar, locale)}
+                              {po.expectedDate && (
+                                <> · {t(locale, 'invExpectedPrefix')} {formatDate(po.expectedDate, calendar, locale)}</>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-4 py-4 font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                            {vendor ? pickText(vendor.name, locale) : '—'}
+                          </td>
+                          <td className="px-4 py-4 text-[12.5px] text-[#424245] whitespace-nowrap dark:text-[#d1d1d6]">
+                            {wh ? `${wh.code} · ${pickText(wh.name, locale)}` : '—'}
+                          </td>
+                          <td className="px-4 py-4 text-[12.5px] tabular-nums">
+                            <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                              {formatNumber(receivedTotal, locale)} / {formatNumber(orderedTotal, locale)}{' '}
+                              {t(locale, 'invUnitsLabel')}
+                            </div>
+                            <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                              {formatNumber(po.lines.length, locale)} {t(locale, 'itemsSummary')}
+                            </div>
+                          </td>
+                          <td className="px-4 py-4 whitespace-nowrap text-[12.5px] font-medium">
+                            <span
+                              className={
+                                po.status === 'received'
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : po.status === 'partial_received' || po.status === 'ordered'
+                                    ? 'text-[#0066cc] dark:text-[#2997ff]'
+                                    : po.status === 'cancelled'
+                                      ? 'text-rose-600 dark:text-rose-400'
+                                      : 'text-[#6e6e73] dark:text-[#a1a1a6]'
+                              }
+                            >
+                              {tPurchaseOrderStatus(locale, po.status)}
+                            </span>
+                            {linkedBill && (
+                              <div className="font-mono text-[11px] text-emerald-700 mt-0.5 dark:text-emerald-400">
+                                → {linkedBill.number}
+                              </div>
                             )}
-                            {canWriteInventory &&
-                              (po.status === 'ordered' || po.status === 'partial_received') && (
+                          </td>
+                          <td className="px-4 py-4 text-end font-mono tabular-nums font-semibold text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
+                            {formatMoney(po.totalUsd, currency, locale)}
+                          </td>
+                          <td className="px-6 py-4 text-end whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              {canWriteInventory && po.status === 'draft' && (
                                 <button
                                   type="button"
-                                  onClick={() => openReceivePoModal(po)}
-                                  className="px-3.5 py-1.5 text-[12px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                                  onClick={() => updatePurchaseOrderStatus(po.id, 'ordered')}
+                                  className="px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
                                 >
-                                  <PackageCheck className="w-3.5 h-3.5" />
-                                  {t(locale, 'invReceiveGoodsBtn')}
+                                  {t(locale, 'invMarkOrderedBtn')}
                                 </button>
                               )}
-                            {(canWriteInventory || canPayFinance) &&
-                              !po.linkedBillId &&
-                              po.status !== 'cancelled' && (
-                                <button
-                                  type="button"
-                                  onClick={() => createVendorBill({ purchaseOrderId: po.id })}
-                                  className="px-3 py-1.5 text-[12px] font-medium text-[#0066cc] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full inline-flex items-center gap-1 transition-colors dark:text-[#2997ff]"
-                                >
-                                  <Receipt className="w-3.5 h-3.5" />
-                                  {t(locale, 'invIssueVendorBillBtn')}
-                                </button>
-                              )}
-                            {canWriteInventory &&
-                              (po.status === 'draft' || po.status === 'ordered') && (
-                                <button
-                                  type="button"
-                                  onClick={() => updatePurchaseOrderStatus(po.id, 'cancelled')}
-                                  className="px-2.5 py-1.5 text-[12px] font-medium text-rose-700 hover:bg-rose-50 rounded-full transition-colors dark:text-rose-400 dark:hover:bg-rose-500/15"
-                                >
-                                  {t(locale, 'invCancelPoBtn')}
-                                </button>
-                              )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+                              {canWriteInventory &&
+                                (po.status === 'ordered' || po.status === 'partial_received') && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openReceivePoModal(po)}
+                                    className="px-3.5 py-1.5 text-[12px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                                  >
+                                    <PackageCheck className="w-3.5 h-3.5" />
+                                    {t(locale, 'invReceiveGoodsBtn')}
+                                  </button>
+                                )}
+                              {(canWriteInventory || canPayFinance) &&
+                                !po.linkedBillId &&
+                                po.status !== 'cancelled' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => createVendorBill({ purchaseOrderId: po.id })}
+                                    className="px-3 py-1.5 text-[12px] font-medium text-[#0066cc] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full inline-flex items-center gap-1 transition-colors dark:text-[#2997ff]"
+                                  >
+                                    <Receipt className="w-3.5 h-3.5" />
+                                    {t(locale, 'invIssueVendorBillBtn')}
+                                  </button>
+                                )}
+                              {canWriteInventory &&
+                                (po.status === 'draft' || po.status === 'ordered') && (
+                                  <button
+                                    type="button"
+                                    onClick={() => updatePurchaseOrderStatus(po.id, 'cancelled')}
+                                    className="px-2.5 py-1.5 text-[12px] font-medium text-rose-700 hover:bg-rose-50 rounded-full transition-colors dark:text-rose-400 dark:hover:bg-rose-500/15"
+                                  >
+                                    {t(locale, 'invCancelPoBtn')}
+                                  </button>
+                                )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          />
           <PaginationBar
             page={purchaseOrdersQuery.page}
             pageSize={purchaseOrdersQuery.pageSize}

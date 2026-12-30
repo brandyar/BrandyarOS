@@ -1361,7 +1361,7 @@ export async function assertInvitationSeatEligibility(
       .limit(1);
     if (existingAccount.length === 0 && activeUsers.length >= maxSeats) {
       throw new Error(
-        `Desktop seat limit reached (${maxSeats} active user${maxSeats > 1 ? 's' : ''}). Activate a Pro (Offline) license (base 10 seats, up to 25) or upgrade to Cloud.`,
+        `Desktop seat limit reached (${maxSeats} active user${maxSeats > 1 ? 's' : ''}). Activate a LAN license (base 10 seats, up to 25) or upgrade to Cloud.`,
       );
     }
   } else if (auth.organizationId) {
@@ -2226,7 +2226,7 @@ export async function acceptInviteToken(input: {
       const maxSeats = getDesktopMaxSeats(activeUsers.length) ?? initialDesktopCap;
       if (activeUsers.length >= maxSeats) {
         throw new Error(
-          `Desktop seat limit reached (${maxSeats} active user${maxSeats > 1 ? 's' : ''}). Activate a Pro (Offline) license (base 10 seats, up to 25) or upgrade to Cloud.`,
+          `Desktop seat limit reached (${maxSeats} active user${maxSeats > 1 ? 's' : ''}). Activate a LAN license (base 10 seats, up to 25) or upgrade to Cloud.`,
         );
       }
     } else if (inv.organizationId) {

@@ -11,7 +11,6 @@ import {
   Plus,
   Printer,
   RotateCcw,
-  Search,
   Trash2,
   Truck,
   X,
@@ -38,6 +37,7 @@ import type {
   SalesOrder,
 } from '../../types/os';
 import { QuickTaskModal, type QuickTaskTarget } from '../QuickTaskModal';
+import { CollapsibleFilterBar } from '../ui/CollapsibleFilterBar';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { PaginationBar } from '../ui/PaginationBar';
 import { SearchableSelect } from '../ui/SearchableSelect';
@@ -568,11 +568,69 @@ export function SalesView({
     }
   };
 
+  const salesActiveFilterCount =
+    (statusFilter !== 'all' ? 1 : 0) +
+    (canManageOwners && ownerFilter !== 'all' ? 1 : 0);
+
   return (
-    <div className="space-y-6">
-      {/* Filter Bar, Live Search & CSV Export */}
+    <div className="space-y-5 sm:space-y-6">
+      {/* Sales Header & Primary Actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#e8e8ed]/80 rounded-full dark:bg-[#3a3a3c]/80">
+        <h2 className="font-display text-[20px] sm:text-[22px] font-semibold text-[#1d1d1f] tracking-tight dark:text-[#f5f5f7]">
+          {t(locale, 'notifCat_sales')}
+        </h2>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="hidden md:block">
+            <ViewModeSwitcher
+              value={displayMode}
+              onChange={setDisplayMode}
+              locale={locale}
+            />
+          </div>
+
+          <button
+            type="button"
+            disabled={exportingCsv}
+            onClick={() => void handleExportCsv()}
+            title={t(locale, 'csvExportBtn')}
+            aria-label={t(locale, 'csvExportBtn')}
+            className="inline-flex items-center gap-1.5 h-10 md:h-9 px-3 sm:px-3.5 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-50 whitespace-nowrap dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{t(locale, 'csvExportBtn')}</span>
+          </button>
+
+          {canWriteSales && onOpenNewOrderModal && (
+            <button
+              type="button"
+              onClick={onOpenNewOrderModal}
+              className="inline-flex items-center gap-1.5 h-10 md:h-9 px-4 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{t(locale, 'newOrder')}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Collapsible Filter Bar & Search */}
+      <CollapsibleFilterBar
+        locale={locale}
+        searchValue={searchQuery}
+        onSearchChange={(val) => {
+          setSearchQuery(val);
+          setPage(1);
+        }}
+        searchPlaceholder={t(locale, 'pagSearchRecordsPh')}
+        activeFilterCount={salesActiveFilterCount}
+        onResetFilters={() => {
+          setStatusFilter('all');
+          setOwnerFilter('all');
+          setPage(1);
+        }}
+      >
+        <div className="inline-flex items-center gap-1 p-1 bg-[#f5f5f7] rounded-full overflow-x-auto no-scrollbar max-w-full dark:bg-[#2c2c2e]">
           {(
             [
               ['all', t(locale, 'all')],
@@ -590,7 +648,7 @@ export function SalesView({
                 setStatusFilter(key);
                 setPage(1);
               }}
-              className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all whitespace-nowrap ${
+              className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all whitespace-nowrap shrink-0 ${
                 statusFilter === key
                   ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
                   : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
@@ -601,85 +659,46 @@ export function SalesView({
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 flex-1 justify-end min-w-[240px]">
-          <div className="relative flex-1 min-w-[200px] max-w-xs">
-            <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setPage(1);
-              }}
-              placeholder={t(locale, 'pagSearchRecordsPh')}
-              className="w-full h-9 rounded-full bg-white border border-[#d2d2d7] ps-9 pe-4 text-[13px] text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
-            />
-          </div>
-
-          {canManageOwners && (
-            <select
-              aria-label={
-                locale === 'fa' ? 'فیلتر بر اساس کارشناس مسئول' : 'Filter by owner'
-              }
-              value={ownerFilter}
-              onChange={(e) => {
-                setOwnerFilter(e.target.value);
-                setPage(1);
-              }}
-              className="h-9 rounded-full bg-white border border-[#d2d2d7] px-3.5 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
-            >
-              <option value="all">
-                {locale === 'fa' ? 'همه کارشناسان' : 'All owners'}
-              </option>
-              {teamOwners.map((owner) => (
-                <option key={owner.userId} value={owner.userId}>
-                  {owner.fullName}
-                </option>
-              ))}
-              <option value="unassigned">
-                {locale === 'fa' ? 'بدون مسئول' : 'Unassigned'}
-              </option>
-            </select>
-          )}
-
-          <ViewModeSwitcher
-            value={displayMode}
-            onChange={setDisplayMode}
-            locale={locale}
-          />
-
-          <button
-            type="button"
-            disabled={exportingCsv}
-            onClick={() => void handleExportCsv()}
-            className="inline-flex items-center gap-1.5 h-9 px-3.5 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] disabled:opacity-50 whitespace-nowrap dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
+        {canManageOwners && (
+          <select
+            aria-label={
+              locale === 'fa' ? 'فیلتر بر اساس کارشناس مسئول' : 'Filter by owner'
+            }
+            value={ownerFilter}
+            onChange={(e) => {
+              setOwnerFilter(e.target.value);
+              setPage(1);
+            }}
+            className="h-9 rounded-full bg-[#f5f5f7] border border-[#d2d2d7] px-3.5 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:outline-none dark:bg-[#2c2c2e] dark:border-[#38383a] dark:text-[#f5f5f7]"
           >
-            <Download className="w-3.5 h-3.5" />
-            <span>{t(locale, 'csvExportBtn')}</span>
-          </button>
+            <option value="all">
+              {locale === 'fa' ? 'همه کارشناسان' : 'All owners'}
+            </option>
+            {teamOwners.map((owner) => (
+              <option key={owner.userId} value={owner.userId}>
+                {owner.fullName}
+              </option>
+            ))}
+            <option value="unassigned">
+              {locale === 'fa' ? 'بدون مسئول' : 'Unassigned'}
+            </option>
+          </select>
+        )}
+      </CollapsibleFilterBar>
 
-          {canWriteSales && onOpenNewOrderModal && (
-            <button
-              type="button"
-              onClick={onOpenNewOrderModal}
-              className="inline-flex items-center gap-1.5 h-9 px-4 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{t(locale, 'newOrder')}</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Orders List (Table / Compact / Cards) */}
+      {/* Orders List (Always Cards on Mobile <md; Table / Compact / Cards on Desktop) */}
       <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-        {displayMode === 'cards' ? (
-          ordersQuery.items.length === 0 ? (
-            <div className="px-6 py-10 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]">
-              {t(locale, 'noResults')}
-            </div>
-          ) : (
-            <div className="p-5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 bg-[#f5f5f7]/40 dark:bg-[#2c2c2e]/40">
+        {ordersQuery.items.length === 0 ? (
+          <div className="px-6 py-10 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]">
+            {t(locale, 'noResults')}
+          </div>
+        ) : (
+          <>
+            <div
+              className={`${
+                displayMode === 'cards' ? 'grid' : 'grid md:hidden'
+              } p-3.5 sm:p-5 grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4 bg-[#f5f5f7]/40 dark:bg-[#2c2c2e]/40`}
+            >
               {ordersQuery.items.map((order) => {
                 const party = state.parties.find((p) => p.id === order.partyId);
                 const statusClass =
@@ -889,14 +908,14 @@ export function SalesView({
                 );
               })}
             </div>
-          )
-        ) : (
-        <div className="overflow-x-auto">
-          <table
-            className={`w-full ${
-              displayMode === 'compact' ? 'text-[12.5px]' : 'text-[14px]'
-            }`}
-          >
+
+            {displayMode !== 'cards' && (
+              <div className="hidden md:block overflow-x-auto">
+                <table
+                  className={`w-full ${
+                    displayMode === 'compact' ? 'text-[12.5px]' : 'text-[14px]'
+                  }`}
+                >
             <thead>
               <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                 <th className="text-start font-medium px-6 py-3.5">
@@ -1192,7 +1211,9 @@ export function SalesView({
               }))}
             </tbody>
           </table>
-        </div>
+              </div>
+            )}
+          </>
         )}
         <PaginationBar
           page={ordersQuery.page}

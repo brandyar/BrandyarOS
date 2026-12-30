@@ -53,6 +53,7 @@ import { DesktopEditionPanel } from '../DesktopEditionPanel';
 import { GeneralSettingsPanel } from '../GeneralSettingsPanel';
 import { AuditLogPanel } from '../AuditLogPanel';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { ResponsiveDataView } from '../ui/ResponsiveDataView';
 import type {
   ApiKeySummary,
   BusinessMode,
@@ -1540,336 +1541,626 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
                 {t(locale, 'loadingMembers')}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-[13px]">
-                  <thead>
-                    <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
-                      <th className="text-start font-medium px-6 py-3">
-                        {t(locale, 'memberColHeader')}
-                      </th>
-                      <th className="text-start font-medium px-4 py-3">
-                        {t(locale, 'rbacRoleColHeader')}
-                      </th>
-                      <th className="text-start font-medium px-4 py-3">
-                        {locale === 'fa' ? 'محدوده داده' : 'Data Scope'}
-                      </th>
-                      <th className="text-start font-medium px-4 py-3">
-                        {t(locale, 'teamHrProfileCol')}
-                      </th>
-                      <th className="text-start font-medium px-4 py-3">
-                        {t(locale, 'status')}
-                      </th>
-                      <th className="text-start font-medium px-4 py-3">
-                        {t(locale, 'joinedColHeader')}
-                      </th>
-                      {canManageMembers && (
-                        <th className="text-end font-medium px-6 py-3">
-                          {t(locale, 'actions')}
-                        </th>
-                      )}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
-                    {(governance?.members ?? []).map((m) => {
-                      const isSelf = m.userId === user?.id;
-                      const canEditRow =
-                        canManageMembers &&
-                        (user?.role === 'owner' || m.role !== 'owner');
-                      const isPrivilegedRole =
-                        m.role === 'owner' || m.role === 'admin';
-                      const effectiveScope: DataVisibilityScope =
-                        m.effectiveDataScope ??
-                        (isPrivilegedRole
-                          ? 'all'
-                          : m.dataScope === 'own' ||
-                              m.hrEmployee?.customRoleDataScope === 'own'
-                            ? 'own'
-                            : m.dataScope === 'department' ||
-                                m.hrEmployee?.customRoleDataScope === 'department'
-                              ? 'department'
-                              : 'all');
-                      const restrictedByCustomRole =
-                        !isPrivilegedRole &&
-                        ((m.dataScope !== 'own' &&
-                          m.hrEmployee?.customRoleDataScope === 'own') ||
-                          (m.dataScope === 'all' &&
-                            m.hrEmployee?.customRoleDataScope === 'department'));
-                      return (
-                        <tr key={m.membershipId} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
-                          <td className="px-6 py-3.5">
-                            <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
-                              {m.fullName}
-                              {isSelf && (
-                                <span className="text-[11.5px] text-[#0066cc] ms-2 dark:text-[#2997ff]">
-                                  ({t(locale, 'youLabel')})
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[12px] text-[#6e6e73] font-mono dark:text-[#a1a1a6]">
-                              {m.email}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3.5">
-                            {canEditRow ? (
-                              <select
-                                value={m.role}
-                                onChange={(e) =>
-                                  void handleRoleChange(
-                                    m.membershipId,
-                                    e.target.value as WorkspaceRole,
-                                  )
-                                }
-                                className="px-3 py-1 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
-                              >
-                                {ALL_ROLES.filter(
-                                  (r) => user?.role === 'owner' || r !== 'owner',
-                                ).map((r) => (
-                                  <option key={r} value={r}>
-                                    {tRoleName(locale, r)}
-                                  </option>
-                                ))}
-                              </select>
-                            ) : (
-                              <span className="text-[#1d1d1f] dark:text-[#f5f5f7]">
-                                {tRoleName(locale, m.role)}
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3.5">
-                            {isPrivilegedRole ? (
-                              <div className="space-y-0.5">
-                                <span className="text-[12px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
-                                  {locale === 'fa' ? 'کل سازمان' : 'All workspace'}
-                                </span>
-                                {canEditRow && (
-                                  <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
-                                    {locale === 'fa'
-                                      ? 'مدیر سیستم دسترسی کامل دارد'
-                                      : 'Admins always have full access'}
-                                  </div>
-                                )}
-                              </div>
-                            ) : canEditRow ? (
-                              <div className="space-y-1">
-                                <div className="flex items-center gap-1.5">
-                                  <select
-                                    disabled={savingMemberId === m.membershipId}
-                                    value={
-                                      m.dataScope === 'own'
-                                        ? 'own'
-                                        : m.dataScope === 'department'
-                                          ? 'department'
-                                          : 'all'
-                                    }
-                                    onChange={(e) =>
-                                      void handleDataScopeChange(
-                                        m.membershipId,
-                                        e.target.value as DataVisibilityScope,
-                                      )
-                                    }
-                                    className="px-3 py-1 text-[12px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors disabled:opacity-50 dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
-                                  >
-                                    <option value="all">
-                                      {locale === 'fa'
-                                        ? 'کل سازمان'
-                                        : 'All workspace'}
-                                    </option>
-                                    <option value="department">
-                                      {locale === 'fa'
-                                        ? 'دپارتمان خودش'
-                                        : 'Own department'}
-                                    </option>
-                                    <option value="own">
-                                      {locale === 'fa'
-                                        ? 'فقط اطلاعات خودش'
-                                        : 'Own records only'}
-                                    </option>
-                                  </select>
-                                  {savedMemberId === m.membershipId && (
-                                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 dark:text-emerald-400" />
-                                  )}
-                                </div>
-                                {restrictedByCustomRole && (
-                                  <div className="text-[11px] text-amber-700 dark:text-amber-400">
-                                    {m.hrEmployee?.customRoleDataScope === 'department'
-                                      ? locale === 'fa'
-                                        ? 'محدود به دپارتمان (از نقش سفارشی)'
-                                        : 'Department-only via custom role'
-                                      : locale === 'fa'
-                                        ? 'محدود به خودش (از نقش سفارشی)'
-                                        : 'Own-only via custom role'}
-                                  </div>
-                                )}
-                              </div>
-                            ) : (
-                              <span
-                                className={`text-[12px] ${
-                                  effectiveScope === 'own'
-                                    ? 'text-amber-700 font-medium dark:text-amber-400'
-                                    : effectiveScope === 'department'
-                                      ? 'text-[#0066cc] font-medium dark:text-[#2997ff]'
-                                      : 'text-[#6e6e73] dark:text-[#a1a1a6]'
-                                }`}
-                              >
-                                {effectiveScope === 'own'
-                                  ? locale === 'fa'
-                                    ? 'فقط اطلاعات خودش'
-                                    : 'Own records only'
-                                  : effectiveScope === 'department'
-                                    ? locale === 'fa'
-                                      ? 'دپارتمان خودش'
-                                      : 'Own department'
-                                    : locale === 'fa'
-                                      ? 'کل سازمان'
-                                      : 'All workspace'}
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3.5">
-                            {m.hrEmployee ? (
-                              <div className="space-y-0.5">
-                                <div className="text-[12.5px] font-medium text-[#1d1d1f] flex items-center gap-1.5 dark:text-[#f5f5f7]">
-                                  <span>{pickText(m.hrEmployee.role, locale)}</span>
-                                  {m.hrEmployee.employeeCode && (
-                                    <span className="text-[10.5px] font-mono text-[#6e6e73] bg-[#f5f5f7] px-1.5 py-0.5 rounded dark:text-[#a1a1a6] dark:bg-[#2c2c2e]">
-                                      {m.hrEmployee.employeeCode}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="text-[11.5px] text-[#6e6e73] flex flex-wrap items-center gap-1.5 dark:text-[#a1a1a6]">
-                                  <span>
-                                    {pickText(m.hrEmployee.department, locale)}
-                                  </span>
-                                  {m.hrEmployee.customRoleName ? (
-                                    <span className="text-[#0071e3] font-medium dark:text-[#2997ff]">
-                                      · {pickText(m.hrEmployee.customRoleName, locale)}
-                                    </span>
-                                  ) : m.hrEmployee.customPermissionsCount > 0 ? (
-                                    <span className="text-indigo-700 font-medium dark:text-indigo-400">
-                                      · {m.hrEmployee.customPermissionsCount}{' '}
-                                      {t(locale, 'hrPermissionsCountSuffix')}
-                                    </span>
-                                  ) : null}
-                                </div>
-                              </div>
-                            ) : (
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
-                                  {t(locale, 'teamNoHrProfileLabel')}
-                                </span>
-                                {canWriteHr && (
-                                  <button
-                                    type="button"
-                                    disabled={syncingMemberId === m.membershipId}
-                                    onClick={() =>
-                                      void handleSyncMemberToHr(m.membershipId)
-                                    }
-                                    className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11.5px] font-medium text-[#0071e3] bg-[#0071e3]/10 rounded-full hover:bg-[#0071e3]/15 disabled:opacity-50 dark:text-[#2997ff]"
-                                  >
-                                    <UserPlus className="w-3 h-3" />
-                                    <span>
-                                      {syncingMemberId === m.membershipId
-                                        ? t(locale, 'teamSyncingToHrBtn')
-                                        : t(locale, 'teamSyncToHrBtn')}
-                                    </span>
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <span
-                              className={
-                                m.status === 'active'
-                                  ? 'text-emerald-700 font-medium dark:text-emerald-400'
-                                  : 'text-rose-700 font-medium dark:text-rose-400'
-                              }
-                            >
-                              {m.status === 'active'
-                                ? t(locale, 'active')
-                                : t(locale, 'suspended')}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3.5 text-[#6e6e73] tabular-nums whitespace-nowrap dark:text-[#a1a1a6]">
-                            {formatDate(m.joinedAt, calendar, locale)}
-                          </td>
+              <ResponsiveDataView
+                items={governance?.members ?? []}
+                keyExtractor={(m) => m.membershipId}
+                mobileListClassName="p-3 space-y-2.5 bg-[#fbfbfd]/50 dark:bg-[#161618]"
+                renderDesktopTable={() => (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-[13px]">
+                      <thead>
+                        <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
+                          <th className="text-start font-medium px-6 py-3">
+                            {t(locale, 'memberColHeader')}
+                          </th>
+                          <th className="text-start font-medium px-4 py-3">
+                            {t(locale, 'rbacRoleColHeader')}
+                          </th>
+                          <th className="text-start font-medium px-4 py-3">
+                            {locale === 'fa' ? 'محدوده داده' : 'Data Scope'}
+                          </th>
+                          <th className="text-start font-medium px-4 py-3">
+                            {t(locale, 'teamHrProfileCol')}
+                          </th>
+                          <th className="text-start font-medium px-4 py-3">
+                            {t(locale, 'status')}
+                          </th>
+                          <th className="text-start font-medium px-4 py-3">
+                            {t(locale, 'joinedColHeader')}
+                          </th>
                           {canManageMembers && (
-                            <td className="px-6 py-3.5 text-end whitespace-nowrap">
-                              {canEditRow && (
-                                <div className="inline-flex items-center gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => openEditMemberModal(m)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
-                                  >
-                                    <Edit3 className="h-3 w-3" />
-                                    <span>{locale === 'fa' ? 'ویرایش' : 'Edit'}</span>
-                                  </button>
-                                  {!isSelf && (
-                                    <>
-                                      <button
-                                        type="button"
-                                        disabled={issuingResetId === m.membershipId}
-                                        onClick={async () => {
-                                          setIssuingResetId(m.membershipId);
-                                          setGovError(null);
-                                          try {
-                                            const res = await issueMemberResetLink(m.membershipId);
-                                            const { origin } = await resolveShareableAppOrigin();
-                                            setGeneratedReset({
-                                              email: res.email,
-                                              fullName: res.fullName,
-                                              url: `${origin}/?reset=${encodeURIComponent(res.resetToken)}`,
-                                              expiresAt: res.expiresAt,
-                                            });
-                                          } catch (err) {
-                                            setGovError(
-                                              err instanceof Error
-                                                ? err.message
-                                                : 'Failed to issue password reset link.',
-                                            );
-                                          } finally {
-                                            setIssuingResetId(null);
-                                          }
-                                        }}
-                                        className="text-[12px] font-medium text-[#424245] hover:text-[#0066cc] hover:underline disabled:opacity-50 dark:text-[#d1d1d6] dark:hover:text-[#2997ff]"
-                                      >
-                                        {t(locale, 'resetLinkBtn')}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          void handleStatusToggle(
-                                            m.membershipId,
-                                            m.status,
-                                          )
-                                        }
-                                        className="text-[12px] font-medium text-[#0066cc] hover:underline dark:text-[#2997ff]"
-                                      >
-                                        {m.status === 'active'
-                                          ? t(locale, 'suspendBtn')
-                                          : t(locale, 'activateBtn')}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        aria-label={t(locale, 'remove')}
-                                        onClick={() => setPendingRemoveMember(m)}
-                                        className="text-[#6e6e73] hover:text-rose-600 p-1 dark:text-[#a1a1a6] dark:hover:text-rose-300"
-                                      >
-                                        <Trash2 className="h-3.5 w-3.5" />
-                                      </button>
-                                    </>
-                                  )}
-                                </div>
-                              )}
-                            </td>
+                            <th className="text-end font-medium px-6 py-3">
+                              {t(locale, 'actions')}
+                            </th>
                           )}
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                      </thead>
+                      <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
+                        {(governance?.members ?? []).map((m) => {
+                          const isSelf = m.userId === user?.id;
+                          const canEditRow =
+                            canManageMembers &&
+                            (user?.role === 'owner' || m.role !== 'owner');
+                          const isPrivilegedRole =
+                            m.role === 'owner' || m.role === 'admin';
+                          const effectiveScope: DataVisibilityScope =
+                            m.effectiveDataScope ??
+                            (isPrivilegedRole
+                              ? 'all'
+                              : m.dataScope === 'own' ||
+                                  m.hrEmployee?.customRoleDataScope === 'own'
+                                ? 'own'
+                                : m.dataScope === 'department' ||
+                                    m.hrEmployee?.customRoleDataScope === 'department'
+                                  ? 'department'
+                                  : 'all');
+                          const restrictedByCustomRole =
+                            !isPrivilegedRole &&
+                            ((m.dataScope !== 'own' &&
+                              m.hrEmployee?.customRoleDataScope === 'own') ||
+                              (m.dataScope === 'all' &&
+                                m.hrEmployee?.customRoleDataScope === 'department'));
+                          return (
+                            <tr key={m.membershipId} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
+                              <td className="px-6 py-3.5">
+                                <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                                  {m.fullName}
+                                  {isSelf && (
+                                    <span className="text-[11.5px] text-[#0066cc] ms-2 dark:text-[#2997ff]">
+                                      ({t(locale, 'youLabel')})
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[12px] text-[#6e6e73] font-mono dark:text-[#a1a1a6]">
+                                  {m.email}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3.5">
+                                {canEditRow ? (
+                                  <select
+                                    value={m.role}
+                                    onChange={(e) =>
+                                      void handleRoleChange(
+                                        m.membershipId,
+                                        e.target.value as WorkspaceRole,
+                                      )
+                                    }
+                                    className="px-3 py-1 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
+                                  >
+                                    {ALL_ROLES.filter(
+                                      (r) => user?.role === 'owner' || r !== 'owner',
+                                    ).map((r) => (
+                                      <option key={r} value={r}>
+                                        {tRoleName(locale, r)}
+                                      </option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <span className="text-[#1d1d1f] dark:text-[#f5f5f7]">
+                                    {tRoleName(locale, m.role)}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-4 py-3.5">
+                                {isPrivilegedRole ? (
+                                  <div className="space-y-0.5">
+                                    <span className="text-[12px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                                      {locale === 'fa' ? 'کل سازمان' : 'All workspace'}
+                                    </span>
+                                    {canEditRow && (
+                                      <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
+                                        {locale === 'fa'
+                                          ? 'مدیر سیستم دسترسی کامل دارد'
+                                          : 'Admins always have full access'}
+                                      </div>
+                                    )}
+                                  </div>
+                                ) : canEditRow ? (
+                                  <div className="space-y-1">
+                                    <div className="flex items-center gap-1.5">
+                                      <select
+                                        disabled={savingMemberId === m.membershipId}
+                                        value={
+                                          m.dataScope === 'own'
+                                            ? 'own'
+                                            : m.dataScope === 'department'
+                                              ? 'department'
+                                              : 'all'
+                                        }
+                                        onChange={(e) =>
+                                          void handleDataScopeChange(
+                                            m.membershipId,
+                                            e.target.value as DataVisibilityScope,
+                                          )
+                                        }
+                                        className="px-3 py-1 text-[12px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] transition-colors disabled:opacity-50 dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
+                                      >
+                                        <option value="all">
+                                          {locale === 'fa'
+                                            ? 'کل سازمان'
+                                            : 'All workspace'}
+                                        </option>
+                                        <option value="department">
+                                          {locale === 'fa'
+                                            ? 'دپارتمان خودش'
+                                            : 'Own department'}
+                                        </option>
+                                        <option value="own">
+                                          {locale === 'fa'
+                                            ? 'فقط اطلاعات خودش'
+                                            : 'Own records only'}
+                                        </option>
+                                      </select>
+                                      {savedMemberId === m.membershipId && (
+                                        <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 dark:text-emerald-400" />
+                                      )}
+                                    </div>
+                                    {restrictedByCustomRole && (
+                                      <div className="text-[11px] text-amber-700 dark:text-amber-400">
+                                        {m.hrEmployee?.customRoleDataScope === 'department'
+                                          ? locale === 'fa'
+                                            ? 'محدود به دپارتمان (از نقش سفارشی)'
+                                            : 'Department-only via custom role'
+                                          : locale === 'fa'
+                                            ? 'محدود به خودش (از نقش سفارشی)'
+                                            : 'Own-only via custom role'}
+                                      </div>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <span
+                                    className={`text-[12px] ${
+                                      effectiveScope === 'own'
+                                        ? 'text-amber-700 font-medium dark:text-amber-400'
+                                        : effectiveScope === 'department'
+                                          ? 'text-[#0066cc] font-medium dark:text-[#2997ff]'
+                                          : 'text-[#6e6e73] dark:text-[#a1a1a6]'
+                                    }`}
+                                  >
+                                    {effectiveScope === 'own'
+                                      ? locale === 'fa'
+                                        ? 'فقط اطلاعات خودش'
+                                        : 'Own records only'
+                                      : effectiveScope === 'department'
+                                        ? locale === 'fa'
+                                          ? 'دپارتمان خودش'
+                                          : 'Own department'
+                                        : locale === 'fa'
+                                          ? 'کل سازمان'
+                                          : 'All workspace'}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-4 py-3.5">
+                                {m.hrEmployee ? (
+                                  <div className="space-y-0.5">
+                                    <div className="text-[12.5px] font-medium text-[#1d1d1f] flex items-center gap-1.5 dark:text-[#f5f5f7]">
+                                      <span>{pickText(m.hrEmployee.role, locale)}</span>
+                                      {m.hrEmployee.employeeCode && (
+                                        <span className="text-[10.5px] font-mono text-[#6e6e73] bg-[#f5f5f7] px-1.5 py-0.5 rounded dark:text-[#a1a1a6] dark:bg-[#2c2c2e]">
+                                          {m.hrEmployee.employeeCode}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="text-[11.5px] text-[#6e6e73] flex flex-wrap items-center gap-1.5 dark:text-[#a1a1a6]">
+                                      <span>
+                                        {pickText(m.hrEmployee.department, locale)}
+                                      </span>
+                                      {m.hrEmployee.customRoleName ? (
+                                        <span className="text-[#0071e3] font-medium dark:text-[#2997ff]">
+                                          · {pickText(m.hrEmployee.customRoleName, locale)}
+                                        </span>
+                                      ) : m.hrEmployee.customPermissionsCount > 0 ? (
+                                        <span className="text-indigo-700 font-medium dark:text-indigo-400">
+                                          · {m.hrEmployee.customPermissionsCount}{' '}
+                                          {t(locale, 'hrPermissionsCountSuffix')}
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
+                                      {t(locale, 'teamNoHrProfileLabel')}
+                                    </span>
+                                    {canWriteHr && (
+                                      <button
+                                        type="button"
+                                        disabled={syncingMemberId === m.membershipId}
+                                        onClick={() =>
+                                          void handleSyncMemberToHr(m.membershipId)
+                                        }
+                                        className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11.5px] font-medium text-[#0071e3] bg-[#0071e3]/10 rounded-full hover:bg-[#0071e3]/15 disabled:opacity-50 dark:text-[#2997ff]"
+                                      >
+                                        <UserPlus className="w-3 h-3" />
+                                        <span>
+                                          {syncingMemberId === m.membershipId
+                                            ? t(locale, 'teamSyncingToHrBtn')
+                                            : t(locale, 'teamSyncToHrBtn')}
+                                        </span>
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-4 py-3.5">
+                                <span
+                                  className={
+                                    m.status === 'active'
+                                      ? 'text-emerald-700 font-medium dark:text-emerald-400'
+                                      : 'text-rose-700 font-medium dark:text-rose-400'
+                                  }
+                                >
+                                  {m.status === 'active'
+                                    ? t(locale, 'active')
+                                    : t(locale, 'suspended')}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3.5 text-[#6e6e73] tabular-nums whitespace-nowrap dark:text-[#a1a1a6]">
+                                {formatDate(m.joinedAt, calendar, locale)}
+                              </td>
+                              {canManageMembers && (
+                                <td className="px-6 py-3.5 text-end whitespace-nowrap">
+                                  {canEditRow && (
+                                    <div className="inline-flex items-center gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => openEditMemberModal(m)}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
+                                      >
+                                        <Edit3 className="h-3 w-3" />
+                                        <span>{locale === 'fa' ? 'ویرایش' : 'Edit'}</span>
+                                      </button>
+                                      {!isSelf && (
+                                        <>
+                                          <button
+                                            type="button"
+                                            disabled={issuingResetId === m.membershipId}
+                                            onClick={async () => {
+                                              setIssuingResetId(m.membershipId);
+                                              setGovError(null);
+                                              try {
+                                                const res = await issueMemberResetLink(m.membershipId);
+                                                const { origin } = await resolveShareableAppOrigin();
+                                                setGeneratedReset({
+                                                  email: res.email,
+                                                  fullName: res.fullName,
+                                                  url: `${origin}/?reset=${encodeURIComponent(res.resetToken)}`,
+                                                  expiresAt: res.expiresAt,
+                                                });
+                                              } catch (err) {
+                                                setGovError(
+                                                  err instanceof Error
+                                                    ? err.message
+                                                    : 'Failed to issue password reset link.',
+                                                );
+                                              } finally {
+                                                setIssuingResetId(null);
+                                              }
+                                            }}
+                                            className="text-[12px] font-medium text-[#424245] hover:text-[#0066cc] hover:underline disabled:opacity-50 dark:text-[#d1d1d6] dark:hover:text-[#2997ff]"
+                                          >
+                                            {t(locale, 'resetLinkBtn')}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              void handleStatusToggle(
+                                                m.membershipId,
+                                                m.status,
+                                              )
+                                            }
+                                            className="text-[12px] font-medium text-[#0066cc] hover:underline dark:text-[#2997ff]"
+                                          >
+                                            {m.status === 'active'
+                                              ? t(locale, 'suspendBtn')
+                                              : t(locale, 'activateBtn')}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            aria-label={t(locale, 'remove')}
+                                            onClick={() => setPendingRemoveMember(m)}
+                                            className="text-[#6e6e73] hover:text-rose-600 p-1 dark:text-[#a1a1a6] dark:hover:text-rose-300"
+                                          >
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                          </button>
+                                        </>
+                                      )}
+                                    </div>
+                                  )}
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                renderMobileCard={(m) => {
+                  const isSelf = m.userId === user?.id;
+                  const canEditRow =
+                    canManageMembers &&
+                    (user?.role === 'owner' || m.role !== 'owner');
+                  const isPrivilegedRole =
+                    m.role === 'owner' || m.role === 'admin';
+                  const effectiveScope: DataVisibilityScope =
+                    m.effectiveDataScope ??
+                    (isPrivilegedRole
+                      ? 'all'
+                      : m.dataScope === 'own' ||
+                          m.hrEmployee?.customRoleDataScope === 'own'
+                        ? 'own'
+                        : m.dataScope === 'department' ||
+                            m.hrEmployee?.customRoleDataScope === 'department'
+                          ? 'department'
+                          : 'all');
+                  const restrictedByCustomRole =
+                    !isPrivilegedRole &&
+                    ((m.dataScope !== 'own' &&
+                      m.hrEmployee?.customRoleDataScope === 'own') ||
+                      (m.dataScope === 'all' &&
+                        m.hrEmployee?.customRoleDataScope === 'department'));
+                  return (
+                    <div className="bg-white border border-[#d2d2d7]/70 rounded-[16px] p-4 space-y-3 dark:bg-[#1c1c1e] dark:border-[#38383a]/70">
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[14.5px] text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
+                            {m.fullName}
+                            {isSelf && (
+                              <span className="text-[11.5px] font-normal text-[#0066cc] ms-1.5 dark:text-[#2997ff]">
+                                ({t(locale, 'youLabel')})
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[12px] text-[#6e6e73] font-mono truncate mt-0.5 dark:text-[#a1a1a6]">
+                            {m.email}
+                          </div>
+                        </div>
+                        <span
+                          className={`text-[12px] font-medium shrink-0 ${
+                            m.status === 'active'
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-rose-700 dark:text-rose-400'
+                          }`}
+                        >
+                          {m.status === 'active'
+                            ? t(locale, 'active')
+                            : t(locale, 'suspended')}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-[#f5f5f7] dark:border-[#2c2c2e]">
+                        <div className="space-y-1">
+                          <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
+                            {t(locale, 'rbacRoleColHeader')}
+                          </div>
+                          {canEditRow ? (
+                            <select
+                              value={m.role}
+                              onChange={(e) =>
+                                void handleRoleChange(
+                                  m.membershipId,
+                                  e.target.value as WorkspaceRole,
+                                )
+                              }
+                              className="w-full px-2.5 py-1.5 text-[12px] bg-[#f5f5f7]/80 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] dark:bg-[#2c2c2e]/80 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
+                            >
+                              {ALL_ROLES.filter(
+                                (r) => user?.role === 'owner' || r !== 'owner',
+                              ).map((r) => (
+                                <option key={r} value={r}>
+                                  {tRoleName(locale, r)}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <div className="text-[12.5px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                              {tRoleName(locale, m.role)}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="text-[11px] text-[#86868b] dark:text-[#8e8e93]">
+                            {locale === 'fa' ? 'محدوده داده' : 'Data Scope'}
+                          </div>
+                          {isPrivilegedRole ? (
+                            <div className="text-[12px] font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                              {locale === 'fa' ? 'کل سازمان' : 'All workspace'}
+                            </div>
+                          ) : canEditRow ? (
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-1">
+                                <select
+                                  disabled={savingMemberId === m.membershipId}
+                                  value={
+                                    m.dataScope === 'own'
+                                      ? 'own'
+                                      : m.dataScope === 'department'
+                                        ? 'department'
+                                        : 'all'
+                                  }
+                                  onChange={(e) =>
+                                    void handleDataScopeChange(
+                                      m.membershipId,
+                                      e.target.value as DataVisibilityScope,
+                                    )
+                                  }
+                                  className="w-full px-2.5 py-1.5 text-[12px] bg-[#f5f5f7]/80 border border-[#d2d2d7] rounded-full text-[#1d1d1f] focus:bg-white focus:outline-none focus:border-[#0071e3] disabled:opacity-50 dark:bg-[#2c2c2e]/80 dark:border-[#38383a] dark:text-[#f5f5f7] dark:focus:bg-[#1c1c1e]"
+                                >
+                                  <option value="all">
+                                    {locale === 'fa' ? 'کل سازمان' : 'All workspace'}
+                                  </option>
+                                  <option value="department">
+                                    {locale === 'fa' ? 'دپارتمان خودش' : 'Own department'}
+                                  </option>
+                                  <option value="own">
+                                    {locale === 'fa' ? 'فقط اطلاعات خودش' : 'Own records only'}
+                                  </option>
+                                </select>
+                                {savedMemberId === m.membershipId && (
+                                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 dark:text-emerald-400" />
+                                )}
+                              </div>
+                              {restrictedByCustomRole && (
+                                <div className="text-[10.5px] text-amber-700 dark:text-amber-400">
+                                  {m.hrEmployee?.customRoleDataScope === 'department'
+                                    ? locale === 'fa'
+                                      ? 'محدود به دپارتمان (نقش سفارشی)'
+                                      : 'Dept-only via custom role'
+                                    : locale === 'fa'
+                                      ? 'محدود به خودش (نقش سفارشی)'
+                                      : 'Own-only via custom role'}
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <div
+                              className={`text-[12px] ${
+                                effectiveScope === 'own'
+                                  ? 'text-amber-700 font-medium dark:text-amber-400'
+                                  : effectiveScope === 'department'
+                                    ? 'text-[#0066cc] font-medium dark:text-[#2997ff]'
+                                    : 'text-[#6e6e73] dark:text-[#a1a1a6]'
+                              }`}
+                            >
+                              {effectiveScope === 'own'
+                                ? locale === 'fa'
+                                  ? 'فقط اطلاعات خودش'
+                                  : 'Own records only'
+                                : effectiveScope === 'department'
+                                  ? locale === 'fa'
+                                    ? 'دپارتمان خودش'
+                                    : 'Own department'
+                                  : locale === 'fa'
+                                    ? 'کل سازمان'
+                                    : 'All workspace'}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="pt-2 border-t border-[#f5f5f7] dark:border-[#2c2c2e]">
+                        {m.hrEmployee ? (
+                          <div className="flex flex-wrap items-center justify-between gap-1.5 text-[12px]">
+                            <span className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                              {pickText(m.hrEmployee.role, locale)}
+                              {m.hrEmployee.employeeCode && (
+                                <span className="ms-1.5 text-[10.5px] font-mono text-[#6e6e73] bg-[#f5f5f7] px-1.5 py-0.5 rounded dark:text-[#a1a1a6] dark:bg-[#2c2c2e]">
+                                  {m.hrEmployee.employeeCode}
+                                </span>
+                              )}
+                            </span>
+                            <span className="text-[#6e6e73] dark:text-[#a1a1a6]">
+                              {pickText(m.hrEmployee.department, locale)}
+                              {m.hrEmployee.customRoleName
+                                ? ` · ${pickText(m.hrEmployee.customRoleName, locale)}`
+                                : ''}
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
+                              {t(locale, 'teamNoHrProfileLabel')}
+                            </span>
+                            {canWriteHr && (
+                              <button
+                                type="button"
+                                disabled={syncingMemberId === m.membershipId}
+                                onClick={() =>
+                                  void handleSyncMemberToHr(m.membershipId)
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#0071e3] bg-[#0071e3]/10 rounded-full hover:bg-[#0071e3]/15 disabled:opacity-50 dark:text-[#2997ff]"
+                              >
+                                <UserPlus className="w-3 h-3" />
+                                <span>
+                                  {syncingMemberId === m.membershipId
+                                    ? t(locale, 'teamSyncingToHrBtn')
+                                    : t(locale, 'teamSyncToHrBtn')}
+                                </span>
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#f5f5f7] dark:border-[#2c2c2e]">
+                        <span className="text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
+                          {formatDate(m.joinedAt, calendar, locale)}
+                        </span>
+                        {canManageMembers && canEditRow && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openEditMemberModal(m)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
+                            >
+                              <Edit3 className="h-3 w-3" />
+                              <span>{locale === 'fa' ? 'ویرایش' : 'Edit'}</span>
+                            </button>
+                            {!isSelf && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={issuingResetId === m.membershipId}
+                                  onClick={async () => {
+                                    setIssuingResetId(m.membershipId);
+                                    setGovError(null);
+                                    try {
+                                      const res = await issueMemberResetLink(m.membershipId);
+                                      const { origin } = await resolveShareableAppOrigin();
+                                      setGeneratedReset({
+                                        email: res.email,
+                                        fullName: res.fullName,
+                                        url: `${origin}/?reset=${encodeURIComponent(res.resetToken)}`,
+                                        expiresAt: res.expiresAt,
+                                      });
+                                    } catch (err) {
+                                      setGovError(
+                                        err instanceof Error
+                                          ? err.message
+                                          : 'Failed to issue password reset link.',
+                                      );
+                                    } finally {
+                                      setIssuingResetId(null);
+                                    }
+                                  }}
+                                  className="text-[12px] font-medium text-[#424245] hover:text-[#0066cc] disabled:opacity-50 dark:text-[#d1d1d6] dark:hover:text-[#2997ff]"
+                                >
+                                  {t(locale, 'resetLinkBtn')}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleStatusToggle(
+                                      m.membershipId,
+                                      m.status,
+                                    )
+                                  }
+                                  className="text-[12px] font-medium text-[#0066cc] dark:text-[#2997ff]"
+                                >
+                                  {m.status === 'active'
+                                    ? t(locale, 'suspendBtn')
+                                    : t(locale, 'activateBtn')}
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={t(locale, 'remove')}
+                                  onClick={() => setPendingRemoveMember(m)}
+                                  className="text-[#6e6e73] hover:text-rose-600 p-1 dark:text-[#a1a1a6] dark:hover:text-rose-300"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                }}
+              />
             )}
           </div>
 
@@ -2135,58 +2426,100 @@ export function SettingsView({ activeTab }: SettingsViewProps = {}) {
               </div>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-[13px]">
-                <thead>
-                  <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
-                    <th className="text-start font-medium px-6 py-3.5">
-                      {t(locale, 'permissionKey')}
-                    </th>
-                    {ALL_ROLES.map((role) => (
-                      <th
-                        key={role}
-                        className={`text-center font-medium px-3 py-3.5 whitespace-nowrap ${
-                          user?.role === role ? 'text-[#0066cc] dark:text-[#2997ff]' : ''
-                        }`}
-                      >
-                        {tRoleName(locale, role)}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
-                  {(
-                    governance?.rbacMatrix ??
-                    ALL_PERMISSIONS.map((perm) => ({
-                      permission: perm,
-                      roles: Object.fromEntries(
-                        ALL_ROLES.map((r) => [
-                          r,
-                          getPermissionsForWorkspaceRole(r).includes(perm),
-                        ]),
-                      ) as Record<WorkspaceRole, boolean>,
-                    }))
-                  ).map((row) => (
-                    <tr key={row.permission} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
-                      <td className="px-6 py-3 font-mono text-[#1d1d1f] dark:text-[#f5f5f7]">
+            {(() => {
+              const rbacRows =
+                governance?.rbacMatrix ??
+                ALL_PERMISSIONS.map((perm) => ({
+                  permission: perm,
+                  roles: Object.fromEntries(
+                    ALL_ROLES.map((r) => [
+                      r,
+                      getPermissionsForWorkspaceRole(r).includes(perm),
+                    ]),
+                  ) as Record<WorkspaceRole, boolean>,
+                }));
+              return (
+                <ResponsiveDataView
+                  items={rbacRows}
+                  keyExtractor={(row) => row.permission}
+                  mobileListClassName="p-3 space-y-2 bg-[#fbfbfd]/50 dark:bg-[#161618]"
+                  renderDesktopTable={() => (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-[13px]">
+                        <thead>
+                          <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
+                            <th className="text-start font-medium px-6 py-3.5">
+                              {t(locale, 'permissionKey')}
+                            </th>
+                            {ALL_ROLES.map((role) => (
+                              <th
+                                key={role}
+                                className={`text-center font-medium px-3 py-3.5 whitespace-nowrap ${
+                                  user?.role === role ? 'text-[#0066cc] dark:text-[#2997ff]' : ''
+                                }`}
+                              >
+                                {tRoleName(locale, role)}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
+                          {rbacRows.map((row) => (
+                            <tr key={row.permission} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
+                              <td className="px-6 py-3 font-mono text-[#1d1d1f] dark:text-[#f5f5f7]">
+                                {row.permission}
+                              </td>
+                              {ALL_ROLES.map((role) => (
+                                <td key={role} className="px-3 py-3 text-center">
+                                  {row.roles[role] ? (
+                                    <span className="text-[#0066cc] font-semibold dark:text-[#2997ff]">
+                                      {t(locale, 'allowLabel')}
+                                    </span>
+                                  ) : (
+                                    <span className="text-[#86868b] dark:text-[#8e8e93]">—</span>
+                                  )}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  renderMobileCard={(row) => (
+                    <div className="bg-white border border-[#d2d2d7]/70 rounded-[14px] p-3.5 space-y-2.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/70">
+                      <div className="font-mono text-[12.5px] font-semibold text-[#1d1d1f] break-all dark:text-[#f5f5f7]">
                         {row.permission}
-                      </td>
-                      {ALL_ROLES.map((role) => (
-                        <td key={role} className="px-3 py-3 text-center">
-                          {row.roles[role] ? (
-                            <span className="text-[#0066cc] font-semibold dark:text-[#2997ff]">
-                              {t(locale, 'allowLabel')}
-                            </span>
-                          ) : (
-                            <span className="text-[#86868b] dark:text-[#8e8e93]">—</span>
-                          )}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                      </div>
+                      <div className="grid grid-cols-5 gap-1.5 pt-2 border-t border-[#f5f5f7] dark:border-[#2c2c2e]">
+                        {ALL_ROLES.map((role) => (
+                          <div key={role} className="text-center">
+                            <div
+                              className={`text-[10px] truncate ${
+                                user?.role === role
+                                  ? 'text-[#0066cc] font-semibold dark:text-[#2997ff]'
+                                  : 'text-[#86868b] dark:text-[#8e8e93]'
+                              }`}
+                            >
+                              {tRoleName(locale, role)}
+                            </div>
+                            <div className="text-[11.5px] mt-0.5">
+                              {row.roles[role] ? (
+                                <span className="text-[#0066cc] font-semibold dark:text-[#2997ff]">
+                                  ✓
+                                </span>
+                              ) : (
+                                <span className="text-[#86868b] dark:text-[#8e8e93]">—</span>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                />
+              );
+            })()}
           </div>
         </div>
       )}

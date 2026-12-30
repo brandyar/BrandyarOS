@@ -16,7 +16,6 @@ import {
   Plus,
   Receipt,
   RotateCcw,
-  Search,
   Trash2,
   Trophy,
   Upload,
@@ -44,9 +43,11 @@ import type {
   PartyRole,
   PartySource,
 } from '../../types/os';
+import { CollapsibleFilterBar } from '../ui/CollapsibleFilterBar';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { DatePicker } from '../ui/DatePicker';
 import { PaginationBar } from '../ui/PaginationBar';
+import { ResponsiveDataView } from '../ui/ResponsiveDataView';
 import { SearchableSelect } from '../ui/SearchableSelect';
 import { ViewModeSwitcher } from '../ui/ViewModeSwitcher';
 import type { CrmTab } from '../../lib/navigation';
@@ -785,92 +786,26 @@ export function CrmView({
     }
   };
 
+  const crmActiveFilterCount =
+    (viewMode === 'directory' && roleFilter !== 'all' ? 1 : 0) +
+    (canManageOwners && ownerFilter !== 'all' ? 1 : 0);
+
+  const hasSecondaryFilters = viewMode === 'directory' || canManageOwners;
+
   return (
-    <div className="space-y-6">
-      {/* Top CRM Toolbar: Sub-section Heading / Role Filter + Search + New Deal CTA */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          {viewMode === 'pipeline' && (
-            <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f] tracking-tight dark:text-[#f5f5f7]">
-              {t(locale, 'crmPipelineTab')}
-            </h2>
-          )}
+    <div className="space-y-5 sm:space-y-6">
+      {/* Top CRM Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-display text-[20px] sm:text-[22px] font-semibold text-[#1d1d1f] tracking-tight dark:text-[#f5f5f7]">
+          {viewMode === 'pipeline' ? t(locale, 'crmPipelineTab') : t(locale, 'crmDirectoryTab')}
+        </h2>
 
-          {viewMode === 'directory' && (
-            <div className="inline-flex items-center gap-1 p-1 bg-[#e8e8ed]/80 rounded-full dark:bg-[#3a3a3c]/80">
-              {(
-                [
-                  ['all', t(locale, 'all')],
-                  ['customer', t(locale, 'customers')],
-                  ['lead', t(locale, 'leads')],
-                  ['vendor', t(locale, 'vendors')],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => {
-                    setRoleFilter(key);
-                    setDirPage(1);
-                  }}
-                  className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all whitespace-nowrap shrink-0 ${
-                    roleFilter === key
-                      ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
-                      : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 sm:flex-initial sm:w-52 lg:w-60">
-            <Search className="h-4 w-4 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 dark:text-[#8e8e93]" />
-            <input
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setDirPage(1);
-              }}
-              placeholder={t(locale, 'searchPlaceholder')}
-              className="w-full h-9 ps-10 pe-4 text-[13px] bg-white border border-[#d2d2d7] rounded-full text-[#1d1d1f] placeholder:text-[#86868b] focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7] dark:placeholder:text-[#8e8e93]"
-            />
-          </div>
-
-          {canManageOwners && (
-            <select
-              aria-label={
-                locale === 'fa' ? 'فیلتر کارشناس مسئول' : 'Filter by owner'
-              }
-              value={ownerFilter}
-              onChange={(e) => {
-                setOwnerFilter(e.target.value);
-                setDirPage(1);
-              }}
-              className="h-9 rounded-full bg-white border border-[#d2d2d7] px-3.5 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:outline-none dark:bg-[#1c1c1e] dark:border-[#38383a] dark:text-[#f5f5f7]"
-            >
-              <option value="all">
-                {locale === 'fa' ? 'همه کارشناسان' : 'All owners'}
-              </option>
-              {teamOwners.map((owner) => (
-                <option key={owner.userId} value={owner.userId}>
-                  {owner.fullName}
-                </option>
-              ))}
-              <option value="unassigned">
-                {locale === 'fa' ? 'بدون مسئول' : 'Unassigned'}
-              </option>
-            </select>
-          )}
-
+        <div className="flex items-center gap-2 shrink-0">
           {viewMode === 'pipeline' && canWriteCrm && (
             <button
               type="button"
               onClick={() => openNewDealModal()}
-              className="inline-flex items-center gap-1.5 h-9 px-4 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 h-10 md:h-9 px-4 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] whitespace-nowrap shrink-0"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>{t(locale, 'newDeal')}</span>
@@ -879,17 +814,20 @@ export function CrmView({
 
           {viewMode === 'directory' && (
             <>
-              <ViewModeSwitcher
-                value={dirDisplayMode}
-                onChange={setDirDisplayMode}
-                locale={locale}
-              />
+              <div className="hidden md:block">
+                <ViewModeSwitcher
+                  value={dirDisplayMode}
+                  onChange={setDirDisplayMode}
+                  locale={locale}
+                />
+              </div>
 
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => setToolsMenuOpen((o) => !o)}
-                  className="inline-flex items-center gap-1.5 h-9 px-3 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] whitespace-nowrap shrink-0 dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
+                  aria-label={locale === 'fa' ? 'ابزارها' : 'Tools'}
+                  className="inline-flex items-center gap-1.5 h-10 md:h-9 px-3 text-[12.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] whitespace-nowrap shrink-0 dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
                 >
                   <MoreHorizontal className="h-4 w-4" />
                   <span className="hidden xl:inline">
@@ -951,7 +889,7 @@ export function CrmView({
                 <button
                   type="button"
                   onClick={onOpenNewPartyModal}
-                  className="inline-flex items-center gap-1.5 h-9 px-4 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 h-10 md:h-9 px-4 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] whitespace-nowrap shrink-0"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>{t(locale, 'newParty')}</span>
@@ -961,6 +899,82 @@ export function CrmView({
           )}
         </div>
       </div>
+
+      {/* Collapsible Search & Filter Bar */}
+      <CollapsibleFilterBar
+        locale={locale}
+        searchValue={query}
+        onSearchChange={(val) => {
+          setQuery(val);
+          setDirPage(1);
+        }}
+        searchPlaceholder={t(locale, 'searchPlaceholder')}
+        activeFilterCount={crmActiveFilterCount}
+        onResetFilters={() => {
+          setRoleFilter('all');
+          setOwnerFilter('all');
+          setDirPage(1);
+        }}
+      >
+        {hasSecondaryFilters && (
+          <>
+            {viewMode === 'directory' && (
+              <div className="inline-flex items-center gap-1 p-1 bg-[#f5f5f7] rounded-full overflow-x-auto no-scrollbar max-w-full dark:bg-[#2c2c2e]">
+                {(
+                  [
+                    ['all', t(locale, 'all')],
+                    ['customer', t(locale, 'customers')],
+                    ['lead', t(locale, 'leads')],
+                    ['vendor', t(locale, 'vendors')],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => {
+                      setRoleFilter(key);
+                      setDirPage(1);
+                    }}
+                    className={`px-3.5 py-1.5 text-[12.5px] font-medium rounded-full transition-all whitespace-nowrap shrink-0 ${
+                      roleFilter === key
+                        ? 'bg-white text-[#1d1d1f] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
+                        : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {canManageOwners && (
+              <select
+                aria-label={
+                  locale === 'fa' ? 'فیلتر کارشناس مسئول' : 'Filter by owner'
+                }
+                value={ownerFilter}
+                onChange={(e) => {
+                  setOwnerFilter(e.target.value);
+                  setDirPage(1);
+                }}
+                className="h-9 rounded-full bg-[#f5f5f7] border border-[#d2d2d7] px-3.5 text-[12.5px] text-[#1d1d1f] focus:border-[#0071e3] focus:outline-none dark:bg-[#2c2c2e] dark:border-[#38383a] dark:text-[#f5f5f7]"
+              >
+                <option value="all">
+                  {locale === 'fa' ? 'همه کارشناسان' : 'All owners'}
+                </option>
+                {teamOwners.map((owner) => (
+                  <option key={owner.userId} value={owner.userId}>
+                    {owner.fullName}
+                  </option>
+                ))}
+                <option value="unassigned">
+                  {locale === 'fa' ? 'بدون مسئول' : 'Unassigned'}
+                </option>
+              </select>
+            )}
+          </>
+        )}
+      </CollapsibleFilterBar>
 
       {/* Clear Deal Conversion Success Banner with One-Click Navigation */}
       {viewMode === 'pipeline' && conversionFeedback && (
@@ -1025,36 +1039,36 @@ export function CrmView({
       {/* VIEW 1: SALES PIPELINE KANBAN & CLOSED DEALS ARCHIVE */}
       {viewMode === 'pipeline' && (
         <div className="space-y-5">
-          {/* 4-Column Pipeline KPI Summary Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {/* 4-Column Pipeline KPI Summary Strip (2x2 on Mobile) */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <button
               type="button"
               onClick={() => setPipelineScope('open')}
-              className={`text-start bg-white border rounded-[18px] p-5 transition-all dark:bg-[#1c1c1e] ${
+              className={`text-start bg-white border rounded-[16px] sm:rounded-[18px] p-3.5 sm:p-5 transition-all min-w-0 dark:bg-[#1c1c1e] ${
                 pipelineScope === 'open'
                   ? 'border-[#0071e3]/50 ring-2 ring-[#0071e3]/10'
                   : 'border-[#d2d2d7]/60 hover:border-[#0071e3]/40 dark:border-[#38383a]/60'
               }`}
             >
-              <div className="text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+              <div className="text-[12px] sm:text-[12.5px] text-[#6e6e73] truncate dark:text-[#a1a1a6]">
                 {t(locale, 'openPipeline')}
               </div>
-              <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums mt-1 dark:text-[#f5f5f7]">
+              <div className="font-display text-[18px] sm:text-[22px] font-semibold text-[#1d1d1f] tabular-nums mt-1 truncate dark:text-[#f5f5f7]">
                 {formatMoney(pipelineStats.openTotalUsd, currency, locale)}
               </div>
-              <div className="text-[12px] text-[#6e6e73] mt-1 tabular-nums dark:text-[#a1a1a6]">
+              <div className="text-[11.5px] sm:text-[12px] text-[#6e6e73] mt-1 tabular-nums truncate dark:text-[#a1a1a6]">
                 {pipelineStats.openCount} {t(locale, 'openOpportunitiesLabel')}
               </div>
             </button>
 
-            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-              <div className="text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+            <div className="bg-white border border-[#d2d2d7]/60 rounded-[16px] sm:rounded-[18px] p-3.5 sm:p-5 min-w-0 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+              <div className="text-[12px] sm:text-[12.5px] text-[#6e6e73] truncate dark:text-[#a1a1a6]">
                 {t(locale, 'weightedForecast')}
               </div>
-              <div className="font-display text-[22px] font-semibold text-[#0066cc] tabular-nums mt-1 dark:text-[#2997ff]">
+              <div className="font-display text-[18px] sm:text-[22px] font-semibold text-[#0066cc] tabular-nums mt-1 truncate dark:text-[#2997ff]">
                 {formatMoney(pipelineStats.weightedUsd, currency, locale)}
               </div>
-              <div className="text-[12px] text-[#6e6e73] mt-1 dark:text-[#a1a1a6]">
+              <div className="text-[11.5px] sm:text-[12px] text-[#6e6e73] mt-1 truncate dark:text-[#a1a1a6]">
                 {t(locale, 'weightedForecastHint')}
               </div>
             </div>
@@ -1065,19 +1079,19 @@ export function CrmView({
                 setPipelineScope('closed');
                 setClosedOutcomeFilter('won');
               }}
-              className={`text-start bg-white border rounded-[18px] p-5 transition-all dark:bg-[#1c1c1e] ${
+              className={`text-start bg-white border rounded-[16px] sm:rounded-[18px] p-3.5 sm:p-5 transition-all min-w-0 dark:bg-[#1c1c1e] ${
                 pipelineScope === 'closed' && closedOutcomeFilter === 'won'
                   ? 'border-emerald-500/60 ring-2 ring-emerald-500/10'
                   : 'border-[#d2d2d7]/60 hover:border-emerald-500/40 dark:border-[#38383a]/60'
               }`}
             >
-              <div className="text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+              <div className="text-[12px] sm:text-[12.5px] text-[#6e6e73] truncate dark:text-[#a1a1a6]">
                 {t(locale, 'wonRevenue')}
               </div>
-              <div className="font-display text-[22px] font-semibold text-emerald-700 tabular-nums mt-1 dark:text-emerald-400">
+              <div className="font-display text-[18px] sm:text-[22px] font-semibold text-emerald-700 tabular-nums mt-1 truncate dark:text-emerald-400">
                 {formatMoney(pipelineStats.wonTotalUsd, currency, locale)}
               </div>
-              <div className="text-[12px] text-[#6e6e73] mt-1 tabular-nums dark:text-[#a1a1a6]">
+              <div className="text-[11.5px] sm:text-[12px] text-[#6e6e73] mt-1 tabular-nums truncate dark:text-[#a1a1a6]">
                 {pipelineStats.wonCount} {t(locale, 'dealsClosedWonLabel')}
               </div>
             </button>
@@ -1088,21 +1102,21 @@ export function CrmView({
                 setPipelineScope('closed');
                 setClosedOutcomeFilter('all');
               }}
-              className={`text-start bg-white border rounded-[18px] p-5 flex flex-col justify-between transition-all dark:bg-[#1c1c1e] ${
+              className={`text-start bg-white border rounded-[16px] sm:rounded-[18px] p-3.5 sm:p-5 flex flex-col justify-between transition-all min-w-0 dark:bg-[#1c1c1e] ${
                 pipelineScope === 'closed' && closedOutcomeFilter !== 'won'
                   ? 'border-[#0071e3]/50 ring-2 ring-[#0071e3]/10'
                   : 'border-[#d2d2d7]/60 hover:border-[#0071e3]/40 dark:border-[#38383a]/60'
               }`}
             >
               <div>
-                <div className="text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                <div className="text-[12px] sm:text-[12.5px] text-[#6e6e73] truncate dark:text-[#a1a1a6]">
                   {t(locale, 'winRate')}
                 </div>
-                <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums mt-1 dark:text-[#f5f5f7]">
+                <div className="font-display text-[18px] sm:text-[22px] font-semibold text-[#1d1d1f] tabular-nums mt-1 truncate dark:text-[#f5f5f7]">
                   {pipelineStats.winRatePct}%
                 </div>
               </div>
-              <div className="text-[12px] text-[#6e6e73] mt-1 tabular-nums dark:text-[#a1a1a6]">
+              <div className="text-[11.5px] sm:text-[12px] text-[#6e6e73] mt-1 tabular-nums truncate dark:text-[#a1a1a6]">
                 {locale === 'fa'
                   ? `${pipelineStats.wonCount} موفق · ${pipelineStats.lostCount} ناموفق`
                   : `${pipelineStats.wonCount} Won · ${pipelineStats.lostCount} Lost`}
@@ -1815,244 +1829,372 @@ export function CrmView({
           )}
             </>
           ) : (
-            /* CLOSED DEALS ARCHIVE TABLE (WON / LOST) */
-            <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-              {closedDeals.length === 0 ? (
-                <div className="px-6 py-12 text-center text-[13.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+            /* CLOSED DEALS ARCHIVE (MOBILE CARDS + DESKTOP TABLE) */
+            <ResponsiveDataView
+              items={closedDeals}
+              keyExtractor={(deal) => deal.id}
+              emptyState={
+                <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] px-6 py-12 text-center text-[13.5px] text-[#6e6e73] dark:bg-[#1c1c1e] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                   {locale === 'fa'
                     ? 'هنوز هیچ فرصت بسته‌شده‌ای (موفق یا ناموفق) ثبت نشده است.'
                     : 'No closed deals (Won or Lost) yet.'}
                 </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-[13.5px]">
-                    <thead>
-                      <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
-                        <th className="text-start font-medium px-5 py-3.5">
-                          {locale === 'fa' ? 'فرصت / مشتری' : 'Deal / Party'}
-                        </th>
-                        <th className="text-start font-medium px-4 py-3.5">
-                          {locale === 'fa' ? 'نتیجه' : 'Outcome'}
-                        </th>
-                        <th className="text-end font-medium px-4 py-3.5">
-                          {locale === 'fa' ? 'مبلغ' : 'Value'}
-                        </th>
-                        <th className="text-start font-medium px-4 py-3.5">
-                          {locale === 'fa' ? 'اسناد مرتبط / علت' : 'Linked Docs / Reason'}
-                        </th>
-                        <th className="text-end font-medium px-5 py-3.5">
-                          {t(locale, 'actions')}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
-                      {closedDeals.map((deal) => {
-                        const party = partyById.get(deal.partyId);
-                        const linkedOrder = deal.linkedOrderId
-                          ? orderById.get(deal.linkedOrderId)
-                          : undefined;
-                        const lostReasonMatch = deal.notes?.match(
-                          /\[(?:علت عدم موفقیت|Lost Reason):\s*([^\]]+)\]/,
-                        );
-                        const lostReasonText = lostReasonMatch?.[1]?.trim();
+              }
+              renderMobileCard={(deal) => {
+                const party = partyById.get(deal.partyId);
+                const linkedOrder = deal.linkedOrderId
+                  ? orderById.get(deal.linkedOrderId)
+                  : undefined;
+                const lostReasonMatch = deal.notes?.match(
+                  /\[(?:علت عدم موفقیت|Lost Reason):\s*([^\]]+)\]/,
+                );
+                const lostReasonText = lostReasonMatch?.[1]?.trim();
 
-                        return (
-                          <tr
-                            key={deal.id}
-                            onClick={() => setSelectedDealId(deal.id)}
-                            className="hover:bg-[#f5f5f7]/60 cursor-pointer transition-colors dark:hover:bg-[#2c2c2e]/60"
-                          >
-                            <td className="px-5 py-3.5 align-top">
-                              <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
-                                {pickText(deal.title, locale)}
-                              </div>
-                              <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                                <span className="font-mono">{deal.code}</span>
-                                {party && (
-                                  <>
-                                    <span>·</span>
+                return (
+                  <div
+                    onClick={() => setSelectedDealId(deal.id)}
+                    className="bg-white border border-[#d2d2d7]/70 rounded-[16px] p-4 space-y-2.5 cursor-pointer active:scale-[0.99] transition-all dark:bg-[#1c1c1e] dark:border-[#38383a]/70"
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[14px] text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
+                          {pickText(deal.title, locale)}
+                        </div>
+                        <div className="text-[12px] text-[#6e6e73] truncate mt-0.5 dark:text-[#a1a1a6]">
+                          <span className="font-mono">{deal.code}</span>
+                          {party ? ` · ${pickText(party.name, locale)}` : ''}
+                        </div>
+                      </div>
+                      <div className="font-semibold text-[13.5px] text-[#1d1d1f] tabular-nums whitespace-nowrap shrink-0 dark:text-[#f5f5f7]">
+                        {formatMoney(deal.valueUsd, currency, locale)}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-[12px]">
+                      <span
+                        className={`inline-flex items-center gap-1 font-semibold ${
+                          deal.stage === 'won'
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-rose-700 dark:text-rose-400'
+                        }`}
+                      >
+                        {deal.stage === 'won' ? (
+                          <Trophy className="w-3.5 h-3.5" />
+                        ) : (
+                          <XCircle className="w-3.5 h-3.5" />
+                        )}
+                        <span>{t(locale, STAGE_LABEL_KEYS[deal.stage])}</span>
+                      </span>
+                      <span className="text-[#86868b] tabular-nums dark:text-[#8e8e93]">
+                        {formatDate(deal.updatedAt || deal.expectedCloseAt, calendar, locale)}
+                      </span>
+                    </div>
+
+                    {deal.stage === 'lost' && lostReasonText && (
+                      <div className="text-[12px] text-rose-700 bg-rose-50/70 border border-rose-200/70 rounded-[10px] px-2.5 py-1.5 dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
+                        {lostReasonText}
+                      </div>
+                    )}
+
+                    {(linkedOrder || deal.linkedProjectId || deal.linkedQuoteId || canWriteCrm) && (
+                      <div
+                        className="pt-2 border-t border-[#f5f5f7] flex flex-wrap items-center justify-between gap-2 dark:border-[#2c2c2e]"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="flex flex-wrap gap-1.5 text-[11px] font-mono">
+                          {linkedOrder && (
+                            <button
+                              type="button"
+                              onClick={() => openLinkedTarget('order')}
+                              className="inline-flex items-center gap-1 text-emerald-700 hover:underline dark:text-emerald-400"
+                            >
+                              <span>{linkedOrder.number}</span>
+                              <ExternalLink className="h-2.5 w-2.5" />
+                            </button>
+                          )}
+                          {deal.linkedProjectId && (
+                            <button
+                              type="button"
+                              onClick={() => openLinkedTarget('project')}
+                              className="inline-flex items-center gap-1 text-emerald-700 hover:underline dark:text-emerald-400"
+                            >
+                              <span>
+                                {projectById.get(deal.linkedProjectId)?.code ??
+                                  deal.linkedProjectId.slice(0, 8)}
+                              </span>
+                              <ExternalLink className="h-2.5 w-2.5" />
+                            </button>
+                          )}
+                        </div>
+                        {canWriteCrm && (
+                          <div className="flex flex-wrap items-center gap-1.5 ms-auto">
+                            {deal.stage === 'won' && canConvertOrder && !deal.linkedOrderId && (
+                              <button
+                                type="button"
+                                disabled={convertingDealId === deal.id}
+                                onClick={() =>
+                                  void handleDealConversion(
+                                    deal.id,
+                                    pickText(deal.title, locale),
+                                    'order',
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11.5px] font-medium text-[#0066cc] bg-[#0071e3]/10 rounded-full disabled:opacity-50 dark:text-[#2997ff]"
+                              >
+                                <ArrowRightLeft className="w-3 h-3" />
+                                <span>{t(locale, 'convertDealToOrder')}</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateDeal(deal.id, { stage: 'negotiation' });
+                                setPipelineScope('open');
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11.5px] font-medium text-[#424245] bg-[#f5f5f7] border border-[#d2d2d7] rounded-full dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:border-[#38383a]"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>{locale === 'fa' ? 'بازگشایی' : 'Reopen'}</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              }}
+              renderDesktopTable={() => (
+                <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-[13.5px]">
+                      <thead>
+                        <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
+                          <th className="text-start font-medium px-5 py-3.5">
+                            {locale === 'fa' ? 'فرصت / مشتری' : 'Deal / Party'}
+                          </th>
+                          <th className="text-start font-medium px-4 py-3.5">
+                            {locale === 'fa' ? 'نتیجه' : 'Outcome'}
+                          </th>
+                          <th className="text-end font-medium px-4 py-3.5">
+                            {locale === 'fa' ? 'مبلغ' : 'Value'}
+                          </th>
+                          <th className="text-start font-medium px-4 py-3.5">
+                            {locale === 'fa' ? 'اسناد مرتبط / علت' : 'Linked Docs / Reason'}
+                          </th>
+                          <th className="text-end font-medium px-5 py-3.5">
+                            {t(locale, 'actions')}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
+                        {closedDeals.map((deal) => {
+                          const party = partyById.get(deal.partyId);
+                          const linkedOrder = deal.linkedOrderId
+                            ? orderById.get(deal.linkedOrderId)
+                            : undefined;
+                          const lostReasonMatch = deal.notes?.match(
+                            /\[(?:علت عدم موفقیت|Lost Reason):\s*([^\]]+)\]/,
+                          );
+                          const lostReasonText = lostReasonMatch?.[1]?.trim();
+
+                          return (
+                            <tr
+                              key={deal.id}
+                              onClick={() => setSelectedDealId(deal.id)}
+                              className="hover:bg-[#f5f5f7]/60 cursor-pointer transition-colors dark:hover:bg-[#2c2c2e]/60"
+                            >
+                              <td className="px-5 py-3.5 align-top">
+                                <div className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                                  {pickText(deal.title, locale)}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                                  <span className="font-mono">{deal.code}</span>
+                                  {party && (
+                                    <>
+                                      <span>·</span>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          onSelectParty(party.id);
+                                        }}
+                                        className="text-[#0066cc] hover:underline dark:text-[#2997ff]"
+                                      >
+                                        {pickText(party.name, locale)}
+                                      </button>
+                                    </>
+                                  )}
+                                  {deal.ownerDisplayName && (
+                                    <>
+                                      <span>·</span>
+                                      <span>{deal.ownerDisplayName}</span>
+                                    </>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3.5 align-top whitespace-nowrap">
+                                <span
+                                  className={`inline-flex items-center gap-1 text-[12px] font-semibold ${
+                                    deal.stage === 'won'
+                                      ? 'text-emerald-700 dark:text-emerald-400'
+                                      : 'text-rose-700 dark:text-rose-400'
+                                  }`}
+                                >
+                                  {deal.stage === 'won' ? (
+                                    <Trophy className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <XCircle className="w-3.5 h-3.5" />
+                                  )}
+                                  <span>{t(locale, STAGE_LABEL_KEYS[deal.stage])}</span>
+                                </span>
+                                <div className="text-[11px] text-[#86868b] tabular-nums mt-1 dark:text-[#8e8e93]">
+                                  {formatDate(deal.updatedAt || deal.expectedCloseAt, calendar, locale)}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3.5 align-top text-end font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap dark:text-[#f5f5f7]">
+                                {formatMoney(deal.valueUsd, currency, locale)}
+                              </td>
+                              <td
+                                className="px-4 py-3.5 align-top"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {deal.stage === 'lost' && lostReasonText && (
+                                  <div className="text-[12px] text-rose-700 bg-rose-50/70 border border-rose-200/70 rounded-[10px] px-2.5 py-1 mb-1.5 inline-block dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
+                                    {lostReasonText}
+                                  </div>
+                                )}
+                                <div className="flex flex-wrap gap-1.5 text-[11px] font-mono">
+                                  {linkedOrder && (
                                     <button
                                       type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        onSelectParty(party.id);
-                                      }}
-                                      className="text-[#0066cc] hover:underline dark:text-[#2997ff]"
+                                      onClick={() => openLinkedTarget('order')}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-400 dark:hover:bg-emerald-500/25"
                                     >
-                                      {pickText(party.name, locale)}
+                                      <span>
+                                        {t(locale, 'linkedOrderPrefix')} {linkedOrder.number}
+                                      </span>
+                                      <ExternalLink className="h-2.5 w-2.5" />
                                     </button>
-                                  </>
-                                )}
-                                {deal.ownerDisplayName && (
-                                  <>
-                                    <span>·</span>
-                                    <span>{deal.ownerDisplayName}</span>
-                                  </>
-                                )}
-                              </div>
-                            </td>
-                            <td className="px-4 py-3.5 align-top whitespace-nowrap">
-                              <span
-                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold ${
-                                  deal.stage === 'won'
-                                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
-                                    : 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400'
-                                }`}
-                              >
-                                {deal.stage === 'won' ? (
-                                  <Trophy className="w-3 h-3" />
-                                ) : (
-                                  <XCircle className="w-3 h-3" />
-                                )}
-                                <span>{t(locale, STAGE_LABEL_KEYS[deal.stage])}</span>
-                              </span>
-                              <div className="text-[11px] text-[#86868b] tabular-nums mt-1 dark:text-[#8e8e93]">
-                                {formatDate(deal.updatedAt || deal.expectedCloseAt, calendar, locale)}
-                              </div>
-                            </td>
-                            <td className="px-4 py-3.5 align-top text-end font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap dark:text-[#f5f5f7]">
-                              {formatMoney(deal.valueUsd, currency, locale)}
-                            </td>
-                            <td
-                              className="px-4 py-3.5 align-top"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              {deal.stage === 'lost' && lostReasonText && (
-                                <div className="text-[12px] text-rose-700 bg-rose-50/70 border border-rose-200/70 rounded-[10px] px-2.5 py-1 mb-1.5 inline-block dark:text-rose-400 dark:bg-rose-500/15 dark:border-rose-500/30">
-                                  {lostReasonText}
-                                </div>
-                              )}
-                              <div className="flex flex-wrap gap-1.5 text-[11px] font-mono">
-                                {linkedOrder && (
-                                  <button
-                                    type="button"
-                                    onClick={() => openLinkedTarget('order')}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-400 dark:hover:bg-emerald-500/25"
-                                  >
-                                    <span>
-                                      {t(locale, 'linkedOrderPrefix')} {linkedOrder.number}
-                                    </span>
-                                    <ExternalLink className="h-2.5 w-2.5" />
-                                  </button>
-                                )}
-                                {deal.linkedProjectId && (
-                                  <button
-                                    type="button"
-                                    onClick={() => openLinkedTarget('project')}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-400 dark:hover:bg-emerald-500/25"
-                                  >
-                                    <span>
-                                      {t(locale, 'linkedProjectPrefix')}{' '}
-                                      {projectById.get(deal.linkedProjectId)?.code ??
-                                        deal.linkedProjectId.slice(0, 8)}
-                                    </span>
-                                    <ExternalLink className="h-2.5 w-2.5" />
-                                  </button>
-                                )}
-                                {deal.linkedQuoteId && (
-                                  <button
-                                    type="button"
-                                    onClick={() => openLinkedTarget('quote')}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-400 dark:hover:bg-emerald-500/25"
-                                  >
-                                    <span>
-                                      {t(locale, 'linkedQuotePrefix')}{' '}
-                                      {quoteById.get(deal.linkedQuoteId)?.number ??
-                                        deal.linkedQuoteId.slice(0, 8)}
-                                    </span>
-                                    <ExternalLink className="h-2.5 w-2.5" />
-                                  </button>
-                                )}
-                                {deal.linkedContractId && (
-                                  <button
-                                    type="button"
-                                    onClick={() => openLinkedTarget('contract')}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-400 dark:hover:bg-emerald-500/25"
-                                  >
-                                    <span>
-                                      {t(locale, 'linkedContractPrefix')}{' '}
-                                      {deal.linkedContractId.slice(0, 10)}
-                                    </span>
-                                    <ExternalLink className="h-2.5 w-2.5" />
-                                  </button>
-                                )}
-                                {!linkedOrder &&
-                                  !deal.linkedProjectId &&
-                                  !deal.linkedQuoteId &&
-                                  !deal.linkedContractId &&
-                                  !lostReasonText && (
-                                    <span className="text-[#86868b] font-sans dark:text-[#8e8e93]">—</span>
                                   )}
-                              </div>
-                            </td>
-                            <td
-                              className="px-5 py-3.5 align-top text-end whitespace-nowrap"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              {canWriteCrm && (
-                                <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                                  {deal.stage === 'won' &&
-                                    canConvertOrder &&
-                                    !deal.linkedOrderId && (
-                                      <button
-                                        type="button"
-                                        disabled={convertingDealId === deal.id}
-                                        onClick={() =>
-                                          void handleDealConversion(
-                                            deal.id,
-                                            pickText(deal.title, locale),
-                                            'order',
-                                          )
-                                        }
-                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#0066cc] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full disabled:opacity-50 dark:text-[#2997ff]"
-                                      >
-                                        <ArrowRightLeft className="w-3 h-3" />
-                                        <span>{t(locale, 'convertDealToOrder')}</span>
-                                      </button>
+                                  {deal.linkedProjectId && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openLinkedTarget('project')}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-400 dark:hover:bg-emerald-500/25"
+                                    >
+                                      <span>
+                                        {t(locale, 'linkedProjectPrefix')}{' '}
+                                        {projectById.get(deal.linkedProjectId)?.code ??
+                                          deal.linkedProjectId.slice(0, 8)}
+                                      </span>
+                                      <ExternalLink className="h-2.5 w-2.5" />
+                                    </button>
+                                  )}
+                                  {deal.linkedQuoteId && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openLinkedTarget('quote')}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-400 dark:hover:bg-emerald-500/25"
+                                    >
+                                      <span>
+                                        {t(locale, 'linkedQuotePrefix')}{' '}
+                                        {quoteById.get(deal.linkedQuoteId)?.number ??
+                                          deal.linkedQuoteId.slice(0, 8)}
+                                      </span>
+                                      <ExternalLink className="h-2.5 w-2.5" />
+                                    </button>
+                                  )}
+                                  {deal.linkedContractId && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openLinkedTarget('contract')}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-400 dark:hover:bg-emerald-500/25"
+                                    >
+                                      <span>
+                                        {t(locale, 'linkedContractPrefix')}{' '}
+                                        {deal.linkedContractId.slice(0, 10)}
+                                      </span>
+                                      <ExternalLink className="h-2.5 w-2.5" />
+                                    </button>
+                                  )}
+                                  {!linkedOrder &&
+                                    !deal.linkedProjectId &&
+                                    !deal.linkedQuoteId &&
+                                    !deal.linkedContractId &&
+                                    !lostReasonText && (
+                                      <span className="text-[#86868b] font-sans dark:text-[#8e8e93]">—</span>
                                     )}
-                                  {deal.stage === 'won' &&
-                                    canConvertProject &&
-                                    !deal.linkedProjectId && (
-                                      <button
-                                        type="button"
-                                        disabled={convertingDealId === deal.id}
-                                        onClick={() =>
-                                          void handleDealConversion(
-                                            deal.id,
-                                            pickText(deal.title, locale),
-                                            'project',
-                                          )
-                                        }
-                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full disabled:opacity-50 dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
-                                      >
-                                        <FolderKanban className="w-3 h-3" />
-                                        <span>{t(locale, 'convertDealToProject')}</span>
-                                      </button>
-                                    )}
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      updateDeal(deal.id, { stage: 'negotiation' });
-                                      setPipelineScope('open');
-                                    }}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] border border-[#d2d2d7] rounded-full dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:border-[#38383a]"
-                                  >
-                                    <RotateCcw className="w-3 h-3" />
-                                    <span>
-                                      {locale === 'fa' ? 'بازگشایی' : 'Reopen'}
-                                    </span>
-                                  </button>
                                 </div>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                              </td>
+                              <td
+                                className="px-5 py-3.5 align-top text-end whitespace-nowrap"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {canWriteCrm && (
+                                  <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                    {deal.stage === 'won' &&
+                                      canConvertOrder &&
+                                      !deal.linkedOrderId && (
+                                        <button
+                                          type="button"
+                                          disabled={convertingDealId === deal.id}
+                                          onClick={() =>
+                                            void handleDealConversion(
+                                              deal.id,
+                                              pickText(deal.title, locale),
+                                              'order',
+                                            )
+                                          }
+                                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#0066cc] bg-[#0071e3]/10 hover:bg-[#0071e3]/15 rounded-full disabled:opacity-50 dark:text-[#2997ff]"
+                                        >
+                                          <ArrowRightLeft className="w-3 h-3" />
+                                          <span>{t(locale, 'convertDealToOrder')}</span>
+                                        </button>
+                                      )}
+                                    {deal.stage === 'won' &&
+                                      canConvertProject &&
+                                      !deal.linkedProjectId && (
+                                        <button
+                                          type="button"
+                                          disabled={convertingDealId === deal.id}
+                                          onClick={() =>
+                                            void handleDealConversion(
+                                              deal.id,
+                                              pickText(deal.title, locale),
+                                              'project',
+                                            )
+                                          }
+                                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] rounded-full disabled:opacity-50 dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
+                                        >
+                                          <FolderKanban className="w-3 h-3" />
+                                          <span>{t(locale, 'convertDealToProject')}</span>
+                                        </button>
+                                      )}
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        updateDeal(deal.id, { stage: 'negotiation' });
+                                        setPipelineScope('open');
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] border border-[#d2d2d7] rounded-full dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:border-[#38383a]"
+                                    >
+                                      <RotateCcw className="w-3 h-3" />
+                                      <span>
+                                        {locale === 'fa' ? 'بازگشایی' : 'Reopen'}
+                                      </span>
+                                    </button>
+                                  </div>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
-            </div>
+            />
           )}
         </div>
       )}
@@ -2060,18 +2202,23 @@ export function CrmView({
       {/* VIEW 2: UNIFIED PARTIES DIRECTORY */}
       {viewMode === 'directory' && (
         <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          {dirDisplayMode === 'cards' ? (
-            partiesQuery.items.length === 0 ? (
-              <div className="px-6 py-12 text-center text-[14px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                {t(locale, 'noResults')}
-              </div>
-            ) : (
-              <div className="p-5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 bg-[#f5f5f7]/40 dark:bg-[#2c2c2e]/40">
+          {partiesQuery.items.length === 0 ? (
+            <div className="px-6 py-12 text-center text-[14px] text-[#6e6e73] dark:text-[#a1a1a6]">
+              {t(locale, 'noResults')}
+            </div>
+          ) : (
+            <>
+              {/* Mobile ALWAYS renders clean touch cards; Desktop renders cards when dirDisplayMode === 'cards' */}
+              <div
+                className={`${
+                  dirDisplayMode === 'cards' ? 'grid' : 'grid md:hidden'
+                } p-3.5 sm:p-5 grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4 bg-[#f5f5f7]/40 dark:bg-[#2c2c2e]/40`}
+              >
                 {partiesQuery.items.map((party) => (
                   <div
                     key={party.id}
                     onClick={() => onSelectParty(party.id)}
-                    className="bg-white border border-[#d2d2d7]/70 hover:border-[#0071e3]/60 rounded-[16px] p-4 flex flex-col justify-between gap-3.5 cursor-pointer transition-all hover:shadow-[0_6px_20px_rgba(0,0,0,0.06)] dark:bg-[#1c1c1e] dark:border-[#38383a]/70"
+                    className="bg-white border border-[#d2d2d7]/70 hover:border-[#0071e3]/60 rounded-[16px] p-4 flex flex-col justify-between gap-3 cursor-pointer transition-all hover:shadow-[0_6px_20px_rgba(0,0,0,0.06)] dark:bg-[#1c1c1e] dark:border-[#38383a]/70"
                   >
                     <div className="space-y-2">
                       <div className="flex items-start justify-between gap-2">
@@ -2144,14 +2291,14 @@ export function CrmView({
                   </div>
                 ))}
               </div>
-            )
-          ) : (
-            <div className="overflow-x-auto">
-              <table
-                className={`w-full ${
-                  dirDisplayMode === 'compact' ? 'text-[12.5px]' : 'text-[14px]'
-                }`}
-              >
+
+              {dirDisplayMode !== 'cards' && (
+                <div className="hidden md:block overflow-x-auto">
+                  <table
+                    className={`w-full ${
+                      dirDisplayMode === 'compact' ? 'text-[12.5px]' : 'text-[14px]'
+                    }`}
+                  >
                 <thead>
                   <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
                     <th
@@ -2356,7 +2503,9 @@ export function CrmView({
                   )}
                 </tbody>
               </table>
-            </div>
+                </div>
+              )}
+            </>
           )}
           <PaginationBar
             page={partiesQuery.page}

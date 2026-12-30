@@ -367,7 +367,7 @@ export async function toggleDesktopLanSharing(
     const entitlement = getDesktopEntitlement();
     if (!entitlement.lanAllowed) {
       throw new Error(
-        'Office LAN sharing requires an active Pro (Offline) license (base 10 seats, up to 25) or Cloud. Free Solo is limited to 1 local user.',
+        'Office LAN sharing requires an active LAN license (base 10 seats, up to 25) or Cloud. Start is limited to 1 local user.',
       );
     }
   }

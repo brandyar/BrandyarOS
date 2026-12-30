@@ -303,7 +303,7 @@ export function registerAuthRoutes(app: express.Express): void {
         const maxSeats = getDesktopMaxSeats(activeUsers.length);
         if (maxSeats !== null && activeUsers.length >= maxSeats) {
           res.status(403).json({
-            error: `Desktop seat limit reached (${maxSeats} active user${maxSeats > 1 ? 's' : ''}). Activate a Pro (Offline) license (base 10 seats, up to 25) or upgrade to Cloud.`,
+            error: `Desktop seat limit reached (${maxSeats} active user${maxSeats > 1 ? 's' : ''}). Activate a LAN license (base 10 seats, up to 25) or upgrade to Cloud.`,
           });
           return;
         }
@@ -527,7 +527,7 @@ export function registerAuthRoutes(app: express.Express): void {
             const maxSeats = getDesktopMaxSeats(activeUsers.length);
             if (maxSeats !== null && activeUsers.length >= maxSeats) {
               res.status(403).json({
-                error: `Desktop seat limit reached (${maxSeats} active user${maxSeats > 1 ? 's' : ''}). Activate a Pro (Offline) license (base 10 seats, up to 25) or upgrade to Cloud.`,
+                error: `Desktop seat limit reached (${maxSeats} active user${maxSeats > 1 ? 's' : ''}). Activate a LAN license (base 10 seats, up to 25) or upgrade to Cloud.`,
               });
               return;
             }

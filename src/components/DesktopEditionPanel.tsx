@@ -1914,8 +1914,8 @@ export function DesktopEditionPanel() {
                   <div className="text-[15px] font-semibold text-[#1d1d1f] flex flex-wrap items-center gap-2 dark:text-[#f5f5f7]">
                     <span>
                       {isFa
-                        ? 'لایسنس آفلاین و اشتراک شبکه داخلی (Pro LAN)'
-                        : 'Offline License & Office LAN (Pro LAN)'}
+                        ? 'لایسنس آفلاین و اشتراک شبکه داخلی (شبکه)'
+                        : 'Offline License & Office LAN (LAN)'}
                     </span>
                     <span
                       className={`px-2.5 py-0.5 text-[11px] font-semibold rounded-full ${
@@ -1932,9 +1932,13 @@ export function DesktopEditionPanel() {
                       }`}
                     >
                       {desktopEntitlement.licenseStatus === 'active'
-                        ? isFa
-                          ? `لایسنس فعال (${desktopEntitlement.maxSeats} کاربر)`
-                          : `Active (${desktopEntitlement.maxSeats} seats)`
+                        ? desktopEntitlement.isPerpetual
+                          ? isFa
+                            ? `لایسنس دائمی فعال (${desktopEntitlement.maxSeats} کاربر)`
+                            : `Perpetual Active (${desktopEntitlement.maxSeats} seats)`
+                          : isFa
+                            ? `لایسنس فعال (${desktopEntitlement.maxSeats} کاربر)`
+                            : `Active (${desktopEntitlement.maxSeats} seats)`
                         : desktopEntitlement.licenseStatus === 'grace'
                           ? isFa
                             ? `دوره تنفس (${desktopEntitlement.graceDaysRemaining ?? 0} روز باقی‌مانده)`
@@ -1952,27 +1956,41 @@ export function DesktopEditionPanel() {
                                   ? 'کلید نامعتبر'
                                   : 'Invalid Key'
                                 : isFa
-                                  ? 'تک‌کاربره رایگان (Free Solo)'
-                                  : 'Free Solo (1 seat)'}
+                                  ? 'انفرادی (۱ کاربر)'
+                                  : 'Start (1 seat)'}
                     </span>
                   </div>
                   <div className="text-[12.5px] text-[#6e6e73] mt-0.5 leading-relaxed dark:text-[#a1a1a6]">
                     {desktopEntitlement.licenseStatus === 'active' &&
-                    desktopEntitlement.expiresAt
-                      ? isFa
-                        ? `اعتبار لایسنس تا ${formatDate(desktopEntitlement.expiresAt, calendar, locale)} · حداکثر ${desktopEntitlement.maxSeats} کاربر همزمان روی شبکه داخلی دفتر.`
-                        : `Valid until ${formatDate(desktopEntitlement.expiresAt, calendar, locale)} · Up to ${desktopEntitlement.maxSeats} concurrent Office LAN seats.`
-                      : desktopEntitlement.licenseStatus === 'grace'
+                    desktopEntitlement.isPerpetual
+                      ? desktopEntitlement.maintenanceStatus === 'active' &&
+                        desktopEntitlement.updatesUntil
                         ? isFa
-                          ? 'مدت لایسنس به پایان رسیده اما تا ۱۴ روز آینده (دوره تنفس) همه قابلیت‌ها بدون وقفه فعال هستند. لطفاً برای تمدید اقدام کنید.'
-                          : 'Your license expired and is in the 14-day grace period. Renew to avoid disabling LAN sharing.'
-                        : desktopEntitlement.isGrandfathered
+                          ? `مالکیت دائمی روی شبکه داخلی دفتر فعال است (هرگز قفل نمی‌شود) · آپدیت و پشتیبانی رایگان تا ${formatDate(desktopEntitlement.updatesUntil, calendar, locale)}.`
+                          : `Perpetual Office LAN license active (never locks out) · Free updates & support until ${formatDate(desktopEntitlement.updatesUntil, calendar, locale)}.`
+                        : desktopEntitlement.maintenanceStatus === 'grace'
                           ? isFa
-                            ? `این نصب پیش از تغییر پلن‌ها دارای ${desktopEntitlement.grandfatheredSeats ?? desktopEntitlement.maxSeats} کاربر فعال بوده و دسترسی شبکه داخلی آن حفظ شده است.`
-                            : `Existing install preserved with ${desktopEntitlement.grandfatheredSeats ?? desktopEntitlement.maxSeats} grandfathered LAN seats.`
+                            ? `مالکیت دائمی شما کاملاً فعال است و نرم‌افزار قفل نمی‌شود. مهلت آپدیت و پشتیبانی رایگان به پایان رسیده (${desktopEntitlement.graceDaysRemaining ?? 0} روز دوره تنفس).`
+                            : `Your perpetual license remains fully active. Included updates & support ended (${desktopEntitlement.graceDaysRemaining ?? 0}d grace period).`
                           : isFa
-                            ? 'نسخه رایگان تک‌کاربره آفلاین روی همین سیستم است. برای اتصال تیمی روی شبکه داخلی (۵ تا ۲۵ کاربر) کلید لایسنس سالانه Pro LAN را وارد کنید.'
-                            : 'Free Solo covers 1 offline user on this PC. Enter an annual Pro LAN license key to unlock 5–25 Office LAN seats.'}
+                            ? 'مالکیت دائمی شما روی همین نسخه برای همیشه فعال است و شبکه داخلی قفل نمی‌شود. تمدید سالانه صرفاً برای دریافت آپدیت‌های جدید و پشتیبانی اختیاری است.'
+                            : 'Your perpetual license keeps running on this version forever without locking out. Annual renewal is optional for new updates & support.'
+                      : desktopEntitlement.licenseStatus === 'active' &&
+                          desktopEntitlement.expiresAt
+                        ? isFa
+                          ? `اعتبار لایسنس تا ${formatDate(desktopEntitlement.expiresAt, calendar, locale)} · حداکثر ${desktopEntitlement.maxSeats} کاربر همزمان روی شبکه داخلی دفتر.`
+                          : `Valid until ${formatDate(desktopEntitlement.expiresAt, calendar, locale)} · Up to ${desktopEntitlement.maxSeats} concurrent Office LAN seats.`
+                        : desktopEntitlement.licenseStatus === 'grace'
+                          ? isFa
+                            ? 'مدت لایسنس به پایان رسیده اما تا ۱۴ روز آینده (دوره تنفس) همه قابلیت‌ها بدون وقفه فعال هستند. لطفاً برای تمدید اقدام کنید.'
+                            : 'Your license expired and is in the 14-day grace period. Renew to avoid disabling LAN sharing.'
+                          : desktopEntitlement.isGrandfathered
+                            ? isFa
+                              ? `این نصب پیش از تغییر پلن‌ها دارای ${desktopEntitlement.grandfatheredSeats ?? desktopEntitlement.maxSeats} کاربر فعال بوده و دسترسی شبکه داخلی آن حفظ شده است.`
+                              : `Existing install preserved with ${desktopEntitlement.grandfatheredSeats ?? desktopEntitlement.maxSeats} grandfathered LAN seats.`
+                            : isFa
+                              ? 'طرح انفرادی روی همین سیستم رایگان است. برای شبکه داخلی دفتر (تا ۲۵ کاربر) لایسنس دائمی شبکه را با یک‌بار پرداخت و ۱ سال آپدیت رایگان فعال کنید.'
+                              : 'Start covers 1 user on this PC. Activate a one-time perpetual LAN license (with 1yr free updates) to unlock Office LAN.'}
                   </div>
                 </div>
               </div>
@@ -2025,12 +2043,11 @@ export function DesktopEditionPanel() {
                     </span>{' '}
                     · {desktopEntitlement.license.maxSeats}{' '}
                     {isFa ? 'کاربر' : 'seats'} ·{' '}
-                    {isFa ? 'انقضا:' : 'Expires:'}{' '}
-                    {formatDate(
-                      desktopEntitlement.license.expiresAt,
-                      calendar,
-                      locale,
-                    )}
+                    {desktopEntitlement.license.licenseModel === 'perpetual'
+                      ? isFa
+                        ? `لایسنس دائمی · آپدیت تا ${formatDate(desktopEntitlement.license.updatesUntil || desktopEntitlement.license.expiresAt, calendar, locale)}`
+                        : `Perpetual · Updates until ${formatDate(desktopEntitlement.license.updatesUntil || desktopEntitlement.license.expiresAt, calendar, locale)}`
+                      : `${isFa ? 'انقضا:' : 'Expires:'} ${formatDate(desktopEntitlement.license.expiresAt, calendar, locale)}`}
                   </div>
                 </div>
                 <button
@@ -2119,8 +2136,8 @@ export function DesktopEditionPanel() {
                         ? `حالت تحت شبکه داخلی (تا ${maxSeats} کاربر)`
                         : `Local Office Network Mode (Up to ${maxSeats} Users)`
                       : isFa
-                        ? 'حالت تحت شبکه داخلی (نیازمند لایسنس Pro LAN)'
-                        : 'Local Office Network Mode (Requires Pro LAN License)'}
+                        ? 'حالت تحت شبکه داخلی (نیازمند لایسنس شبکه)'
+                        : 'Local Office Network Mode (Requires LAN License)'}
                   </div>
                   <div className="text-[12.5px] text-[#6e6e73] mt-0.5 leading-relaxed dark:text-[#a1a1a6]">
                     {lanAllowed
@@ -2128,8 +2145,8 @@ export function DesktopEditionPanel() {
                         ? 'با فعال‌سازی این گزینه، همکاران شما روی همان مودم یا شبکه شرکت می‌توانند بدون اینترنت از مرورگر یا کلاینت دسکتاپ متصل شوند.'
                         : 'Allow teammates on the same office Wi-Fi/LAN to connect via browser or Desktop client without internet.'
                       : isFa
-                        ? 'نسخه رایگان تک‌کاربره است. برای اشتراک‌گذاری روی شبکه دفتر (۵ تا ۲۵ کاربر همزمان) کلید لایسنس Pro LAN را در بخش بالا وارد کنید یا به پلن Pro Cloud ارتقا دهید.'
-                        : 'Free Solo is limited to 1 local user. Activate a Pro LAN license key above (5–25 seats) or upgrade to Pro Cloud to enable multi-user sharing.'}
+                        ? 'طرح انفرادی محدود به ۱ کاربر روی همین سیستم است. برای اشتراک‌گذاری روی شبکه دفتر (۵ تا ۲۵ کاربر همزمان) کلید لایسنس شبکه را در بخش بالا وارد کنید یا به طرح ابری ارتقا دهید.'
+                        : 'Start is limited to 1 local user. Activate a LAN license key above (5–25 seats) or upgrade to Cloud to enable multi-user sharing.'}
                   </div>
                 </div>
               </div>
@@ -2158,8 +2175,8 @@ export function DesktopEditionPanel() {
                       : 'LAN Active (Disable)'
                     : lanToggleLocked
                       ? isFa
-                        ? 'قفل (نیازمند Pro LAN)'
-                        : 'Locked (Pro LAN)'
+                        ? 'قفل (نیازمند لایسنس شبکه)'
+                        : 'Locked (LAN)'
                       : isFa
                         ? 'فعال‌سازی شبکه داخلی'
                         : 'Enable LAN'}

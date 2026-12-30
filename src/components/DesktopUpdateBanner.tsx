@@ -183,7 +183,7 @@ export function DesktopUpdateBanner() {
     <>
       {/* Subtle reminder bar when popup was snoozed inside workspace */}
       {!modalOpen && authenticated && (
-        <div className="mb-6 bg-[#1d1d1f] text-white rounded-[16px] px-4 py-3 border border-[#2a2a2c] flex flex-wrap items-center justify-between gap-3 dark:bg-[#f5f5f7] dark:text-[#1d1d1f]">
+        <div className="mb-6 bg-[#1d1d1f] text-white rounded-[16px] px-4 py-3 border border-[#2a2a2c] flex flex-wrap items-center justify-between gap-3 dark:bg-[#2c2c2e] dark:border-[#48484a] dark:text-[#f5f5f7]">
           <div className="flex items-center gap-2.5 min-w-0">
             <RefreshCw className="w-4 h-4 text-[#2997ff] shrink-0" />
             <span className="text-[13px] font-medium truncate">

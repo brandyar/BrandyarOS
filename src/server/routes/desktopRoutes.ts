@@ -320,7 +320,7 @@ export function registerDesktopRoutes(app: express.Express): void {
         if (!entitlement.lanAllowed) {
           res.status(403).json({
             error:
-              'Office LAN sharing requires an active Pro (Offline) license (base 10 seats, up to 25) or Cloud. Free Solo supports 1 local user.',
+              'Office LAN sharing requires an active LAN license (base 10 seats, up to 25) or Cloud. Start supports 1 local user.',
             code: 'LAN_LICENSE_REQUIRED',
             entitlement,
           });

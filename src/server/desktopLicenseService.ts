@@ -3,6 +3,10 @@ import type { DesktopConfigFile } from './edition.ts';
 
 export type DesktopLicensePlan = 'pro_lan' | 'enterprise_lan';
 
+export type DesktopLicenseModel = 'perpetual' | 'subscription';
+
+export type DesktopMaintenanceStatus = 'none' | 'active' | 'grace' | 'expired';
+
 export type DesktopEntitlementTier =
   | 'free_solo'
   | 'grandfathered_lan'
@@ -17,6 +21,8 @@ export type DesktopLicenseStatus =
   | 'invalid';
 
 export const DEFAULT_LICENSE_GRACE_DAYS = 14;
+export const DEFAULT_MAINTENANCE_DAYS = 365;
+export const PERPETUAL_MAINTENANCE_RENEWAL_RATIO = 0.25;
 export const FREE_SOLO_SEATS = 1;
 export const GRANDFATHERED_MAX_SEATS = 3;
 export const PRO_LAN_MIN_SEATS = 5;
@@ -29,10 +35,12 @@ export interface DesktopLicensePayload {
   v: 1;
   licId: string;
   plan: DesktopLicensePlan;
+  licenseModel?: DesktopLicenseModel;
   maxSeats: number;
   lanEnabled: true;
   issuedAt: string;
   expiresAt: string;
+  updatesUntil?: string;
   graceDays: number;
   licenseeEmail: string;
   orgName: string;
@@ -43,6 +51,10 @@ export interface DesktopLicensePayload {
 export interface VerifyDesktopLicenseResult {
   valid: boolean;
   status: Exclude<DesktopLicenseStatus, 'none'>;
+  isPerpetual?: boolean;
+  maintenanceStatus?: DesktopMaintenanceStatus;
+  updatesUntil?: string;
+  maintenanceDaysRemaining?: number;
   payload?: DesktopLicensePayload;
   reason?: string;
   daysRemaining?: number;
@@ -53,6 +65,10 @@ export interface VerifyDesktopLicenseResult {
 export interface DesktopEntitlement {
   tier: DesktopEntitlementTier;
   licenseStatus: DesktopLicenseStatus;
+  isPerpetual: boolean;
+  maintenanceStatus: DesktopMaintenanceStatus;
+  updatesUntil: string | null;
+  maintenanceDaysRemaining: number | null;
   maxSeats: number;
   maxSessionsPerUser: number;
   lanAllowed: boolean;
@@ -67,9 +83,11 @@ export interface DesktopEntitlement {
   license: {
     licId: string;
     plan: DesktopLicensePlan;
+    licenseModel: DesktopLicenseModel;
     maxSeats: number;
     issuedAt: string;
     expiresAt: string;
+    updatesUntil: string;
     graceDays: number;
     licenseeEmail: string;
     orgName: string;
@@ -177,9 +195,11 @@ export function clampPlanSeats(plan: DesktopLicensePlan, rawSeats: number): numb
 
 export interface IssueDesktopLicenseInput {
   plan?: DesktopLicensePlan;
+  licenseModel?: DesktopLicenseModel;
   maxSeats: number;
   durationDays?: number;
   expiresAt?: Date | string;
+  updatesUntil?: Date | string;
   graceDays?: number;
   licenseeEmail: string;
   orgName: string;
@@ -197,6 +217,8 @@ export function issueSignedDesktopLicense(
 ): IssuedDesktopLicense {
   const plan: DesktopLicensePlan =
     input.plan === 'enterprise_lan' ? 'enterprise_lan' : 'pro_lan';
+  const licenseModel: DesktopLicenseModel =
+    input.licenseModel === 'subscription' ? 'subscription' : 'perpetual';
   const maxSeats = clampPlanSeats(plan, input.maxSeats);
   const graceDays = Math.max(
     0,
@@ -204,7 +226,15 @@ export function issueSignedDesktopLicense(
   );
   const now = new Date();
   let expiresDate: Date;
-  if (input.expiresAt) {
+  if (input.updatesUntil) {
+    expiresDate =
+      input.updatesUntil instanceof Date
+        ? input.updatesUntil
+        : new Date(input.updatesUntil);
+    if (Number.isNaN(expiresDate.getTime())) {
+      throw new Error('Invalid license updates expiration date.');
+    }
+  } else if (input.expiresAt) {
     expiresDate =
       input.expiresAt instanceof Date
         ? input.expiresAt
@@ -213,7 +243,10 @@ export function issueSignedDesktopLicense(
       throw new Error('Invalid license expiration date.');
     }
   } else {
-    const days = Math.max(1, Math.min(3650, Math.floor(input.durationDays ?? 365)));
+    const days = Math.max(
+      1,
+      Math.min(3650, Math.floor(input.durationDays ?? DEFAULT_MAINTENANCE_DAYS)),
+    );
     expiresDate = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
   }
 
@@ -224,14 +257,17 @@ export function issueSignedDesktopLicense(
   }
   const orgName = input.orgName.trim() || 'Brandyar Office';
 
+  const isoBoundary = expiresDate.toISOString();
   const payload: DesktopLicensePayload = {
     v: 1,
     licId: `lic_${crypto.randomBytes(6).toString('hex')}`,
     plan,
+    licenseModel,
     maxSeats,
     lanEnabled: true,
     issuedAt: now.toISOString(),
-    expiresAt: expiresDate.toISOString(),
+    expiresAt: isoBoundary,
+    updatesUntil: isoBoundary,
     graceDays,
     licenseeEmail: email,
     orgName: orgName.slice(0, 120),
@@ -320,8 +356,18 @@ export function verifySignedDesktopLicense(
         reason: 'License payload is malformed.',
       };
     }
+    // Legacy tokens issued before licenseModel existed default to 'subscription'
+    // so existing time-limited keys keep exact historical expiry semantics.
+    const normalizedModel: DesktopLicenseModel =
+      parsed.licenseModel === 'perpetual' ? 'perpetual' : 'subscription';
+    const normalizedUpdatesUntil =
+      typeof parsed.updatesUntil === 'string' && parsed.updatesUntil.trim()
+        ? parsed.updatesUntil
+        : parsed.expiresAt;
     payload = {
       ...parsed,
+      licenseModel: normalizedModel,
+      updatesUntil: normalizedUpdatesUntil,
       maxSeats: clampPlanSeats(parsed.plan, parsed.maxSeats),
       graceDays: Math.max(
         0,
@@ -336,7 +382,8 @@ export function verifySignedDesktopLicense(
     };
   }
 
-  const expDate = new Date(payload.expiresAt);
+  const updatesUntilStr = payload.updatesUntil || payload.expiresAt;
+  const expDate = new Date(updatesUntilStr);
   if (Number.isNaN(expDate.getTime())) {
     return {
       valid: false,
@@ -362,24 +409,63 @@ export function verifySignedDesktopLicense(
   const graceMs = payload.graceDays * 24 * 60 * 60 * 1000;
   const graceEndsMs = expMs + graceMs;
   const dayMs = 24 * 60 * 60 * 1000;
+  const isPerpetual = payload.licenseModel === 'perpetual';
 
-  if (nowMs <= expMs) {
+  if (isPerpetual) {
+    const maintenanceStatus: DesktopMaintenanceStatus =
+      nowMs <= expMs
+        ? 'active'
+        : nowMs <= graceEndsMs
+          ? 'grace'
+          : 'expired';
+    const maintenanceDaysRemaining =
+      nowMs <= expMs ? Math.max(0, Math.ceil((expMs - nowMs) / dayMs)) : 0;
+    const graceDaysRemaining =
+      maintenanceStatus === 'grace'
+        ? Math.max(1, Math.ceil((graceEndsMs - nowMs) / dayMs))
+        : 0;
+
     return {
       valid: true,
       status: 'active',
+      isPerpetual: true,
+      maintenanceStatus,
+      updatesUntil: updatesUntilStr,
+      maintenanceDaysRemaining,
       payload,
-      daysRemaining: Math.max(0, Math.ceil((expMs - nowMs) / dayMs)),
+      daysRemaining: maintenanceDaysRemaining,
+      graceDaysRemaining,
+      graceEndsAt: new Date(graceEndsMs).toISOString(),
+    };
+  }
+
+  if (nowMs <= expMs) {
+    const daysLeft = Math.max(0, Math.ceil((expMs - nowMs) / dayMs));
+    return {
+      valid: true,
+      status: 'active',
+      isPerpetual: false,
+      maintenanceStatus: 'active',
+      updatesUntil: updatesUntilStr,
+      maintenanceDaysRemaining: daysLeft,
+      payload,
+      daysRemaining: daysLeft,
       graceEndsAt: new Date(graceEndsMs).toISOString(),
     };
   }
 
   if (nowMs <= graceEndsMs) {
+    const graceLeft = Math.max(1, Math.ceil((graceEndsMs - nowMs) / dayMs));
     return {
       valid: true,
       status: 'grace',
+      isPerpetual: false,
+      maintenanceStatus: 'grace',
+      updatesUntil: updatesUntilStr,
+      maintenanceDaysRemaining: 0,
       payload,
       daysRemaining: 0,
-      graceDaysRemaining: Math.max(1, Math.ceil((graceEndsMs - nowMs) / dayMs)),
+      graceDaysRemaining: graceLeft,
       graceEndsAt: new Date(graceEndsMs).toISOString(),
     };
   }
@@ -387,6 +473,10 @@ export function verifySignedDesktopLicense(
   return {
     valid: false,
     status: 'expired',
+    isPerpetual: false,
+    maintenanceStatus: 'expired',
+    updatesUntil: updatesUntilStr,
+    maintenanceDaysRemaining: 0,
     payload,
     daysRemaining: 0,
     graceDaysRemaining: 0,
@@ -426,6 +516,10 @@ export function resolveDesktopEntitlementFromConfig(
     return {
       tier: isGrandfathered ? 'grandfathered_lan' : 'free_solo',
       licenseStatus: 'none',
+      isPerpetual: false,
+      maintenanceStatus: 'none',
+      updatesUntil: null,
+      maintenanceDaysRemaining: null,
       maxSeats: fallbackSeats,
       maxSessionsPerUser: 1,
       lanAllowed,
@@ -451,36 +545,49 @@ export function resolveDesktopEntitlementFromConfig(
     now: options?.now,
   });
 
+  const buildLicenseMeta = (payload: DesktopLicensePayload) => ({
+    licId: payload.licId,
+    plan: payload.plan,
+    licenseModel: (payload.licenseModel === 'perpetual'
+      ? 'perpetual'
+      : 'subscription') as DesktopLicenseModel,
+    maxSeats: payload.maxSeats,
+    issuedAt: payload.issuedAt,
+    expiresAt: payload.expiresAt,
+    updatesUntil: payload.updatesUntil || payload.expiresAt,
+    graceDays: payload.graceDays,
+    licenseeEmail: payload.licenseeEmail,
+    orgName: payload.orgName,
+    machineId: payload.machineId ?? null,
+    paymentId: payload.paymentId ?? null,
+  });
+
   if (check.payload && (check.status === 'active' || check.status === 'grace')) {
+    const isPerpetual = Boolean(check.isPerpetual);
+    const updatesUntil = check.updatesUntil ?? check.payload.updatesUntil ?? check.payload.expiresAt;
+    const maintenanceStatus: DesktopMaintenanceStatus = check.maintenanceStatus ?? 'active';
     return {
       tier: check.payload.plan,
       licenseStatus: check.status,
+      isPerpetual,
+      maintenanceStatus,
+      updatesUntil,
+      maintenanceDaysRemaining: check.maintenanceDaysRemaining ?? check.daysRemaining ?? null,
       maxSeats: check.payload.maxSeats,
       maxSessionsPerUser: 1,
       lanAllowed: true,
       isGrandfathered: grandfatheredRaw !== null,
       grandfatheredSeats: grandfatheredRaw,
       machineId,
-      expiresAt: check.payload.expiresAt,
+      expiresAt: isPerpetual ? null : check.payload.expiresAt,
       graceEndsAt: check.graceEndsAt ?? null,
-      daysRemaining: check.daysRemaining ?? null,
+      daysRemaining: isPerpetual ? null : check.daysRemaining ?? null,
       graceDaysRemaining: check.graceDaysRemaining ?? null,
       licenseError:
-        check.status === 'grace'
-          ? 'Your Pro LAN license expired. You are in the 14-day grace period—renew soon to keep Office LAN active.'
+        !isPerpetual && check.status === 'grace'
+          ? 'Your LAN license expired. You are in the 14-day grace period—renew soon to keep Office LAN active.'
           : null,
-      license: {
-        licId: check.payload.licId,
-        plan: check.payload.plan,
-        maxSeats: check.payload.maxSeats,
-        issuedAt: check.payload.issuedAt,
-        expiresAt: check.payload.expiresAt,
-        graceDays: check.payload.graceDays,
-        licenseeEmail: check.payload.licenseeEmail,
-        orgName: check.payload.orgName,
-        machineId: check.payload.machineId ?? null,
-        paymentId: check.payload.paymentId ?? null,
-      },
+      license: buildLicenseMeta(check.payload),
     };
   }
 
@@ -488,24 +595,14 @@ export function resolveDesktopEntitlementFromConfig(
   return {
     ...fallback,
     licenseStatus: check.status,
+    maintenanceStatus: check.status === 'expired' ? 'expired' : 'none',
+    updatesUntil: check.updatesUntil ?? check.payload?.updatesUntil ?? check.payload?.expiresAt ?? null,
+    maintenanceDaysRemaining: check.status === 'expired' ? 0 : null,
     expiresAt: check.payload?.expiresAt ?? null,
     graceEndsAt: check.graceEndsAt ?? null,
     daysRemaining: check.status === 'expired' ? 0 : null,
     graceDaysRemaining: check.status === 'expired' ? 0 : null,
     licenseError: check.reason ?? 'License key could not be verified.',
-    license: check.payload
-      ? {
-          licId: check.payload.licId,
-          plan: check.payload.plan,
-          maxSeats: check.payload.maxSeats,
-          issuedAt: check.payload.issuedAt,
-          expiresAt: check.payload.expiresAt,
-          graceDays: check.payload.graceDays,
-          licenseeEmail: check.payload.licenseeEmail,
-          orgName: check.payload.orgName,
-          machineId: check.payload.machineId ?? null,
-          paymentId: check.payload.paymentId ?? null,
-        }
-      : null,
+    license: check.payload ? buildLicenseMeta(check.payload) : null,
   };
 }

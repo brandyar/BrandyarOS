@@ -12,7 +12,10 @@ import {
 import type { AuthContext } from './auth.ts';
 import {
   DEFAULT_LICENSE_GRACE_DAYS,
+  DEFAULT_MAINTENANCE_DAYS,
+  PERPETUAL_MAINTENANCE_RENEWAL_RATIO,
   issueSignedDesktopLicense,
+  type DesktopLicenseModel,
   type DesktopLicensePlan,
 } from './desktopLicenseService.ts';
 import { getAppVersion } from './edition.ts';
@@ -36,10 +39,26 @@ import { redactWorkspaceStateForAuth } from './rbac.ts';
 import { getWorkspaceState } from './workspaceService.ts';
 
 export type PlatformPaymentProvider = 'zibal' | 'stripe' | 'paypal';
-export type BillingCycle = 'monthly' | 'annual';
+export type BillingCycle = 'monthly' | 'annual' | 'one_time';
 export type BillingCurrency = 'IRT' | 'USD' | 'EUR' | 'GBP' | 'AED';
 export type BillingMarket = 'iran' | 'global';
-export type CheckoutMode = 'plan' | 'add_seats';
+export type CheckoutMode = 'plan' | 'add_seats' | 'maintenance_renewal';
+
+function isPerpetualLanCode(code: string | null | undefined): boolean {
+  return code === 'pro_lan' || code === 'enterprise_lan';
+}
+
+function normalizeBillingCycle(raw: string | null | undefined): BillingCycle {
+  if (raw === 'one_time') return 'one_time';
+  if (raw === 'annual') return 'annual';
+  return 'monthly';
+}
+
+function normalizeCheckoutMode(raw: string | null | undefined): CheckoutMode {
+  if (raw === 'add_seats') return 'add_seats';
+  if (raw === 'maintenance_renewal') return 'maintenance_renewal';
+  return 'plan';
+}
 
 export interface SubscriptionPlanDTO {
   id: string;
@@ -65,6 +84,9 @@ export interface SubscriptionPlanDTO {
   extraSeatMonthlyEurCents: number;
   extraSeatAnnualEurCents: number;
   maxSeats: number;
+  licenseModel: DesktopLicenseModel;
+  maintenanceDays: number;
+  maintenanceRenewalRatio: number;
   allowsDesktopOnline: boolean;
   allowsCloudSync: boolean;
   allowsStorefront: boolean;
@@ -157,49 +179,42 @@ export function computePlanSeatPricing(
 
   let baseMinor = 0;
   let extraSeatUnitMinor = 0;
+  const useAnnualColumn = billingCycle === 'annual' || billingCycle === 'one_time';
   if (currency === 'IRT') {
-    baseMinor =
-      billingCycle === 'annual'
-        ? Number(plan.priceAnnualIrt || 0)
-        : Number(plan.priceMonthlyIrt || 0);
-    extraSeatUnitMinor =
-      billingCycle === 'annual'
-        ? Number(plan.extraSeatAnnualIrt || 0)
-        : Number(plan.extraSeatMonthlyIrt || 0);
+    baseMinor = useAnnualColumn
+      ? Number(plan.priceAnnualIrt || 0)
+      : Number(plan.priceMonthlyIrt || 0);
+    extraSeatUnitMinor = useAnnualColumn
+      ? Number(plan.extraSeatAnnualIrt || 0)
+      : Number(plan.extraSeatMonthlyIrt || 0);
   } else if (currency === 'EUR') {
-    baseMinor =
-      billingCycle === 'annual'
-        ? Number(plan.priceAnnualEurCents || 0)
-        : Number(plan.priceMonthlyEurCents || 0);
-    extraSeatUnitMinor =
-      billingCycle === 'annual'
-        ? Number(plan.extraSeatAnnualEurCents || 0)
-        : Number(plan.extraSeatMonthlyEurCents || 0);
+    baseMinor = useAnnualColumn
+      ? Number(plan.priceAnnualEurCents || 0)
+      : Number(plan.priceMonthlyEurCents || 0);
+    extraSeatUnitMinor = useAnnualColumn
+      ? Number(plan.extraSeatAnnualEurCents || 0)
+      : Number(plan.extraSeatMonthlyEurCents || 0);
   } else if (currency === 'GBP' || currency === 'AED') {
     const fallbackRate = currency === 'GBP' ? 0.79 : 3.6725;
     const rate =
       fxRates?.[currency] && Number(fxRates[currency]) > 0
         ? Number(fxRates[currency])
         : fallbackRate;
-    const usdBase =
-      billingCycle === 'annual'
-        ? Number(plan.priceAnnualUsdCents || 0)
-        : Number(plan.priceMonthlyUsdCents || 0);
-    const usdExtra =
-      billingCycle === 'annual'
-        ? Number(plan.extraSeatAnnualUsdCents || 0)
-        : Number(plan.extraSeatMonthlyUsdCents || 0);
+    const usdBase = useAnnualColumn
+      ? Number(plan.priceAnnualUsdCents || 0)
+      : Number(plan.priceMonthlyUsdCents || 0);
+    const usdExtra = useAnnualColumn
+      ? Number(plan.extraSeatAnnualUsdCents || 0)
+      : Number(plan.extraSeatMonthlyUsdCents || 0);
     baseMinor = Math.round(usdBase * rate);
     extraSeatUnitMinor = Math.round(usdExtra * rate);
   } else {
-    baseMinor =
-      billingCycle === 'annual'
-        ? Number(plan.priceAnnualUsdCents || 0)
-        : Number(plan.priceMonthlyUsdCents || 0);
-    extraSeatUnitMinor =
-      billingCycle === 'annual'
-        ? Number(plan.extraSeatAnnualUsdCents || 0)
-        : Number(plan.extraSeatMonthlyUsdCents || 0);
+    baseMinor = useAnnualColumn
+      ? Number(plan.priceAnnualUsdCents || 0)
+      : Number(plan.priceMonthlyUsdCents || 0);
+    extraSeatUnitMinor = useAnnualColumn
+      ? Number(plan.extraSeatAnnualUsdCents || 0)
+      : Number(plan.extraSeatMonthlyUsdCents || 0);
   }
 
   return {
@@ -243,6 +258,11 @@ function serializePlan(
     extraSeatMonthlyEurCents: Number(row.extraSeatMonthlyEurCents || 0),
     extraSeatAnnualEurCents: Number(row.extraSeatAnnualEurCents || 0),
     maxSeats,
+    licenseModel: isPerpetualLanCode(row.code) ? 'perpetual' : 'subscription',
+    maintenanceDays: isPerpetualLanCode(row.code) ? DEFAULT_MAINTENANCE_DAYS : 0,
+    maintenanceRenewalRatio: isPerpetualLanCode(row.code)
+      ? PERPETUAL_MAINTENANCE_RENEWAL_RATIO
+      : 0,
     allowsDesktopOnline: Boolean(row.allowsDesktopOnline),
     allowsCloudSync: Boolean(row.allowsCloudSync),
     allowsStorefront: Boolean(row.allowsStorefront),
@@ -324,7 +344,7 @@ export async function ensureDefaultSubscriptionPlans(): Promise<void> {
       id: 'plan_free',
       code: 'free',
       tier: 'free',
-      nameFa: 'شروع',
+      nameFa: 'انفرادی',
       nameEn: 'Start',
       descriptionFa: 'همه امکانات ضروری برای مدیریت مستقل کسب‌وکار روی یک کامپیوتر.',
       descriptionEn: 'Everything you need to run your business solo on one computer.',
@@ -351,12 +371,12 @@ export async function ensureDefaultSubscriptionPlans(): Promise<void> {
       featuresFa: [
         'دیتابیس محلی امن و کارکرد مستقل بدون نیاز به اینترنت',
         'هسته ضروری: CRM، فروش و فاکتور، انبار، مالی و تقویم/پیگیری‌ها',
-        'پشتیبان‌گیری دستی JSON و ارتقای آسان به پرو یا کلود',
+        'پشتیبان‌گیری دستی JSON و ارتقای آسان به شبکه یا ابری',
       ],
       featuresEn: [
         'Embedded local database with zero internet dependency',
         'Core essentials: CRM, Sales & Invoicing, Inventory, Finance & Tasks',
-        'Manual JSON backup export & easy upgrade to Pro or Cloud',
+        'Manual JSON backup export & easy upgrade to LAN or Cloud',
       ],
       isActive: true,
       isFeatured: false,
@@ -367,12 +387,12 @@ export async function ensureDefaultSubscriptionPlans(): Promise<void> {
       id: 'plan_pro_lan',
       code: 'pro_lan',
       tier: 'pro',
-      nameFa: 'پرو (LAN)',
-      nameEn: 'Pro (LAN)',
-      descriptionFa: 'پایه ۱۰ کاربر روی شبکه داخلی دفتر (تا ۲۵ کاربر محلی) با لایسنس امضاشده.',
-      descriptionEn: '10 seats included on your local office network (LAN), up to 25 seats with a signed license key.',
-      badgeFa: 'تیمی محلی',
-      badgeEn: 'Local LAN',
+      nameFa: 'شبکه',
+      nameEn: 'LAN',
+      descriptionFa: 'لایسنس دائمی با یک‌بار پرداخت برای ۱۰ کاربر روی شبکه داخلی دفتر (تا ۲۵ کاربر) + ۱ سال آپدیت و پشتیبانی رایگان.',
+      descriptionEn: 'One-time perpetual license for 10 seats on your office LAN (up to 25) + 1 year of free updates & support.',
+      badgeFa: 'یک‌بار پرداخت · دائمی',
+      badgeEn: 'One-Time · Perpetual',
       priceMonthlyIrt: 1_490_000,
       priceAnnualIrt: 14_900_000,
       priceMonthlyUsdCents: 2900,
@@ -392,16 +412,16 @@ export async function ensureDefaultSubscriptionPlans(): Promise<void> {
       allowsStorefront: false,
       trialDays: 0,
       featuresFa: [
-        '۱۰ کاربر پایه روی شبکه داخلی دفتر (LAN) با سینک زنده، قابل افزایش تا ۲۵ کاربر',
+        'مالکیت دائمی نرم‌افزار روی شبکه داخلی دفتر (۱۰ کاربر پایه، قابل افزایش تا ۲۵ کاربر) — هرگز قفل نمی‌شود',
         'باز کردن ماژول‌های تیمی و ERP: پروژه‌ها، منابع انسانی (HR)، اتوماسیون و بازاریابی',
-        'فعالسازی با کلید لایسنس محلی امضاشده (ماهانه یا سالانه با ۱۴ روز مهلت تمدید)',
-        'سطح دسترسی ۳سطحی (شخصی / دپارتمان / کل سازمان) روی شبکه محلی دفتر',
+        'شامل ۱ سال آپدیت و پشتیبانی رایگان (تمدید سالانه پس از آن اختیاری و ۲۵٪ مبلغ پایه)',
+        'همگام‌سازی ابری، هوش مصنوعی و فروشگاه اینترنتی به‌صورت افزونه/اشتراک مجزا ارائه می‌شوند',
       ],
       featuresEn: [
-        '10 seats included over Office LAN with live sync (scalable up to 25 seats)',
+        'Perpetual Office LAN ownership (10 seats included, up to 25) — software never locks out',
         'Unlocks team ERP modules: Projects, HR, Automation & Marketing',
-        'Signed local license key (monthly or annual billing with 14-day grace)',
-        '3-level row-level access control on your local office network',
+        'Includes 1 year of free updates & support (optional 25%/yr maintenance renewal)',
+        'Cloud Sync, AI Copilot & Online Storefront remain separate recurring add-ons',
       ],
       isActive: true,
       isFeatured: false,
@@ -412,7 +432,7 @@ export async function ensureDefaultSubscriptionPlans(): Promise<void> {
       id: 'plan_pro',
       code: 'pro',
       tier: 'pro',
-      nameFa: 'کلود (Cloud)',
+      nameFa: 'ابری',
       nameEn: 'Cloud',
       descriptionFa: 'پایه ۱۰ کاربر + دسترسی از هر جا، فروشگاه اینترنتی، پورتال مشتریان و دستیار هوش مصنوعی.',
       descriptionEn: '10 seats included with anywhere access, online storefront, customer portal & AI Copilot.',
@@ -437,14 +457,14 @@ export async function ensureDefaultSubscriptionPlans(): Promise<void> {
       allowsStorefront: true,
       trialDays: 30,
       featuresFa: [
-        'تمامی امکانات پرو + ۱۰ کاربر پایه (مقیاس‌پذیر برای تیم‌های بزرگ‌تر در بخش سازمانی)',
+        'تمامی امکانات شبکه + ۱۰ کاربر پایه (مقیاس‌پذیر برای تیم‌های بزرگ‌تر در بخش سازمانی)',
         'فروشگاه اینترنتی، سایت‌ساز، پورتال مشتریان و لینک پرداخت آنلاین',
         'دستیار هوش مصنوعی (۲۷ ابزار)، کلید API و سرور MCP',
-        'بکاپ خودکار ابری، ۲ نشست همزمان/کاربر و جابه‌جایی بین کلود و دسکتاپ',
+        'بکاپ خودکار ابری، ۲ نشست همزمان/کاربر و جابه‌جایی بین ابری و دسکتاپ',
         'صرفه‌جویی ۲ ماه رایگان در پرداخت سالانه',
       ],
       featuresEn: [
-        'Everything in Pro + 10 seats included (scalable for larger teams below)',
+        'Everything in LAN + 10 seats included (scalable for larger teams below)',
         'Online storefront, website builder, customer portal & payment links',
         'Brandyar AI (27 tools), Scoped API Keys & MCP 2.0 Server',
         'Automatic cloud backups, 2 concurrent devices/user & Cloud ↔ Desktop migration',
@@ -459,9 +479,9 @@ export async function ensureDefaultSubscriptionPlans(): Promise<void> {
       id: 'plan_enterprise',
       code: 'enterprise',
       tier: 'enterprise',
-      nameFa: 'استقرار اختصاصی (Self-Hosted)',
-      nameEn: 'Self-Hosted & Enterprise',
-      descriptionFa: 'ویژه سازمان‌های بزرگ و چندشعبه‌ای با استقرار اختصاصی (Self-Hosted) یا هر مدل متناسب با نیاز سازمان.',
+      nameFa: 'استقرار اختصاصی',
+      nameEn: 'Self-Hosted',
+      descriptionFa: 'ویژه سازمان‌های بزرگ و چندشعبه‌ای با استقرار اختصاصی یا هر مدل متناسب با نیاز سازمان.',
       descriptionEn: 'Tailored for large and multi-branch organizations with dedicated self-hosted deployment or any model suited to your needs.',
       badgeFa: 'توافقی',
       badgeEn: 'Custom',
@@ -484,9 +504,9 @@ export async function ensureDefaultSubscriptionPlans(): Promise<void> {
       allowsStorefront: true,
       trialDays: 30,
       featuresFa: [
-        'تمامی امکانات کلود برای سازمان‌های بزرگ و چندشعبه‌ای',
+        'تمامی امکانات ابری برای سازمان‌های بزرگ و چندشعبه‌ای',
         'قیمت‌گذاری توافقی متناسب با نیاز و مدل استقرار سازمان',
-        'استقرار اختصاصی (Self-Hosted) یا هر مدل متناسب با نیاز سازمان',
+        'استقرار اختصاصی یا هر مدل متناسب با نیاز سازمان',
         'گزارش‌های ممیزی کامل، یکپارچه‌سازی اختصاصی و پشتیبانی ویژه SLA',
       ],
       featuresEn: [
@@ -537,19 +557,31 @@ export async function ensureDefaultSubscriptionPlans(): Promise<void> {
           Number(existing.includedSeats) === 10));
     const isLegacyFreeCopy =
       plan.id === 'plan_free' &&
-      (/Free Solo/i.test(existing.nameEn || '') ||
+      (existing.nameFa === 'شروع' ||
+        /Free Solo/i.test(existing.nameEn || '') ||
         /no LAN sharing/i.test(existing.descriptionEn || '') ||
         (Array.isArray(existing.featuresFa) &&
           existing.featuresFa.some((f) => /و پروژه|Full CRM.*Projects/i.test(String(f)))));
     const isLegacyProLanCopy =
       plan.id === 'plan_pro_lan' &&
-      (/Offline/i.test(existing.nameEn || '') ||
+      (existing.nameFa === 'پرو (LAN)' ||
+        existing.nameEn === 'Pro (LAN)' ||
+        /Offline/i.test(existing.nameEn || '') ||
         /آفلاین/.test(existing.nameFa || '') ||
+        /monthly or annual/i.test(JSON.stringify(existing.featuresEn || [])) ||
+        /ماهانه یا سالانه/.test(JSON.stringify(existing.featuresFa || [])) ||
         (Array.isArray(existing.featuresFa) &&
           existing.featuresFa.some((f) => /تمام ماژول‌های اصلی ERP|Full core ERP modules/i.test(String(f)))));
+    const isLegacyProCopy =
+      plan.id === 'plan_pro' &&
+      (existing.nameFa === 'کلود (Cloud)' ||
+        existing.nameFa === 'کلود' ||
+        /Everything in Pro \+/i.test(JSON.stringify(existing.featuresEn || [])));
     const isLegacyEntCopy =
       plan.id === 'plan_enterprise' &&
-      (/Docker|PostgreSQL/i.test(existing.descriptionFa || '') ||
+      (existing.nameFa === 'استقرار اختصاصی (Self-Hosted)' ||
+        existing.nameEn === 'Self-Hosted & Enterprise' ||
+        /Docker|PostgreSQL/i.test(existing.descriptionFa || '') ||
         /Docker|PostgreSQL/i.test(existing.descriptionEn || '') ||
         (Array.isArray(existing.featuresFa) &&
           existing.featuresFa.some((f) => /Docker|PostgreSQL/i.test(String(f)))) ||
@@ -585,7 +617,7 @@ export async function ensureDefaultSubscriptionPlans(): Promise<void> {
           updatedAt: new Date(),
         })
         .where(eq(subscriptionPlans.id, plan.id!));
-    } else if (isLegacyEntCopy || isLegacyFreeCopy || isLegacyProLanCopy) {
+    } else if (isLegacyEntCopy || isLegacyFreeCopy || isLegacyProLanCopy || isLegacyProCopy) {
       // Refresh only descriptive copy without overwriting admin-customized pricing
       await db
         .update(subscriptionPlans)
@@ -1286,9 +1318,9 @@ export async function listPlatformBillingPayments(
     organizationId: payment.organizationId ?? null,
     planId: payment.planId,
     planCode: payment.planCode,
-    billingCycle: payment.billingCycle === 'annual' ? 'annual' : 'monthly',
+    billingCycle: normalizeBillingCycle(payment.billingCycle),
     seatCount: Math.max(1, Number(payment.seatCount || 1)),
-    checkoutMode: payment.checkoutMode === 'add_seats' ? 'add_seats' : 'plan',
+    checkoutMode: normalizeCheckoutMode(payment.checkoutMode),
     market: payment.market === 'iran' ? 'iran' : 'global',
     provider: (
       payment.provider === 'zibal' || payment.provider === 'paypal'
@@ -1554,15 +1586,17 @@ export async function getBillingCatalogForUser(auth: AuthContext) {
       ? Math.max(1, Math.ceil((expiresMs - Date.now()) / (24 * 60 * 60 * 1000)))
       : null;
   const currentBillingCycle: BillingCycle | null =
-    lastPaidPlanPayment?.billingCycle === 'annual'
-      ? 'annual'
-      : lastPaidPlanPayment?.billingCycle === 'monthly'
-        ? 'monthly'
-        : remainingDays && remainingDays > 35
-          ? 'annual'
-          : subscription.status === 'active' && subscription.plan !== 'free'
-            ? 'monthly'
-            : null;
+    lastPaidPlanPayment?.billingCycle === 'one_time'
+      ? 'one_time'
+      : lastPaidPlanPayment?.billingCycle === 'annual'
+        ? 'annual'
+        : lastPaidPlanPayment?.billingCycle === 'monthly'
+          ? 'monthly'
+          : remainingDays && remainingDays > 35
+            ? 'annual'
+            : subscription.status === 'active' && subscription.plan !== 'free'
+              ? 'monthly'
+              : null;
 
   const stripeGw = gateways.find((g) => g.provider === 'stripe');
   const stripeCustomerId = orgRow?.stripeCustomerId || userRow?.stripeCustomerId || null;
@@ -1604,9 +1638,9 @@ export async function getBillingCatalogForUser(auth: AuthContext) {
       organizationId: p.organizationId ?? null,
       planId: p.planId,
       planCode: p.planCode,
-      billingCycle: (p.billingCycle === 'annual' ? 'annual' : 'monthly') as BillingCycle,
+      billingCycle: normalizeBillingCycle(p.billingCycle),
       seatCount: Math.max(1, Number(p.seatCount || 1)),
-      checkoutMode: (p.checkoutMode === 'add_seats' ? 'add_seats' : 'plan') as CheckoutMode,
+      checkoutMode: normalizeCheckoutMode(p.checkoutMode),
       market: (p.market === 'iran' ? 'iran' : 'global') as BillingMarket,
       provider: p.provider as PlatformPaymentProvider,
       currency: p.currency as BillingCurrency,
@@ -1774,7 +1808,12 @@ async function activatePaidSubscription(
 ) {
   const now = new Date();
   const isAddSeats = payment.checkoutMode === 'add_seats';
-  const durationDays = payment.billingCycle === 'annual' ? 365 : 30;
+  const isMaintenanceRenewal = payment.checkoutMode === 'maintenance_renewal';
+  const isPerpetualLan = isPerpetualLanCode(plan.code);
+  const durationDays =
+    isPerpetualLan || payment.billingCycle === 'annual' || payment.billingCycle === 'one_time'
+      ? DEFAULT_MAINTENANCE_DAYS
+      : 30;
   const maxAllowed = Math.max(1, Number(plan.maxSeats || 3));
   const includedSeats = Math.max(1, Math.min(maxAllowed, Number(plan.includedSeats || 3)));
   const purchasedSeats = Math.max(
@@ -1782,7 +1821,7 @@ async function activatePaidSubscription(
     Math.min(maxAllowed, Number(payment.seatCount || includedSeats)),
   );
 
-  const isProLanPlan = plan.code === 'pro_lan';
+  const isProLanPlan = isPerpetualLan;
   const tier: SubscriptionPlan =
     plan.tier === 'enterprise' || plan.tier === 'pro' ? plan.tier : 'free';
   const allowsOnline = isProLanPlan
@@ -1801,6 +1840,27 @@ async function activatePaidSubscription(
   let resolvedExpiresAt = new Date(
     now.getTime() + durationDays * 24 * 60 * 60 * 1000,
   );
+  if (isMaintenanceRenewal) {
+    // Extend updates & support maintenance from current future end date if still active
+    const existingEnd = payment.organizationId
+      ? await db
+          .select({ subscriptionExpiresAt: organizations.subscriptionExpiresAt })
+          .from(organizations)
+          .where(eq(organizations.id, payment.organizationId))
+          .limit(1)
+          .then((r) => r[0]?.subscriptionExpiresAt ?? null)
+      : await db
+          .select({ subscriptionExpiresAt: users.subscriptionExpiresAt })
+          .from(users)
+          .where(eq(users.id, payment.userId))
+          .limit(1)
+          .then((r) => r[0]?.subscriptionExpiresAt ?? null);
+    const baseMs =
+      existingEnd && existingEnd.getTime() > now.getTime()
+        ? existingEnd.getTime()
+        : now.getTime();
+    resolvedExpiresAt = new Date(baseMs + DEFAULT_MAINTENANCE_DAYS * 24 * 60 * 60 * 1000);
+  }
 
   if (isAddSeats) {
     // Mid-cycle prorated seat top-up: preserve existing expiry date and raise seat capacity
@@ -1887,9 +1947,10 @@ async function activatePaidSubscription(
           .then((r) => r[0] ?? null)
       : null;
     const issued = issueSignedDesktopLicense({
-      plan: 'pro_lan',
+      plan: plan.code === 'enterprise_lan' ? 'enterprise_lan' : 'pro_lan',
+      licenseModel: 'perpetual',
       maxSeats: purchasedSeats,
-      expiresAt: resolvedExpiresAt,
+      updatesUntil: resolvedExpiresAt,
       graceDays: DEFAULT_LICENSE_GRACE_DAYS,
       licenseeEmail: userRow?.email ?? 'subscriber@brandyar.local',
       orgName: orgRow?.nameEn || orgRow?.nameFa || userRow?.fullName || 'Brandyar Office',
@@ -1908,7 +1969,7 @@ async function activatePaidSubscription(
       afterJson: {
         ...issued.payload,
         licenseKey: issued.licenseKey,
-        issuedBy: 'billing_checkout',
+        issuedBy: isMaintenanceRenewal ? 'maintenance_renewal' : 'billing_checkout',
       },
       ipAddress,
     });
@@ -1920,7 +1981,11 @@ async function activatePaidSubscription(
     actorUserId: payment.userId,
     actorEmail: userRow?.email ?? 'subscriber@brandyar.local',
     actorName: userRow?.fullName ?? 'Subscriber',
-    action: isAddSeats ? 'billing.seats.added' : 'billing.subscription.activated',
+    action: isAddSeats
+      ? 'billing.seats.added'
+      : isMaintenanceRenewal
+        ? 'billing.maintenance.renewed'
+        : 'billing.subscription.activated',
     entityType: 'subscription_payment',
     entityId: payment.id,
     afterJson: {
@@ -1928,13 +1993,13 @@ async function activatePaidSubscription(
       tier,
       billingCycle: payment.billingCycle,
       seatCount: purchasedSeats,
-      checkoutMode: isAddSeats ? 'add_seats' : 'plan',
+      checkoutMode: normalizeCheckoutMode(payment.checkoutMode),
       provider: payment.provider,
       currency: payment.currency,
       amountMinor: payment.amountMinor,
       refId,
       expiresAt: resolvedExpiresAt.toISOString(),
-      ...(issuedLicenseKey ? { hasDesktopLicense: true } : {}),
+      ...(issuedLicenseKey ? { hasDesktopLicense: true, licenseModel: 'perpetual' } : {}),
     },
     ipAddress,
   });
@@ -1974,8 +2039,8 @@ export async function initiateSubscriptionCheckout(
     throw new Error('Selected subscription plan is not available.');
   }
 
-  const checkoutMode: CheckoutMode =
-    input.checkoutMode === 'add_seats' ? 'add_seats' : 'plan';
+  const checkoutMode: CheckoutMode = normalizeCheckoutMode(input.checkoutMode);
+  const isPerpetualLan = isPerpetualLanCode(plan.code);
 
   const [currentSub, seatStats] = await Promise.all([
     getUserEffectiveSubscription(auth.userId, auth.organizationId),
@@ -2006,19 +2071,38 @@ export async function initiateSubscriptionCheckout(
     );
   }
 
+  if (checkoutMode === 'maintenance_renewal' && !isPerpetualLan) {
+    throw new Error(
+      'Annual updates & support renewal is only available for perpetual LAN licenses.',
+    );
+  }
+
+  if (isPerpetualLan && checkoutMode === 'plan' && input.billingCycle === 'monthly') {
+    throw new Error(
+      'LAN is licensed as a one-time perpetual purchase with 1 year of included updates & support.',
+    );
+  }
+
   const isAnnualOnlyPlan =
     plan.tier !== 'free' &&
+    !isPerpetualLan &&
     Number(plan.priceMonthlyIrt || 0) === 0 &&
     Number(plan.priceAnnualIrt || 0) > 0 &&
     Number(plan.priceMonthlyUsdCents || 0) === 0 &&
     Number(plan.priceAnnualUsdCents || 0) > 0;
   if (isAnnualOnlyPlan && input.billingCycle !== 'annual') {
-    throw new Error(
-      'This plan is billed annually only.',
-    );
+    throw new Error('This plan is billed annually only.');
   }
 
-  let effectiveCycle: BillingCycle = isAnnualOnlyPlan ? 'annual' : input.billingCycle;
+  let effectiveCycle: BillingCycle = isPerpetualLan
+    ? checkoutMode === 'maintenance_renewal'
+      ? 'annual'
+      : 'one_time'
+    : isAnnualOnlyPlan
+      ? 'annual'
+      : input.billingCycle === 'one_time'
+        ? 'annual'
+        : input.billingCycle;
   let amountMinor = 0;
   let effectiveSeats = Math.max(
     Math.max(1, Number(plan.includedSeats || 3)),
@@ -2129,6 +2213,20 @@ export async function initiateSubscriptionCheckout(
       minCharge,
       Math.round((fullCycleDelta * clampedRemainingDays) / totalCycleDays),
     );
+  } else if (checkoutMode === 'maintenance_renewal') {
+    const basePricing = computePlanSeatPricing(
+      plan,
+      effectiveSeats,
+      input.currency,
+      'one_time',
+      subFxRates,
+    );
+    effectiveSeats = basePricing.effectiveSeats;
+    const minCharge = input.currency === 'IRT' ? 1_000 : 100;
+    amountMinor = Math.max(
+      minCharge,
+      Math.round(basePricing.totalMinor * PERPETUAL_MAINTENANCE_RENEWAL_RATIO),
+    );
   } else {
     const pricing = computePlanSeatPricing(
       plan,
@@ -2202,11 +2300,19 @@ export async function initiateSubscriptionCheckout(
   const planTitle =
     checkoutMode === 'add_seats'
       ? `${plan.nameEn} (+${addedSeatsCount} seats · ${proratedDaysNote}d prorated)`
-      : `${plan.nameEn} (${effectiveSeats} seats · ${effectiveCycle === 'annual' ? 'Annual' : 'Monthly'})`;
+      : checkoutMode === 'maintenance_renewal'
+        ? `${plan.nameEn} (${effectiveSeats} seats · 1-year Updates & Support Renewal)`
+        : effectiveCycle === 'one_time'
+          ? `${plan.nameEn} (${effectiveSeats} seats · Perpetual License + 1yr Updates)`
+          : `${plan.nameEn} (${effectiveSeats} seats · ${effectiveCycle === 'annual' ? 'Annual' : 'Monthly'})`;
   const zibalDescFa =
     checkoutMode === 'add_seats'
       ? `برندیار - افزودن ${addedSeatsCount} کاربر به ${plan.nameFa} (${proratedDaysNote} روز باقیمانده)`
-      : `اشتراک برندیار - ${plan.nameFa} (${effectiveSeats} کاربر · ${effectiveCycle === 'annual' ? 'سالانه' : 'ماهانه'})`;
+      : checkoutMode === 'maintenance_renewal'
+        ? `برندیار - تمدید سالانه آپدیت و پشتیبانی ${plan.nameFa} (${effectiveSeats} کاربر)`
+        : effectiveCycle === 'one_time'
+          ? `برندیار - لایسنس دائمی ${plan.nameFa} (${effectiveSeats} کاربر · شامل ۱ سال آپدیت و پشتیبانی)`
+          : `اشتراک برندیار - ${plan.nameFa} (${effectiveSeats} کاربر · ${effectiveCycle === 'annual' ? 'سالانه' : 'ماهانه'})`;
 
   let initResult: { authority: string; paymentUrl: string; isLocalSandbox: boolean };
 
@@ -2814,7 +2920,7 @@ export async function inspectSandboxSubscriptionPayment(paymentId: string) {
     planNameEn: plan?.nameEn ?? payment.planCode,
     billingCycle: payment.billingCycle,
     seatCount: Math.max(1, Number(payment.seatCount || 1)),
-    checkoutMode: (payment.checkoutMode === 'add_seats' ? 'add_seats' : 'plan') as CheckoutMode,
+    checkoutMode: normalizeCheckoutMode(payment.checkoutMode),
     provider: payment.provider,
     currency: payment.currency,
     amountMinor: Number(payment.amountMinor),
@@ -3241,9 +3347,11 @@ export async function handlePayPalSubscriptionWebhook(
 export interface IssuedDesktopLicenseSummary {
   licId: string;
   plan: DesktopLicensePlan;
+  licenseModel: DesktopLicenseModel;
   maxSeats: number;
   issuedAt: string;
   expiresAt: string;
+  updatesUntil: string;
   graceDays: number;
   licenseeEmail: string;
   orgName: string;
@@ -3260,12 +3368,15 @@ function serializeIssuedLicenseLog(
   if (!data || typeof data.licenseKey !== 'string' || typeof data.licId !== 'string') {
     return null;
   }
+  const expiresAt = String(data.expiresAt || '');
   return {
     licId: String(data.licId),
     plan: data.plan === 'enterprise_lan' ? 'enterprise_lan' : 'pro_lan',
+    licenseModel: data.licenseModel === 'perpetual' ? 'perpetual' : 'subscription',
     maxSeats: Math.max(1, Number(data.maxSeats || 5)),
     issuedAt: String(data.issuedAt || row.createdAt.toISOString()),
-    expiresAt: String(data.expiresAt || ''),
+    expiresAt,
+    updatesUntil: String(data.updatesUntil || expiresAt),
     graceDays: Number(data.graceDays ?? DEFAULT_LICENSE_GRACE_DAYS),
     licenseeEmail: String(data.licenseeEmail || ''),
     orgName: String(data.orgName || ''),
@@ -3280,6 +3391,7 @@ export async function issueAdminDesktopLicense(
   auth: AuthContext,
   input: {
     plan?: DesktopLicensePlan;
+    licenseModel?: DesktopLicenseModel;
     maxSeats: number;
     durationDays?: number;
     graceDays?: number;
@@ -3290,10 +3402,13 @@ export async function issueAdminDesktopLicense(
   },
   ipAddress: string | null,
 ): Promise<IssuedDesktopLicenseSummary> {
+  const licenseModel: DesktopLicenseModel =
+    input.licenseModel === 'subscription' ? 'subscription' : 'perpetual';
   const issued = issueSignedDesktopLicense({
     plan: input.plan === 'enterprise_lan' ? 'enterprise_lan' : 'pro_lan',
+    licenseModel,
     maxSeats: input.maxSeats,
-    durationDays: input.durationDays ?? 365,
+    durationDays: input.durationDays ?? DEFAULT_MAINTENANCE_DAYS,
     graceDays: input.graceDays ?? DEFAULT_LICENSE_GRACE_DAYS,
     licenseeEmail: input.licenseeEmail,
     orgName: input.orgName,
@@ -3320,9 +3435,11 @@ export async function issueAdminDesktopLicense(
   return {
     licId: issued.payload.licId,
     plan: issued.payload.plan,
+    licenseModel: issued.payload.licenseModel ?? 'perpetual',
     maxSeats: issued.payload.maxSeats,
     issuedAt: issued.payload.issuedAt,
     expiresAt: issued.payload.expiresAt,
+    updatesUntil: issued.payload.updatesUntil ?? issued.payload.expiresAt,
     graceDays: issued.payload.graceDays,
     licenseeEmail: issued.payload.licenseeEmail,
     orgName: issued.payload.orgName,

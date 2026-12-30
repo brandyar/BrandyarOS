@@ -87,11 +87,11 @@ const gatewayPatchSchema = z.object({
 
 const checkoutSchema = z.object({
   planId: z.string().trim().min(2).max(80),
-  billingCycle: z.enum(['monthly', 'annual']).default('monthly'),
+  billingCycle: z.enum(['monthly', 'annual', 'one_time']).default('monthly'),
   provider: z.enum(['zibal', 'stripe', 'paypal']),
   currency: z.enum(['IRT', 'USD', 'EUR', 'GBP', 'AED']),
   seatCount: z.number().int().min(1).max(10000).optional(),
-  checkoutMode: z.enum(['plan', 'add_seats']).default('plan'),
+  checkoutMode: z.enum(['plan', 'add_seats', 'maintenance_renewal']).default('plan'),
 });
 
 export function registerBillingRoutes(app: express.Express): void {
@@ -287,6 +287,7 @@ export function registerBillingRoutes(app: express.Express): void {
       const parsed = z
         .object({
           plan: z.enum(['pro_lan', 'enterprise_lan']).default('pro_lan'),
+          licenseModel: z.enum(['perpetual', 'subscription']).default('perpetual'),
           maxSeats: z.number().int().min(5).max(500),
           durationDays: z.number().int().min(1).max(3650).default(365),
           graceDays: z.number().int().min(0).max(60).default(14),

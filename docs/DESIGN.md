@@ -201,16 +201,18 @@ Depth is intentionally restrained. Apple favors tonal contrast, surface stepping
 | Desktop Wide | 1241px-1440px | Marketing hero expansion and broader section spacing |
 | Large Desktop | 1441px+ | Maximum chapter breathing room and wide editorial composition |
 
-### Touch Targets
-- Primary and secondary actions are generally presented in tap-friendly pill/button geometries.
-- Circular media and selection controls align with minimum touchable intent in mobile contexts.
-- Dense commerce UI uses compact labels but maintains clear hit regions via surrounding shape padding.
+### Touch Targets & iOS Ergonomics
+- Minimum touch hitbox on mobile (`< 768px`) is **`44×44px`** (`min-h-[44px] min-w-[44px]`) for all interactive buttons, tabs, and row triggers.
+- Form controls (`input`, `select`, `textarea`) render at `16px` on mobile (`max-width: 767px`) to prevent unwanted Safari auto-zoom on focus.
+- Fixed bottom navigation and sheets always include `env(safe-area-inset-bottom)` padding so controls never collide with the iOS home indicator.
 
-### Collapsing Strategy
-- Marketing hero typography scales down in discrete tiers while preserving hierarchy contrast.
-- Product and commerce grids collapse from multi-column to stacked cards with persistent selector visibility.
-- Utility navigation compresses into simpler link/control groupings while preserving key actions.
-- Option/configuration clusters become vertically sequenced to keep purchase flow linear on small screens.
+### Brandyar Workspace Responsive Patterns (Canonical)
+- **TopBar (`< 1024px`):** Single-row `56px` frosted bar containing only the truncated active title on start and `[Search · Notifications · +]` on end. Theme toggle lives in `Sidebar` footer/profile and `Settings` (never in `TopBar`).
+- **Mobile Bottom Tab Bar (`< 1024px`):** Fixed `60px` frosted bottom rail (`MobileBottomNav`) with 5 thumb-zone items: `Overview · Tasks · ✨ AI · CRM · Menu`. Aggregate top + bottom chrome stays compact and leaves the main viewport unobstructed.
+- **Table → Card Conversion (`< 768px` via `ResponsiveDataView`):** Desktop tables (`>= 768px`) automatically convert into stacked single-column cards (`rounded-[16px]`, hairline border, clean unboxed metadata with `·` separators, tabular numbers) on mobile with zero horizontal table overflow.
+- **Collapsible Filters (`CollapsibleFilterBar`):** Search stays immediately accessible while secondary filters collapse behind a `Filters` toggle button displaying the active filter count and one-tap clear action.
+- **Section Sub-Tabs (`SectionSubTabBar`):** Always single-line (`whitespace-nowrap`), touch-scrollable horizontally with hidden scrollbar (`.no-scrollbar`), and automatic active-tab scroll alignment.
+- **KPI Strips & Drawers:** Metric strips use `grid-cols-2 lg:grid-cols-4` on mobile; detail drawers/modals present as slide-up **Bottom Sheets** (`rounded-t-[24px]`, top drag handle, `max-h-[92dvh]`, sticky action footer) via `ResponsiveSheet`.
 
 ### Image Behavior
 - Product imagery preserves aspect and centrality through breakpoints.

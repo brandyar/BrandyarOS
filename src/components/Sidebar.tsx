@@ -599,7 +599,13 @@ export function Sidebar({
       </nav>
 
       {/* Bottom Utility + User Profile Menu */}
-      <div className={`border-t border-[#d2d2d7]/60 dark:border-[#38383a]/80 ${isCompact ? 'p-2 space-y-1.5' : 'p-3 space-y-1.5'}`}>
+      <div
+        className={`border-t border-[#d2d2d7]/60 dark:border-[#38383a]/80 ${
+          isCompact
+            ? 'p-2 space-y-1.5'
+            : 'p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] lg:pb-3 space-y-1.5'
+        }`}
+      >
         <div className="space-y-0.5">
           {footerNavItems.map((item) => renderNavRow(item, isCompact))}
         </div>

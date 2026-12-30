@@ -70,6 +70,13 @@ Brandyar is a **modular, extensible, multi-tenant Business Operating System** de
   - `50%`: circular icon buttons.
 - **Typography & Tabular Discipline:** Pair SF Pro Display / SF Pro Text (EN) and Vazirmatn (FA) with `IBM Plex Mono` and `tabular-nums` on all prices, dates, quantities, SKUs, and ledger columns.
 - **Clean UI:** Never expose raw database status indicators, fake telemetry tickers, or internal system debug banners inside end-user UI.
+- **Responsive & Mobile Ergonomics Standard (Mandatory across all views):**
+  1. **Calm TopBar & Sidebar Theme Placement:** Do not place theme toggles or redundant navigation buttons in `TopBar.tsx`. Keep the Light/Dark theme switch inside `Sidebar.tsx` (footer + user profile menu) and Settings. On mobile (`< lg`), `TopBar` shows only the concise active page title plus essential actions (Search, Notifications, Quick Create `+`).
+  2. **Thumb-Zone Mobile Bottom Tab Bar (`< lg`):** Render a fixed frosted-glass bottom navigation bar (`MobileBottomNav.tsx`, `60px + safe-area-inset-bottom`) with 5 balanced destinations: Overview, Tasks, AI Assistant (center), CRM (or first enabled primary module), and Menu (opens mobile Sidebar drawer). Ensure `<main>` carries matching bottom clearance (`pb-24 lg:pb-10`) and full-screen AI adjusts viewport height cleanly above the bottom bar.
+  3. **Table-to-Card Rule (`< md` / `< 768px`):** Never force users into cramped horizontal table scrolling on mobile phones for record lists. Use `<ResponsiveDataView />` so desktop (`>= md`) displays full tabular grids (`tabular-nums`) while mobile (`< md`) automatically switches to stacked, readable single-column cards with title, key metrics, unboxed metadata (`·` separators), and touch-friendly actions.
+  4. **Collapsible Filter Bar Rule:** Never leave multi-field filter rows permanently expanded on mobile. Use `<CollapsibleFilterBar />` showing a single search row + a compact **Filters** toggle button with active filter count (`Filters (2)`) and one-tap **Clear filters** reset.
+  5. **Single-Line Scrollable Sub-Tabs & Compact KPI Grids:** Section sub-tabs (`SectionSubTabBar.tsx`) must remain single-line with smooth touch scrolling (`.no-scrollbar`) and auto-centered active item. Top KPI metric strips must collapse to `grid-cols-2 lg:grid-cols-4` on mobile instead of tall single-column stacks.
+  6. **Bottom Sheets, Touch Hitboxes & iOS Hygiene:** Drawers and detail panels use `<ResponsiveSheet />` (bottom sheet `rounded-t-[24px]` on mobile, side drawer/modal on desktop). Maintain $\ge 44\text{px}$ mobile touch hitboxes, `16px` mobile input font size (preventing iOS Safari auto-zoom), `env(safe-area-inset-bottom)` clearance, and full RTL/LTR CSS Logical Properties across all 5 languages.
 
 ---
 

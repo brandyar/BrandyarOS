@@ -19,6 +19,7 @@ import {
 } from '../../../lib/api';
 import { formatDate, formatMoney, formatNumber } from '../../../lib/format';
 import { useWorkspace } from '../../../store/useWorkspaceStore';
+import { ResponsiveDataView } from '../../ui/ResponsiveDataView';
 
 const INPUT_CLASS =
   'w-full px-3.5 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]';
@@ -288,7 +289,7 @@ export function TaxCompliancePanel() {
       {/* Seller Tax Profile Form */}
       <form
         onSubmit={(e) => void handleSaveProfile(e)}
-        className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-6 space-y-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60"
+        className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 sm:p-6 space-y-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -509,204 +510,352 @@ export function TaxCompliancePanel() {
           </h4>
         </div>
 
-        {(data?.invoices ?? []).length === 0 ? (
-          <div className="p-10 text-center text-[13.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
-            {isFa
-              ? 'هنوز فاکتوری برای ارسال الکترونیک صادر نشده است.'
-              : 'No invoices issued yet.'}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
-              <thead>
-                <tr className="border-b border-[#e5e5ea] text-[#6e6e73] text-[12px] bg-[#fbfbfd] dark:border-[#2c2c2e] dark:text-[#a1a1a6] dark:bg-[#161618]">
-                  <th className="py-2.5 px-4 text-start font-medium">
-                    {isFa ? 'فاکتور / مشتری' : 'Invoice / Customer'}
-                  </th>
-                  <th className="py-2.5 px-4 text-start font-medium">
-                    {isIran
-                      ? isFa
-                        ? 'کد اقتصادی خریدار'
-                        : 'Buyer Tax ID'
-                      : isFa
-                        ? 'شماره VAT خریدار'
-                        : 'Buyer VAT ID'}
-                  </th>
-                  <th className="py-2.5 px-4 text-start font-medium">
-                    {isIran
-                      ? isFa
-                        ? 'شماره مالیاتی (TaxID)'
-                        : 'Moadian TaxID'
-                      : isFa
-                        ? 'شناسه استاندارد'
-                        : 'Document ID'}
-                  </th>
-                  <th className="py-2.5 px-4 text-end font-medium">
-                    {isFa ? 'جمع کل' : 'Total'}
-                  </th>
-                  <th className="py-2.5 px-4 text-start font-medium">
-                    {isFa ? 'وضعیت' : 'Status'}
-                  </th>
-                  <th className="py-2.5 px-4 text-end font-medium">
-                    {isFa ? 'عملیات و خروجی' : 'Actions & Export'}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
-                {(data?.invoices ?? []).map((inv) => {
-                  const buyerVal =
-                    buyerTaxEdits[inv.invoiceId] ?? inv.buyerTaxId ?? '';
-                  const isBusy =
-                    busyId === inv.invoiceId || busyId === `dl_${inv.invoiceId}`;
-                  return (
-                    <tr key={inv.invoiceId} className="hover:bg-[#fbfbfd] dark:hover:bg-[#242426]">
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <div className="font-mono font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
-                          {inv.invoiceNumber}
-                        </div>
-                        <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                          {inv.partyName} · {formatDate(inv.issuedAt, calendar, locale)}
-                        </div>
-                      </td>
+        <ResponsiveDataView
+          items={data?.invoices ?? []}
+          keyExtractor={(inv) => inv.invoiceId}
+          mobileListClassName="p-3 space-y-2.5 bg-[#fbfbfd]/50 dark:bg-[#161618]"
+          emptyState={
+            <div className="p-10 text-center text-[13.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+              {isFa
+                ? 'هنوز فاکتوری برای ارسال الکترونیک صادر نشده است.'
+                : 'No invoices issued yet.'}
+            </div>
+          }
+          renderMobileCard={(inv) => {
+            const buyerVal =
+              buyerTaxEdits[inv.invoiceId] ?? inv.buyerTaxId ?? '';
+            const isBusy =
+              busyId === inv.invoiceId || busyId === `dl_${inv.invoiceId}`;
+            return (
+              <div className="bg-white border border-[#d2d2d7]/70 rounded-[14px] p-3.5 space-y-2.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/80">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-mono text-[13.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                      {inv.invoiceNumber}
+                    </div>
+                    <div className="text-[12px] text-[#6e6e73] truncate dark:text-[#a1a1a6]">
+                      {inv.partyName} · {formatDate(inv.issuedAt, calendar, locale)}
+                    </div>
+                  </div>
+                  <div className="text-end shrink-0 tabular-nums">
+                    <div className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                      {formatMoney(inv.totalUsd, currency, locale)}
+                    </div>
+                    <div
+                      className={`text-[11.5px] font-medium mt-0.5 ${complianceStatusColor(inv.complianceStatus)}`}
+                    >
+                      {complianceStatusLabel(inv.complianceStatus, isFa)}
+                    </div>
+                  </div>
+                </div>
 
-                      <td className="py-3 px-4">
-                        <input
-                          type="text"
-                          disabled={!canPay}
-                          value={buyerVal}
-                          onChange={(e) =>
-                            setBuyerTaxEdits((prev) => ({
-                              ...prev,
-                              [inv.invoiceId]: e.target.value,
-                            }))
-                          }
-                          placeholder={
-                            isIran
-                              ? inv.invoiceType === 2
-                                ? isFa
-                                  ? 'اختیاری (نوع ۲)'
-                                  : 'Optional (B2C)'
-                                : isFa
-                                  ? 'کد اقتصادی خریدار'
-                                  : 'Buyer TINS'
-                              : 'VAT ID'
-                          }
-                          className="w-36 px-2.5 py-1 text-[12px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[8px] focus:outline-none focus:bg-white focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
-                        />
-                      </td>
+                {inv.taxId && (
+                  <div className="text-[11.5px] font-mono text-[#424245] bg-[#f5f5f7]/70 px-2.5 py-1.5 rounded-[8px] break-all dark:text-[#d1d1d6] dark:bg-[#2c2c2e]/70">
+                    {inv.taxId}
+                    {inv.referenceNumber && (
+                      <span className="block text-[11px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                        {isFa ? 'کد پیگیری:' : 'Ref:'} {inv.referenceNumber}
+                      </span>
+                    )}
+                  </div>
+                )}
 
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        {inv.taxId ? (
-                          <div>
-                            <div className="font-mono text-[12px] text-[#1d1d1f] dark:text-[#f5f5f7]">
-                              {inv.taxId}
-                            </div>
-                            {inv.referenceNumber && (
-                              <div className="text-[11px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
-                                {isFa ? 'کد پیگیری:' : 'Ref:'} {inv.referenceNumber}
-                              </div>
-                            )}
+                {inv.warnings.length > 0 && inv.complianceStatus === 'draft' && (
+                  <div className="text-[11.5px] text-amber-700 inline-flex items-center gap-1 dark:text-amber-400">
+                    <AlertTriangle className="w-3 h-3" />
+                    <span>
+                      {isFa
+                        ? `${formatNumber(inv.warnings.length, locale)} مورد تکمیل نشده`
+                        : `${inv.warnings.length} warning(s)`}
+                    </span>
+                  </div>
+                )}
+
+                <div>
+                  <input
+                    type="text"
+                    disabled={!canPay}
+                    value={buyerVal}
+                    onChange={(e) =>
+                      setBuyerTaxEdits((prev) => ({
+                        ...prev,
+                        [inv.invoiceId]: e.target.value,
+                      }))
+                    }
+                    placeholder={
+                      isIran
+                        ? inv.invoiceType === 2
+                          ? isFa
+                            ? 'کد اقتصادی خریدار — اختیاری (نوع ۲)'
+                            : 'Buyer Tax ID — Optional (B2C)'
+                          : isFa
+                            ? 'کد اقتصادی خریدار'
+                            : 'Buyer TINS'
+                        : isFa
+                          ? 'شماره VAT خریدار'
+                          : 'Buyer VAT ID'
+                    }
+                    className="w-full px-3 py-1.5 text-[12px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[9px] focus:outline-none focus:bg-white focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#f5f5f7] dark:border-[#2c2c2e]">
+                  {canPay && (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() =>
+                        void handlePrepare(inv.invoiceId, defaultInvoiceType)
+                      }
+                      className="px-3 py-1.5 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] rounded-full inline-flex items-center gap-1 dark:text-[#f5f5f7] dark:bg-[#2c2c2e]"
+                    >
+                      <FileCode2 className="w-3 h-3" />
+                      <span>
+                        {inv.taxId
+                          ? isFa
+                            ? 'بازتولید'
+                            : 'Regenerate'
+                          : isFa
+                            ? 'تولید شناسه'
+                            : 'Prepare'}
+                      </span>
+                    </button>
+                  )}
+
+                  {canPay && inv.complianceStatus === 'ready' && (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() =>
+                        void handleStatusChange(inv.invoiceId, 'submitted')
+                      }
+                      className="px-3 py-1.5 text-[11.5px] font-medium text-white bg-[#0071e3] rounded-full inline-flex items-center gap-1"
+                    >
+                      <Send className="w-3 h-3" />
+                      <span>{isFa ? 'ثبت ارسال' : 'Mark Sent'}</span>
+                    </button>
+                  )}
+
+                  {canPay && inv.complianceStatus === 'submitted' && (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() =>
+                        void handleStatusChange(inv.invoiceId, 'accepted')
+                      }
+                      className="px-3 py-1.5 text-[11.5px] font-medium text-white bg-emerald-700 rounded-full inline-flex items-center gap-1"
+                    >
+                      <Check className="w-3 h-3" />
+                      <span>{isFa ? 'تأیید شد' : 'Accept'}</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void handleDownload(inv.invoiceId)}
+                    className="ms-auto px-3 py-1.5 text-[11.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] rounded-full inline-flex items-center gap-1 dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a]"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>{isIran ? 'JSON' : 'UBL XML'}</span>
+                  </button>
+                </div>
+              </div>
+            );
+          }}
+          renderDesktopTable={() => (
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13px]">
+                <thead>
+                  <tr className="border-b border-[#e5e5ea] text-[#6e6e73] text-[12px] bg-[#fbfbfd] dark:border-[#2c2c2e] dark:text-[#a1a1a6] dark:bg-[#161618]">
+                    <th className="py-2.5 px-4 text-start font-medium">
+                      {isFa ? 'فاکتور / مشتری' : 'Invoice / Customer'}
+                    </th>
+                    <th className="py-2.5 px-4 text-start font-medium">
+                      {isIran
+                        ? isFa
+                          ? 'کد اقتصادی خریدار'
+                          : 'Buyer Tax ID'
+                        : isFa
+                          ? 'شماره VAT خریدار'
+                          : 'Buyer VAT ID'}
+                    </th>
+                    <th className="py-2.5 px-4 text-start font-medium">
+                      {isIran
+                        ? isFa
+                          ? 'شماره مالیاتی (TaxID)'
+                          : 'Moadian TaxID'
+                        : isFa
+                          ? 'شناسه استاندارد'
+                          : 'Document ID'}
+                    </th>
+                    <th className="py-2.5 px-4 text-end font-medium">
+                      {isFa ? 'جمع کل' : 'Total'}
+                    </th>
+                    <th className="py-2.5 px-4 text-start font-medium">
+                      {isFa ? 'وضعیت' : 'Status'}
+                    </th>
+                    <th className="py-2.5 px-4 text-end font-medium">
+                      {isFa ? 'عملیات و خروجی' : 'Actions & Export'}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
+                  {(data?.invoices ?? []).map((inv) => {
+                    const buyerVal =
+                      buyerTaxEdits[inv.invoiceId] ?? inv.buyerTaxId ?? '';
+                    const isBusy =
+                      busyId === inv.invoiceId || busyId === `dl_${inv.invoiceId}`;
+                    return (
+                      <tr key={inv.invoiceId} className="hover:bg-[#fbfbfd] dark:hover:bg-[#242426]">
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <div className="font-mono font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                            {inv.invoiceNumber}
                           </div>
-                        ) : (
-                          <span className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">—</span>
-                        )}
-                      </td>
-
-                      <td className="py-3 px-4 text-end whitespace-nowrap font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
-                        {formatMoney(inv.totalUsd, currency, locale)}
-                      </td>
-
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <div
-                          className={`text-[12.5px] font-medium ${complianceStatusColor(inv.complianceStatus)}`}
-                        >
-                          {complianceStatusLabel(inv.complianceStatus, isFa)}
-                        </div>
-                        {inv.warnings.length > 0 && inv.complianceStatus === 'draft' && (
-                          <div className="text-[11px] text-amber-700 inline-flex items-center gap-1 mt-0.5 dark:text-amber-400">
-                            <AlertTriangle className="w-3 h-3" />
-                            <span>
-                              {isFa
-                                ? `${formatNumber(inv.warnings.length, locale)} مورد تکمیل نشده`
-                                : `${inv.warnings.length} warning(s)`}
-                            </span>
+                          <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                            {inv.partyName} · {formatDate(inv.issuedAt, calendar, locale)}
                           </div>
-                        )}
-                      </td>
+                        </td>
 
-                      <td className="py-3 px-4 text-end whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
-                          {canPay && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() =>
-                                void handlePrepare(
-                                  inv.invoiceId,
-                                  defaultInvoiceType,
-                                )
-                              }
-                              className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e5e5ea] dark:hover:bg-[#3a3a3c] rounded-full inline-flex items-center gap-1 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]"
-                            >
-                              <FileCode2 className="w-3 h-3" />
-                              <span>
-                                {inv.taxId
+                        <td className="py-3 px-4">
+                          <input
+                            type="text"
+                            disabled={!canPay}
+                            value={buyerVal}
+                            onChange={(e) =>
+                              setBuyerTaxEdits((prev) => ({
+                                ...prev,
+                                [inv.invoiceId]: e.target.value,
+                              }))
+                            }
+                            placeholder={
+                              isIran
+                                ? inv.invoiceType === 2
                                   ? isFa
-                                    ? 'بازتولید'
-                                    : 'Regenerate'
+                                    ? 'اختیاری (نوع ۲)'
+                                    : 'Optional (B2C)'
                                   : isFa
-                                    ? 'تولید شناسه'
-                                    : 'Prepare'}
-                              </span>
-                            </button>
-                          )}
+                                    ? 'کد اقتصادی خریدار'
+                                    : 'Buyer TINS'
+                                : 'VAT ID'
+                            }
+                            className="w-36 px-2.5 py-1 text-[12px] font-mono bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[8px] focus:outline-none focus:bg-white focus:border-[#0071e3] dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
+                          />
+                        </td>
 
-                          {canPay && inv.complianceStatus === 'ready' && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() =>
-                                void handleStatusChange(inv.invoiceId, 'submitted')
-                              }
-                              className="px-2.5 py-1 text-[11.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1 transition-colors"
-                            >
-                              <Send className="w-3 h-3" />
-                              <span>{isFa ? 'ثبت ارسال' : 'Mark Sent'}</span>
-                            </button>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          {inv.taxId ? (
+                            <div>
+                              <div className="font-mono text-[12px] text-[#1d1d1f] dark:text-[#f5f5f7]">
+                                {inv.taxId}
+                              </div>
+                              {inv.referenceNumber && (
+                                <div className="text-[11px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
+                                  {isFa ? 'کد پیگیری:' : 'Ref:'} {inv.referenceNumber}
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">—</span>
                           )}
+                        </td>
 
-                          {canPay && inv.complianceStatus === 'submitted' && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() =>
-                                void handleStatusChange(inv.invoiceId, 'accepted')
-                              }
-                              className="px-2.5 py-1 text-[11.5px] font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-full inline-flex items-center gap-1 transition-colors"
-                            >
-                              <Check className="w-3 h-3" />
-                              <span>{isFa ? 'تأیید شد' : 'Accept'}</span>
-                            </button>
-                          )}
+                        <td className="py-3 px-4 text-end whitespace-nowrap font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
+                          {formatMoney(inv.totalUsd, currency, locale)}
+                        </td>
 
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleDownload(inv.invoiceId)}
-                            className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] hover:border-[#86868b] rounded-full inline-flex items-center gap-1 transition-colors dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <div
+                            className={`text-[12.5px] font-medium ${complianceStatusColor(inv.complianceStatus)}`}
                           >
-                            <Download className="w-3 h-3" />
-                            <span>{isIran ? 'JSON' : 'UBL XML'}</span>
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+                            {complianceStatusLabel(inv.complianceStatus, isFa)}
+                          </div>
+                          {inv.warnings.length > 0 && inv.complianceStatus === 'draft' && (
+                            <div className="text-[11px] text-amber-700 inline-flex items-center gap-1 mt-0.5 dark:text-amber-400">
+                              <AlertTriangle className="w-3 h-3" />
+                              <span>
+                                {isFa
+                                  ? `${formatNumber(inv.warnings.length, locale)} مورد تکمیل نشده`
+                                  : `${inv.warnings.length} warning(s)`}
+                              </span>
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="py-3 px-4 text-end whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            {canPay && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  void handlePrepare(
+                                    inv.invoiceId,
+                                    defaultInvoiceType,
+                                  )
+                                }
+                                className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e5e5ea] dark:hover:bg-[#3a3a3c] rounded-full inline-flex items-center gap-1 transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]"
+                              >
+                                <FileCode2 className="w-3 h-3" />
+                                <span>
+                                  {inv.taxId
+                                    ? isFa
+                                      ? 'بازتولید'
+                                      : 'Regenerate'
+                                    : isFa
+                                      ? 'تولید شناسه'
+                                      : 'Prepare'}
+                                </span>
+                              </button>
+                            )}
+
+                            {canPay && inv.complianceStatus === 'ready' && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  void handleStatusChange(inv.invoiceId, 'submitted')
+                                }
+                                className="px-2.5 py-1 text-[11.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1 transition-colors"
+                              >
+                                <Send className="w-3 h-3" />
+                                <span>{isFa ? 'ثبت ارسال' : 'Mark Sent'}</span>
+                              </button>
+                            )}
+
+                            {canPay && inv.complianceStatus === 'submitted' && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  void handleStatusChange(inv.invoiceId, 'accepted')
+                                }
+                                className="px-2.5 py-1 text-[11.5px] font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-full inline-flex items-center gap-1 transition-colors"
+                              >
+                                <Check className="w-3 h-3" />
+                                <span>{isFa ? 'تأیید شد' : 'Accept'}</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleDownload(inv.invoiceId)}
+                              className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-white border border-[#d2d2d7] hover:border-[#86868b] rounded-full inline-flex items-center gap-1 transition-colors dark:text-[#f5f5f7] dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
+                            >
+                              <Download className="w-3 h-3" />
+                              <span>{isIran ? 'JSON' : 'UBL XML'}</span>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        />
       </div>
     </div>
   );

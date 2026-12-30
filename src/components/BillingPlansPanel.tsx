@@ -86,37 +86,39 @@ function computeClientSeatPricing(
 
   let baseMinor = 0;
   let extraSeatUnitMinor = 0;
+  const useAnnualColumn = cycle === 'annual' || cycle === 'one_time';
   if (currency === 'IRT') {
-    baseMinor = cycle === 'annual' ? plan.priceAnnualIrt : plan.priceMonthlyIrt;
-    extraSeatUnitMinor =
-      cycle === 'annual' ? plan.extraSeatAnnualIrt : plan.extraSeatMonthlyIrt;
+    baseMinor = useAnnualColumn ? plan.priceAnnualIrt : plan.priceMonthlyIrt;
+    extraSeatUnitMinor = useAnnualColumn
+      ? plan.extraSeatAnnualIrt
+      : plan.extraSeatMonthlyIrt;
   } else if (currency === 'EUR') {
-    baseMinor =
-      cycle === 'annual' ? plan.priceAnnualEurCents : plan.priceMonthlyEurCents;
-    extraSeatUnitMinor =
-      cycle === 'annual'
-        ? plan.extraSeatAnnualEurCents
-        : plan.extraSeatMonthlyEurCents;
+    baseMinor = useAnnualColumn
+      ? plan.priceAnnualEurCents
+      : plan.priceMonthlyEurCents;
+    extraSeatUnitMinor = useAnnualColumn
+      ? plan.extraSeatAnnualEurCents
+      : plan.extraSeatMonthlyEurCents;
   } else if (currency === 'GBP' || currency === 'AED') {
     const rate =
       currency === 'GBP'
         ? fxRates?.GBP ?? 0.79
         : fxRates?.AED ?? 3.6725;
-    const usdBase =
-      cycle === 'annual' ? plan.priceAnnualUsdCents : plan.priceMonthlyUsdCents;
-    const usdExtra =
-      cycle === 'annual'
-        ? plan.extraSeatAnnualUsdCents
-        : plan.extraSeatMonthlyUsdCents;
+    const usdBase = useAnnualColumn
+      ? plan.priceAnnualUsdCents
+      : plan.priceMonthlyUsdCents;
+    const usdExtra = useAnnualColumn
+      ? plan.extraSeatAnnualUsdCents
+      : plan.extraSeatMonthlyUsdCents;
     baseMinor = Math.round(usdBase * rate);
     extraSeatUnitMinor = Math.round(usdExtra * rate);
   } else {
-    baseMinor =
-      cycle === 'annual' ? plan.priceAnnualUsdCents : plan.priceMonthlyUsdCents;
-    extraSeatUnitMinor =
-      cycle === 'annual'
-        ? plan.extraSeatAnnualUsdCents
-        : plan.extraSeatMonthlyUsdCents;
+    baseMinor = useAnnualColumn
+      ? plan.priceAnnualUsdCents
+      : plan.priceMonthlyUsdCents;
+    extraSeatUnitMinor = useAnnualColumn
+      ? plan.extraSeatAnnualUsdCents
+      : plan.extraSeatMonthlyUsdCents;
   }
 
   const totalMinor = Math.max(
@@ -383,12 +385,19 @@ export function BillingPlansPanel({
     setError(null);
     setNotice(null);
     setPendingCheckoutUrl(null);
-    const effectivePlanCycle: BillingCycle =
-      plan.tier !== 'free' &&
-      plan.priceMonthlyIrt === 0 &&
-      plan.priceAnnualIrt > 0 &&
-      plan.priceMonthlyUsdCents === 0 &&
-      plan.priceAnnualUsdCents > 0
+    const isPerpetualLan =
+      plan.code === 'pro_lan' ||
+      plan.code === 'enterprise_lan' ||
+      plan.licenseModel === 'perpetual';
+    const effectivePlanCycle: BillingCycle = isPerpetualLan
+      ? checkoutMode === 'maintenance_renewal'
+        ? 'annual'
+        : 'one_time'
+      : plan.tier !== 'free' &&
+          plan.priceMonthlyIrt === 0 &&
+          plan.priceAnnualIrt > 0 &&
+          plan.priceMonthlyUsdCents === 0 &&
+          plan.priceAnnualUsdCents > 0
         ? 'annual'
         : cycle;
     try {
@@ -477,9 +486,9 @@ export function BillingPlansPanel({
   });
 
   const planTierLabel = (tier?: string) => {
-    if (tier === 'enterprise') return isFa ? 'سازمانی (Enterprise)' : 'Enterprise';
-    if (tier === 'pro') return isFa ? 'پرو (Pro)' : 'Pro';
-    return isFa ? 'شروع (Start)' : 'Start';
+    if (tier === 'enterprise') return isFa ? 'استقرار اختصاصی' : 'Self-Hosted';
+    if (tier === 'pro') return isFa ? 'ابری' : 'Cloud';
+    return isFa ? 'انفرادی' : 'Start';
   };
 
   const statusText = (status?: string) => {
@@ -551,7 +560,7 @@ export function BillingPlansPanel({
         <div className="bg-white border border-[#d2d2d7]/70 rounded-[20px] p-6 space-y-5 dark:bg-[#1c1c1e] dark:border-[#38383a]/70">
           <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
             <div className="flex items-start gap-3.5">
-              <div className="w-11 h-11 rounded-2xl bg-[#1d1d1f] text-white flex items-center justify-center shrink-0 dark:bg-[#f5f5f7] dark:text-[#1d1d1f]">
+              <div className="w-11 h-11 rounded-2xl bg-[#1d1d1f] text-white flex items-center justify-center shrink-0 dark:bg-[#2c2c2e] dark:text-[#f5f5f7] dark:border dark:border-[#38383a]">
                 {currentSub?.canUseDesktopOnline ? (
                   <Crown className="w-5 h-5 text-amber-400" />
                 ) : (
@@ -575,8 +584,8 @@ export function BillingPlansPanel({
                       ? 'تمامی ماژول‌های ابری، فروشگاه آنلاین و دسترسی دسکتاپ/وب فعال هستند. با تغییر تعداد صندلی‌ها، ظرفیت تیم شما بلافاصله به‌روزرسانی می‌شود.'
                       : 'Cloud modules, online storefront, and Desktop/Web access are active. Adjust seat capacity anytime as your team grows.'
                     : isFa
-                      ? 'نسخه شروع رایگان است. برای کار تیمی روی شبکه داخلی دفتر (پرو) یا دسترسی ابری و فروشگاه اینترنتی (کلود)، پلن مناسب را انتخاب کنید.'
-                      : 'Start is free forever on one computer. Choose Pro (LAN) or Cloud below, or scale above 10 seats in the Enterprise calculator.'}
+                      ? 'نسخه انفرادی رایگان است. برای کار تیمی روی شبکه داخلی دفتر (شبکه) یا دسترسی آنلاین و فروشگاه اینترنتی (ابری)، پلن مناسب را انتخاب کنید.'
+                      : 'Start is free forever on one computer. Choose LAN or Cloud below, or scale above 10 seats in the calculator.'}
                 </p>
                 {currentSub?.expiresAt && (
                   <div className="text-[12px] text-[#424245] mt-1.5 tabular-nums dark:text-[#d1d1d6]">
@@ -664,7 +673,7 @@ export function BillingPlansPanel({
                     ? 'bg-amber-500'
                     : seatFillPercent >= 80
                       ? 'bg-[#0071e3]'
-                      : 'bg-[#1d1d1f]'
+                      : 'bg-[#1d1d1f] dark:bg-[#f5f5f7]'
                 }`}
                 style={{ width: `${seatFillPercent}%` }}
               />
@@ -800,16 +809,27 @@ export function BillingPlansPanel({
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
             {coreThreePlans.map((plan) => {
-              const isProOffline = plan.code === 'pro_lan';
+              const isProOffline =
+                plan.code === 'pro_lan' ||
+                plan.code === 'enterprise_lan' ||
+                plan.licenseModel === 'perpetual';
               const isFree = plan.tier === 'free' || plan.code === 'free';
               const baseSeats = isFree ? 1 : Math.max(10, plan.includedSeats || 10);
+              const cardCycle: BillingCycle = isProOffline ? 'one_time' : cycle;
               const calc = computeClientSeatPricing(
                 plan,
                 baseSeats,
                 effectiveCurrency,
-                cycle,
+                cardCycle,
                 catalog?.billingFxRates,
               );
+              const renewalRatio = plan.maintenanceRenewalRatio || 0.25;
+              const renewalAnnualMinor = isProOffline
+                ? Math.max(
+                    effectiveCurrency === 'IRT' ? 1_000 : 100,
+                    Math.round(calc.totalMinor * renewalRatio),
+                  )
+                : 0;
               const monthlyEquivCalc = computeClientSeatPricing(
                 plan,
                 baseSeats,
@@ -845,7 +865,7 @@ export function BillingPlansPanel({
                   key={plan.id}
                   className={`rounded-[22px] p-6 flex flex-col justify-between transition-colors ${
                     plan.isFeatured
-                      ? 'bg-[#1d1d1f] text-white border border-[#1d1d1f] dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:border-[#f5f5f7]'
+                      ? 'bg-[#1d1d1f] text-white border border-[#1d1d1f] dark:bg-[#16202e] dark:text-[#f5f5f7] dark:border-[#2997ff]/55'
                       : 'bg-white text-[#1d1d1f] border border-[#d2d2d7]/70 dark:bg-[#1c1c1e] dark:text-[#f5f5f7] dark:border-[#38383a]/70'
                   }`}
                 >
@@ -854,7 +874,7 @@ export function BillingPlansPanel({
                       {kicker && (
                         <div
                           className={`text-[11.5px] font-medium mb-1 ${
-                            plan.isFeatured ? 'text-[#2997ff]' : 'text-[#0071e3] dark:text-[#2997ff]'
+                            plan.isFeatured ? 'text-[#5ac8fa] dark:text-[#5ac8fa]' : 'text-[#0071e3] dark:text-[#2997ff]'
                           }`}
                         >
                           {kicker}
@@ -865,7 +885,7 @@ export function BillingPlansPanel({
                       </h4>
                       <p
                         className={`text-[12.5px] mt-1 leading-relaxed ${
-                          plan.isFeatured ? 'text-[#a1a1a6] dark:text-[#8e8e93]' : 'text-[#6e6e73] dark:text-[#a1a1a6]'
+                          plan.isFeatured ? 'text-[#c7c7cc]' : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                         }`}
                       >
                         {isFa ? plan.descriptionFa : plan.descriptionEn}
@@ -873,7 +893,11 @@ export function BillingPlansPanel({
                     </div>
 
                     {/* Base Price Block */}
-                    <div className="pt-3 pb-4 border-y border-current/10 space-y-1.5">
+                    <div
+                      className={`pt-3 pb-4 border-y space-y-1.5 ${
+                        plan.isFeatured ? 'border-white/15' : 'border-current/10'
+                      }`}
+                    >
                       <div className="flex items-baseline gap-1.5 flex-wrap">
                         <span className="font-display text-[32px] font-bold tracking-tight tabular-nums">
                           {formatPlanPrice(calc.totalMinor, effectiveCurrency, isFa)}
@@ -881,16 +905,20 @@ export function BillingPlansPanel({
                         {!isFree && (
                           <span
                             className={`text-[13px] ${
-                              plan.isFeatured ? 'text-[#a1a1a6] dark:text-[#8e8e93]' : 'text-[#6e6e73] dark:text-[#a1a1a6]'
+                              plan.isFeatured ? 'text-[#c7c7cc]' : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                             }`}
                           >
-                            {cycle === 'annual'
+                            {isProOffline
                               ? isFa
-                                ? '/ سال'
-                                : '/ year'
-                              : isFa
-                                ? '/ ماه'
-                                : '/ mo'}
+                                ? 'یک‌بار پرداخت'
+                                : 'one-time'
+                              : cycle === 'annual'
+                                ? isFa
+                                  ? '/ سال'
+                                  : '/ year'
+                                : isFa
+                                  ? '/ ماه'
+                                  : '/ mo'}
                           </span>
                         )}
                       </div>
@@ -898,18 +926,39 @@ export function BillingPlansPanel({
                       {isFree ? (
                         <div
                           className={`text-[12px] ${
-                            plan.isFeatured ? 'text-[#a1a1a6] dark:text-[#8e8e93]' : 'text-[#6e6e73] dark:text-[#a1a1a6]'
+                            plan.isFeatured ? 'text-[#c7c7cc]' : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                           }`}
                         >
                           {isFa
                             ? 'رایگان همیشگی · بدون نیاز به کارت بانکی'
                             : 'Free forever · No credit card required'}
                         </div>
+                      ) : isProOffline ? (
+                        <div className="space-y-1">
+                          <div
+                            className={`text-[12px] leading-snug tabular-nums ${
+                              plan.isFeatured ? 'text-[#e5e5ea]' : 'text-[#424245] dark:text-[#d1d1d6]'
+                            }`}
+                          >
+                            {isFa
+                              ? `شامل ${calc.includedSeats} کاربر پایه · هر کاربر اضافه ${formatPlanPrice(calc.extraSeatUnitMinor, effectiveCurrency, true)}`
+                              : `Includes ${calc.includedSeats} seats · +${formatPlanPrice(calc.extraSeatUnitMinor, effectiveCurrency, false)} per extra seat`}
+                          </div>
+                          <div
+                            className={`text-[11.5px] tabular-nums ${
+                              plan.isFeatured ? 'text-[#c7c7cc]' : 'text-[#6e6e73] dark:text-[#a1a1a6]'
+                            }`}
+                          >
+                            {isFa
+                              ? `شامل ۱ سال آپدیت و پشتیبانی · تمدید اختیاری سالانه ${formatPlanPrice(renewalAnnualMinor, effectiveCurrency, true)} (${Math.round(renewalRatio * 100)}٪)`
+                              : `1yr free updates & support · Optional renewal ${formatPlanPrice(renewalAnnualMinor, effectiveCurrency, false)}/yr (${Math.round(renewalRatio * 100)}%)`}
+                          </div>
+                        </div>
                       ) : (
                         <div className="space-y-1">
                           <div
                             className={`text-[12px] leading-snug tabular-nums ${
-                              plan.isFeatured ? 'text-[#d2d2d7]' : 'text-[#424245] dark:text-[#d1d1d6]'
+                              plan.isFeatured ? 'text-[#e5e5ea]' : 'text-[#424245] dark:text-[#d1d1d6]'
                             }`}
                           >
                             {isFa
@@ -918,7 +967,7 @@ export function BillingPlansPanel({
                           </div>
                           <div
                             className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] tabular-nums ${
-                              plan.isFeatured ? 'text-[#a1a1a6] dark:text-[#8e8e93]' : 'text-[#6e6e73] dark:text-[#a1a1a6]'
+                              plan.isFeatured ? 'text-[#c7c7cc]' : 'text-[#6e6e73] dark:text-[#a1a1a6]'
                             }`}
                           >
                             <span>
@@ -948,11 +997,11 @@ export function BillingPlansPanel({
                     {/* Key Specs */}
                     <div
                       className={`space-y-2 text-[12px] ${
-                        plan.isFeatured ? 'text-[#d2d2d7]' : 'text-[#424245] dark:text-[#d1d1d6]'
+                        plan.isFeatured ? 'text-[#e5e5ea]' : 'text-[#424245] dark:text-[#d1d1d6]'
                       }`}
                     >
                       <div className="flex items-center gap-2">
-                        <Users className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                        <Users className="w-3.5 h-3.5 shrink-0 opacity-80" />
                         <span>
                           {isFree
                             ? isFa
@@ -969,9 +1018,9 @@ export function BillingPlansPanel({
                       </div>
                       <div className="flex items-center gap-2">
                         {plan.allowsDesktopOnline ? (
-                          <Cloud className="w-3.5 h-3.5 shrink-0 text-[#2997ff]" />
+                          <Cloud className="w-3.5 h-3.5 shrink-0 text-[#5ac8fa]" />
                         ) : (
-                          <HardDrive className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                          <HardDrive className="w-3.5 h-3.5 shrink-0 opacity-80" />
                         )}
                         <span>
                           {plan.allowsDesktopOnline
@@ -980,8 +1029,8 @@ export function BillingPlansPanel({
                               : 'Cloud Online + optional local Desktop'
                             : isProOffline
                               ? isFa
-                                ? 'شبکه داخلی دفتر (Local LAN) · لایسنس امضاشده'
-                                : 'Local Office LAN · signed license key'
+                                ? 'مالکیت دائمی شبکه داخلی (LAN) · بدون قفل‌شدن پس از انقضا'
+                                : 'Perpetual Office LAN · never locks out'
                               : isFa
                                 ? 'ذخیره‌سازی محلی روی کامپیوتر شما'
                                 : 'Local storage on your computer'}
@@ -989,7 +1038,7 @@ export function BillingPlansPanel({
                       </div>
                       {plan.allowsStorefront && (
                         <div className="flex items-center gap-2">
-                          <Globe className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                          <Globe className="w-3.5 h-3.5 shrink-0 opacity-80" />
                           <span>
                             {isFa
                               ? 'وب‌سایت، فروشگاه اینترنتی و پورتال مشتری'
@@ -1005,7 +1054,9 @@ export function BillingPlansPanel({
                         {features.map((feat, idx) => (
                           <li
                             key={idx}
-                            className="flex items-start gap-2 text-[12.5px] leading-snug"
+                            className={`flex items-start gap-2 text-[12.5px] leading-snug ${
+                              plan.isFeatured ? 'text-[#f2f2f7]' : ''
+                            }`}
                           >
                             <Check
                               className={`w-4 h-4 shrink-0 mt-0.5 ${
@@ -1048,10 +1099,10 @@ export function BillingPlansPanel({
                         >
                           {isCurrentTier
                             ? isFa
-                              ? 'طرح فعلی (شروع)'
+                              ? 'طرح فعلی (انفرادی)'
                               : 'Current Plan (Start)'
                             : isFa
-                              ? 'انتخاب طرح شروع'
+                              ? 'انتخاب طرح انفرادی'
                               : 'Switch to Start'}
                         </button>
                       )
@@ -1059,7 +1110,7 @@ export function BillingPlansPanel({
                       <div
                         className={`p-3 rounded-[12px] text-[12px] text-center ${
                           plan.isFeatured
-                            ? 'bg-white/10 text-[#d2d2d7] dark:bg-[#1c1c1e]/10'
+                            ? 'bg-white/10 text-[#e5e5ea]'
                             : 'bg-[#f5f5f7] text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]'
                         }`}
                       >
@@ -1071,49 +1122,80 @@ export function BillingPlansPanel({
                       <div className="space-y-2">
                         {activeGatewaysForCurrency.map((gw) => {
                           const busy = checkoutKey === `${plan.id}:${gw.provider}:plan`;
+                          const renewBusy =
+                            checkoutKey === `${plan.id}:${gw.provider}:maintenance_renewal`;
                           const isActivePaidCurrent =
                             isCurrentTier &&
                             currentSub?.status === 'active' &&
                             !currentSub?.isExpired;
+                          const gwSuffix =
+                            activeGatewaysForCurrency.length > 1
+                              ? ` · ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, isFa)}`
+                              : '';
                           return (
-                            <button
-                              key={gw.provider}
-                              type="button"
-                              disabled={checkoutKey !== null}
-                              onClick={() =>
-                                void handleCheckout(
-                                  plan,
-                                  gw.provider,
-                                  'plan',
-                                  calc.effectiveSeats,
-                                )
-                              }
-                              className={`w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-full text-[12.5px] font-medium transition-colors disabled:opacity-60 tabular-nums ${
-                                plan.isFeatured
-                                  ? 'bg-[#0071e3] text-white hover:bg-[#0077ed]'
-                                  : 'bg-[#1d1d1f] text-white hover:bg-[#333336] dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:hover:bg-white'
-                              }`}
-                            >
-                              {busy ? (
-                                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                              ) : (
-                                <ShieldCheck className="w-4 h-4 shrink-0" />
-                              )}
-                              <span className="truncate">
-                                {isActivePaidCurrent
-                                  ? isFa
-                                    ? `تمدید ${calc.effectiveSeats} کاربر · ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, true)}`
-                                    : `Renew (${calc.effectiveSeats} seats) · ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, false)}`
-                                  : isFa
-                                    ? `شروع با ${calc.effectiveSeats} کاربر · ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, true)}`
-                                    : `Start (${calc.effectiveSeats} seats) · ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, false)}`}
-                              </span>
-                              {gw.sandbox && (
-                                <span className="text-[10px] opacity-80 shrink-0">
-                                  ({isFa ? 'تست' : 'Test'})
+                            <div key={gw.provider} className="space-y-1.5">
+                              <button
+                                type="button"
+                                disabled={checkoutKey !== null}
+                                onClick={() =>
+                                  void handleCheckout(
+                                    plan,
+                                    gw.provider,
+                                    'plan',
+                                    calc.effectiveSeats,
+                                  )
+                                }
+                                className={`w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-full text-[13px] font-medium transition-colors disabled:opacity-60 tabular-nums ${
+                                  plan.isFeatured
+                                    ? 'bg-[#0071e3] text-white hover:bg-[#0077ed]'
+                                    : 'bg-[#1d1d1f] text-white hover:bg-[#333336] dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:hover:bg-white'
+                                }`}
+                              >
+                                {busy ? (
+                                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                                ) : (
+                                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                                )}
+                                <span className="truncate">
+                                  {isProOffline
+                                    ? `${isFa ? 'خرید لایسنس' : 'Buy License'}${gwSuffix}`
+                                    : isActivePaidCurrent
+                                      ? `${isFa ? 'تمدید اشتراک' : 'Renew Plan'}${gwSuffix}`
+                                      : `${isFa ? 'شروع اشتراک' : 'Subscribe'}${gwSuffix}`}
                                 </span>
+                                {gw.sandbox && (
+                                  <span className="text-[10px] opacity-80 shrink-0">
+                                    ({isFa ? 'تست' : 'Test'})
+                                  </span>
+                                )}
+                              </button>
+                              {isProOffline && (
+                                <button
+                                  type="button"
+                                  disabled={checkoutKey !== null}
+                                  onClick={() =>
+                                    void handleCheckout(
+                                      plan,
+                                      gw.provider,
+                                      'maintenance_renewal',
+                                      calc.effectiveSeats,
+                                    )
+                                  }
+                                  className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-full text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] border border-[#d2d2d7]/80 hover:border-[#86868b] transition-colors disabled:opacity-60 tabular-nums dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:border-[#38383a]"
+                                >
+                                  {renewBusy ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                                  ) : (
+                                    <RefreshCw className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                                  )}
+                                  <span className="truncate">
+                                    {isFa
+                                      ? `تمدید آپدیت (${formatPlanPrice(renewalAnnualMinor, effectiveCurrency, true)})`
+                                      : `Renew Updates (${formatPlanPrice(renewalAnnualMinor, effectiveCurrency, false)})`}
+                                  </span>
+                                </button>
                               )}
-                            </button>
+                            </div>
                           );
                         })}
                       </div>
@@ -1126,13 +1208,22 @@ export function BillingPlansPanel({
 
           {/* Combined Horizontal Enterprise Card: 10+ Seat Live Calculator + Custom Self-Hosted */}
           {enterpriseTargetPlan && (() => {
+            const isEntPerpetual = enterpriseMode === 'pro_lan';
+            const entCycle: BillingCycle = isEntPerpetual ? 'one_time' : cycle;
             const entCalc = computeClientSeatPricing(
               enterpriseTargetPlan,
               effectiveSelectedSeats,
               effectiveCurrency,
-              cycle,
+              entCycle,
               catalog?.billingFxRates,
             );
+            const entRenewalRatio = enterpriseTargetPlan.maintenanceRenewalRatio || 0.25;
+            const entRenewalMinor = isEntPerpetual
+              ? Math.max(
+                  effectiveCurrency === 'IRT' ? 1_000 : 100,
+                  Math.round(entCalc.totalMinor * entRenewalRatio),
+                )
+              : 0;
             const entMonthlyEquiv = computeClientSeatPricing(
               enterpriseTargetPlan,
               effectiveSelectedSeats,
@@ -1148,6 +1239,7 @@ export function BillingPlansPanel({
                   )
                 : 0;
             const entAnnualSavingsPct =
+              !isEntPerpetual &&
               cycle === 'annual' &&
               entMonthlyEquiv.totalMinor > 0 &&
               entCalc.totalMinor < entMonthlyEquiv.totalMinor * 12
@@ -1240,7 +1332,7 @@ export function BillingPlansPanel({
                           }`}
                         >
                           <HardDrive className="w-3.5 h-3.5" />
-                          <span>{isFa ? 'پرو (LAN)' : 'Pro (LAN)'}</span>
+                          <span>{isFa ? 'شبکه' : 'LAN'}</span>
                         </button>
                         <button
                           type="button"
@@ -1255,7 +1347,7 @@ export function BillingPlansPanel({
                           }`}
                         >
                           <Cloud className="w-3.5 h-3.5" />
-                          <span>{isFa ? 'کلود' : 'Cloud'}</span>
+                          <span>{isFa ? 'ابری' : 'Cloud'}</span>
                         </button>
                       </div>
                     </div>
@@ -1363,10 +1455,10 @@ export function BillingPlansPanel({
                       <div className="text-[12px] font-medium text-[#6e6e73] dark:text-[#a1a1a6]">
                         {enterpriseMode === 'pro_lan'
                           ? isFa
-                            ? `جمع برآورد پرو (LAN) · ${entCalc.effectiveSeats} کاربر`
-                            : `Pro (LAN) total · ${entCalc.effectiveSeats} seats`
+                            ? `جمع برآورد شبکه · ${entCalc.effectiveSeats} کاربر`
+                            : `LAN total · ${entCalc.effectiveSeats} seats`
                           : isFa
-                            ? `جمع برآورد کلود · ${entCalc.effectiveSeats} کاربر`
+                            ? `جمع برآورد ابری · ${entCalc.effectiveSeats} کاربر`
                             : `Cloud total · ${entCalc.effectiveSeats} seats`}
                       </div>
                       <div className="flex items-baseline gap-1.5 flex-wrap">
@@ -1374,13 +1466,17 @@ export function BillingPlansPanel({
                           {formatPlanPrice(entCalc.totalMinor, effectiveCurrency, isFa)}
                         </span>
                         <span className="text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                          {cycle === 'annual'
+                          {isEntPerpetual
                             ? isFa
-                              ? '/ سال'
-                              : '/ year'
-                            : isFa
-                              ? '/ ماه'
-                              : '/ mo'}
+                              ? 'یک‌بار پرداخت'
+                              : 'one-time'
+                            : cycle === 'annual'
+                              ? isFa
+                                ? '/ سال'
+                                : '/ year'
+                              : isFa
+                                ? '/ ماه'
+                                : '/ mo'}
                         </span>
                       </div>
                       <div className="text-[12px] text-[#424245] tabular-nums dark:text-[#d1d1d6]">
@@ -1393,9 +1489,13 @@ export function BillingPlansPanel({
                             : `Includes ${entCalc.includedSeats} base seats · +${formatPlanPrice(entCalc.extraSeatUnitMinor, effectiveCurrency, false)} per extra seat`}
                       </div>
                       <div className="text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
-                        {isFa
-                          ? `معادل ${formatPlanPrice(entPerSeatMonthly, effectiveCurrency, true)} / کاربر / ماه`
-                          : `≈ ${formatPlanPrice(entPerSeatMonthly, effectiveCurrency, false)} / seat / mo`}
+                        {isEntPerpetual
+                          ? isFa
+                            ? `شامل ۱ سال آپدیت و پشتیبانی · تمدید اختیاری سالانه ${formatPlanPrice(entRenewalMinor, effectiveCurrency, true)}`
+                            : `Includes 1yr updates & support · Optional renewal ${formatPlanPrice(entRenewalMinor, effectiveCurrency, false)}/yr`
+                          : isFa
+                            ? `معادل ${formatPlanPrice(entPerSeatMonthly, effectiveCurrency, true)} / کاربر / ماه`
+                            : `≈ ${formatPlanPrice(entPerSeatMonthly, effectiveCurrency, false)} / seat / mo`}
                         {entAnnualSavingsPct > 0 && (
                           <span className="text-emerald-700 font-medium dark:text-emerald-400">
                             {' '}
@@ -1442,8 +1542,8 @@ export function BillingPlansPanel({
                                   )}
                                   <span className="truncate">
                                     {isFa
-                                      ? `افزودن +${entAddedSeats} کاربر (${entProratedDays} روز · ${formatPlanPrice(entProratedMinor, effectiveCurrency, true)})`
-                                      : `Add +${entAddedSeats} seats (${entProratedDays}d · ${formatPlanPrice(entProratedMinor, effectiveCurrency, false)})`}
+                                      ? `افزودن +${entAddedSeats} کاربر (${formatPlanPrice(entProratedMinor, effectiveCurrency, true)})`
+                                      : `Add +${entAddedSeats} seats (${formatPlanPrice(entProratedMinor, effectiveCurrency, false)})`}
                                   </span>
                                 </button>
                               );
@@ -1453,6 +1553,10 @@ export function BillingPlansPanel({
                               checkoutKey ===
                               `${enterpriseTargetPlan.id}:${gw.provider}:plan`;
                             const isSecondary = canEntProrate && entProratedMinor > 0;
+                            const gwSuffix =
+                              activeGatewaysForCurrency.length > 1
+                                ? ` · ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, isFa)}`
+                                : '';
                             return (
                               <button
                                 key={`ent-${gw.provider}`}
@@ -1466,7 +1570,7 @@ export function BillingPlansPanel({
                                     entCalc.effectiveSeats,
                                   )
                                 }
-                                className={`w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-full text-[12.5px] font-medium transition-colors disabled:opacity-60 tabular-nums ${
+                                className={`w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-full text-[13px] font-medium transition-colors disabled:opacity-60 tabular-nums ${
                                   isSecondary
                                     ? 'bg-white text-[#1d1d1f] border border-[#d2d2d7] hover:border-[#86868b] dark:bg-[#1c1c1e] dark:text-[#f5f5f7] dark:border-[#38383a] dark:hover:border-[#636366]'
                                     : 'bg-[#1d1d1f] text-white hover:bg-[#333336] dark:bg-[#f5f5f7] dark:text-[#1d1d1f] dark:hover:bg-white'
@@ -1478,9 +1582,9 @@ export function BillingPlansPanel({
                                   <ShieldCheck className="w-4 h-4 shrink-0" />
                                 )}
                                 <span className="truncate">
-                                  {isFa
-                                    ? `خرید ${entCalc.effectiveSeats} کاربر · ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, true)}`
-                                    : `Buy ${entCalc.effectiveSeats} seats · ${gatewayDisplayLabel(gw.provider, gw.labelFa, gw.labelEn, false)}`}
+                                  {isEntPerpetual
+                                    ? `${isFa ? 'خرید لایسنس' : 'Buy License'}${gwSuffix}`
+                                    : `${isFa ? 'خرید اشتراک' : 'Buy Plan'}${gwSuffix}`}
                                 </span>
                                 {gw.sandbox && (
                                   <span className="text-[10px] opacity-80 shrink-0">
@@ -1539,8 +1643,8 @@ export function BillingPlansPanel({
           <div className="px-6 py-4 border-b border-[#f5f5f7] dark:border-[#2c2c2e]">
             <h3 className="font-display text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               {isFa
-                ? 'کلیدهای لایسنس آفلاین (Pro LAN)'
-                : 'Issued Offline Desktop License Keys (Pro LAN)'}
+                ? 'کلیدهای لایسنس آفلاین (شبکه)'
+                : 'Issued Offline Desktop License Keys (LAN)'}
             </h3>
             <p className="text-[12px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
               {isFa
@@ -1560,8 +1664,13 @@ export function BillingPlansPanel({
                     {isFa ? 'کاربر' : 'seats'}
                   </div>
                   <div className="text-[12px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
-                    {isFa ? 'انقضا:' : 'Expires:'}{' '}
-                    {formatDate(lic.expiresAt, calendar, locale)}
+                    {lic.licenseModel === 'perpetual'
+                      ? isFa
+                        ? `لایسنس دائمی · آپدیت و پشتیبانی تا ${formatDate(lic.updatesUntil || lic.expiresAt, calendar, locale)}`
+                        : `Perpetual · Updates until ${formatDate(lic.updatesUntil || lic.expiresAt, calendar, locale)}`
+                      : isFa
+                        ? `انقضا: ${formatDate(lic.expiresAt, calendar, locale)}`
+                        : `Expires: ${formatDate(lic.expiresAt, calendar, locale)}`}
                     {lic.machineId ? ` · ${lic.machineId}` : ''}
                   </div>
                   <code className="block text-[11px] font-mono text-[#6e6e73] bg-[#f5f5f7] px-3 py-1.5 rounded-[8px] truncate max-w-xl dir-ltr dark:text-[#a1a1a6] dark:bg-[#2c2c2e]">
@@ -1634,13 +1743,21 @@ export function BillingPlansPanel({
                           ? isFa
                             ? 'افزایش کاربر (روزشمار)'
                             : 'Seat top-up'
-                          : p.billingCycle === 'annual'
+                          : p.checkoutMode === 'maintenance_renewal'
                             ? isFa
-                              ? 'سالانه'
-                              : 'Annual'
-                            : isFa
-                              ? 'ماهانه'
-                              : 'Monthly'}
+                              ? 'تمدید آپدیت و پشتیبانی ۱ ساله'
+                              : 'Updates renewal (1yr)'
+                            : p.billingCycle === 'one_time'
+                              ? isFa
+                                ? 'یک‌بار پرداخت (دائمی)'
+                                : 'One-time (Perpetual)'
+                              : p.billingCycle === 'annual'
+                                ? isFa
+                                  ? 'سالانه'
+                                  : 'Annual'
+                                : isFa
+                                  ? 'ماهانه'
+                                  : 'Monthly'}
                       </span>
                     </td>
                     <td className="px-4 py-3 uppercase text-[12px] text-[#424245] dark:text-[#d1d1d6]">

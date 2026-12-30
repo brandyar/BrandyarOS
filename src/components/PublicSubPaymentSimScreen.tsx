@@ -11,6 +11,7 @@ import {
   apiCompleteSandboxSubscriptionPayment,
   apiInspectSandboxSubscriptionPayment,
   type BillingCurrency,
+  type CheckoutMode,
   type PlatformPaymentProvider,
 } from '../lib/api';
 
@@ -46,7 +47,7 @@ export function PublicSubPaymentSimScreen({ paymentId, onDone }: Props) {
     planNameEn: string;
     billingCycle: string;
     seatCount?: number;
-    checkoutMode?: 'plan' | 'add_seats';
+    checkoutMode?: CheckoutMode;
     provider: PlatformPaymentProvider;
     currency: BillingCurrency;
     amountMinor: number;
@@ -166,13 +167,21 @@ export function PublicSubPaymentSimScreen({ paymentId, onDone }: Props) {
                     ? isIr
                       ? 'افزایش ظرفیت کاربر (روزشمار)'
                       : 'Mid-cycle seat top-up (prorated)'
-                    : info.billingCycle === 'annual'
+                    : info.checkoutMode === 'maintenance_renewal'
                       ? isIr
-                        ? 'سالانه'
-                        : 'Annual'
-                      : isIr
-                        ? 'ماهانه'
-                        : 'Monthly'}
+                        ? 'تمدید اختیاری آپدیت و پشتیبانی (۱ ساله)'
+                        : 'Annual updates & support renewal'
+                      : info.billingCycle === 'one_time'
+                        ? isIr
+                          ? 'یک‌بار پرداخت (لایسنس دائمی + ۱ سال آپدیت)'
+                          : 'One-time (Perpetual + 1yr updates)'
+                        : info.billingCycle === 'annual'
+                          ? isIr
+                            ? 'سالانه'
+                            : 'Annual'
+                          : isIr
+                            ? 'ماهانه'
+                            : 'Monthly'}
                 </span>
               </div>
               <div className="flex items-center justify-between pt-2 border-t border-[#d2d2d7]/70 dark:border-[#38383a]/70">

@@ -6,7 +6,6 @@ import {
   Check,
   Loader2,
   Plus,
-  Search,
   X,
 } from 'lucide-react';
 import {
@@ -30,6 +29,8 @@ import {
 import { useWorkspace } from '../../../store/useWorkspaceStore';
 import type { CurrencyCode } from '../../../types/os';
 import { DatePicker } from '../../ui/DatePicker';
+import { CollapsibleFilterBar } from '../../ui/CollapsibleFilterBar';
+import { ResponsiveDataView } from '../../ui/ResponsiveDataView';
 
 const TREASURY_CURRENCIES: CurrencyCode[] = [
   'USD',
@@ -353,15 +354,15 @@ export function TreasuryPanel() {
       )}
 
       {/* Summary KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 sm:p-5 space-y-1 sm:space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[11.5px] sm:text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {isFa ? 'مجموع نقدینگی خزانه' : 'Total Cash & Bank Liquidity'}
           </div>
-          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
+          <div className="font-display text-[17px] sm:text-[22px] font-semibold text-[#1d1d1f] tabular-nums truncate dark:text-[#f5f5f7]">
             {formatMoney(data?.summary.totalLiquidityUsd ?? 0, currency, locale)}
           </div>
-          <div className="text-[12px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
+          <div className="text-[11.5px] sm:text-[12px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
             {isFa
               ? `${formatNumber(data?.summary.activeAccountsCount ?? 0, locale)} حساب و صندوق فعال`
               : `${data?.summary.activeAccountsCount ?? 0} active accounts`}
@@ -377,38 +378,38 @@ export function TreasuryPanel() {
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 sm:p-5 space-y-1 sm:space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[11.5px] sm:text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {isFa ? 'مجموع واریزی‌های ثبت‌شده' : 'Recorded Inflows'}
           </div>
-          <div className="font-display text-[22px] font-semibold text-emerald-700 tabular-nums dark:text-emerald-400">
+          <div className="font-display text-[17px] sm:text-[22px] font-semibold text-emerald-700 tabular-nums truncate dark:text-emerald-400">
             {formatMoney(data?.summary.totalInflowUsd ?? 0, currency, locale)}
           </div>
-          <div className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
+          <div className="text-[11.5px] sm:text-[12px] text-[#86868b] dark:text-[#8e8e93]">
             {isFa ? 'واریز نقدی، بانکی و وصول چک' : 'Bank, cash & cleared checks'}
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 sm:p-5 space-y-1 sm:space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[11.5px] sm:text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {isFa ? 'مجموع برداشت‌ها و پرداخت‌ها' : 'Recorded Outflows'}
           </div>
-          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
+          <div className="font-display text-[17px] sm:text-[22px] font-semibold text-[#1d1d1f] tabular-nums truncate dark:text-[#f5f5f7]">
             {formatMoney(data?.summary.totalOutflowUsd ?? 0, currency, locale)}
           </div>
-          <div className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
+          <div className="text-[11.5px] sm:text-[12px] text-[#86868b] dark:text-[#8e8e93]">
             {isFa ? 'پرداخت هزینه، تامین‌کننده و چک' : 'Expenses, vendors & checks'}
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 sm:p-5 space-y-1 sm:space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[11.5px] sm:text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {isFa ? 'تراکنش‌های در انتظار تطبیق' : 'Pending Reconciliation'}
           </div>
-          <div className="font-display text-[22px] font-semibold text-amber-700 tabular-nums dark:text-amber-400">
+          <div className="font-display text-[17px] sm:text-[22px] font-semibold text-amber-700 tabular-nums dark:text-amber-400">
             {formatNumber(data?.summary.unreconciledCount ?? 0, locale)}
           </div>
-          <div className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
+          <div className="text-[11.5px] sm:text-[12px] text-[#86868b] dark:text-[#8e8e93]">
             {isFa ? 'نیازمند بررسی با صورت‌حساب بانکی' : 'Match against bank statements'}
           </div>
         </div>
@@ -546,10 +547,25 @@ export function TreasuryPanel() {
       </div>
 
       {/* Treasury Ledger & Reconciliation Table */}
-      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-        <div className="px-5 py-3.5 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex p-1 bg-[#f5f5f7] rounded-[10px] dark:bg-[#2c2c2e]">
+      <div className="space-y-3">
+        <CollapsibleFilterBar
+          locale={locale}
+          searchValue={txSearch}
+          onSearchChange={setTxSearch}
+          searchPlaceholder={
+            isFa ? 'جستجو در شرح یا شماره پیگیری...' : 'Search description or ref...'
+          }
+          activeFilterCount={
+            (txFilter !== 'all' ? 1 : 0) + (txAccountFilter !== 'all' ? 1 : 0)
+          }
+          onResetFilters={() => {
+            setTxFilter('all');
+            setTxAccountFilter('all');
+            setTxSearch('');
+          }}
+        >
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="inline-flex p-1 bg-[#f5f5f7] rounded-[10px] overflow-x-auto no-scrollbar max-w-full dark:bg-[#2c2c2e]">
               {(
                 [
                   ['all', isFa ? 'همه' : 'All'],
@@ -563,7 +579,7 @@ export function TreasuryPanel() {
                   key={key}
                   type="button"
                   onClick={() => setTxFilter(key)}
-                  className={`px-3 py-1 text-[12px] font-medium rounded-[8px] transition-colors whitespace-nowrap ${
+                  className={`px-3 py-1 text-[12px] font-medium rounded-[8px] transition-colors whitespace-nowrap shrink-0 ${
                     txFilter === key
                       ? 'bg-white text-[#1d1d1f] shadow-xs dark:bg-[#1c1c1e] dark:text-[#f5f5f7]'
                       : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-[#f5f5f7]'
@@ -587,157 +603,239 @@ export function TreasuryPanel() {
               ))}
             </select>
           </div>
+        </CollapsibleFilterBar>
 
-          <div className="relative min-w-[200px] flex-1 max-w-xs">
-            <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
-            <input
-              type="text"
-              value={txSearch}
-              onChange={(e) => setTxSearch(e.target.value)}
-              placeholder={isFa ? 'جستجو در شرح یا شماره پیگیری...' : 'Search description or ref...'}
-              className="w-full ps-8 pe-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-[10px] focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
-            />
-          </div>
-        </div>
-
-        {filteredTransactions.length === 0 ? (
-          <div className="p-10 text-center space-y-3">
-            <p className="text-[13.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
-              {isFa
-                ? 'هنوز تراکنشی مطابق این فیلتر در خزانه‌داری ثبت نشده است.'
-                : 'No treasury transactions recorded yet.'}
-            </p>
-            {canPay && (
-              <button
-                type="button"
-                onClick={() => setTxModalOpen(true)}
-                className="px-4 py-2 text-[12.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1.5"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{isFa ? 'ثبت تراکنش' : 'New Entry'}</span>
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
-              <thead>
-                <tr className="border-b border-[#e5e5ea] text-[#6e6e73] text-[12px] bg-[#fbfbfd] dark:border-[#2c2c2e] dark:text-[#a1a1a6] dark:bg-[#161618]">
-                  <th className="py-2.5 px-4 text-start font-medium">
-                    {isFa ? 'تاریخ / سند' : 'Date / Ref'}
-                  </th>
-                  <th className="py-2.5 px-4 text-start font-medium">
-                    {isFa ? 'حساب خزانه' : 'Account'}
-                  </th>
-                  <th className="py-2.5 px-4 text-start font-medium">
-                    {isFa ? 'شرح و طرف حساب' : 'Description & Party'}
-                  </th>
-                  <th className="py-2.5 px-4 text-end font-medium">
-                    {isFa ? 'مبلغ' : 'Amount'}
-                  </th>
-                  <th className="py-2.5 px-4 text-end font-medium">
-                    {isFa ? 'تطبیق بانکی' : 'Reconciliation'}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
-                {filteredTransactions.map((tx) => (
-                  <tr key={tx.id} className="hover:bg-[#fbfbfd] dark:hover:bg-[#242426]">
-                    <td className="py-3 px-4 whitespace-nowrap tabular-nums">
-                      <div className="text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
-                        {formatDate(tx.txDate, calendar, locale)}
-                      </div>
-                      <div className="text-[11.5px] text-[#86868b] font-mono dark:text-[#8e8e93]">
-                        {tx.reference}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
-                        {tx.treasuryAccountName}
-                      </div>
-                      {tx.counterpartAccountName && (
-                        <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                          → {tx.counterpartAccountName}
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <ResponsiveDataView
+            items={filteredTransactions}
+            keyExtractor={(tx) => tx.id}
+            mobileListClassName="p-3 space-y-2.5 bg-[#fbfbfd]/50 dark:bg-[#161618]"
+            emptyState={
+              <div className="p-10 text-center space-y-3">
+                <p className="text-[13.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                  {isFa
+                    ? 'هنوز تراکنشی مطابق این فیلتر در خزانه‌داری ثبت نشده است.'
+                    : 'No treasury transactions recorded yet.'}
+                </p>
+                {canPay && (
+                  <button
+                    type="button"
+                    onClick={() => setTxModalOpen(true)}
+                    className="px-4 py-2 text-[12.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{isFa ? 'ثبت تراکنش' : 'New Entry'}</span>
+                  </button>
+                )}
+              </div>
+            }
+            renderMobileCard={(tx) => (
+              <div className="bg-white border border-[#d2d2d7]/70 rounded-[14px] p-3.5 space-y-2.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/80">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[13.5px] font-medium text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
+                      {tx.description}
+                    </div>
+                    <div className="text-[11.5px] text-[#6e6e73] mt-0.5 tabular-nums dark:text-[#a1a1a6]">
+                      {formatDate(tx.txDate, calendar, locale)}
+                      {tx.reference ? ` · ${tx.reference}` : ''}
+                    </div>
+                  </div>
+                  <div className="text-end shrink-0 tabular-nums">
+                    <span
+                      className={`inline-flex items-center gap-1 text-[13.5px] font-semibold ${
+                        tx.direction === 'inflow'
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : tx.direction === 'outflow'
+                            ? 'text-rose-700 dark:text-rose-400'
+                            : 'text-[#1d1d1f] dark:text-[#f5f5f7]'
+                      }`}
+                    >
+                      {tx.direction === 'inflow' ? (
+                        <ArrowDownLeft className="w-3.5 h-3.5" />
+                      ) : tx.direction === 'outflow' ? (
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                      ) : (
+                        <ArrowLeftRight className="w-3.5 h-3.5" />
+                      )}
+                      {formatMoneyAtRate(
+                        tx.amountUsd,
+                        ((tx.sourceCurrency as CurrencyCode) || currency) as CurrencyCode,
+                        locale,
+                      )}
+                    </span>
+                    {tx.direction === 'transfer' &&
+                      tx.sourceCurrency &&
+                      tx.targetCurrency &&
+                      tx.sourceCurrency !== tx.targetCurrency &&
+                      tx.targetAmountUsd !== null &&
+                      tx.targetAmountUsd !== undefined && (
+                        <div className="text-[11px] font-mono text-[#0071e3] dark:text-[#2997ff]">
+                          →{' '}
+                          {formatMoneyAtRate(
+                            tx.targetAmountUsd,
+                            tx.targetCurrency as CurrencyCode,
+                            locale,
+                          )}
                         </div>
                       )}
-                    </td>
-                    <td className="py-3 px-4 max-w-md">
-                      <div className="text-[#1d1d1f] truncate dark:text-[#f5f5f7]">{tx.description}</div>
-                      <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                        {[tx.partyName, tx.invoiceNumber, tx.createdByName]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 text-end whitespace-nowrap tabular-nums">
-                      <span
-                        className={`inline-flex items-center gap-1 font-semibold ${
-                          tx.direction === 'inflow'
-                            ? 'text-emerald-700 dark:text-emerald-400'
-                            : tx.direction === 'outflow'
-                              ? 'text-rose-700 dark:text-rose-400'
-                              : 'text-[#1d1d1f] dark:text-[#f5f5f7]'
-                        }`}
-                      >
-                        {tx.direction === 'inflow' ? (
-                          <ArrowDownLeft className="w-3.5 h-3.5" />
-                        ) : tx.direction === 'outflow' ? (
-                          <ArrowUpRight className="w-3.5 h-3.5" />
-                        ) : (
-                          <ArrowLeftRight className="w-3.5 h-3.5" />
-                        )}
-                        {formatMoneyAtRate(
-                          tx.amountUsd,
-                          ((tx.sourceCurrency as CurrencyCode) || currency) as CurrencyCode,
-                          locale,
-                        )}
-                      </span>
-                      {tx.direction === 'transfer' &&
-                        tx.sourceCurrency &&
-                        tx.targetCurrency &&
-                        tx.sourceCurrency !== tx.targetCurrency &&
-                        tx.targetAmountUsd !== null &&
-                        tx.targetAmountUsd !== undefined && (
-                          <div className="text-[11px] font-mono text-[#0071e3] dark:text-[#2997ff]">
-                            →{' '}
-                            {formatMoneyAtRate(
-                              tx.targetAmountUsd,
-                              tx.targetCurrency as CurrencyCode,
-                              locale,
-                            )}{' '}
-                            {tx.fxRate ? `(@ ${tx.fxRate})` : ''}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#f5f5f7] dark:border-[#2c2c2e]">
+                  <div className="min-w-0 text-[11.5px] text-[#6e6e73] truncate dark:text-[#a1a1a6]">
+                    <span className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                      {tx.treasuryAccountName}
+                    </span>
+                    {tx.counterpartAccountName && ` → ${tx.counterpartAccountName}`}
+                    {tx.partyName ? ` · ${tx.partyName}` : ''}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!canPay || busyId === tx.id}
+                    onClick={() => void handleToggleReconcile(tx.id)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-medium rounded-full transition-colors shrink-0 ${
+                      tx.reconciled
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
+                        : 'bg-[#f5f5f7] text-[#424245] border border-[#d2d2d7] dark:bg-[#2c2c2e] dark:text-[#d1d1d6] dark:border-[#38383a]'
+                    }`}
+                  >
+                    <Check className="w-3 h-3" />
+                    <span>
+                      {tx.reconciled
+                        ? isFa
+                          ? 'تطبیق‌شده'
+                          : 'Reconciled'
+                        : isFa
+                          ? 'تأیید تطبیق'
+                          : 'Reconcile'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            )}
+            renderDesktopTable={() => (
+              <div className="overflow-x-auto">
+                <table className="w-full text-[13px]">
+                  <thead>
+                    <tr className="border-b border-[#e5e5ea] text-[#6e6e73] text-[12px] bg-[#fbfbfd] dark:border-[#2c2c2e] dark:text-[#a1a1a6] dark:bg-[#161618]">
+                      <th className="py-2.5 px-4 text-start font-medium">
+                        {isFa ? 'تاریخ / سند' : 'Date / Ref'}
+                      </th>
+                      <th className="py-2.5 px-4 text-start font-medium">
+                        {isFa ? 'حساب خزانه' : 'Account'}
+                      </th>
+                      <th className="py-2.5 px-4 text-start font-medium">
+                        {isFa ? 'شرح و طرف حساب' : 'Description & Party'}
+                      </th>
+                      <th className="py-2.5 px-4 text-end font-medium">
+                        {isFa ? 'مبلغ' : 'Amount'}
+                      </th>
+                      <th className="py-2.5 px-4 text-end font-medium">
+                        {isFa ? 'تطبیق بانکی' : 'Reconciliation'}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
+                    {filteredTransactions.map((tx) => (
+                      <tr key={tx.id} className="hover:bg-[#fbfbfd] dark:hover:bg-[#242426]">
+                        <td className="py-3 px-4 whitespace-nowrap tabular-nums">
+                          <div className="text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
+                            {formatDate(tx.txDate, calendar, locale)}
                           </div>
-                        )}
-                    </td>
-                    <td className="py-3 px-4 text-end whitespace-nowrap">
-                      <button
-                        type="button"
-                        disabled={!canPay || busyId === tx.id}
-                        onClick={() => void handleToggleReconcile(tx.id)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1 text-[12px] font-medium rounded-full transition-colors ${
-                          tx.reconciled
-                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
-                            : 'bg-[#f5f5f7] text-[#424245] border border-[#d2d2d7] hover:border-[#86868b] dark:bg-[#2c2c2e] dark:text-[#d1d1d6] dark:border-[#38383a] dark:hover:border-[#636366]'
-                        }`}
-                      >
-                        <Check className="w-3 h-3" />
-                        <span>
-                          {tx.reconciled
-                            ? isFa
-                              ? 'تطبیق‌شده'
-                              : 'Reconciled'
-                            : isFa
-                              ? 'تأیید تطبیق'
-                              : 'Reconcile'}
-                        </span>
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                          <div className="text-[11.5px] text-[#86868b] font-mono dark:text-[#8e8e93]">
+                            {tx.reference}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
+                            {tx.treasuryAccountName}
+                          </div>
+                          {tx.counterpartAccountName && (
+                            <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                              → {tx.counterpartAccountName}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 max-w-md">
+                          <div className="text-[#1d1d1f] truncate dark:text-[#f5f5f7]">{tx.description}</div>
+                          <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                            {[tx.partyName, tx.invoiceNumber, tx.createdByName]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 text-end whitespace-nowrap tabular-nums">
+                          <span
+                            className={`inline-flex items-center gap-1 font-semibold ${
+                              tx.direction === 'inflow'
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : tx.direction === 'outflow'
+                                  ? 'text-rose-700 dark:text-rose-400'
+                                  : 'text-[#1d1d1f] dark:text-[#f5f5f7]'
+                            }`}
+                          >
+                            {tx.direction === 'inflow' ? (
+                              <ArrowDownLeft className="w-3.5 h-3.5" />
+                            ) : tx.direction === 'outflow' ? (
+                              <ArrowUpRight className="w-3.5 h-3.5" />
+                            ) : (
+                              <ArrowLeftRight className="w-3.5 h-3.5" />
+                            )}
+                            {formatMoneyAtRate(
+                              tx.amountUsd,
+                              ((tx.sourceCurrency as CurrencyCode) || currency) as CurrencyCode,
+                              locale,
+                            )}
+                          </span>
+                          {tx.direction === 'transfer' &&
+                            tx.sourceCurrency &&
+                            tx.targetCurrency &&
+                            tx.sourceCurrency !== tx.targetCurrency &&
+                            tx.targetAmountUsd !== null &&
+                            tx.targetAmountUsd !== undefined && (
+                              <div className="text-[11px] font-mono text-[#0071e3] dark:text-[#2997ff]">
+                                →{' '}
+                                {formatMoneyAtRate(
+                                  tx.targetAmountUsd,
+                                  tx.targetCurrency as CurrencyCode,
+                                  locale,
+                                )}{' '}
+                                {tx.fxRate ? `(@ ${tx.fxRate})` : ''}
+                              </div>
+                            )}
+                        </td>
+                        <td className="py-3 px-4 text-end whitespace-nowrap">
+                          <button
+                            type="button"
+                            disabled={!canPay || busyId === tx.id}
+                            onClick={() => void handleToggleReconcile(tx.id)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1 text-[12px] font-medium rounded-full transition-colors ${
+                              tx.reconciled
+                                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
+                                : 'bg-[#f5f5f7] text-[#424245] border border-[#d2d2d7] hover:border-[#86868b] dark:bg-[#2c2c2e] dark:text-[#d1d1d6] dark:border-[#38383a] dark:hover:border-[#636366]'
+                            }`}
+                          >
+                            <Check className="w-3 h-3" />
+                            <span>
+                              {tx.reconciled
+                                ? isFa
+                                  ? 'تطبیق‌شده'
+                                  : 'Reconciled'
+                                : isFa
+                                  ? 'تأیید تطبیق'
+                                  : 'Reconcile'}
+                            </span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          />
+        </div>
       </div>
 
       {/* Modal: New Treasury Account */}

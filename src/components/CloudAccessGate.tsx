@@ -527,13 +527,13 @@ export function CloudAccessGate({
                   </h2>
                   <p className="text-[13.5px] text-[#6e6e73] leading-relaxed dark:text-[#a1a1a6]">
                     {isFa
-                      ? 'اپلیکیشن بومی با دیتابیس امن روی سیستم خودتان، رایگان برای ۱ کاربر فعال — و در صورت رشد تیم، قابل ارتقا به شبکه داخلی (۵ تا ۲۵ کاربر) یا کلود.'
-                      : 'Native desktop app with an embedded local database free forever for 1 user—scalable to Pro LAN (5–25 seats) or Pro Cloud anytime.'}
+                      ? 'اپلیکیشن بومی با دیتابیس امن روی سیستم خودتان، رایگان برای ۱ کاربر فعال — و در صورت رشد تیم، قابل ارتقا به پلن شبکه (تا ۲۵ کاربر) یا ابری.'
+                      : 'Native desktop app with an embedded local database free forever for 1 user—scalable to LAN (up to 25 seats) or Cloud anytime.'}
                   </p>
                   <div className="pt-2 border-t border-[#f5f5f7] text-[12px] text-[#6e6e73] dark:border-[#2c2c2e] dark:text-[#a1a1a6]">
                     {isFa
-                      ? 'ویندوز، مک و لینوکس · تک‌کاربره رایگان · ارتقا به Pro LAN تا ۲۵ کاربر'
-                      : 'Windows, macOS & Linux · Free Solo (1 user) · Optional Pro LAN (5–25 seats)'}
+                      ? 'ویندوز، مک و لینوکس · پلن انفرادی رایگان · ارتقا به پلن شبکه تا ۲۵ کاربر'
+                      : 'Windows, macOS & Linux · Start (1 user, free) · Optional LAN (up to 25 seats)'}
                   </div>
                 </div>
                 <div>
@@ -695,8 +695,8 @@ export function CloudAccessGate({
                           </h2>
                           <p className="text-[13px] text-[#6e6e73] mt-1 dark:text-[#a1a1a6]">
                             {isFa
-                              ? `نسخه ${downloadLinks.version} · رایگان همیشگی برای ۱ کاربر آفلاین، قابل ارتقا به Pro LAN (۵ تا ۲۵ کاربر)`
-                              : `Version ${downloadLinks.version} · Free forever offline for 1 user, upgradeable to Pro LAN (5–25 seats)`}
+                              ? `نسخه ${downloadLinks.version} · طرح انفرادی رایگان همیشگی برای ۱ کاربر، قابل ارتقا به شبکه (۵ تا ۲۵ کاربر)`
+                              : `Version ${downloadLinks.version} · Free forever Start edition for 1 user, upgradeable to LAN (5–25 seats)`}
                           </p>
                         </div>
                         <a

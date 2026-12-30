@@ -40,6 +40,7 @@ import {
 import { formatDate } from '../../lib/format';
 import { translateError } from '../../lib/i18n';
 import { useWorkspace } from '../../store/useWorkspaceStore';
+import { ResponsiveDataView } from '../ui/ResponsiveDataView';
 
 interface Props {
   view: 'plans' | 'gateways';
@@ -170,6 +171,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
   const [issuedLicenses, setIssuedLicenses] = useState<IssuedDesktopLicenseItem[]>([]);
   const [persistentSigning, setPersistentSigning] = useState(true);
   const [licPlan, setLicPlan] = useState<'pro_lan' | 'enterprise_lan'>('pro_lan');
+  const [licModel, setLicModel] = useState<'perpetual' | 'subscription'>('perpetual');
   const [licSeats, setLicSeats] = useState('5');
   const [licDays, setLicDays] = useState('365');
   const [licEmail, setLicEmail] = useState('');
@@ -237,6 +239,7 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
       );
       const res = await apiIssuePlatformDesktopLicense(authToken, {
         plan: licPlan,
+        licenseModel: licModel,
         maxSeats: clampedSeats,
         durationDays: Math.max(1, Math.min(3650, Math.round(Number(licDays) || 365))),
         licenseeEmail: licEmail.trim(),
@@ -818,8 +821,8 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                   <KeyRound className="w-4 h-4 text-[#0071e3] dark:text-[#2997ff]" />
                   <span>
                     {isFa
-                      ? 'صدور لایسنس آفلاین (Pro LAN / Enterprise LAN)'
-                      : 'Offline Desktop License Issuer (Pro LAN)'}
+                      ? 'صدور لایسنس آفلاین (شبکه / استقرار اختصاصی)'
+                      : 'Offline Desktop License Issuer (LAN / Self-Hosted)'}
                   </span>
                 </h3>
                 <p className="text-[12.5px] text-[#6e6e73] mt-0.5 dark:text-[#a1a1a6]">
@@ -856,8 +859,27 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                   }}
                   className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
                 >
-                  <option value="pro_lan">Pro LAN (5–25)</option>
-                  <option value="enterprise_lan">Enterprise LAN (10–500)</option>
+                  <option value="pro_lan">{isFa ? 'شبکه (۵ تا ۲۵ کاربر)' : 'LAN (5–25)'}</option>
+                  <option value="enterprise_lan">{isFa ? 'استقرار اختصاصی (۱۰ تا ۵۰۰ کاربر)' : 'Self-Hosted LAN (10–500)'}</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11.5px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
+                  {isFa ? 'مدل لایسنس' : 'License Model'}
+                </label>
+                <select
+                  value={licModel}
+                  onChange={(e) =>
+                    setLicModel(e.target.value as 'perpetual' | 'subscription')
+                  }
+                  className="w-full px-3 py-2 text-[12.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] dark:bg-[#2c2c2e]/70 dark:border-[#38383a]"
+                >
+                  <option value="perpetual">
+                    {isFa ? 'دائمی (+ آپدیت)' : 'Perpetual (+ Updates)'}
+                  </option>
+                  <option value="subscription">
+                    {isFa ? 'اشتراکی زمانی' : 'Subscription'}
+                  </option>
                 </select>
               </div>
               <div>
@@ -875,7 +897,13 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
               </div>
               <div>
                 <label className="block text-[11.5px] font-medium text-[#424245] mb-1 dark:text-[#d1d1d6]">
-                  {isFa ? 'مدت (روز)' : 'Duration (days)'}
+                  {licModel === 'perpetual'
+                    ? isFa
+                      ? 'آپدیت/پشتیبانی (روز)'
+                      : 'Updates (days)'
+                    : isFa
+                      ? 'مدت (روز)'
+                      : 'Duration (days)'}
                 </label>
                 <input
                   type="number"
@@ -943,84 +971,171 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
             </form>
 
             {issuedLicenses.length > 0 && (
-              <div className="overflow-x-auto border-t border-[#f5f5f7] pt-4 dark:border-[#2c2c2e]">
-                <table className="w-full text-[12.5px]">
-                  <thead>
-                    <tr className="border-b border-[#d2d2d7]/60 text-[11.5px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
-                      <th className="text-start font-medium py-2 pe-3">
-                        {isFa ? 'سازمان / ایمیل' : 'Org / Email'}
-                      </th>
-                      <th className="text-start font-medium py-2 pe-3">
-                        {isFa ? 'طرح / ظرفیت' : 'Plan / Seats'}
-                      </th>
-                      <th className="text-start font-medium py-2 pe-3">
-                        {isFa ? 'انقضا' : 'Expires'}
-                      </th>
-                      <th className="text-start font-medium py-2 pe-3">
-                        {isFa ? 'کلید' : 'License Key'}
-                      </th>
-                      <th className="text-end font-medium py-2">
-                        {isFa ? 'کپی' : 'Copy'}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
-                    {issuedLicenses.map((lic) => (
-                      <tr key={lic.licId}>
-                        <td className="py-2.5 pe-3">
-                          <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+              <div className="border-t border-[#f5f5f7] pt-4 dark:border-[#2c2c2e]">
+                <ResponsiveDataView
+                  items={issuedLicenses}
+                  keyExtractor={(lic) => lic.licId}
+                  mobileListClassName="space-y-2.5"
+                  renderDesktopTable={() => (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-[12.5px]">
+                        <thead>
+                          <tr className="border-b border-[#d2d2d7]/60 text-[11.5px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
+                            <th className="text-start font-medium py-2 pe-3">
+                              {isFa ? 'سازمان / ایمیل' : 'Org / Email'}
+                            </th>
+                            <th className="text-start font-medium py-2 pe-3">
+                              {isFa ? 'طرح / ظرفیت' : 'Plan / Seats'}
+                            </th>
+                            <th className="text-start font-medium py-2 pe-3">
+                              {isFa ? 'آپدیت / انقضا' : 'Updates / Expiry'}
+                            </th>
+                            <th className="text-start font-medium py-2 pe-3">
+                              {isFa ? 'کلید' : 'License Key'}
+                            </th>
+                            <th className="text-end font-medium py-2">
+                              {isFa ? 'کپی' : 'Copy'}
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
+                          {issuedLicenses.map((lic) => (
+                            <tr key={lic.licId}>
+                              <td className="py-2.5 pe-3">
+                                <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                                  {lic.orgName}
+                                </div>
+                                <div className="text-[11px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
+                                  {lic.licenseeEmail}
+                                </div>
+                              </td>
+                              <td className="py-2.5 pe-3 tabular-nums">
+                                <span className="font-mono uppercase text-[11.5px]">
+                                  {lic.plan}
+                                </span>{' '}
+                                · {lic.maxSeats} {isFa ? 'کاربر' : 'seats'} ·{' '}
+                                <span
+                                  className={
+                                    lic.licenseModel === 'perpetual'
+                                      ? 'text-emerald-700 font-medium dark:text-emerald-400'
+                                      : 'text-[#6e6e73] dark:text-[#a1a1a6]'
+                                  }
+                                >
+                                  {lic.licenseModel === 'perpetual'
+                                    ? isFa
+                                      ? 'دائمی'
+                                      : 'Perpetual'
+                                    : isFa
+                                      ? 'اشتراکی'
+                                      : 'Sub'}
+                                </span>
+                                {lic.machineId && (
+                                  <div className="text-[11px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
+                                    {lic.machineId}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="py-2.5 pe-3 tabular-nums text-[#6e6e73] dark:text-[#a1a1a6]">
+                                {lic.licenseModel === 'perpetual'
+                                  ? `${isFa ? 'آپدیت تا' : 'Updates:'} ${formatDate(lic.updatesUntil || lic.expiresAt, calendar, locale)}`
+                                  : formatDate(lic.expiresAt, calendar, locale)}
+                              </td>
+                              <td className="py-2.5 pe-3 max-w-[220px]">
+                                <code className="block truncate font-mono text-[11px] text-[#424245] bg-[#f5f5f7] px-2.5 py-1 rounded-[8px] dir-ltr dark:text-[#d1d1d6] dark:bg-[#2c2c2e]">
+                                  {lic.licenseKey}
+                                </code>
+                              </td>
+                              <td className="py-2.5 text-end">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    void navigator.clipboard?.writeText(lic.licenseKey);
+                                    setCopiedLicId(lic.licId);
+                                    window.setTimeout(() => setCopiedLicId(null), 2000);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-3 py-1 text-[11.5px] font-medium bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:hover:border-[#636366]"
+                                >
+                                  {copiedLicId === lic.licId ? (
+                                    <>
+                                      <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                                      <span>{isFa ? 'کپی شد' : 'Copied'}</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="w-3 h-3" />
+                                      <span>{isFa ? 'کپی' : 'Copy'}</span>
+                                    </>
+                                  )}
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  renderMobileCard={(lic) => (
+                    <div className="bg-[#f5f5f7]/60 border border-[#d2d2d7]/70 rounded-[14px] p-3.5 space-y-2.5 dark:bg-[#2c2c2e]/50 dark:border-[#38383a]/70">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[13.5px] text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
                             {lic.orgName}
                           </div>
-                          <div className="text-[11px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
+                          <div className="text-[11px] font-mono text-[#6e6e73] truncate dark:text-[#a1a1a6]">
                             {lic.licenseeEmail}
                           </div>
-                        </td>
-                        <td className="py-2.5 pe-3 tabular-nums">
-                          <span className="font-mono uppercase text-[11.5px]">
-                            {lic.plan}
-                          </span>{' '}
-                          · {lic.maxSeats} {isFa ? 'کاربر' : 'seats'}
+                        </div>
+                        <span className="text-[11px] font-mono uppercase text-[#1d1d1f] tabular-nums shrink-0 dark:text-[#f5f5f7]">
+                          {lic.plan} · {lic.maxSeats} {isFa ? 'کاربر' : 'seats'} ·{' '}
+                          {lic.licenseModel === 'perpetual'
+                            ? isFa
+                              ? 'دائمی'
+                              : 'Perpetual'
+                            : isFa
+                              ? 'اشتراکی'
+                              : 'Sub'}
+                        </span>
+                      </div>
+                      <code
+                        dir="ltr"
+                        className="block truncate font-mono text-[11px] text-[#424245] bg-white px-2.5 py-1.5 rounded-[8px] border border-[#d2d2d7]/60 dark:text-[#d1d1d6] dark:bg-[#1c1c1e] dark:border-[#38383a]/60"
+                      >
+                        {lic.licenseKey}
+                      </code>
+                      <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                        <div className="text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
+                          {lic.licenseModel === 'perpetual'
+                            ? `${isFa ? 'آپدیت تا' : 'Updates'}: ${formatDate(lic.updatesUntil || lic.expiresAt, calendar, locale)}`
+                            : `${isFa ? 'انقضا' : 'Expires'}: ${formatDate(lic.expiresAt, calendar, locale)}`}
                           {lic.machineId && (
-                            <div className="text-[11px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
-                              {lic.machineId}
-                            </div>
+                            <span className="ms-1.5 font-mono">· {lic.machineId}</span>
                           )}
-                        </td>
-                        <td className="py-2.5 pe-3 tabular-nums text-[#6e6e73] dark:text-[#a1a1a6]">
-                          {formatDate(lic.expiresAt, calendar, locale)}
-                        </td>
-                        <td className="py-2.5 pe-3 max-w-[220px]">
-                          <code className="block truncate font-mono text-[11px] text-[#424245] bg-[#f5f5f7] px-2.5 py-1 rounded-[8px] dir-ltr dark:text-[#d1d1d6] dark:bg-[#2c2c2e]">
-                            {lic.licenseKey}
-                          </code>
-                        </td>
-                        <td className="py-2.5 text-end">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void navigator.clipboard?.writeText(lic.licenseKey);
-                              setCopiedLicId(lic.licId);
-                              window.setTimeout(() => setCopiedLicId(null), 2000);
-                            }}
-                            className="inline-flex items-center gap-1 px-3 py-1 text-[11.5px] font-medium bg-[#f5f5f7] border border-[#d2d2d7] rounded-full hover:border-[#86868b] dark:bg-[#2c2c2e] dark:border-[#38383a] dark:hover:border-[#636366]"
-                          >
-                            {copiedLicId === lic.licId ? (
-                              <>
-                                <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                                <span>{isFa ? 'کپی شد' : 'Copied'}</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="w-3 h-3" />
-                                <span>{isFa ? 'کپی' : 'Copy'}</span>
-                              </>
-                            )}
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void navigator.clipboard?.writeText(lic.licenseKey);
+                            setCopiedLicId(lic.licId);
+                            window.setTimeout(() => setCopiedLicId(null), 2000);
+                          }}
+                          className="inline-flex items-center gap-1 px-3 py-1 text-[11.5px] font-medium bg-white border border-[#d2d2d7] rounded-full hover:border-[#86868b] shrink-0 dark:bg-[#1c1c1e] dark:border-[#38383a] dark:hover:border-[#636366]"
+                        >
+                          {copiedLicId === lic.licId ? (
+                            <>
+                              <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                              <span>{isFa ? 'کپی شد' : 'Copied'}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              <span>{isFa ? 'کپی' : 'Copy'}</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                />
               </div>
             )}
           </div>
@@ -1405,119 +1520,210 @@ export function PlatformPlansGatewaysPanel({ view }: Props) {
                 {billing.payments.length} {isFa ? 'تراکنش' : 'records'}
               </span>
             </div>
-            {billing.payments.length === 0 ? (
-              <div className="p-8 text-center text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                {isFa
-                  ? 'هنوز هیچ تراکنش پرداخت اشتراکی ثبت نشده است.'
-                  : 'No subscription payments recorded yet.'}
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-[13px]">
-                  <thead>
-                    <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
-                      <th className="text-start font-medium px-6 py-3">
-                        {isFa ? 'کاربر' : 'Subscriber'}
-                      </th>
-                      <th className="text-start font-medium px-4 py-3">
-                        {isFa ? 'پلن و دوره' : 'Plan & Cycle'}
-                      </th>
-                      <th className="text-start font-medium px-4 py-3">
-                        {isFa ? 'درگاه' : 'Gateway'}
-                      </th>
-                      <th className="text-end font-medium px-4 py-3">
-                        {isFa ? 'مبلغ' : 'Amount'}
-                      </th>
-                      <th className="text-start font-medium px-4 py-3">
-                        {isFa ? 'وضعیت' : 'Status'}
-                      </th>
-                      <th className="text-start font-medium px-6 py-3">
-                        {isFa ? 'کد رهگیری / تاریخ' : 'Ref / Date'}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
-                    {billing.payments.map((tx) => (
-                      <tr key={tx.id} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
-                        <td className="px-6 py-3">
-                          <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
-                            {tx.userName || tx.userId}
-                          </div>
-                          {tx.userEmail && (
-                            <div className="text-[11.5px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
-                              {tx.userEmail}
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className="font-medium text-[#1d1d1f] uppercase dark:text-[#f5f5f7]">
-                            {tx.planCode}
-                          </span>
-                          <span className="text-[11.5px] text-[#6e6e73] ms-1.5 tabular-nums dark:text-[#a1a1a6]">
-                            · {tx.seatCount || 1} {isFa ? 'کاربر' : 'seats'} ·{' '}
-                            {tx.checkoutMode === 'add_seats'
-                              ? isFa
-                                ? 'افزایش کاربر (روزشمار)'
-                                : 'Seat top-up'
-                              : tx.billingCycle === 'annual'
-                                ? isFa
-                                  ? 'سالانه'
-                                  : 'Annual'
-                                : isFa
-                                  ? 'ماهانه'
-                                  : 'Monthly'}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className="px-2.5 py-0.5 text-[11.5px] font-medium rounded-full bg-[#f5f5f7] text-[#1d1d1f] uppercase dark:bg-[#2c2c2e] dark:text-[#f5f5f7]">
-                            {tx.provider}
-                          </span>
-                          {tx.sandbox && (
-                            <span className="text-[10.5px] text-amber-700 ms-1 dark:text-amber-400">
-                              (test)
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-end font-semibold tabular-nums text-[#1d1d1f] dark:text-[#f5f5f7]">
-                          {formatBillingAmount(tx.amountMinor, tx.currency, isFa)}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`inline-flex px-2.5 py-0.5 text-[11.5px] font-medium rounded-full ${
-                              tx.status === 'paid'
-                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
-                                : tx.status === 'pending'
-                                  ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400'
-                                  : 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400'
-                            }`}
-                          >
-                            {tx.status === 'paid'
-                              ? isFa
-                                ? 'موفق'
-                                : 'Paid'
-                              : tx.status === 'pending'
-                                ? isFa
-                                  ? 'در انتظار'
-                                  : 'Pending'
-                                : tx.status === 'cancelled'
-                                  ? isFa
-                                    ? 'لغو شده'
-                                    : 'Cancelled'
-                                  : isFa
-                                    ? 'ناموفق'
-                                    : 'Failed'}
-                          </span>
-                        </td>
-                        <td className="px-6 py-3 text-[12px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
-                          {tx.refId && <div className="font-mono">{tx.refId}</div>}
-                          <div>{formatDate(tx.createdAt, calendar, locale)}</div>
-                        </td>
+            <ResponsiveDataView
+              items={billing.payments}
+              keyExtractor={(tx) => tx.id}
+              emptyState={
+                <div className="p-8 text-center text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                  {isFa
+                    ? 'هنوز هیچ تراکنش پرداخت اشتراکی ثبت نشده است.'
+                    : 'No subscription payments recorded yet.'}
+                </div>
+              }
+              mobileListClassName="p-3 space-y-2.5 bg-[#fbfbfd]/50 dark:bg-[#161618]"
+              renderDesktopTable={() => (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[13px]">
+                    <thead>
+                      <tr className="border-b border-[#d2d2d7]/60 text-[12px] text-[#6e6e73] dark:border-[#38383a]/60 dark:text-[#a1a1a6]">
+                        <th className="text-start font-medium px-6 py-3">
+                          {isFa ? 'کاربر' : 'Subscriber'}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3">
+                          {isFa ? 'پلن و دوره' : 'Plan & Cycle'}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3">
+                          {isFa ? 'درگاه' : 'Gateway'}
+                        </th>
+                        <th className="text-end font-medium px-4 py-3">
+                          {isFa ? 'مبلغ' : 'Amount'}
+                        </th>
+                        <th className="text-start font-medium px-4 py-3">
+                          {isFa ? 'وضعیت' : 'Status'}
+                        </th>
+                        <th className="text-start font-medium px-6 py-3">
+                          {isFa ? 'کد رهگیری / تاریخ' : 'Ref / Date'}
+                        </th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                    </thead>
+                    <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
+                      {billing.payments.map((tx) => (
+                        <tr key={tx.id} className="hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60">
+                          <td className="px-6 py-3">
+                            <div className="font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                              {tx.userName || tx.userId}
+                            </div>
+                            {tx.userEmail && (
+                              <div className="text-[11.5px] font-mono text-[#6e6e73] dark:text-[#a1a1a6]">
+                                {tx.userEmail}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className="font-medium text-[#1d1d1f] uppercase dark:text-[#f5f5f7]">
+                              {tx.planCode}
+                            </span>
+                            <span className="text-[11.5px] text-[#6e6e73] ms-1.5 tabular-nums dark:text-[#a1a1a6]">
+                              · {tx.seatCount || 1} {isFa ? 'کاربر' : 'seats'} ·{' '}
+                              {tx.checkoutMode === 'add_seats'
+                                ? isFa
+                                  ? 'افزایش کاربر (روزشمار)'
+                                  : 'Seat top-up'
+                                : tx.billingCycle === 'annual'
+                                  ? isFa
+                                    ? 'سالانه'
+                                    : 'Annual'
+                                  : isFa
+                                    ? 'ماهانه'
+                                    : 'Monthly'}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className="px-2.5 py-0.5 text-[11.5px] font-medium rounded-full bg-[#f5f5f7] text-[#1d1d1f] uppercase dark:bg-[#2c2c2e] dark:text-[#f5f5f7]">
+                              {tx.provider}
+                            </span>
+                            {tx.sandbox && (
+                              <span className="text-[10.5px] text-amber-700 ms-1 dark:text-amber-400">
+                                (test)
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-end font-semibold tabular-nums text-[#1d1d1f] dark:text-[#f5f5f7]">
+                            {formatBillingAmount(tx.amountMinor, tx.currency, isFa)}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`inline-flex px-2.5 py-0.5 text-[11.5px] font-medium rounded-full ${
+                                tx.status === 'paid'
+                                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
+                                  : tx.status === 'pending'
+                                    ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400'
+                                    : 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400'
+                              }`}
+                            >
+                              {tx.status === 'paid'
+                                ? isFa
+                                  ? 'موفق'
+                                  : 'Paid'
+                                : tx.status === 'pending'
+                                  ? isFa
+                                    ? 'در انتظار'
+                                    : 'Pending'
+                                  : tx.status === 'cancelled'
+                                    ? isFa
+                                      ? 'لغو شده'
+                                      : 'Cancelled'
+                                    : isFa
+                                      ? 'ناموفق'
+                                      : 'Failed'}
+                            </span>
+                          </td>
+                          <td className="px-6 py-3 text-[12px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
+                            {tx.refId && <div className="font-mono">{tx.refId}</div>}
+                            <div>{formatDate(tx.createdAt, calendar, locale)}</div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              renderMobileCard={(tx) => (
+                <div className="bg-white border border-[#d2d2d7]/70 rounded-[16px] p-4 space-y-2.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/70">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-[14px] text-[#1d1d1f] truncate dark:text-[#f5f5f7]">
+                        {tx.userName || tx.userId}
+                      </div>
+                      {tx.userEmail && (
+                        <div className="text-[11.5px] font-mono text-[#6e6e73] truncate dark:text-[#a1a1a6]">
+                          {tx.userEmail}
+                        </div>
+                      )}
+                    </div>
+                    <div className="font-semibold tabular-nums text-[14px] text-[#1d1d1f] shrink-0 dark:text-[#f5f5f7]">
+                      {formatBillingAmount(tx.amountMinor, tx.currency, isFa)}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] pt-2 border-t border-[#f5f5f7] dark:border-[#2c2c2e]">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-medium text-[#1d1d1f] uppercase dark:text-[#f5f5f7]">
+                        {tx.planCode}
+                      </span>
+                      <span className="text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
+                        · {tx.seatCount || 1} {isFa ? 'کاربر' : 'seats'} ·{' '}
+                        {tx.checkoutMode === 'add_seats'
+                          ? isFa
+                            ? 'افزایش کاربر'
+                            : 'Seat top-up'
+                          : tx.billingCycle === 'annual'
+                            ? isFa
+                              ? 'سالانه'
+                              : 'Annual'
+                            : isFa
+                              ? 'ماهانه'
+                              : 'Monthly'}
+                      </span>
+                    </div>
+                    <span
+                      className={`inline-flex px-2.5 py-0.5 text-[11px] font-medium rounded-full ${
+                        tx.status === 'paid'
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
+                          : tx.status === 'pending'
+                            ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400'
+                            : 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400'
+                      }`}
+                    >
+                      {tx.status === 'paid'
+                        ? isFa
+                          ? 'موفق'
+                          : 'Paid'
+                        : tx.status === 'pending'
+                          ? isFa
+                            ? 'در انتظار'
+                            : 'Pending'
+                          : tx.status === 'cancelled'
+                            ? isFa
+                              ? 'لغو شده'
+                              : 'Cancelled'
+                            : isFa
+                              ? 'ناموفق'
+                              : 'Failed'}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#6e6e73] pt-1.5 border-t border-[#f5f5f7] dark:text-[#a1a1a6] dark:border-[#2c2c2e]">
+                    <div className="flex items-center gap-1.5">
+                      <span className="uppercase font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                        {tx.provider}
+                      </span>
+                      {tx.sandbox && (
+                        <span className="text-amber-700 dark:text-amber-400">(test)</span>
+                      )}
+                      {tx.refId && (
+                        <span className="font-mono truncate max-w-[140px]">
+                          · {tx.refId}
+                        </span>
+                      )}
+                    </div>
+                    <span className="tabular-nums">
+                      {formatDate(tx.createdAt, calendar, locale)}
+                    </span>
+                  </div>
+                </div>
+              )}
+            />
           </div>
         </div>
       )}

@@ -924,6 +924,10 @@ export function apiAcceptPublicPortalQuote(portalToken: string, quoteId: string)
 export interface DesktopEntitlementInfo {
   tier: 'free_solo' | 'grandfathered_lan' | 'pro_lan' | 'enterprise_lan';
   licenseStatus: 'none' | 'active' | 'grace' | 'expired' | 'invalid';
+  isPerpetual: boolean;
+  maintenanceStatus: 'none' | 'active' | 'grace' | 'expired';
+  updatesUntil: string | null;
+  maintenanceDaysRemaining: number | null;
   maxSeats: number;
   maxSessionsPerUser: number;
   lanAllowed: boolean;
@@ -938,9 +942,11 @@ export interface DesktopEntitlementInfo {
   license: {
     licId: string;
     plan: 'pro_lan' | 'enterprise_lan';
+    licenseModel: 'perpetual' | 'subscription';
     maxSeats: number;
     issuedAt: string;
     expiresAt: string;
+    updatesUntil: string;
     graceDays: number;
     licenseeEmail: string;
     orgName: string;
@@ -952,9 +958,11 @@ export interface DesktopEntitlementInfo {
 export interface IssuedDesktopLicenseItem {
   licId: string;
   plan: 'pro_lan' | 'enterprise_lan';
+  licenseModel: 'perpetual' | 'subscription';
   maxSeats: number;
   issuedAt: string;
   expiresAt: string;
+  updatesUntil: string;
   graceDays: number;
   licenseeEmail: string;
   orgName: string;
@@ -1082,6 +1090,7 @@ export function apiIssuePlatformDesktopLicense(
   token: string,
   payload: {
     plan: 'pro_lan' | 'enterprise_lan';
+    licenseModel?: 'perpetual' | 'subscription';
     maxSeats: number;
     durationDays?: number;
     graceDays?: number;
@@ -1610,7 +1619,7 @@ export async function apiDownloadEInvoiceFile(
 // --- Platform Subscription Plans, Payment Gateways (Zibal / Stripe / PayPal) & Billing Checkout ---
 
 export type PlatformPaymentProvider = 'zibal' | 'stripe' | 'paypal';
-export type BillingCycle = 'monthly' | 'annual';
+export type BillingCycle = 'monthly' | 'annual' | 'one_time';
 export type BillingCurrency = 'IRT' | 'USD' | 'EUR' | 'GBP' | 'AED';
 export type BillingMarket = 'iran' | 'global';
 
@@ -1638,6 +1647,9 @@ export interface SubscriptionPlanItem {
   extraSeatMonthlyEurCents: number;
   extraSeatAnnualEurCents: number;
   maxSeats: number;
+  licenseModel?: 'perpetual' | 'subscription';
+  maintenanceDays?: number;
+  maintenanceRenewalRatio?: number;
   allowsDesktopOnline: boolean;
   allowsCloudSync: boolean;
   allowsStorefront: boolean;
@@ -1667,7 +1679,7 @@ export interface PlatformPaymentGatewayItem {
   updatedAt: string;
 }
 
-export type CheckoutMode = 'plan' | 'add_seats';
+export type CheckoutMode = 'plan' | 'add_seats' | 'maintenance_renewal';
 
 export interface SubscriptionPaymentItem {
   id: string;

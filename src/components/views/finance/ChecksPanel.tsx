@@ -4,7 +4,6 @@ import {
   Check,
   Loader2,
   Plus,
-  Search,
   X,
 } from 'lucide-react';
 import {
@@ -24,6 +23,8 @@ import {
 } from '../../../lib/format';
 import { useWorkspace } from '../../../store/useWorkspaceStore';
 import { DatePicker } from '../../ui/DatePicker';
+import { CollapsibleFilterBar } from '../../ui/CollapsibleFilterBar';
+import { ResponsiveDataView } from '../../ui/ResponsiveDataView';
 
 const INPUT_CLASS =
   'w-full px-3.5 py-2 text-[13.5px] bg-[#f5f5f7]/70 border border-[#d2d2d7] rounded-[12px] focus:outline-none focus:bg-white focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 transition-colors dark:bg-[#2c2c2e]/70 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]';
@@ -253,62 +254,91 @@ export function ChecksPanel() {
       )}
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 sm:p-5 space-y-1 sm:space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[11.5px] sm:text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {isFa ? 'چک‌های دریافتنی در جریان' : 'Receivable Checks Pending'}
           </div>
-          <div className="font-display text-[22px] font-semibold text-emerald-700 tabular-nums dark:text-emerald-400">
+          <div className="font-display text-[17px] sm:text-[22px] font-semibold text-emerald-700 tabular-nums truncate dark:text-emerald-400">
             {formatMoney(data?.summary.receivablePendingUsd ?? 0, currency, locale)}
           </div>
-          <div className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
+          <div className="text-[11.5px] sm:text-[12px] text-[#86868b] dark:text-[#8e8e93]">
             {isFa ? 'نزد صندوق یا واگذار شده به بانک' : 'In hand or deposited'}
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 sm:p-5 space-y-1 sm:space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[11.5px] sm:text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {isFa ? 'چک‌های پرداختنی در جریان' : 'Payable Checks Pending'}
           </div>
-          <div className="font-display text-[22px] font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
+          <div className="font-display text-[17px] sm:text-[22px] font-semibold text-[#1d1d1f] tabular-nums truncate dark:text-[#f5f5f7]">
             {formatMoney(data?.summary.payablePendingUsd ?? 0, currency, locale)}
           </div>
-          <div className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
+          <div className="text-[11.5px] sm:text-[12px] text-[#86868b] dark:text-[#8e8e93]">
             {isFa ? 'تعهدات سررسید پیش رو' : 'Upcoming payment commitments'}
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 sm:p-5 space-y-1 sm:space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[11.5px] sm:text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {isFa ? 'سررسید نزدیک / گذشته' : 'Due ≤ 7d / Overdue'}
           </div>
-          <div className="font-display text-[22px] font-semibold text-amber-700 tabular-nums dark:text-amber-400">
+          <div className="font-display text-[17px] sm:text-[22px] font-semibold text-amber-700 tabular-nums dark:text-amber-400">
             {formatNumber(dueSoonCount + overdueCount, locale)}
           </div>
-          <div className="text-[12px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
+          <div className="text-[11.5px] sm:text-[12px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
             {isFa
               ? `${formatNumber(overdueCount, locale)} گذشته · ${formatNumber(dueSoonCount, locale)} نزدیک`
               : `${overdueCount} overdue · ${dueSoonCount} soon`}
           </div>
         </div>
 
-        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-5 space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-          <div className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] p-4 sm:p-5 space-y-1 sm:space-y-1.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <div className="text-[11.5px] sm:text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
             {isFa ? 'چک‌های برگشتی' : 'Bounced Checks'}
           </div>
-          <div className="font-display text-[22px] font-semibold text-rose-700 tabular-nums dark:text-rose-400">
+          <div className="font-display text-[17px] sm:text-[22px] font-semibold text-rose-700 tabular-nums dark:text-rose-400">
             {formatNumber(data?.summary.bouncedCount ?? 0, locale)}
           </div>
-          <div className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">
+          <div className="text-[11.5px] sm:text-[12px] text-[#86868b] dark:text-[#8e8e93]">
             {isFa ? 'نیازمند پیگیری حقوقی یا جایگزینی' : 'Requires follow-up'}
           </div>
         </div>
       </div>
 
       {/* Checks Table */}
-      <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
-        <div className="px-5 py-3.5 border-b border-[#e5e5ea] bg-[#fbfbfd] flex flex-wrap items-center justify-between gap-3 dark:border-[#2c2c2e] dark:bg-[#161618]">
-          <div className="flex flex-wrap items-center gap-2">
+      <div className="space-y-3">
+        <CollapsibleFilterBar
+          locale={locale}
+          searchValue={search}
+          onSearchChange={setSearch}
+          searchPlaceholder={
+            isFa
+              ? 'شماره چک، شناسه صیادی، بانک یا صادرکننده...'
+              : 'Check #, bank, issuer...'
+          }
+          activeFilterCount={
+            (dirFilter !== 'all' ? 1 : 0) + (statusFilter !== 'all' ? 1 : 0)
+          }
+          onResetFilters={() => {
+            setDirFilter('all');
+            setStatusFilter('all');
+            setSearch('');
+          }}
+          endActions={
+            canPay ? (
+              <button
+                type="button"
+                onClick={() => setModalOpen(true)}
+                className="px-4 py-2 text-[12.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{isFa ? 'ثبت چک جدید' : 'Register Check'}</span>
+              </button>
+            ) : undefined
+          }
+        >
+          <div className="flex flex-wrap items-center gap-2.5">
             <div className="inline-flex p-1 bg-[#f5f5f7] rounded-[10px] dark:bg-[#2c2c2e]">
               {(
                 [
@@ -346,197 +376,288 @@ export function ChecksPanel() {
               <option value="cancelled">{checkStatusLabel('cancelled', isFa)}</option>
             </select>
           </div>
+        </CollapsibleFilterBar>
 
-          <div className="flex items-center gap-2 flex-1 justify-end min-w-[240px]">
-            <div className="relative flex-1 max-w-xs">
-              <Search className="w-3.5 h-3.5 text-[#86868b] absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={
-                  isFa
-                    ? 'شماره چک، شناسه صیادی، بانک یا صادرکننده...'
-                    : 'Check #, bank, issuer...'
-                }
-                className="w-full ps-8 pe-3 py-1.5 text-[12.5px] bg-white border border-[#d2d2d7] rounded-[10px] focus:outline-none focus:border-[#0071e3] dark:bg-[#1c1c1e] dark:border-[#38383a]"
-              />
-            </div>
-
-            {canPay && (
-              <button
-                type="button"
-                onClick={() => setModalOpen(true)}
-                className="px-4 py-1.5 text-[12.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{isFa ? 'ثبت چک جدید' : 'Register Check'}</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {filteredChecks.length === 0 ? (
-          <div className="p-10 text-center space-y-3">
-            <p className="text-[13.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
-              {isFa
-                ? 'چکی برای نمایش وجود ندارد. با ثبت چک، سررسیدها و پاس شدن خودکار در بانک و دفتر کل مدیریت می‌شود.'
-                : 'No checks registered yet. Register receivable or payable checks to track maturity and auto-post bank clearances.'}
-            </p>
-            {canPay && (
-              <button
-                type="button"
-                onClick={() => setModalOpen(true)}
-                className="px-4 py-2 text-[12.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1.5"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{isFa ? 'ثبت اولین چک' : 'Register First Check'}</span>
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
-              <thead>
-                <tr className="border-b border-[#e5e5ea] text-[#6e6e73] text-[12px] bg-[#fbfbfd] dark:border-[#2c2c2e] dark:text-[#a1a1a6] dark:bg-[#161618]">
-                  <th className="py-2.5 px-4 text-start font-medium">
-                    {isFa ? 'شماره چک / صیادی' : 'Check # / Ref'}
-                  </th>
-                  <th className="py-2.5 px-4 text-start font-medium">
-                    {isFa ? 'نوع و طرف حساب' : 'Type & Issuer'}
-                  </th>
-                  <th className="py-2.5 px-4 text-start font-medium">
-                    {isFa ? 'سررسید' : 'Due Date'}
-                  </th>
-                  <th className="py-2.5 px-4 text-end font-medium">
-                    {isFa ? 'مبلغ' : 'Amount'}
-                  </th>
-                  <th className="py-2.5 px-4 text-start font-medium">
-                    {isFa ? 'وضعیت' : 'Status'}
-                  </th>
-                  <th className="py-2.5 px-4 text-end font-medium">
-                    {isFa ? 'عملیات' : 'Actions'}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
-                {filteredChecks.map((ch) => {
-                  const isFinal = ch.status === 'cleared' || ch.status === 'cancelled';
-                  return (
-                    <tr key={ch.id} className="hover:bg-[#fbfbfd] dark:hover:bg-[#242426]">
-                      <td className="py-3 px-4 whitespace-nowrap tabular-nums">
-                        <div className="font-mono font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+        <div className="bg-white border border-[#d2d2d7]/60 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/60">
+          <ResponsiveDataView
+            items={filteredChecks}
+            keyExtractor={(ch) => ch.id}
+            mobileListClassName="p-3 space-y-2.5 bg-[#fbfbfd]/50 dark:bg-[#161618]"
+            emptyState={
+              <div className="p-10 text-center space-y-3">
+                <p className="text-[13.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                  {isFa
+                    ? 'چکی برای نمایش وجود ندارد. با ثبت چک، سررسیدها و پاس شدن خودکار در بانک و دفتر کل مدیریت می‌شود.'
+                    : 'No checks registered yet. Register receivable or payable checks to track maturity and auto-post bank clearances.'}
+                </p>
+                {canPay && (
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(true)}
+                    className="px-4 py-2 text-[12.5px] font-medium text-white bg-[#0071e3] hover:bg-[#0077ed] rounded-full inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{isFa ? 'ثبت اولین چک' : 'Register First Check'}</span>
+                  </button>
+                )}
+              </div>
+            }
+            renderMobileCard={(ch) => {
+              const isFinal = ch.status === 'cleared' || ch.status === 'cancelled';
+              return (
+                <div className="bg-white border border-[#d2d2d7]/70 rounded-[14px] p-3.5 space-y-2.5 dark:bg-[#1c1c1e] dark:border-[#38383a]/80">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-mono text-[13.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                           {ch.checkNumber}
-                        </div>
-                        <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                          {ch.bankName}
-                          {isIran && ch.sayadId
-                            ? isFa
-                              ? ` · صیاد ${ch.sayadId}`
-                              : ` · Sayad ${ch.sayadId}`
-                            : ''}
-                        </div>
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
-                          {ch.issuerName}
-                        </div>
-                        <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                          {ch.direction === 'receivable'
-                            ? isFa
-                              ? 'چک دریافتنی'
-                              : 'Receivable'
-                            : isFa
-                              ? 'چک پرداختنی'
-                              : 'Payable'}
-                          {ch.partyName ? ` · ${ch.partyName}` : ''}
-                          {ch.invoiceNumber ? ` · ${ch.invoiceNumber}` : ''}
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap tabular-nums">
-                        <div
-                          className={`font-medium ${
-                            ch.isOverdue
-                              ? 'text-rose-700 dark:text-rose-400'
-                              : ch.isDueSoon
-                                ? 'text-amber-700 dark:text-amber-400'
-                                : 'text-[#1d1d1f] dark:text-[#f5f5f7]'
-                          }`}
-                        >
-                          {formatDate(ch.dueDate, calendar, locale)}
-                        </div>
-                        {(ch.status === 'registered' || ch.status === 'in_bank') && (
-                          <div className="text-[11.5px] text-[#86868b] dark:text-[#8e8e93]">
-                            {ch.isOverdue
-                              ? isFa
-                                ? `${formatNumber(Math.abs(ch.daysUntilDue), locale)} روز تأخیر`
-                                : `${Math.abs(ch.daysUntilDue)}d overdue`
-                              : ch.daysUntilDue === 0
-                                ? isFa
-                                  ? 'سررسید امروز'
-                                  : 'Due today'
-                                : isFa
-                                  ? `${formatNumber(ch.daysUntilDue, locale)} روز مانده`
-                                  : `In ${ch.daysUntilDue}d`}
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 text-end whitespace-nowrap font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
-                        {formatMoney(ch.amountUsd, currency, locale)}
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <span
-                          className={`text-[12.5px] font-medium ${checkStatusColor(ch.status)}`}
-                        >
-                          {checkStatusLabel(ch.status, isFa)}
                         </span>
-                      </td>
-                      <td className="py-3 px-4 text-end whitespace-nowrap">
-                        {canPay && !isFinal ? (
-                          <div className="inline-flex items-center gap-1.5">
-                            {ch.direction === 'receivable' && ch.status === 'registered' && (
-                              <button
-                                type="button"
-                                disabled={busyId === ch.id}
-                                onClick={() => void handleTransition(ch.id, 'in_bank')}
-                                className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e5e5ea] dark:hover:bg-[#3a3a3c] rounded-full transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]"
-                              >
-                                {isFa ? 'واگذاری به بانک' : 'Deposit'}
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              disabled={busyId === ch.id}
-                              onClick={() => void handleTransition(ch.id, 'cleared')}
-                              className="px-2.5 py-1 text-[11.5px] font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-full inline-flex items-center gap-1 transition-colors"
-                            >
-                              <Check className="w-3 h-3" />
-                              <span>{isFa ? 'پاس شد' : 'Clear'}</span>
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busyId === ch.id}
-                              onClick={() => void handleTransition(ch.id, 'bounced')}
-                              className="px-2.5 py-1 text-[11.5px] font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-full transition-colors dark:text-rose-400 dark:bg-rose-500/15 dark:hover:bg-rose-500/25"
-                            >
-                              {isFa ? 'برگشتی' : 'Bounce'}
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-[11.5px] text-[#86868b] dark:text-[#8e8e93]">
-                            {ch.clearedAt
-                              ? formatDate(ch.clearedAt, calendar, locale)
-                              : '—'}
-                          </span>
+                        <span className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                          · {ch.bankName}
+                        </span>
+                      </div>
+                      <div className="text-[13px] font-medium text-[#1d1d1f] mt-0.5 truncate dark:text-[#f5f5f7]">
+                        {ch.issuerName}
+                      </div>
+                      <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                        {ch.direction === 'receivable'
+                          ? isFa
+                            ? 'چک دریافتنی'
+                            : 'Receivable'
+                          : isFa
+                            ? 'چک پرداختنی'
+                            : 'Payable'}
+                        {ch.partyName ? ` · ${ch.partyName}` : ''}
+                        {isIran && ch.sayadId ? ` · ${ch.sayadId}` : ''}
+                      </div>
+                    </div>
+                    <div className="text-end shrink-0 tabular-nums">
+                      <div className="text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                        {formatMoney(ch.amountUsd, currency, locale)}
+                      </div>
+                      <div
+                        className={`text-[11.5px] font-medium mt-0.5 ${checkStatusColor(ch.status)}`}
+                      >
+                        {checkStatusLabel(ch.status, isFa)}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#f5f5f7] dark:border-[#2c2c2e]">
+                    <div className="text-[11.5px] tabular-nums">
+                      <span
+                        className={`font-medium ${
+                          ch.isOverdue
+                            ? 'text-rose-700 dark:text-rose-400'
+                            : ch.isDueSoon
+                              ? 'text-amber-700 dark:text-amber-400'
+                              : 'text-[#424245] dark:text-[#d1d1d6]'
+                        }`}
+                      >
+                        {formatDate(ch.dueDate, calendar, locale)}
+                      </span>
+                      {(ch.status === 'registered' || ch.status === 'in_bank') && (
+                        <span className="ms-1.5 text-[#86868b] dark:text-[#8e8e93]">
+                          ·{' '}
+                          {ch.isOverdue
+                            ? isFa
+                              ? `${formatNumber(Math.abs(ch.daysUntilDue), locale)} روز تأخیر`
+                              : `${Math.abs(ch.daysUntilDue)}d overdue`
+                            : ch.daysUntilDue === 0
+                              ? isFa
+                                ? 'سررسید امروز'
+                                : 'Due today'
+                              : isFa
+                                ? `${formatNumber(ch.daysUntilDue, locale)} روز مانده`
+                                : `In ${ch.daysUntilDue}d`}
+                        </span>
+                      )}
+                    </div>
+
+                    {canPay && !isFinal ? (
+                      <div className="inline-flex items-center gap-1.5 flex-wrap">
+                        {ch.direction === 'receivable' && ch.status === 'registered' && (
+                          <button
+                            type="button"
+                            disabled={busyId === ch.id}
+                            onClick={() => void handleTransition(ch.id, 'in_bank')}
+                            className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] rounded-full dark:text-[#f5f5f7] dark:bg-[#2c2c2e]"
+                          >
+                            {isFa ? 'واگذاری' : 'Deposit'}
+                          </button>
                         )}
-                      </td>
+                        <button
+                          type="button"
+                          disabled={busyId === ch.id}
+                          onClick={() => void handleTransition(ch.id, 'cleared')}
+                          className="px-2.5 py-1 text-[11.5px] font-medium text-white bg-emerald-700 rounded-full inline-flex items-center gap-1"
+                        >
+                          <Check className="w-3 h-3" />
+                          <span>{isFa ? 'پاس شد' : 'Clear'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === ch.id}
+                          onClick={() => void handleTransition(ch.id, 'bounced')}
+                          className="px-2.5 py-1 text-[11.5px] font-medium text-rose-700 bg-rose-50 rounded-full dark:text-rose-400 dark:bg-rose-500/15"
+                        >
+                          {isFa ? 'برگشتی' : 'Bounce'}
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-[11.5px] text-[#86868b] tabular-nums dark:text-[#8e8e93]">
+                        {ch.clearedAt ? formatDate(ch.clearedAt, calendar, locale) : '—'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            }}
+            renderDesktopTable={() => (
+              <div className="overflow-x-auto">
+                <table className="w-full text-[13px]">
+                  <thead>
+                    <tr className="border-b border-[#e5e5ea] text-[#6e6e73] text-[12px] bg-[#fbfbfd] dark:border-[#2c2c2e] dark:text-[#a1a1a6] dark:bg-[#161618]">
+                      <th className="py-2.5 px-4 text-start font-medium">
+                        {isFa ? 'شماره چک / صیادی' : 'Check # / Ref'}
+                      </th>
+                      <th className="py-2.5 px-4 text-start font-medium">
+                        {isFa ? 'نوع و طرف حساب' : 'Type & Issuer'}
+                      </th>
+                      <th className="py-2.5 px-4 text-start font-medium">
+                        {isFa ? 'سررسید' : 'Due Date'}
+                      </th>
+                      <th className="py-2.5 px-4 text-end font-medium">
+                        {isFa ? 'مبلغ' : 'Amount'}
+                      </th>
+                      <th className="py-2.5 px-4 text-start font-medium">
+                        {isFa ? 'وضعیت' : 'Status'}
+                      </th>
+                      <th className="py-2.5 px-4 text-end font-medium">
+                        {isFa ? 'عملیات' : 'Actions'}
+                      </th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+                  </thead>
+                  <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
+                    {filteredChecks.map((ch) => {
+                      const isFinal = ch.status === 'cleared' || ch.status === 'cancelled';
+                      return (
+                        <tr key={ch.id} className="hover:bg-[#fbfbfd] dark:hover:bg-[#242426]">
+                          <td className="py-3 px-4 whitespace-nowrap tabular-nums">
+                            <div className="font-mono font-medium text-[#1d1d1f] dark:text-[#f5f5f7]">
+                              {ch.checkNumber}
+                            </div>
+                            <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                              {ch.bankName}
+                              {isIran && ch.sayadId
+                                ? isFa
+                                  ? ` · صیاد ${ch.sayadId}`
+                                  : ` · Sayad ${ch.sayadId}`
+                                : ''}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="text-[#1d1d1f] font-medium dark:text-[#f5f5f7]">
+                              {ch.issuerName}
+                            </div>
+                            <div className="text-[11.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                              {ch.direction === 'receivable'
+                                ? isFa
+                                  ? 'چک دریافتنی'
+                                  : 'Receivable'
+                                : isFa
+                                  ? 'چک پرداختنی'
+                                  : 'Payable'}
+                              {ch.partyName ? ` · ${ch.partyName}` : ''}
+                              {ch.invoiceNumber ? ` · ${ch.invoiceNumber}` : ''}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 whitespace-nowrap tabular-nums">
+                            <div
+                              className={`font-medium ${
+                                ch.isOverdue
+                                  ? 'text-rose-700 dark:text-rose-400'
+                                  : ch.isDueSoon
+                                    ? 'text-amber-700 dark:text-amber-400'
+                                    : 'text-[#1d1d1f] dark:text-[#f5f5f7]'
+                              }`}
+                            >
+                              {formatDate(ch.dueDate, calendar, locale)}
+                            </div>
+                            {(ch.status === 'registered' || ch.status === 'in_bank') && (
+                              <div className="text-[11.5px] text-[#86868b] dark:text-[#8e8e93]">
+                                {ch.isOverdue
+                                  ? isFa
+                                    ? `${formatNumber(Math.abs(ch.daysUntilDue), locale)} روز تأخیر`
+                                    : `${Math.abs(ch.daysUntilDue)}d overdue`
+                                  : ch.daysUntilDue === 0
+                                    ? isFa
+                                      ? 'سررسید امروز'
+                                      : 'Due today'
+                                    : isFa
+                                      ? `${formatNumber(ch.daysUntilDue, locale)} روز مانده`
+                                      : `In ${ch.daysUntilDue}d`}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 text-end whitespace-nowrap font-semibold text-[#1d1d1f] tabular-nums dark:text-[#f5f5f7]">
+                            {formatMoney(ch.amountUsd, currency, locale)}
+                          </td>
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            <span
+                              className={`text-[12.5px] font-medium ${checkStatusColor(ch.status)}`}
+                            >
+                              {checkStatusLabel(ch.status, isFa)}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-end whitespace-nowrap">
+                            {canPay && !isFinal ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                {ch.direction === 'receivable' && ch.status === 'registered' && (
+                                  <button
+                                    type="button"
+                                    disabled={busyId === ch.id}
+                                    onClick={() => void handleTransition(ch.id, 'in_bank')}
+                                    className="px-2.5 py-1 text-[11.5px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e5e5ea] dark:hover:bg-[#3a3a3c] rounded-full transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e]"
+                                  >
+                                    {isFa ? 'واگذاری به بانک' : 'Deposit'}
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={busyId === ch.id}
+                                  onClick={() => void handleTransition(ch.id, 'cleared')}
+                                  className="px-2.5 py-1 text-[11.5px] font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-full inline-flex items-center gap-1 transition-colors"
+                                >
+                                  <Check className="w-3 h-3" />
+                                  <span>{isFa ? 'پاس شد' : 'Clear'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyId === ch.id}
+                                  onClick={() => void handleTransition(ch.id, 'bounced')}
+                                  className="px-2.5 py-1 text-[11.5px] font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-full transition-colors dark:text-rose-400 dark:bg-rose-500/15 dark:hover:bg-rose-500/25"
+                                >
+                                  {isFa ? 'برگشتی' : 'Bounce'}
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-[11.5px] text-[#86868b] dark:text-[#8e8e93]">
+                                {ch.clearedAt
+                                  ? formatDate(ch.clearedAt, calendar, locale)
+                                  : '—'}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          />
+        </div>
       </div>
 
       {/* Modal: Register Check */}

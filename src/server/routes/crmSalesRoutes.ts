@@ -1264,8 +1264,8 @@ export function registerCrmSalesRoutes(app: express.Express) {
         res.status(403).json({
           code: isCloudOnly ? 'CLOUD_ONLY_MODULE' : 'PRO_LAN_LICENSE_REQUIRED',
           error: isCloudOnly
-            ? 'This module requires Brandyar Pro Cloud or Enterprise edition and is unavailable in Desktop offline mode.'
-            : 'This module requires an active Pro (Offline) license (base 10 seats, up to 25) or Cloud. Free Solo includes CRM, Sales, Inventory, and Finance.',
+            ? 'This module requires Brandyar Cloud or Self-Hosted edition and is unavailable in Desktop offline mode.'
+            : 'This module requires an active LAN license (base 10 seats, up to 25) or Cloud. Start includes CRM, Sales, Inventory, and Finance.',
         });
         return;
       }

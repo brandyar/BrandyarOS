@@ -25,23 +25,20 @@ import { formatDate, formatMoney, formatNumber, pickText } from '../../lib/forma
 import { getTodayIsoDate } from '../../lib/jalali';
 import { t } from '../../lib/i18n';
 import { GlobalOnboardingWizard } from '../GlobalOnboardingWizard';
+import { ResponsiveDataView } from '../ui/ResponsiveDataView';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { NavSection } from '../../types/os';
-
-const HERO_IMAGE_PATH =
-  '/assets/images/hero_brandyar_workspace_1796713790028.jpg';
 
 interface OverviewViewProps {
   onNavigate: (section: NavSection) => void;
   onNavigateSubTab?: (section: NavSection, subTab: string) => void;
-  onOpenNewOrder: () => void;
+  onOpenNewOrder?: () => void;
   onAskAgent?: (prompt: string) => void;
 }
 
 export function OverviewView({
   onNavigate,
   onNavigateSubTab,
-  onOpenNewOrder,
   onAskAgent,
 }: OverviewViewProps) {
   const {
@@ -51,12 +48,10 @@ export function OverviewView({
     publicPlatformConfig,
     hasPermission,
     isModuleEnabled,
-    confirmOrder,
     completeWorkspaceTask,
   } = useWorkspace();
   const { locale, calendar, currency } = state.config;
   const isFa = locale === 'fa';
-  const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [dueChecks, setDueChecks] = useState<TreasuryCheckItem[]>([]);
   const [briefing, setBriefing] = useState<ExecutiveBriefingResponse | null>(null);
   const [briefingLoading, setBriefingLoading] = useState(false);
@@ -66,9 +61,6 @@ export function OverviewView({
   const canReadInventory = isModuleEnabled('inventory') && hasPermission('inventory:read');
   const canReadSales = isModuleEnabled('sales') && hasPermission('sales:read');
   const canReadCrm = isModuleEnabled('crm') && hasPermission('crm:read');
-  const canWriteSales = isModuleEnabled('sales') && hasPermission('sales:write');
-  const canConfirmSales = isModuleEnabled('sales') && hasPermission('sales:confirm');
-  const canOpenModules = hasPermission('modules:manage') || hasPermission('settings:manage');
   const canManageSettings = hasPermission('settings:manage');
 
   const dismissStorageKey = `brandyar_setup_wizard_dismissed_${state.config.id}`;
@@ -481,10 +473,10 @@ export function OverviewView({
     kpiCards.length <= 1
       ? 'grid-cols-1'
       : kpiCards.length === 2
-        ? 'grid-cols-1 sm:grid-cols-2'
+        ? 'grid-cols-2'
         : kpiCards.length === 3
-          ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
-          : 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4';
+          ? 'grid-cols-2 lg:grid-cols-3'
+          : 'grid-cols-2 xl:grid-cols-4';
 
   const activeActionCardIds = useMemo(() => {
     const ids: Array<'invoices' | 'checks' | 'pending_orders' | 'inventory' | 'deals'> = [];
@@ -497,8 +489,6 @@ export function OverviewView({
     if (canReadCrm) ids.push('deals');
     return ids;
   }, [canReadFinance, showPendingSalesOrdersCard, canReadInventory, canReadCrm]);
-
-  const draftOrder = state.orders.find((o) => o.status === 'draft');
 
   return (
     <div className="space-y-8">
@@ -547,98 +537,23 @@ export function OverviewView({
         </section>
       )}
 
-      {/* Chapter 1: Absolute Black Apple-Style Showcase Hero */}
-      <section className="bg-black text-white rounded-[28px] overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch">
-        <div className="lg:col-span-7 p-8 sm:p-10 lg:p-12 flex flex-col justify-center space-y-5">
-          <div className="text-[13px] font-medium text-[#2997ff]">
-            {pickText(state.config.name, locale)}
-          </div>
-          <h1 className="font-display text-[28px] sm:text-[38px] font-semibold leading-[1.12] tracking-tight text-white max-w-xl">
-            {t(locale, 'hybridFlowTitle')}
-          </h1>
-          <p className="text-[15px] sm:text-[16px] text-[#a1a1a6] leading-[1.55] max-w-xl dark:text-[#8e8e93]">
-            {t(locale, 'hybridFlowDesc')}
-          </p>
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            {draftOrder && canConfirmSales ? (
-              <button
-                type="button"
-                onClick={() => confirmOrder(draftOrder.id)}
-                className="px-5 py-2.5 text-[14px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all whitespace-nowrap"
-              >
-                {t(locale, 'confirmOrder')} ({draftOrder.number})
-              </button>
-            ) : canWriteSales ? (
-              <button
-                type="button"
-                onClick={onOpenNewOrder}
-                className="px-5 py-2.5 text-[14px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all whitespace-nowrap"
-              >
-                {t(locale, 'newOrder')}
-              </button>
-            ) : canReadProjects ? (
-              <button
-                type="button"
-                onClick={() => onNavigate('projects')}
-                className="px-5 py-2.5 text-[14px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all whitespace-nowrap"
-              >
-                {t(locale, 'mod_projects')}
-              </button>
-            ) : canReadCrm ? (
-              <button
-                type="button"
-                onClick={() => onNavigate('crm')}
-                className="px-5 py-2.5 text-[14px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] active:scale-[0.98] transition-all whitespace-nowrap"
-              >
-                {t(locale, 'mod_crm')}
-              </button>
-            ) : null}
-            {canOpenModules && (
-              <button
-                type="button"
-                onClick={() => onNavigate('modules')}
-                className="px-5 py-2.5 text-[14px] font-medium text-white bg-[#272729] rounded-full hover:bg-[#2a2a2c] border border-[#424245]/70 active:scale-[0.98] transition-all whitespace-nowrap"
-              >
-                {t(locale, 'modules')}
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="lg:col-span-5 relative min-h-[240px] lg:min-h-[320px] bg-black flex items-center justify-center overflow-hidden">
-          {!heroImgFailed ? (
-            <img
-              src={HERO_IMAGE_PATH}
-              alt="Brandyar Business Operating System hardware console"
-              referrerPolicy="no-referrer"
-              onError={() => setHeroImgFailed(true)}
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div className="w-full h-full bg-[#1d1d1f] flex items-center justify-center p-8 text-center">
-              <span className="font-display text-2xl font-semibold text-[#6e6e73] dark:text-[#a1a1a6]">
-                {t(locale, 'brand')}
-              </span>
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* Chapter 2: Pure White 18px Adaptive KPI Cards on Pale #f5f5f7 Field */}
+      {/* Chapter 1: Pure White 18px Adaptive KPI Cards on Pale #f5f5f7 Field */}
       {kpiCards.length > 0 && (
-        <section className={`grid ${kpiGridColsClass} gap-5`}>
+        <section className={`grid ${kpiGridColsClass} gap-3 sm:gap-5`}>
           {kpiCards.map((card) => (
             <button
               key={card.id}
               type="button"
               onClick={card.onClick}
-              className="text-start bg-white rounded-[18px] p-6 border border-[#d2d2d7]/60 hover:border-[#0071e3]/45 hover:shadow-[0_4px_16px_rgba(0,0,0,0.04)] transition-all dark:bg-[#1c1c1e] dark:border-[#38383a]/60"
+              className="text-start bg-white rounded-[16px] sm:rounded-[18px] p-4 sm:p-6 border border-[#d2d2d7]/60 hover:border-[#0071e3]/45 hover:shadow-[0_4px_16px_rgba(0,0,0,0.04)] transition-all min-w-0 dark:bg-[#1c1c1e] dark:border-[#38383a]/60"
             >
-              <div className="text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">{card.label}</div>
-              <div className="mt-3 font-display text-[26px] font-semibold text-[#1d1d1f] tabular-nums leading-tight truncate dark:text-[#f5f5f7]">
+              <div className="text-[12px] sm:text-[13px] text-[#6e6e73] truncate dark:text-[#a1a1a6]">
+                {card.label}
+              </div>
+              <div className="mt-2 sm:mt-3 font-display text-[20px] sm:text-[26px] font-semibold text-[#1d1d1f] tabular-nums leading-tight truncate dark:text-[#f5f5f7]">
                 {card.value}
               </div>
-              <div className={`mt-2.5 text-[12.5px] tabular-nums ${card.sublabelClass}`}>
+              <div className={`mt-1.5 sm:mt-2.5 text-[11.5px] sm:text-[12.5px] tabular-nums truncate ${card.sublabelClass}`}>
                 {card.sublabel}
               </div>
             </button>
@@ -1323,66 +1238,101 @@ export function OverviewView({
                 <ArrowUpRight className="h-3.5 w-3.5" />
               </button>
             </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-[14px]">
-              <thead>
-                <tr className="border-b border-[#d2d2d7]/50 text-[12px] text-[#6e6e73] dark:border-[#38383a]/50 dark:text-[#a1a1a6]">
-                  <th className="text-start font-medium px-6 py-3">
-                    {t(locale, 'orderNumber')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3">
-                    {t(locale, 'party')}
-                  </th>
-                  <th className="text-start font-medium px-4 py-3">
-                    {t(locale, 'status')}
-                  </th>
-                  <th className="text-end font-medium px-6 py-3">
-                    {t(locale, 'total')}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
-                {state.orders.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={4}
-                      className="px-6 py-10 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]"
-                    >
-                      {t(locale, 'overviewNoOrders')}
-                    </td>
-                  </tr>
-                ) : (
-                  state.orders.slice(0, 5).map((order) => {
-                  const party = state.parties.find((p) => p.id === order.partyId);
-                  const statusColor =
-                    order.status === 'paid'
-                      ? 'text-emerald-700 dark:text-emerald-400'
-                      : order.status === 'confirmed'
-                        ? 'text-[#0066cc] dark:text-[#2997ff]'
-                        : 'text-amber-700 dark:text-amber-400';
-                  return (
-                    <tr
-                      key={order.id}
-                      className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60"
-                    >
-                      <td className="px-6 py-3.5 font-mono text-[12.5px] font-medium text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
-                        {order.number}
-                      </td>
-                      <td className="px-4 py-3.5 text-[#1d1d1f] dark:text-[#f5f5f7]">
-                        {party ? pickText(party.name, locale) : '—'}
-                      </td>
-                      <td className={`px-4 py-3.5 text-[12.5px] font-medium ${statusColor}`}>
-                        {t(locale, order.status)}
-                      </td>
-                      <td className="px-6 py-3.5 text-end font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap dark:text-[#f5f5f7]">
-                        {formatMoney(order.totalUsd, currency, locale)}
-                      </td>
+          <ResponsiveDataView
+            items={state.orders.slice(0, 5)}
+            keyExtractor={(order) => order.id}
+            mobileListClassName="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]"
+            emptyState={
+              <div className="px-6 py-10 text-center text-[13px] text-[#86868b] dark:text-[#8e8e93]">
+                {t(locale, 'overviewNoOrders')}
+              </div>
+            }
+            renderMobileCard={(order) => {
+              const party = state.parties.find((p) => p.id === order.partyId);
+              const statusColor =
+                order.status === 'paid'
+                  ? 'text-emerald-700 dark:text-emerald-400'
+                  : order.status === 'confirmed'
+                    ? 'text-[#0066cc] dark:text-[#2997ff]'
+                    : 'text-amber-700 dark:text-amber-400';
+              return (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('sales')}
+                  className="w-full px-4 py-3.5 text-start hover:bg-[#f5f5f7]/60 dark:hover:bg-[#2c2c2e]/60 transition-colors space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[13px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                      {order.number}
+                    </span>
+                    <span className="font-semibold text-[13.5px] text-[#1d1d1f] tabular-nums whitespace-nowrap dark:text-[#f5f5f7]">
+                      {formatMoney(order.totalUsd, currency, locale)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                    <span className="text-[#6e6e73] truncate dark:text-[#a1a1a6]">
+                      {party ? pickText(party.name, locale) : '—'}
+                    </span>
+                    <span className={`font-medium shrink-0 ${statusColor}`}>
+                      {t(locale, order.status)}
+                    </span>
+                  </div>
+                </button>
+              );
+            }}
+            renderDesktopTable={() => (
+              <div className="overflow-x-auto">
+                <table className="w-full text-[14px]">
+                  <thead>
+                    <tr className="border-b border-[#d2d2d7]/50 text-[12px] text-[#6e6e73] dark:border-[#38383a]/50 dark:text-[#a1a1a6]">
+                      <th className="text-start font-medium px-6 py-3">
+                        {t(locale, 'orderNumber')}
+                      </th>
+                      <th className="text-start font-medium px-4 py-3">
+                        {t(locale, 'party')}
+                      </th>
+                      <th className="text-start font-medium px-4 py-3">
+                        {t(locale, 'status')}
+                      </th>
+                      <th className="text-end font-medium px-6 py-3">
+                        {t(locale, 'total')}
+                      </th>
                     </tr>
-                  );
-                }))}
-              </tbody>
-            </table>
-          </div>
+                  </thead>
+                  <tbody className="divide-y divide-[#f5f5f7] dark:divide-[#2c2c2e]">
+                    {state.orders.slice(0, 5).map((order) => {
+                      const party = state.parties.find((p) => p.id === order.partyId);
+                      const statusColor =
+                        order.status === 'paid'
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : order.status === 'confirmed'
+                            ? 'text-[#0066cc] dark:text-[#2997ff]'
+                            : 'text-amber-700 dark:text-amber-400';
+                      return (
+                        <tr
+                          key={order.id}
+                          className="hover:bg-[#f5f5f7]/60 transition-colors dark:hover:bg-[#2c2c2e]/60"
+                        >
+                          <td className="px-6 py-3.5 font-mono text-[12.5px] font-medium text-[#1d1d1f] whitespace-nowrap dark:text-[#f5f5f7]">
+                            {order.number}
+                          </td>
+                          <td className="px-4 py-3.5 text-[#1d1d1f] dark:text-[#f5f5f7]">
+                            {party ? pickText(party.name, locale) : '—'}
+                          </td>
+                          <td className={`px-4 py-3.5 text-[12.5px] font-medium ${statusColor}`}>
+                            {t(locale, order.status)}
+                          </td>
+                          <td className="px-6 py-3.5 text-end font-semibold text-[#1d1d1f] tabular-nums whitespace-nowrap dark:text-[#f5f5f7]">
+                            {formatMoney(order.totalUsd, currency, locale)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          />
         </div>
         )}
 

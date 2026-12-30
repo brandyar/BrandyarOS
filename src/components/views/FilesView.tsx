@@ -14,7 +14,6 @@ import {
   Link2,
   Loader2,
   Pencil,
-  Search,
   Trash2,
   Upload,
   X,
@@ -32,7 +31,9 @@ import type {
   SalesOrder,
   WorkspaceFile,
 } from '../../types/os';
+import { CollapsibleFilterBar } from '../ui/CollapsibleFilterBar';
 import { PaginationBar } from '../ui/PaginationBar';
+import { ResponsiveDataView } from '../ui/ResponsiveDataView';
 import { SearchableSelect } from '../ui/SearchableSelect';
 
 const MAX_CLIENT_BYTES = 10 * 1024 * 1024;
@@ -714,7 +715,7 @@ export function FilesView({
         {/* Main Files Table Panel */}
         <section className="bg-white border border-[#d2d2d7]/70 rounded-[18px] overflow-hidden dark:bg-[#1c1c1e] dark:border-[#38383a]/70">
           {/* Filter Bar */}
-          <div className="p-4 border-b border-[#e5e5ea] flex flex-col md:flex-row md:items-center justify-between gap-3 dark:border-[#2c2c2e]">
+          <div className="p-4 border-b border-[#e5e5ea] space-y-3 dark:border-[#2c2c2e]">
             <div className="flex items-center gap-2 text-[14px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
               <FolderOpen className="h-4 w-4 text-[#0071e3] dark:text-[#2997ff]" />
               <span>{activeFolderLabel}</span>
@@ -723,17 +724,14 @@ export function FilesView({
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="relative flex-1 sm:w-64">
-                <Search className="h-3.5 w-3.5 text-[#86868b] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none dark:text-[#8e8e93]" />
-                <input
-                  value={searchQ}
-                  onChange={(e) => setSearchQ(e.target.value)}
-                  placeholder={t(locale, 'filesSearchPh')}
-                  className="w-full h-9 ps-9 pe-3.5 text-[12.5px] text-[#1d1d1f] bg-[#f5f5f7]/80 border border-[#d2d2d7] rounded-full focus:bg-white focus:outline-none focus:border-[#0071e3] focus:ring-2 focus:ring-[#0071e3]/15 dark:text-[#f5f5f7] dark:bg-[#2c2c2e]/80 dark:border-[#38383a] dark:focus:bg-[#1c1c1e]"
-                />
-              </div>
-
+            <CollapsibleFilterBar
+              locale={locale}
+              searchValue={searchQ}
+              onSearchChange={setSearchQ}
+              searchPlaceholder={t(locale, 'filesSearchPh')}
+              activeFilterCount={entityFilter !== 'all' ? 1 : 0}
+              onResetFilters={() => setEntityFilter('all')}
+            >
               <select
                 value={entityFilter}
                 onChange={(e) => setEntityFilter(e.target.value)}
@@ -746,149 +744,245 @@ export function FilesView({
                 <option value="invoice">{t(locale, 'filesLinkInvoice')}</option>
                 <option value="unlinked">{t(locale, 'filesFilterUnlinked')}</option>
               </select>
-            </div>
+            </CollapsibleFilterBar>
           </div>
 
-          {/* Table / Empty / Loading */}
+          {/* Table / Mobile Cards / Empty / Loading */}
           {filesQuery.loading && filesQuery.items.length === 0 ? (
             <div className="py-16 flex items-center justify-center text-[#6e6e73] dark:text-[#a1a1a6]">
               <Loader2 className="h-5 w-5 animate-spin text-[#0071e3] dark:text-[#2997ff]" />
             </div>
-          ) : filesQuery.items.length === 0 ? (
-            <div className="py-16 px-6 text-center space-y-3">
-              <div className="mx-auto h-12 w-12 rounded-full bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]">
-                <FolderOpen className="h-5 w-5" />
-              </div>
-              <div className="space-y-1 max-w-md mx-auto">
-                <h3 className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
-                  {t(locale, 'filesEmptyTitle')}
-                </h3>
-                <p className="text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                  {t(locale, 'filesEmptyDesc')}
-                </p>
-              </div>
-              {canWrite && (
-                <button
-                  type="button"
-                  onClick={onOpenUploadModal}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed]"
-                >
-                  <Upload className="h-4 w-4" />
-                  <span>{t(locale, 'filesUploadBtn')}</span>
-                </button>
-              )}
-            </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-start border-collapse">
-                <thead>
-                  <tr className="border-b border-[#e5e5ea] bg-[#fbfbfd] text-[11.5px] font-medium text-[#6e6e73] dark:border-[#2c2c2e] dark:bg-[#161618] dark:text-[#a1a1a6]">
-                    <th className="py-2.5 px-4 text-start">{t(locale, 'filesColName')}</th>
-                    <th className="py-2.5 px-3 text-start">{t(locale, 'filesColVersion')}</th>
-                    <th className="py-2.5 px-3 text-end">{t(locale, 'filesColSize')}</th>
-                    <th className="py-2.5 px-3 text-start">{t(locale, 'filesColLinked')}</th>
-                    <th className="py-2.5 px-3 text-start">{t(locale, 'filesColUpdated')}</th>
-                    <th className="py-2.5 px-4 text-end">{t(locale, 'filesColActions')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#f5f5f7] text-[13px] dark:divide-[#2c2c2e]">
-                  {filesQuery.items.map((file) => {
-                    const Icon = getFileIcon(file.mimeType);
-                    const folderName = file.folderId
-                      ? folderMap.get(file.folderId)?.name
-                      : undefined;
-                    return (
-                      <tr
-                        key={file.id}
-                        className="hover:bg-[#f5f5f7]/50 transition-colors dark:hover:bg-[#2c2c2e]/50"
+            <ResponsiveDataView
+              items={filesQuery.items}
+              keyExtractor={(file) => file.id}
+              mobileListClassName="p-3 space-y-2.5 bg-[#fbfbfd]/50 dark:bg-[#161618]"
+              emptyState={
+                <div className="py-16 px-6 text-center space-y-3">
+                  <div className="mx-auto h-12 w-12 rounded-full bg-[#f5f5f7] flex items-center justify-center text-[#6e6e73] dark:bg-[#2c2c2e] dark:text-[#a1a1a6]">
+                    <FolderOpen className="h-5 w-5" />
+                  </div>
+                  <div className="space-y-1 max-w-md mx-auto">
+                    <h3 className="text-[15px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                      {t(locale, 'filesEmptyTitle')}
+                    </h3>
+                    <p className="text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                      {t(locale, 'filesEmptyDesc')}
+                    </p>
+                  </div>
+                  {canWrite && (
+                    <button
+                      type="button"
+                      onClick={onOpenUploadModal}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed]"
+                    >
+                      <Upload className="h-4 w-4" />
+                      <span>{t(locale, 'filesUploadBtn')}</span>
+                    </button>
+                  )}
+                </div>
+              }
+              renderMobileCard={(file) => {
+                const Icon = getFileIcon(file.mimeType);
+                const folderName = file.folderId
+                  ? folderMap.get(file.folderId)?.name
+                  : undefined;
+                return (
+                  <div className="rounded-[16px] border border-[#e5e5ea] bg-white p-3.5 space-y-2.5 dark:border-[#2c2c2e] dark:bg-[#1c1c1e]">
+                    <div className="flex items-start justify-between gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => openDetails(file, 'preview')}
+                        className="flex items-start gap-2.5 text-start min-w-0 flex-1 group"
                       >
-                        <td className="py-3 px-4 max-w-[280px]">
-                          <button
-                            type="button"
-                            onClick={() => openDetails(file, 'preview')}
-                            className="flex items-center gap-2.5 text-start min-w-0 group"
+                        <div className="h-9 w-9 rounded-[10px] bg-[#f5f5f7] text-[#424245] flex items-center justify-center shrink-0 dark:bg-[#2c2c2e] dark:text-[#d1d1d6]">
+                          <Icon className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[13.5px] text-[#1d1d1f] group-hover:text-[#0066cc] truncate dark:text-[#f5f5f7]">
+                            {file.name}
+                          </div>
+                          <div className="text-[11.5px] text-[#86868b] truncate mt-0.5 dark:text-[#8e8e93]">
+                            {file.uploadedByName}
+                            {folderName ? ` · ${folderName}` : ''}
+                          </div>
+                        </div>
+                      </button>
+                      <span className="font-mono text-[11.5px] font-medium text-[#424245] shrink-0 tabular-nums dark:text-[#d1d1d6]">
+                        v{file.currentVersion}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#6e6e73] tabular-nums dark:text-[#a1a1a6]">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span>{formatBytes(file.sizeBytes)}</span>
+                        <span>·</span>
+                        <span>{formatDate(file.updatedAt, calendar, locale)}</span>
+                      </div>
+                      {file.linkedEntityType && (
+                        <div className="flex items-center gap-1 text-[#424245] truncate max-w-[170px] dark:text-[#d1d1d6]">
+                          <Link2 className="h-3 w-3 text-[#0071e3] shrink-0 dark:text-[#2997ff]" />
+                          <span className="truncate">
+                            {file.linkedEntityLabel
+                              ? pickText(file.linkedEntityLabel, locale)
+                              : renderEntityTypeLabel(file.linkedEntityType)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-end gap-1 pt-2 border-t border-[#f2f2f5] dark:border-[#2c2c2e]">
+                      <button
+                        type="button"
+                        title={t(locale, 'filesPreviewBtn')}
+                        onClick={() => openDetails(file, 'preview')}
+                        className="p-2 rounded-full text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] hover:text-[#1d1d1f] dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:hover:text-[#f5f5f7]"
+                      >
+                        <Eye className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        title={t(locale, 'filesVersionsTab')}
+                        onClick={() => openDetails(file, 'versions')}
+                        className="p-2 rounded-full text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] hover:text-[#1d1d1f] dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:hover:text-[#f5f5f7]"
+                      >
+                        <History className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        title={t(locale, 'filesDownloadBtn')}
+                        onClick={() => void handleDownload(file)}
+                        className="p-2 rounded-full text-[#424245] bg-[#f5f5f7] hover:bg-[#e8e8ed] hover:text-[#1d1d1f] dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c] dark:hover:text-[#f5f5f7]"
+                      >
+                        <Download className="h-4 w-4" />
+                      </button>
+                      {canWrite && (
+                        <button
+                          type="button"
+                          title={t(locale, 'filesDeleteFileBtn')}
+                          onClick={() => void handleDeleteFile(file.id)}
+                          className="p-2 rounded-full text-[#86868b] hover:bg-rose-50 hover:text-rose-600 dark:text-[#8e8e93] dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              }}
+              renderDesktopTable={() => (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-start border-collapse">
+                    <thead>
+                      <tr className="border-b border-[#e5e5ea] bg-[#fbfbfd] text-[11.5px] font-medium text-[#6e6e73] dark:border-[#2c2c2e] dark:bg-[#161618] dark:text-[#a1a1a6]">
+                        <th className="py-2.5 px-4 text-start">{t(locale, 'filesColName')}</th>
+                        <th className="py-2.5 px-3 text-start">{t(locale, 'filesColVersion')}</th>
+                        <th className="py-2.5 px-3 text-end">{t(locale, 'filesColSize')}</th>
+                        <th className="py-2.5 px-3 text-start">{t(locale, 'filesColLinked')}</th>
+                        <th className="py-2.5 px-3 text-start">{t(locale, 'filesColUpdated')}</th>
+                        <th className="py-2.5 px-4 text-end">{t(locale, 'filesColActions')}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#f5f5f7] text-[13px] dark:divide-[#2c2c2e]">
+                      {filesQuery.items.map((file) => {
+                        const Icon = getFileIcon(file.mimeType);
+                        const folderName = file.folderId
+                          ? folderMap.get(file.folderId)?.name
+                          : undefined;
+                        return (
+                          <tr
+                            key={file.id}
+                            className="hover:bg-[#f5f5f7]/50 transition-colors dark:hover:bg-[#2c2c2e]/50"
                           >
-                            <div className="h-8 w-8 rounded-[10px] bg-[#f5f5f7] text-[#424245] flex items-center justify-center shrink-0 dark:bg-[#2c2c2e] dark:text-[#d1d1d6]">
-                              <Icon className="h-4 w-4" />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="font-medium text-[#1d1d1f] group-hover:text-[#0066cc] truncate dark:text-[#f5f5f7]">
-                                {file.name}
-                              </div>
-                              <div className="text-[11.5px] text-[#86868b] truncate dark:text-[#8e8e93]">
-                                {file.uploadedByName}
-                                {folderName ? ` · ${folderName}` : ''}
-                              </div>
-                            </div>
-                          </button>
-                        </td>
-                        <td className="py-3 px-3 tabular-nums font-mono text-[12px] text-[#424245] dark:text-[#d1d1d6]">
-                          v{file.currentVersion}
-                        </td>
-                        <td className="py-3 px-3 text-end tabular-nums text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                          {formatBytes(file.sizeBytes)}
-                        </td>
-                        <td className="py-3 px-3">
-                          {file.linkedEntityType ? (
-                            <div className="flex items-center gap-1.5 text-[12px] text-[#424245] dark:text-[#d1d1d6]">
-                              <Link2 className="h-3.5 w-3.5 text-[#0071e3] shrink-0 dark:text-[#2997ff]" />
-                              <span className="truncate max-w-[180px]">
-                                {file.linkedEntityLabel
-                                  ? pickText(file.linkedEntityLabel, locale)
-                                  : renderEntityTypeLabel(file.linkedEntityType)}
-                              </span>
-                            </div>
-                          ) : (
-                            <span className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">—</span>
-                          )}
-                        </td>
-                        <td className="py-3 px-3 tabular-nums text-[12px] text-[#6e6e73] whitespace-nowrap dark:text-[#a1a1a6]">
-                          {formatDate(file.updatedAt, calendar, locale)}
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="flex items-center justify-end gap-1">
-                            <button
-                              type="button"
-                              title={t(locale, 'filesPreviewBtn')}
-                              onClick={() => openDetails(file, 'preview')}
-                              className="p-1.5 rounded-full text-[#424245] hover:bg-[#f5f5f7] hover:text-[#1d1d1f] dark:text-[#d1d1d6] dark:hover:bg-[#2c2c2e] dark:hover:text-[#f5f5f7]"
-                            >
-                              <Eye className="h-4 w-4" />
-                            </button>
-                            <button
-                              type="button"
-                              title={t(locale, 'filesVersionsTab')}
-                              onClick={() => openDetails(file, 'versions')}
-                              className="p-1.5 rounded-full text-[#424245] hover:bg-[#f5f5f7] hover:text-[#1d1d1f] dark:text-[#d1d1d6] dark:hover:bg-[#2c2c2e] dark:hover:text-[#f5f5f7]"
-                            >
-                              <History className="h-4 w-4" />
-                            </button>
-                            <button
-                              type="button"
-                              title={t(locale, 'filesDownloadBtn')}
-                              onClick={() => void handleDownload(file)}
-                              className="p-1.5 rounded-full text-[#424245] hover:bg-[#f5f5f7] hover:text-[#1d1d1f] dark:text-[#d1d1d6] dark:hover:bg-[#2c2c2e] dark:hover:text-[#f5f5f7]"
-                            >
-                              <Download className="h-4 w-4" />
-                            </button>
-                            {canWrite && (
+                            <td className="py-3 px-4 max-w-[280px]">
                               <button
                                 type="button"
-                                title={t(locale, 'filesDeleteFileBtn')}
-                                onClick={() => void handleDeleteFile(file.id)}
-                                className="p-1.5 rounded-full text-[#86868b] hover:bg-rose-50 hover:text-rose-600 dark:text-[#8e8e93] dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+                                onClick={() => openDetails(file, 'preview')}
+                                className="flex items-center gap-2.5 text-start min-w-0 group"
                               >
-                                <Trash2 className="h-4 w-4" />
+                                <div className="h-8 w-8 rounded-[10px] bg-[#f5f5f7] text-[#424245] flex items-center justify-center shrink-0 dark:bg-[#2c2c2e] dark:text-[#d1d1d6]">
+                                  <Icon className="h-4 w-4" />
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="font-medium text-[#1d1d1f] group-hover:text-[#0066cc] truncate dark:text-[#f5f5f7]">
+                                    {file.name}
+                                  </div>
+                                  <div className="text-[11.5px] text-[#86868b] truncate dark:text-[#8e8e93]">
+                                    {file.uploadedByName}
+                                    {folderName ? ` · ${folderName}` : ''}
+                                  </div>
+                                </div>
                               </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                            </td>
+                            <td className="py-3 px-3 tabular-nums font-mono text-[12px] text-[#424245] dark:text-[#d1d1d6]">
+                              v{file.currentVersion}
+                            </td>
+                            <td className="py-3 px-3 text-end tabular-nums text-[12.5px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                              {formatBytes(file.sizeBytes)}
+                            </td>
+                            <td className="py-3 px-3">
+                              {file.linkedEntityType ? (
+                                <div className="flex items-center gap-1.5 text-[12px] text-[#424245] dark:text-[#d1d1d6]">
+                                  <Link2 className="h-3.5 w-3.5 text-[#0071e3] shrink-0 dark:text-[#2997ff]" />
+                                  <span className="truncate max-w-[180px]">
+                                    {file.linkedEntityLabel
+                                      ? pickText(file.linkedEntityLabel, locale)
+                                      : renderEntityTypeLabel(file.linkedEntityType)}
+                                  </span>
+                                </div>
+                              ) : (
+                                <span className="text-[12px] text-[#86868b] dark:text-[#8e8e93]">—</span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3 tabular-nums text-[12px] text-[#6e6e73] whitespace-nowrap dark:text-[#a1a1a6]">
+                              {formatDate(file.updatedAt, calendar, locale)}
+                            </td>
+                            <td className="py-3 px-4">
+                              <div className="flex items-center justify-end gap-1">
+                                <button
+                                  type="button"
+                                  title={t(locale, 'filesPreviewBtn')}
+                                  onClick={() => openDetails(file, 'preview')}
+                                  className="p-1.5 rounded-full text-[#424245] hover:bg-[#f5f5f7] hover:text-[#1d1d1f] dark:text-[#d1d1d6] dark:hover:bg-[#2c2c2e] dark:hover:text-[#f5f5f7]"
+                                >
+                                  <Eye className="h-4 w-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  title={t(locale, 'filesVersionsTab')}
+                                  onClick={() => openDetails(file, 'versions')}
+                                  className="p-1.5 rounded-full text-[#424245] hover:bg-[#f5f5f7] hover:text-[#1d1d1f] dark:text-[#d1d1d6] dark:hover:bg-[#2c2c2e] dark:hover:text-[#f5f5f7]"
+                                >
+                                  <History className="h-4 w-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  title={t(locale, 'filesDownloadBtn')}
+                                  onClick={() => void handleDownload(file)}
+                                  className="p-1.5 rounded-full text-[#424245] hover:bg-[#f5f5f7] hover:text-[#1d1d1f] dark:text-[#d1d1d6] dark:hover:bg-[#2c2c2e] dark:hover:text-[#f5f5f7]"
+                                >
+                                  <Download className="h-4 w-4" />
+                                </button>
+                                {canWrite && (
+                                  <button
+                                    type="button"
+                                    title={t(locale, 'filesDeleteFileBtn')}
+                                    onClick={() => void handleDeleteFile(file.id)}
+                                    className="p-1.5 rounded-full text-[#86868b] hover:bg-rose-50 hover:text-rose-600 dark:text-[#8e8e93] dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            />
           )}
 
           {/* Server-Side Pagination Bar */}
