@@ -13,8 +13,10 @@ import {
   getPlatformAdminOverview,
   getPlatformReadinessReport,
   queryAuditLogsPaginated,
+  recordAuditLog,
   updatePlatformSettings,
 } from '../platformService.ts';
+import { seedShowcaseDemoForOrganization } from '../showcaseDemoService.ts';
 import { requirePermission } from '../rbac.ts';
 import {
   createPlatformLanguage,
@@ -581,6 +583,63 @@ export function registerPlatformMcpRoutes(app: express.Express) {
             ? err.message
             : 'Failed to update organization subscription.';
         res.status(400).json({ error: msg });
+      }
+    },
+  );
+
+  const seedShowcaseSchema = z.object({
+    locale: z.enum(['fa', 'en', 'it']),
+  });
+
+  app.post(
+    '/api/platform/organizations/:orgId/seed-showcase',
+    requireAuth,
+    requirePlatformAdmin,
+    async (req: AuthenticatedRequest, res) => {
+      const parsed = seedShowcaseSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid showcase locale. Choose fa, en, or it.' });
+        return;
+      }
+      const orgId = String(req.params.orgId || '').trim();
+      if (!orgId || orgId.length > 120) {
+        res.status(400).json({ error: 'Invalid organization ID.' });
+        return;
+      }
+      try {
+        const summary = await seedShowcaseDemoForOrganization(
+          orgId,
+          parsed.data.locale,
+          req.auth!.fullName,
+        );
+        await recordAuditLog({
+          organizationId: orgId,
+          workspaceId: summary.workspaceId,
+          actorUserId: req.auth!.userId,
+          actorEmail: req.auth!.email,
+          actorName: req.auth!.fullName,
+          action: 'platform.organization.seed_showcase',
+          entityType: 'organization',
+          entityId: orgId,
+          afterJson: {
+            locale: parsed.data.locale,
+            storeSlug: summary.storeSlug,
+            counts: summary.counts,
+          },
+          ipAddress: getClientIp(req),
+        });
+        const overview = await getPlatformAdminOverview();
+        res.json({ summary, overview });
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Failed to load showcase demo data.';
+        const status = /not found/i.test(msg) ? 404 : 500;
+        if (status === 500) {
+          console.error('Seed showcase demo error:', err);
+        }
+        res.status(status).json({
+          error: status === 404 ? msg : 'Failed to load showcase demo data.',
+        });
       }
     },
   );

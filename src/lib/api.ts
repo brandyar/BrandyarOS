@@ -2712,4 +2712,30 @@ export function apiDeleteAccountGdpr(
   });
 }
 
+export type ShowcaseLocale = 'fa' | 'en' | 'it';
+
+export interface ShowcaseSeedSummary {
+  organizationId: string;
+  workspaceId: string;
+  locale: ShowcaseLocale;
+  brandName: string;
+  storeSlug: string;
+  counts: Record<string, number>;
+}
+
+export function apiSeedOrganizationShowcase(
+  token: string,
+  orgId: string,
+  locale: ShowcaseLocale,
+) {
+  return apiRequest<{ summary: ShowcaseSeedSummary; overview: PlatformOverview }>(
+    `/api/platform/organizations/${encodeURIComponent(orgId)}/seed-showcase`,
+    {
+      method: 'POST',
+      token,
+      body: { locale },
+    },
+  );
+}
+
 

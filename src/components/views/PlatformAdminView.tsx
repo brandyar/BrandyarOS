@@ -16,15 +16,18 @@ import {
   RefreshCw,
   Save,
   Shield,
+  Sparkles,
   Users,
   X,
 } from 'lucide-react';
-import type {
-  PlatformOverview,
-  PlatformReadinessReport,
-  RegisteredVia,
-  SubscriptionPlan,
-  SubscriptionStatus,
+import {
+  apiSeedOrganizationShowcase,
+  type PlatformOverview,
+  type PlatformReadinessReport,
+  type RegisteredVia,
+  type ShowcaseLocale,
+  type SubscriptionPlan,
+  type SubscriptionStatus,
 } from '../../lib/api';
 import { formatDate, pickText } from '../../lib/format';
 import { resolveShareableAppOrigin } from '../../lib/desktopBridge';
@@ -164,6 +167,13 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
   const [orgApplyToMembers, setOrgApplyToMembers] = useState(true);
   const [savingOrgEdit, setSavingOrgEdit] = useState(false);
 
+  // Showcase Demo Data Modal state
+  const [showcaseOrg, setShowcaseOrg] = useState<PlatformOrgRow | null>(null);
+  const [showcaseLocale, setShowcaseLocale] = useState<ShowcaseLocale>(
+    locale === 'fa' ? 'fa' : locale === 'it' ? 'it' : 'en',
+  );
+  const [seedingShowcase, setSeedingShowcase] = useState(false);
+
   const loadReadiness = useCallback(() => {
     setCheckingReadiness(true);
     fetchPlatformReadiness()
@@ -224,6 +234,58 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
     setOrgApplyToMembers(true);
     setError(null);
     setSuccessMsg(null);
+  };
+
+  const openShowcaseModal = (org: PlatformOrgRow) => {
+    setShowcaseOrg(org);
+    setShowcaseLocale(
+      org.country === 'IR' ? 'fa' : org.country === 'IT' ? 'it' : 'en',
+    );
+    setError(null);
+    setSuccessMsg(null);
+  };
+
+  const handleSeedShowcase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!showcaseOrg || !authToken) return;
+    setSeedingShowcase(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const { summary, overview: updatedOverview } = await apiSeedOrganizationShowcase(
+        authToken,
+        showcaseOrg.id,
+        showcaseLocale,
+      );
+      setOverview(updatedOverview);
+      setShowcaseOrg(null);
+      const totalInvoices = summary.counts.invoices ?? 0;
+      const totalProducts = summary.counts.products ?? 0;
+      const totalDeals = summary.counts.deals ?? 0;
+      const localeLabel =
+        showcaseLocale === 'fa'
+          ? isFa
+            ? 'فارسی'
+            : 'Persian'
+          : showcaseLocale === 'it'
+            ? isFa
+              ? 'ایتالیایی'
+              : 'Italian'
+            : isFa
+              ? 'انگلیسی'
+              : 'English';
+      setSuccessMsg(
+        isFa
+          ? `دیتای دمو (${localeLabel}) برای «${summary.brandName}» بارگذاری شد: ${totalProducts} محصول، ${totalDeals} معامله، ${totalInvoices} فاکتور · فروشگاه: /s/${summary.storeSlug}`
+          : `Showcase demo (${localeLabel}) loaded for "${summary.brandName}": ${totalProducts} products, ${totalDeals} deals, ${totalInvoices} invoices · Storefront: /s/${summary.storeSlug}`,
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Failed to load showcase demo data.',
+      );
+    } finally {
+      setSeedingShowcase(false);
+    }
   };
 
   const handleSaveUserEdit = async (e: React.FormEvent) => {
@@ -1763,13 +1825,23 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                             {org.memberCount} / {org.maxSeats}
                           </td>
                           <td className="px-6 py-3.5 text-end whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => openEditOrgModal(org)}
-                              className="text-[12px] font-medium text-[#0066cc] hover:underline dark:text-[#2997ff]"
-                            >
-                              {isFa ? 'تنظیم اشتراک' : 'Configure Plan'}
-                            </button>
+                            <div className="inline-flex items-center gap-3">
+                              <button
+                                type="button"
+                                onClick={() => openShowcaseModal(org)}
+                                className="inline-flex items-center gap-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] px-2.5 py-1 rounded-full transition-colors dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
+                              >
+                                <Sparkles className="w-3.5 h-3.5 text-[#0066cc] dark:text-[#2997ff]" />
+                                {isFa ? 'دیتای دمو' : 'Demo Data'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openEditOrgModal(org)}
+                                className="text-[12px] font-medium text-[#0066cc] hover:underline dark:text-[#2997ff]"
+                              >
+                                {isFa ? 'تنظیم اشتراک' : 'Configure Plan'}
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -1802,13 +1874,23 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                         {org.memberCount}/{org.maxSeats}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => openEditOrgModal(org)}
-                      className="text-[12px] font-medium text-[#0066cc] hover:underline dark:text-[#2997ff]"
-                    >
-                      {isFa ? 'تنظیم اشتراک' : 'Configure Plan'}
-                    </button>
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => openShowcaseModal(org)}
+                        className="inline-flex items-center gap-1 text-[12px] font-medium text-[#1d1d1f] bg-[#f5f5f7] hover:bg-[#e8e8ed] px-2.5 py-1 rounded-full dark:text-[#f5f5f7] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-[#0066cc] dark:text-[#2997ff]" />
+                        {isFa ? 'دیتای دمو' : 'Demo Data'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditOrgModal(org)}
+                        className="text-[12px] font-medium text-[#0066cc] hover:underline dark:text-[#2997ff]"
+                      >
+                        {isFa ? 'تنظیم اشتراک' : 'Configure Plan'}
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -2772,6 +2854,140 @@ export function PlatformAdminView({ activeTab }: PlatformAdminViewProps = {}) {
                     {savingOrgEdit ? '...' : isFa ? 'ذخیره' : 'Save'}
                   </button>
                 </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Load Showcase Demo Data */}
+      {showcaseOrg && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-[22px] border border-[#d2d2d7] w-full max-w-md shadow-2xl dark:bg-[#1c1c1e] dark:border-[#38383a]">
+            <div className="px-6 py-4 border-b border-[#f5f5f7] flex items-center justify-between dark:border-[#2c2c2e]">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#0071e3]/10 text-[#0066cc] flex items-center justify-center dark:bg-[#2997ff]/15 dark:text-[#2997ff]">
+                  <Sparkles className="w-4.5 h-4.5" />
+                </div>
+                <div>
+                  <h3 className="font-display text-[17px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                    {isFa ? 'بارگذاری دیتای دمو (Showcase)' : 'Load Showcase Demo Data'}
+                  </h3>
+                  <p className="text-[12px] text-[#6e6e73] dark:text-[#a1a1a6]">
+                    {pickText(showcaseOrg.name, locale)}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!seedingShowcase) setShowcaseOrg(null);
+                }}
+                className="p-1.5 rounded-full text-[#6e6e73] hover:bg-[#f5f5f7] dark:text-[#a1a1a6] dark:hover:bg-[#2c2c2e]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSeedShowcase} className="p-6 space-y-4">
+              <div className="flex items-start gap-2.5 rounded-[14px] border border-amber-300/80 bg-amber-50 p-3.5 text-[12.5px] leading-relaxed text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                <p>
+                  {isFa
+                    ? 'تمام داده‌های تجاری فضای کار اول این سازمان (مشتریان، محصولات، سفارش‌ها، فاکتورها، خزانه‌داری، پروژه‌ها، منابع انسانی و فروشگاه) با داده‌های کامل دمو جایگزین می‌شود. حساب‌های کاربری و عضویت‌ها حفظ می‌شوند.'
+                    : 'All business records in this organization’s primary workspace (CRM, products, orders, invoices, treasury, projects, HR, and storefront) will be replaced with rich showcase data. User logins and memberships are preserved.'}
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-[12px] font-medium text-[#424245] dark:text-[#d1d1d6]">
+                  {isFa ? 'زبان و پک کشوری دمو را انتخاب کنید' : 'Select demo language & country pack'}
+                </label>
+                {(
+                  [
+                    {
+                      id: 'fa' as ShowcaseLocale,
+                      title: 'فارسی (ایران)',
+                      meta: isFa
+                        ? 'آریا سیستم هوشمند · تومان · جلالی · مالیات ۱۰٪ و چک صیادی'
+                        : 'Aria Smart Systems · IRT · Jalali · 10% VAT & Sayadi checks',
+                    },
+                    {
+                      id: 'en' as ShowcaseLocale,
+                      title: 'English (Global)',
+                      meta: isFa
+                        ? 'Northstar Smart Gear · دلار (USD) · میلادی · مالیات ۸.۵٪'
+                        : 'Northstar Smart Gear · USD · Gregorian · 8.5% tax',
+                    },
+                    {
+                      id: 'it' as ShowcaseLocale,
+                      title: 'Italiano (Italia / EU)',
+                      meta: isFa
+                        ? 'Officina Digitale Milano · یورو (EUR) · IVA ۲۲٪ · Peppol/UBL'
+                        : 'Officina Digitale Milano · EUR · 22% IVA · Peppol / UBL 2.1',
+                    },
+                  ] as const
+                ).map((opt) => {
+                  const selected = showcaseLocale === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setShowcaseLocale(opt.id)}
+                      className={`w-full text-start p-3.5 rounded-[14px] border transition-colors ${
+                        selected
+                          ? 'border-[#0071e3] bg-[#0071e3]/8 dark:border-[#2997ff] dark:bg-[#2997ff]/15'
+                          : 'border-[#d2d2d7]/80 bg-[#f5f5f7]/60 hover:bg-[#f5f5f7] dark:border-[#38383a] dark:bg-[#2c2c2e]/60 dark:hover:bg-[#2c2c2e]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[13.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
+                          {opt.title}
+                        </span>
+                        <span
+                          className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                            selected
+                              ? 'border-[#0071e3] bg-[#0071e3] dark:border-[#2997ff] dark:bg-[#2997ff]'
+                              : 'border-[#86868b] dark:border-[#6e6e73]'
+                          }`}
+                        >
+                          {selected && <Check className="w-2.5 h-2.5 text-white" />}
+                        </span>
+                      </div>
+                      <p className="text-[11.5px] text-[#6e6e73] mt-1 dark:text-[#a1a1a6]">
+                        {opt.meta}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={seedingShowcase}
+                  onClick={() => setShowcaseOrg(null)}
+                  className="px-4 py-2 text-[13px] font-medium text-[#424245] bg-[#f5f5f7] rounded-full hover:bg-[#e8e8ed] disabled:opacity-60 dark:text-[#d1d1d6] dark:bg-[#2c2c2e] dark:hover:bg-[#3a3a3c]"
+                >
+                  {t(locale, 'cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={seedingShowcase}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 text-[13px] font-medium text-white bg-[#0071e3] rounded-full hover:bg-[#0077ed] disabled:opacity-60"
+                >
+                  {seedingShowcase ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      {isFa ? 'در حال بارگذاری...' : 'Loading...'}
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-3.5 h-3.5" />
+                      {isFa ? 'جایگزینی و بارگذاری دمو' : 'Replace & Load Demo'}
+                    </>
+                  )}
+                </button>
               </div>
             </form>
           </div>
