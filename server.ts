@@ -215,9 +215,11 @@ async function startServer() {
         next();
       } catch (err) {
         console.error('Database initialization error:', err);
+        const isLocalPglite = getActiveDbDriver() === 'pglite';
         res.status(503).json({
-          error:
-            'Unable to connect to PostgreSQL. Verify DATABASE_URL and network access in Secrets.',
+          error: isLocalPglite
+            ? 'Local desktop database failed to initialize. Please restart the app or update to the latest version.'
+            : 'Unable to connect to PostgreSQL. Verify DATABASE_URL and network access in Secrets.',
         });
       }
     },

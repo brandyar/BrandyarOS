@@ -2575,7 +2575,7 @@ export function apiDownloadZatcaXml(token: string, invoiceId: string) {
 
 // --- Customer Invoice Payment Links & Online Checkout ---
 
-export type InvoicePayProvider = 'stripe' | 'paypal';
+export type InvoicePayProvider = 'stripe' | 'zarinpal' | 'zibal';
 
 export interface InvoicePaymentLinkSummary {
   id: string;
@@ -2635,14 +2635,14 @@ export interface PublicInvoicePayDetails {
 export function apiCreateInvoicePaymentLink(
   token: string,
   invoiceId: string,
-  provider: InvoicePayProvider = 'stripe',
+  provider?: InvoicePayProvider,
 ) {
   return apiRequest<InvoicePaymentLinkSummary>(
     `/api/workspace/finance/invoices/${encodeURIComponent(invoiceId)}/payment-link`,
     {
       method: 'POST',
       token,
-      body: { provider },
+      body: provider ? { provider } : {},
     },
   );
 }

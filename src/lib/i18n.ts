@@ -4975,6 +4975,11 @@ export function translateError(locale: Locale, rawMessage: string | null | undef
   ) {
     return t(locale, 'errUnauthorized');
   }
+  if (lower.includes('local desktop database')) {
+    return locale === 'fa'
+      ? 'راه‌اندازی دیتابیس محلی دسکتاپ با خطا مواجه شد. لطفاً برنامه را مجدداً اجرا یا به آخرین نسخه آپدیت کنید.'
+      : 'Local desktop database failed to initialize. Please restart or update the app.';
+  }
   if (lower.includes('postgresql') || lower.includes('database')) {
     return t(locale, 'errDbUnavailable');
   }

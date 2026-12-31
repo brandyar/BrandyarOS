@@ -73,7 +73,12 @@ export function PublicInvoicePayScreen({
     try {
       const details = await apiGetPublicInvoicePayDetails(token);
       setData(details);
-      setSelectedProvider(details.provider || 'stripe');
+      const validIds = details.providers.map((p) => p.id);
+      if (validIds.includes(details.provider)) {
+        setSelectedProvider(details.provider);
+      } else if (validIds.length > 0) {
+        setSelectedProvider(validIds[0]);
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -326,12 +331,19 @@ export function PublicInvoicePayScreen({
 
               {/* Payment Method & Action Section */}
               {data.status !== 'paid' && !sandboxSessionId && (
+                data.providers.length === 0 ? (
+                  <div className="p-4 rounded-[14px] bg-amber-50 border border-amber-200 text-[13px] text-amber-950 dark:bg-amber-500/15 dark:border-amber-500/30 dark:text-amber-200">
+                    {isFa
+                      ? 'در حال حاضر هیچ درگاه پرداخت آنلاینی برای این کسب‌وکار فعال نیست. لطفاً برای تسویه مستقیم با فروشنده تماس بگیرید.'
+                      : 'No online payment gateway is currently enabled for this business. Please contact the seller to arrange payment.'}
+                  </div>
+                ) : (
                 <div className="space-y-4">
                   <div className="space-y-2">
                     <label className="block text-[12.5px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
                       {isFa ? 'روش پرداخت آنلاین' : 'Select Payment Method'}
                     </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className={`grid grid-cols-1 gap-2.5 ${data.providers.length > 1 ? 'sm:grid-cols-2' : ''}`}>
                       {data.providers.map((p) => {
                         const active = selectedProvider === p.id;
                         return (
@@ -400,6 +412,7 @@ export function PublicInvoicePayScreen({
                     </span>
                   </button>
                 </div>
+                )
               )}
 
               {/* Local Sandbox Settlement Simulation Panel */}

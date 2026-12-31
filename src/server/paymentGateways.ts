@@ -235,14 +235,14 @@ export async function initiateGatewayPayment(
     }
   }
 
-  // Stripe Checkout Adapter (Global USD / EUR)
+  // Stripe Checkout Adapter (Global USD / EUR) — strictly uses the business's own key
   if (req.provider === 'stripe') {
-    const stripeKey = secretKey || process.env.STRIPE_SECRET_KEY?.trim() || null;
+    const stripeKey = secretKey || null;
     if (req.sandbox && !stripeKey) {
       return buildLocalSandboxResult(req.transactionId, req.appBaseUrl);
     }
     if (!stripeKey) {
-      throw new Error('Stripe Secret Key is not configured.');
+      throw new Error('Stripe Secret Key is not configured for this workspace.');
     }
     const stripeCurrency = req.currency === 'EUR' ? 'eur' : 'usd';
     const unitAmount = convertCentsForProvider('stripe', req.amountCents, req.currency);
@@ -381,9 +381,9 @@ export async function verifyGatewayPayment(
   }
 
   if (req.provider === 'stripe') {
-    const stripeKey = secretKey || process.env.STRIPE_SECRET_KEY?.trim() || null;
+    const stripeKey = secretKey || null;
     if (!stripeKey) {
-      return { verified: false, message: 'Stripe Secret Key missing.' };
+      return { verified: false, message: 'Stripe Secret Key missing for this workspace.' };
     }
     const response = await fetch(
       `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(req.authority)}`,

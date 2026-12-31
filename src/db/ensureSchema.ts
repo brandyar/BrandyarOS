@@ -1744,8 +1744,9 @@ export function ensureDatabaseSchema(): Promise<void> {
         `);
 
         // AI-First persistent threads, messages, HITL pending approvals, and workspace memory
-        await client.query(`
-          CREATE TABLE IF NOT EXISTS ai_threads (
+        // Execute one statement per query so embedded PGlite (prepared statement protocol) succeeds cleanly.
+        const aiSchemaStatements: string[] = [
+          `CREATE TABLE IF NOT EXISTS ai_threads (
             id TEXT PRIMARY KEY,
             workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
             user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1755,11 +1756,10 @@ export function ensureDatabaseSchema(): Promise<void> {
             entity_label TEXT,
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-          );
-          CREATE INDEX IF NOT EXISTS idx_ai_threads_ws_user ON ai_threads(workspace_id, user_id, updated_at DESC);
-          CREATE INDEX IF NOT EXISTS idx_ai_threads_entity ON ai_threads(workspace_id, entity_type, entity_id);
-
-          CREATE TABLE IF NOT EXISTS ai_messages (
+          );`,
+          `CREATE INDEX IF NOT EXISTS idx_ai_threads_ws_user ON ai_threads(workspace_id, user_id, updated_at DESC);`,
+          `CREATE INDEX IF NOT EXISTS idx_ai_threads_entity ON ai_threads(workspace_id, entity_type, entity_id);`,
+          `CREATE TABLE IF NOT EXISTS ai_messages (
             id TEXT PRIMARY KEY,
             thread_id TEXT NOT NULL REFERENCES ai_threads(id) ON DELETE CASCADE,
             workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
@@ -1774,11 +1774,10 @@ export function ensureDatabaseSchema(): Promise<void> {
             feedback TEXT,
             model TEXT,
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-          );
-          CREATE INDEX IF NOT EXISTS idx_ai_messages_thread ON ai_messages(thread_id, created_at ASC);
-          CREATE INDEX IF NOT EXISTS idx_ai_messages_ws ON ai_messages(workspace_id);
-
-          CREATE TABLE IF NOT EXISTS ai_pending_actions (
+          );`,
+          `CREATE INDEX IF NOT EXISTS idx_ai_messages_thread ON ai_messages(thread_id, created_at ASC);`,
+          `CREATE INDEX IF NOT EXISTS idx_ai_messages_ws ON ai_messages(workspace_id);`,
+          `CREATE TABLE IF NOT EXISTS ai_pending_actions (
             id TEXT PRIMARY KEY,
             workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
             user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1796,10 +1795,9 @@ export function ensureDatabaseSchema(): Promise<void> {
             error_message TEXT,
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             resolved_at TIMESTAMPTZ
-          );
-          CREATE INDEX IF NOT EXISTS idx_ai_pending_ws_user ON ai_pending_actions(workspace_id, user_id, status);
-
-          CREATE TABLE IF NOT EXISTS ai_workspace_memory (
+          );`,
+          `CREATE INDEX IF NOT EXISTS idx_ai_pending_ws_user ON ai_pending_actions(workspace_id, user_id, status);`,
+          `CREATE TABLE IF NOT EXISTS ai_workspace_memory (
             id TEXT PRIMARY KEY,
             workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
             category TEXT NOT NULL DEFAULT 'general',
@@ -1809,9 +1807,12 @@ export function ensureDatabaseSchema(): Promise<void> {
             created_by_name TEXT NOT NULL,
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-          );
-          CREATE INDEX IF NOT EXISTS idx_ai_memory_ws ON ai_workspace_memory(workspace_id, enabled);
-        `);
+          );`,
+          `CREATE INDEX IF NOT EXISTS idx_ai_memory_ws ON ai_workspace_memory(workspace_id, enabled);`,
+        ];
+        for (const sql of aiSchemaStatements) {
+          await client.query(sql);
+        }
       } finally {
         client.release();
       }

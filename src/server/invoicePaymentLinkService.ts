@@ -10,7 +10,6 @@ import {
   journalLines,
   ledgerAccounts,
   parties,
-  platformPaymentGateways,
   storePaymentGateways,
   treasuryAccounts,
   treasuryTransactions,
@@ -18,13 +17,18 @@ import {
 } from '../db/schema.ts';
 import type { CurrencyCode } from '../types/os.ts';
 import type { AuthContext } from './auth.ts';
+import { isDesktopEdition } from './edition.ts';
 import {
   computeRealizedFxGainLossCents,
   getWorkspaceFxRates,
   isSupportedCurrency,
   microsToRate,
 } from './fxService.ts';
-import { decryptGatewaySecret } from './paymentGateways.ts';
+import {
+  decryptGatewaySecret,
+  initiateGatewayPayment,
+  verifyGatewayPayment,
+} from './paymentGateways.ts';
 import { sendInvoiceIssuedEmail, sendPaymentReceiptEmail } from './emailService.ts';
 import { recordAuditLog } from './platformService.ts';
 import {
@@ -33,7 +37,23 @@ import {
   type InvoiceTaxTreatment,
 } from '../lib/internationalTax.ts';
 
-export type InvoicePayProvider = 'stripe' | 'paypal';
+export type InvoicePayProvider = 'stripe' | 'zarinpal' | 'zibal';
+
+const SUPPORTED_INVOICE_PROVIDERS = new Set<InvoicePayProvider>([
+  'stripe',
+  'zarinpal',
+  'zibal',
+]);
+
+function isInvoicePayProvider(value: string): value is InvoicePayProvider {
+  return SUPPORTED_INVOICE_PROVIDERS.has(value as InvoicePayProvider);
+}
+
+function providerDisplayName(provider: InvoicePayProvider): string {
+  if (provider === 'zarinpal') return 'Zarinpal';
+  if (provider === 'zibal') return 'Zibal';
+  return 'Stripe';
+}
 
 const STRIPE_SUPPORTED_CURRENCIES = new Set<CurrencyCode>([
   'USD',
@@ -42,14 +62,6 @@ const STRIPE_SUPPORTED_CURRENCIES = new Set<CurrencyCode>([
   'AED',
   'SAR',
   'TRY',
-  'CAD',
-  'AUD',
-]);
-
-const PAYPAL_SUPPORTED_CURRENCIES = new Set<CurrencyCode>([
-  'USD',
-  'EUR',
-  'GBP',
   'CAD',
   'AUD',
 ]);
@@ -66,10 +78,10 @@ function resolveGatewayCurrency(
   provider: InvoicePayProvider,
   preferred: CurrencyCode,
 ): CurrencyCode {
-  if (provider === 'stripe') {
-    return STRIPE_SUPPORTED_CURRENCIES.has(preferred) ? preferred : 'USD';
+  if (provider === 'zarinpal' || provider === 'zibal') {
+    return 'IRT';
   }
-  return PAYPAL_SUPPORTED_CURRENCIES.has(preferred) ? preferred : 'USD';
+  return STRIPE_SUPPORTED_CURRENCIES.has(preferred) ? preferred : 'USD';
 }
 
 function estimateProcessingFeeCents(
@@ -77,100 +89,88 @@ function estimateProcessingFeeCents(
   grossUsdCents: number,
 ): number {
   if (grossUsdCents <= 100) return 0;
-  // Standard international online card/PayPal processing fee: 2.9% + $0.30 (Stripe) / 3.49% + $0.49 (PayPal)
-  const pct = provider === 'paypal' ? 0.0349 : 0.029;
-  const fixed = provider === 'paypal' ? 49 : 30;
-  const fee = Math.round(grossUsdCents * pct) + fixed;
+  // Standard processing fees: 2.9% + $0.30 (Stripe), ~1% capped (Iranian Shaparak gateways)
+  if (provider === 'zarinpal' || provider === 'zibal') {
+    return Math.max(0, Math.min(grossUsdCents - 1, Math.round(grossUsdCents * 0.01)));
+  }
+  const fee = Math.round(grossUsdCents * 0.029) + 30;
   return Math.max(0, Math.min(grossUsdCents - 1, fee));
 }
 
-async function resolveStripeKeyForWorkspace(workspaceId: string): Promise<{
-  secretKey: string | null;
+interface ResolvedWorkspaceGateway {
+  provider: InvoicePayProvider;
+  labelFa: string;
+  labelEn: string;
   sandbox: boolean;
-}> {
-  const [wsGw] = await db
+  merchantId: string | null;
+  secretKey: string | null;
+}
+
+/**
+ * Strictly resolves ONLY this workspace's own enabled storefront payment gateways.
+ * Never falls back to platform subscription gateways or process.env keys.
+ */
+async function listEnabledWorkspaceGateways(
+  workspaceId: string,
+): Promise<ResolvedWorkspaceGateway[]> {
+  const rows = await db
     .select()
     .from(storePaymentGateways)
     .where(
       and(
         eq(storePaymentGateways.workspaceId, workspaceId),
-        eq(storePaymentGateways.provider, 'stripe'),
+        eq(storePaymentGateways.enabled, true),
       ),
-    )
-    .limit(1);
-  const wsKey = wsGw?.secretKeyEnc ? decryptGatewaySecret(wsGw.secretKeyEnc) : null;
-  if (wsKey) {
-    return { secretKey: wsKey, sandbox: Boolean(wsGw?.sandbox) };
-  }
+    );
 
-  const [platGw] = await db
-    .select()
-    .from(platformPaymentGateways)
-    .where(eq(platformPaymentGateways.provider, 'stripe'))
-    .limit(1);
-  const platKey = platGw?.secretKeyEnc
-    ? decryptGatewaySecret(platGw.secretKeyEnc)
-    : null;
-  const envKey = process.env.STRIPE_SECRET_KEY?.trim() || null;
-  const resolved = platKey || envKey;
-  return {
-    secretKey: resolved,
-    sandbox: Boolean(wsGw?.sandbox ?? platGw?.sandbox ?? !resolved),
-  };
+  const result: ResolvedWorkspaceGateway[] = [];
+  for (const row of rows) {
+    if (!isInvoicePayProvider(row.provider)) continue;
+    const merchantId = row.merchantIdEnc
+      ? decryptGatewaySecret(row.merchantIdEnc)
+      : null;
+    const secretKey = row.secretKeyEnc
+      ? decryptGatewaySecret(row.secretKeyEnc)
+      : null;
+    // Production (non-sandbox) gateways must have their own credentials configured.
+    if (!row.sandbox) {
+      if (row.provider === 'stripe' && !secretKey) continue;
+      if ((row.provider === 'zarinpal' || row.provider === 'zibal') && !merchantId) {
+        continue;
+      }
+    }
+    result.push({
+      provider: row.provider,
+      labelFa: row.labelFa,
+      labelEn: row.labelEn,
+      sandbox: Boolean(row.sandbox),
+      merchantId,
+      secretKey,
+    });
+  }
+  return result;
 }
 
-async function resolvePayPalCredsForWorkspace(): Promise<{
-  clientId: string | null;
-  clientSecret: string | null;
-  sandbox: boolean;
-}> {
-  const [platGw] = await db
-    .select()
-    .from(platformPaymentGateways)
-    .where(eq(platformPaymentGateways.provider, 'paypal'))
-    .limit(1);
-  const clientId =
-    (platGw?.merchantIdEnc ? decryptGatewaySecret(platGw.merchantIdEnc) : null) ||
-    process.env.PAYPAL_CLIENT_ID?.trim() ||
-    null;
-  const clientSecret =
-    (platGw?.secretKeyEnc ? decryptGatewaySecret(platGw.secretKeyEnc) : null) ||
-    process.env.PAYPAL_CLIENT_SECRET?.trim() ||
-    null;
-  return {
-    clientId,
-    clientSecret,
-    sandbox: Boolean(platGw?.sandbox ?? (!clientId || !clientSecret)),
-  };
-}
-
-async function getPayPalToken(
-  clientId: string,
-  clientSecret: string,
-  sandbox: boolean,
-): Promise<string> {
-  const base = sandbox
-    ? 'https://api-m.sandbox.paypal.com'
-    : 'https://api-m.paypal.com';
-  const basic = Buffer.from(`${clientId}:${clientSecret}`, 'utf8').toString('base64');
-  const res = await fetch(`${base}/v1/oauth2/token`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Basic ${basic}`,
-      'Content-Type': 'application/x-www-form-urlencoded',
-      Accept: 'application/json',
-    },
-    body: 'grant_type=client_credentials',
-    signal: AbortSignal.timeout(10_000),
-  });
-  const data = (await res.json().catch(() => ({}))) as {
-    access_token?: string;
-    error_description?: string;
-  };
-  if (!res.ok || !data.access_token) {
-    throw new Error(data.error_description || 'PayPal authentication failed.');
+function pickPreferredGateway(
+  gateways: ResolvedWorkspaceGateway[],
+  preferredCurrency: CurrencyCode,
+  requested?: InvoicePayProvider,
+): ResolvedWorkspaceGateway | null {
+  if (gateways.length === 0) return null;
+  if (requested) {
+    const match = gateways.find((g) => g.provider === requested);
+    if (match) return match;
   }
-  return data.access_token;
+  if (preferredCurrency === 'IRT') {
+    const local = gateways.find(
+      (g) => g.provider === 'zarinpal' || g.provider === 'zibal',
+    );
+    if (local) return local;
+  } else {
+    const stripe = gateways.find((g) => g.provider === 'stripe');
+    if (stripe) return stripe;
+  }
+  return gateways[0];
 }
 
 export interface InvoicePaymentLinkSummary {
@@ -197,6 +197,12 @@ export async function createOrGetInvoicePaymentLink(
   appBaseUrl: string,
   ipAddress: string | null,
 ): Promise<InvoicePaymentLinkSummary> {
+  if (isDesktopEdition()) {
+    throw new Error(
+      'Online invoice payment links require Brandyar Cloud edition.',
+    );
+  }
+
   const workspaceId = auth.workspaceId;
   const [ws] = await db
     .select()
@@ -220,13 +226,36 @@ export async function createOrGetInvoicePaymentLink(
     throw new Error('This invoice is already settled.');
   }
 
-  const provider: InvoicePayProvider =
-    options.provider === 'paypal' ? 'paypal' : 'stripe';
   const invCurrency: CurrencyCode = isSupportedCurrency(inv.currencyCode)
     ? inv.currencyCode
     : isSupportedCurrency(ws.currency)
       ? ws.currency
       : 'USD';
+
+  const enabledGateways = await listEnabledWorkspaceGateways(workspaceId);
+  if (enabledGateways.length === 0) {
+    throw new Error(
+      ws.locale === 'fa'
+        ? 'هیچ درگاه پرداخت آنلاینی برای کسب‌وکار شما فعال نیست. ابتدا در بخش وب‌سایت ← پرداخت و درگاه، درگاه خود را فعال و ذخیره کنید.'
+        : 'No online payment gateway is enabled for this business. Configure a store payment gateway in Website → Payments first.',
+    );
+  }
+  if (
+    options.provider &&
+    !enabledGateways.some((g) => g.provider === options.provider)
+  ) {
+    throw new Error(
+      ws.locale === 'fa'
+        ? 'درگاه انتخاب‌شده در تنظیمات وب‌سایت این کسب‌وکار فعال نیست.'
+        : 'The selected payment gateway is not enabled in your Website payment settings.',
+    );
+  }
+  const chosenGw = pickPreferredGateway(
+    enabledGateways,
+    invCurrency,
+    options.provider,
+  )!;
+  const provider = chosenGw.provider;
   const gatewayCurrency = resolveGatewayCurrency(provider, invCurrency);
   const fxSnap = await getWorkspaceFxRates(workspaceId);
   const lockedRate =
@@ -236,7 +265,7 @@ export async function createOrGetInvoicePaymentLink(
   const billedMinor = Math.max(50, Math.round(remainingCents * lockedRate));
   const cleanBase = appBaseUrl.replace(/\/$/, '');
 
-  // Reuse existing active link for the same invoice if amount matches
+  // Reuse existing active link for the same invoice if amount, currency, and provider match
   const existingLinks = await db
     .select()
     .from(invoicePaymentLinks)
@@ -253,7 +282,8 @@ export async function createOrGetInvoicePaymentLink(
     (l) =>
       (l.status === 'active' || l.status === 'pending') &&
       l.amountCents === remainingCents &&
-      l.currencyCode === gatewayCurrency,
+      l.currencyCode === gatewayCurrency &&
+      l.provider === provider,
   );
   if (reusable) {
     return {
@@ -261,17 +291,16 @@ export async function createOrGetInvoicePaymentLink(
       invoiceId: inv.id,
       token: reusable.token,
       payUrl: `${cleanBase}/?payInvoice=${encodeURIComponent(reusable.token)}`,
-      provider: reusable.provider === 'paypal' ? 'paypal' : 'stripe',
+      provider,
       currencyCode: gatewayCurrency,
       amountUsd: fromCents(reusable.amountCents),
       billedAmount: fromCents(reusable.billedAmountMinor),
       status: reusable.status,
-      sandbox: reusable.sandbox,
+      sandbox: chosenGw.sandbox,
       createdAt: reusable.createdAt.toISOString(),
     };
   }
 
-  const stripeConf = await resolveStripeKeyForWorkspace(workspaceId);
   const id = uid('ipl');
   const token = crypto.randomBytes(24).toString('base64url');
   const expiresAt = new Date(Date.now() + 30 * 86400_000);
@@ -287,7 +316,7 @@ export async function createOrGetInvoicePaymentLink(
     billedAmountMinor: billedMinor,
     feeCents: 0,
     status: 'active',
-    sandbox: stripeConf.sandbox,
+    sandbox: chosenGw.sandbox,
     expiresAt,
     createdByName: auth.fullName,
   });
@@ -320,7 +349,7 @@ export async function createOrGetInvoicePaymentLink(
     amountUsd: fromCents(remainingCents),
     billedAmount: fromCents(billedMinor),
     status: 'active',
-    sandbox: stripeConf.sandbox,
+    sandbox: chosenGw.sandbox,
     createdAt: new Date().toISOString(),
   };
 }
@@ -332,6 +361,8 @@ export async function ensurePaymentLinkTokenForPortalInvoice(
   workspaceId: string,
   invoiceId: string,
 ): Promise<string | null> {
+  if (isDesktopEdition()) return null;
+
   const [inv] = await db
     .select()
     .from(invoices)
@@ -343,6 +374,23 @@ export async function ensurePaymentLinkTokenForPortalInvoice(
     inv.totalCents - (inv.creditedCents ?? 0) - inv.paidCents,
   );
   if (inv.status === 'paid' || remainingCents <= 0) return null;
+
+  const enabledGateways = await listEnabledWorkspaceGateways(workspaceId);
+  if (enabledGateways.length === 0) return null;
+
+  const [ws] = await db
+    .select({ currency: workspaces.currency })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
+    .limit(1);
+  const invCurrency: CurrencyCode = isSupportedCurrency(inv.currencyCode)
+    ? inv.currencyCode
+    : isSupportedCurrency(ws?.currency)
+      ? ws.currency
+      : 'USD';
+  const chosenGw = pickPreferredGateway(enabledGateways, invCurrency)!;
+  const provider = chosenGw.provider;
+  const gatewayCurrency = resolveGatewayCurrency(provider, invCurrency);
 
   const existing = await db
     .select()
@@ -358,28 +406,17 @@ export async function ensurePaymentLinkTokenForPortalInvoice(
   const active = existing.find(
     (l) =>
       (l.status === 'active' || l.status === 'pending') &&
-      l.amountCents === remainingCents,
+      l.amountCents === remainingCents &&
+      l.provider === provider,
   );
   if (active) return active.token;
 
-  const [ws] = await db
-    .select({ currency: workspaces.currency })
-    .from(workspaces)
-    .where(eq(workspaces.id, workspaceId))
-    .limit(1);
-  const invCurrency: CurrencyCode = isSupportedCurrency(inv.currencyCode)
-    ? inv.currencyCode
-    : isSupportedCurrency(ws?.currency)
-      ? ws.currency
-      : 'USD';
-  const gatewayCurrency = resolveGatewayCurrency('stripe', invCurrency);
   const fxSnap = await getWorkspaceFxRates(workspaceId);
   const lockedRate =
     inv.fxRateMicros && invCurrency === gatewayCurrency
       ? microsToRate(inv.fxRateMicros)
       : (fxSnap.rates[gatewayCurrency] ?? 1);
   const billedMinor = Math.max(50, Math.round(remainingCents * lockedRate));
-  const stripeConf = await resolveStripeKeyForWorkspace(workspaceId);
   const token = crypto.randomBytes(24).toString('base64url');
 
   await db.insert(invoicePaymentLinks).values({
@@ -387,13 +424,13 @@ export async function ensurePaymentLinkTokenForPortalInvoice(
     workspaceId,
     invoiceId,
     token,
-    provider: 'stripe',
+    provider,
     currencyCode: gatewayCurrency,
     amountCents: remainingCents,
     billedAmountMinor: billedMinor,
     feeCents: 0,
     status: 'active',
-    sandbox: stripeConf.sandbox,
+    sandbox: chosenGw.sandbox,
     expiresAt: new Date(Date.now() + 30 * 86400_000),
     createdByName: 'Customer Portal',
   });
@@ -500,18 +537,20 @@ export async function getPublicInvoicePayDetails(
     ? inv.taxTreatment
     : 'standard';
 
-  const [stripeConf, paypalConf] = await Promise.all([
-    resolveStripeKeyForWorkspace(ws.id),
-    resolvePayPalCredsForWorkspace(),
-  ]);
+  const enabledGateways = await listEnabledWorkspaceGateways(ws.id);
+  const linkProvider: InvoicePayProvider = isInvoicePayProvider(link.provider)
+    ? link.provider
+    : (pickPreferredGateway(enabledGateways, currencyCode)?.provider ?? 'stripe');
+  const activeGw =
+    enabledGateways.find((g) => g.provider === linkProvider) ?? enabledGateways[0];
 
   return {
     token: link.token,
     status: isSettled
       ? 'paid'
       : (link.status as PublicInvoicePayDetails['status']),
-    sandbox: stripeConf.sandbox,
-    provider: link.provider === 'paypal' ? 'paypal' : 'stripe',
+    sandbox: activeGw ? activeGw.sandbox : Boolean(link.sandbox),
+    provider: activeGw ? activeGw.provider : linkProvider,
     refId: link.refId,
     paidAt: link.paidAt ? link.paidAt.toISOString() : inv.paidAt?.toISOString() ?? null,
     workspace: {
@@ -548,35 +587,31 @@ export async function getPublicInvoicePayDetails(
       customerName: party?.nameEn || party?.nameFa || 'Customer',
       customerTaxId: inv.customerTaxId || party?.taxId || '',
     },
-    providers: [
-      {
-        id: 'stripe',
-        labelEn: 'Credit / Debit Card (Stripe)',
-        labelFa: 'کارت بین‌المللی (Stripe)',
-        sandbox: stripeConf.sandbox,
-      },
-      {
-        id: 'paypal',
-        labelEn: 'PayPal Express',
-        labelFa: 'پی‌پال (PayPal)',
-        sandbox: paypalConf.sandbox,
-      },
-    ],
+    providers: enabledGateways.map((g) => ({
+      id: g.provider,
+      labelEn: g.labelEn,
+      labelFa: g.labelFa,
+      sandbox: g.sandbox,
+    })),
   };
 }
 
 /**
- * Initiates a hosted Stripe Checkout or PayPal Order (or local Sandbox checkout) for a public invoice link.
+ * Initiates checkout strictly via the business workspace's own enabled storefront payment gateway.
  */
 export async function initiatePublicInvoiceCheckout(
   token: string,
-  provider: InvoicePayProvider,
+  requestedProvider: InvoicePayProvider | undefined,
   appBaseUrl: string,
 ): Promise<{
   paymentUrl?: string;
   isLocalSandbox: boolean;
   sessionId: string;
 }> {
+  if (isDesktopEdition()) {
+    throw new Error('Online invoice payment requires Brandyar Cloud edition.');
+  }
+
   const [link] = await db
     .select()
     .from(invoicePaymentLinks)
@@ -608,14 +643,31 @@ export async function initiatePublicInvoiceCheckout(
   }
 
   const [party] = await db
-    .select({ email: parties.email })
+    .select({ email: parties.email, phone: parties.phone })
     .from(parties)
     .where(and(eq(parties.workspaceId, ws.id), eq(parties.id, inv.partyId)))
     .limit(1);
 
-  const invCurrency: CurrencyCode = isSupportedCurrency(link.currencyCode)
-    ? link.currencyCode
-    : 'USD';
+  const invCurrency: CurrencyCode = isSupportedCurrency(inv.currencyCode)
+    ? inv.currencyCode
+    : isSupportedCurrency(link.currencyCode)
+      ? link.currencyCode
+      : 'USD';
+
+  const enabledGateways = await listEnabledWorkspaceGateways(ws.id);
+  const chosenGw = pickPreferredGateway(
+    enabledGateways,
+    invCurrency,
+    requestedProvider ?? (isInvoicePayProvider(link.provider) ? link.provider : undefined),
+  );
+  if (!chosenGw) {
+    throw new Error(
+      ws.locale === 'fa'
+        ? 'درگاه پرداختی برای این کسب‌وکار فعال نیست.'
+        : 'No online payment gateway is currently enabled for this business.',
+    );
+  }
+  const provider = chosenGw.provider;
   const gatewayCurrency = resolveGatewayCurrency(provider, invCurrency);
   const fxSnap = await getWorkspaceFxRates(ws.id);
   const invOriginalCur = isSupportedCurrency(inv.currencyCode) ? inv.currencyCode : 'USD';
@@ -627,174 +679,41 @@ export async function initiatePublicInvoiceCheckout(
   const cleanBase = appBaseUrl.replace(/\/$/, '');
   const callbackUrl = `${cleanBase}/api/public/invoice-pay/${encodeURIComponent(link.token)}/callback?provider=${provider}`;
 
-  if (provider === 'stripe') {
-    const { secretKey, sandbox } = await resolveStripeKeyForWorkspace(ws.id);
-    if (!secretKey) {
-      if (!sandbox) {
-        throw new Error('Stripe gateway is not configured for this workspace.');
-      }
-      const simId = `sim_inv_${crypto.randomBytes(10).toString('hex')}`;
-      await db
-        .update(invoicePaymentLinks)
-        .set({
-          provider: 'stripe',
-          currencyCode: gatewayCurrency,
-          amountCents: remainingCents,
-          billedAmountMinor: billedMinor,
-          gatewaySessionId: simId,
-          status: 'pending',
-          sandbox: true,
-        })
-        .where(eq(invoicePaymentLinks.id, link.id));
-      return { isLocalSandbox: true, sessionId: simId };
-    }
-
-    const params = new URLSearchParams();
-    params.set('mode', 'payment');
-    params.set(
-      'success_url',
-      `${callbackUrl}&status=success&session_id={CHECKOUT_SESSION_ID}`,
-    );
-    params.set('cancel_url', `${cleanBase}/?payInvoice=${encodeURIComponent(link.token)}&cancelled=1`);
-    params.set('line_items[0][price_data][currency]', gatewayCurrency.toLowerCase());
-    params.set('line_items[0][price_data][unit_amount]', String(billedMinor));
-    params.set(
-      'line_items[0][price_data][product_data][name]',
-      `${ws.businessLegalName || ws.nameEn || ws.nameFa} — Invoice ${inv.number}`,
-    );
-    params.set('line_items[0][quantity]', '1');
-    params.set('client_reference_id', link.id);
-    params.set('metadata[kind]', 'customer_invoice');
-    params.set('metadata[invoicePaymentLinkId]', link.id);
-    params.set('metadata[invoiceId]', inv.id);
-    params.set('metadata[workspaceId]', ws.id);
-    if (party?.email && party.email.includes('@')) {
-      params.set('customer_email', party.email);
-    }
-
-    const resp = await fetch('https://api.stripe.com/v1/checkout/sessions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${secretKey}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: params.toString(),
-      signal: AbortSignal.timeout(10_000),
-    });
-    const json = (await resp.json().catch(() => ({}))) as {
-      id?: string;
-      url?: string;
-      error?: { message?: string };
-    };
-    if (resp.ok && json.id && json.url) {
-      await db
-        .update(invoicePaymentLinks)
-        .set({
-          provider: 'stripe',
-          currencyCode: gatewayCurrency,
-          amountCents: remainingCents,
-          billedAmountMinor: billedMinor,
-          gatewaySessionId: json.id,
-          gatewayPaymentUrl: json.url,
-          status: 'pending',
-          sandbox,
-        })
-        .where(eq(invoicePaymentLinks.id, link.id));
-      return { paymentUrl: json.url, isLocalSandbox: false, sessionId: json.id };
-    }
-    if (sandbox) {
-      const simId = `sim_inv_${crypto.randomBytes(10).toString('hex')}`;
-      await db
-        .update(invoicePaymentLinks)
-        .set({
-          provider: 'stripe',
-          gatewaySessionId: simId,
-          status: 'pending',
-          sandbox: true,
-        })
-        .where(eq(invoicePaymentLinks.id, link.id));
-      return { isLocalSandbox: true, sessionId: simId };
-    }
-    throw new Error(json.error?.message || 'Unable to start Stripe Checkout.');
-  }
-
-  // PayPal REST v2 Orders API
-  const { clientId, clientSecret, sandbox } = await resolvePayPalCredsForWorkspace();
-  if (!clientId || !clientSecret) {
-    if (!sandbox) {
-      throw new Error('PayPal credentials are not configured.');
-    }
-    const simId = `sim_pp_${crypto.randomBytes(10).toString('hex')}`;
-    await db
-      .update(invoicePaymentLinks)
-      .set({
-        provider: 'paypal',
-        currencyCode: gatewayCurrency,
-        amountCents: remainingCents,
-        billedAmountMinor: billedMinor,
-        gatewaySessionId: simId,
-        status: 'pending',
-        sandbox: true,
-      })
-      .where(eq(invoicePaymentLinks.id, link.id));
-    return { isLocalSandbox: true, sessionId: simId };
-  }
-
-  const accessToken = await getPayPalToken(clientId, clientSecret, sandbox);
-  const ppBase = sandbox
-    ? 'https://api-m.sandbox.paypal.com'
-    : 'https://api-m.paypal.com';
-  const resp = await fetch(`${ppBase}/v2/checkout/orders`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    body: JSON.stringify({
-      intent: 'CAPTURE',
-      purchase_units: [
-        {
-          reference_id: link.id,
-          description: `${ws.businessLegalName || ws.nameEn} — Invoice ${inv.number}`,
-          amount: {
-            currency_code: gatewayCurrency,
-            value: (billedMinor / 100).toFixed(2),
-          },
-        },
-      ],
-      application_context: {
-        brand_name: (ws.businessLegalName || ws.nameEn || 'Brandyar').slice(0, 120),
-        user_action: 'PAY_NOW',
-        return_url: `${callbackUrl}&status=success`,
-        cancel_url: `${cleanBase}/?payInvoice=${encodeURIComponent(link.token)}&cancelled=1`,
-      },
-    }),
-    signal: AbortSignal.timeout(10_000),
+  const init = await initiateGatewayPayment({
+    provider,
+    sandbox: chosenGw.sandbox,
+    merchantId: chosenGw.merchantId,
+    secretKey: chosenGw.secretKey,
+    transactionId: link.id,
+    orderNumber: inv.number,
+    amountCents:
+      provider === 'stripe' ? billedMinor : remainingCents,
+    currency: gatewayCurrency,
+    customerEmail: party?.email || undefined,
+    customerPhone: party?.phone || undefined,
+    callbackUrl,
+    appBaseUrl: cleanBase,
   });
-  const json = (await resp.json().catch(() => ({}))) as {
-    id?: string;
-    links?: Array<{ rel?: string; href?: string }>;
-    message?: string;
+
+  await db
+    .update(invoicePaymentLinks)
+    .set({
+      provider,
+      currencyCode: gatewayCurrency,
+      amountCents: remainingCents,
+      billedAmountMinor: billedMinor,
+      gatewaySessionId: init.authority,
+      gatewayPaymentUrl: init.isLocalSandbox ? null : init.paymentUrl,
+      status: 'pending',
+      sandbox: init.isLocalSandbox,
+    })
+    .where(eq(invoicePaymentLinks.id, link.id));
+
+  return {
+    paymentUrl: init.isLocalSandbox ? undefined : init.paymentUrl,
+    isLocalSandbox: init.isLocalSandbox,
+    sessionId: init.authority,
   };
-  const approveLink = json.links?.find((l) => l.rel === 'approve')?.href;
-  if (resp.ok && json.id && approveLink) {
-    await db
-      .update(invoicePaymentLinks)
-      .set({
-        provider: 'paypal',
-        currencyCode: gatewayCurrency,
-        amountCents: remainingCents,
-        billedAmountMinor: billedMinor,
-        gatewaySessionId: json.id,
-        gatewayPaymentUrl: approveLink,
-        status: 'pending',
-        sandbox,
-      })
-      .where(eq(invoicePaymentLinks.id, link.id));
-    return { paymentUrl: approveLink, isLocalSandbox: false, sessionId: json.id };
-  }
-  throw new Error(json.message || 'Unable to start PayPal Checkout.');
 }
 
 /**
@@ -896,7 +815,7 @@ export async function settleInvoicePaymentLinkTransactional(input: {
       amountCents: paidAmountCents,
       method: 'card',
       reference: input.refId,
-      note: `Online payment via ${input.provider === 'paypal' ? 'PayPal' : 'Stripe'} (${link.currencyCode})`,
+      note: `Online payment via ${providerDisplayName(input.provider)} (${link.currencyCode})`,
       paidAt: now,
     });
 
@@ -954,8 +873,8 @@ export async function settleInvoicePaymentLinkTransactional(input: {
       id: entryId,
       workspaceId: link.workspaceId,
       reference: input.refId,
-      descriptionFa: `تسویه آنلاین فاکتور ${inv.number} از طریق ${input.provider === 'paypal' ? 'PayPal' : 'Stripe'}`,
-      descriptionEn: `Online invoice ${inv.number} settlement via ${input.provider === 'paypal' ? 'PayPal' : 'Stripe'}`,
+      descriptionFa: `تسویه آنلاین فاکتور ${inv.number} از طریق ${providerDisplayName(input.provider)}`,
+      descriptionEn: `Online invoice ${inv.number} settlement via ${providerDisplayName(input.provider)}`,
     });
 
     const jLines: Array<typeof journalLines.$inferInsert> = [
@@ -1051,14 +970,14 @@ export async function settleInvoicePaymentLinkTransactional(input: {
         sourceCurrency: link.currencyCode,
         targetCurrency: targetTreasury.currency,
         reference: input.refId,
-        description: `Online settlement for Invoice ${inv.number} (${input.provider === 'paypal' ? 'PayPal' : 'Stripe'})`,
+        description: `Online settlement for Invoice ${inv.number} (${providerDisplayName(input.provider)})`,
         partyId: inv.partyId,
         invoiceId: inv.id,
         journalEntryId: entryId,
         reconciled: true,
         reconciledAt: now,
         txDate: now,
-        createdByName: input.provider === 'paypal' ? 'PayPal Gateway' : 'Stripe Gateway',
+        createdByName: `${providerDisplayName(input.provider)} Gateway`,
       });
     }
 
@@ -1161,92 +1080,52 @@ export async function verifyPublicInvoiceCallback(
   if (!link) return { paid: false, token };
   if (link.status === 'paid') return { paid: true, token };
 
-  const provider: InvoicePayProvider =
-    query.provider === 'paypal' || link.provider === 'paypal' ? 'paypal' : 'stripe';
+  const rawProvider =
+    (typeof query.provider === 'string' && isInvoicePayProvider(query.provider)
+      ? query.provider
+      : undefined) ||
+    (isInvoicePayProvider(link.provider) ? link.provider : undefined);
+  if (!rawProvider) return { paid: false, token };
 
-  if (provider === 'stripe') {
-    const sessionId = link.gatewaySessionId || query.session_id;
-    if (!sessionId) return { paid: false, token };
-    const { secretKey } = await resolveStripeKeyForWorkspace(link.workspaceId);
-    if (!secretKey) return { paid: false, token };
+  const enabledGateways = await listEnabledWorkspaceGateways(link.workspaceId);
+  const gw = enabledGateways.find((g) => g.provider === rawProvider);
+  if (!gw) return { paid: false, token };
 
-    const resp = await fetch(
-      `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`,
-      {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${secretKey}` },
-        signal: AbortSignal.timeout(10_000),
-      },
-    );
-    const json = (await resp.json().catch(() => ({}))) as {
-      id?: string;
-      payment_status?: string;
-      payment_intent?: string;
-      amount_subtotal?: number;
-      amount_total?: number;
-      metadata?: { invoicePaymentLinkId?: string; kind?: string };
-    };
-    const ownsSession =
-      sessionId === link.gatewaySessionId ||
-      json.metadata?.invoicePaymentLinkId === link.id;
-    const paidEnough =
-      json.amount_total === undefined ||
-      Number(json.amount_subtotal ?? json.amount_total) >= link.billedAmountMinor ||
-      Number(json.amount_total) >= link.billedAmountMinor;
-    if (resp.ok && ownsSession && json.payment_status === 'paid' && paidEnough) {
-      await settleInvoicePaymentLinkTransactional({
-        linkId: link.id,
-        refId: String(json.payment_intent || sessionId),
-        provider: 'stripe',
-        ipAddress,
-      });
-      return { paid: true, token };
-    }
+  const authority =
+    link.gatewaySessionId ||
+    query.session_id ||
+    query.Authority ||
+    query.trackId ||
+    '';
+  if (!authority) return { paid: false, token };
+
+  if (query.Status === 'NOK' || query.status === 'cancelled' || query.success === '0') {
+    await db
+      .update(invoicePaymentLinks)
+      .set({ status: 'active' })
+      .where(eq(invoicePaymentLinks.id, link.id));
     return { paid: false, token };
   }
 
-  // PayPal capture & verify
-  const orderId = link.gatewaySessionId || query.token;
-  if (!orderId) return { paid: false, token };
-  const { clientId, clientSecret, sandbox } = await resolvePayPalCredsForWorkspace();
-  if (!clientId || !clientSecret) return { paid: false, token };
+  const currencyCode: CurrencyCode = isSupportedCurrency(link.currencyCode)
+    ? link.currencyCode
+    : 'USD';
 
-  const accessToken = await getPayPalToken(clientId, clientSecret, sandbox);
-  const ppBase = sandbox
-    ? 'https://api-m.sandbox.paypal.com'
-    : 'https://api-m.paypal.com';
-  const capRes = await fetch(
-    `${ppBase}/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`,
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      signal: AbortSignal.timeout(10_000),
-    },
-  );
-  const capJson = (await capRes.json().catch(() => ({}))) as {
-    status?: string;
-    purchase_units?: Array<{
-      reference_id?: string;
-      payments?: { captures?: Array<{ id?: string; status?: string }> };
-    }>;
-  };
-  const firstUnit = capJson.purchase_units?.[0];
-  const capture = firstUnit?.payments?.captures?.[0];
-  const ownsOrder =
-    orderId === link.gatewaySessionId || firstUnit?.reference_id === link.id;
-  if (
-    capRes.ok &&
-    ownsOrder &&
-    (capJson.status === 'COMPLETED' || capture?.status === 'COMPLETED')
-  ) {
+  const verify = await verifyGatewayPayment({
+    provider: gw.provider,
+    sandbox: gw.sandbox || Boolean(link.sandbox),
+    merchantId: gw.merchantId,
+    secretKey: gw.secretKey,
+    authority,
+    amountCents: gw.provider === 'stripe' ? link.billedAmountMinor : link.amountCents,
+    currency: currencyCode,
+  });
+
+  if (verify.verified) {
     await settleInvoicePaymentLinkTransactional({
       linkId: link.id,
-      refId: capture?.id || orderId,
-      provider: 'paypal',
+      refId: verify.refId || authority,
+      provider: gw.provider,
       ipAddress,
     });
     return { paid: true, token };
@@ -1276,10 +1155,13 @@ export async function completeSandboxInvoicePayment(
     return { paid: false };
   }
   const refId = `SIM-INV-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  const provider: InvoicePayProvider = isInvoicePayProvider(link.provider)
+    ? link.provider
+    : 'stripe';
   await settleInvoicePaymentLinkTransactional({
     linkId: link.id,
     refId,
-    provider: link.provider === 'paypal' ? 'paypal' : 'stripe',
+    provider,
     ipAddress,
   });
   return { paid: true, refId };
@@ -1401,7 +1283,7 @@ export async function sendInvoiceEmailToCustomer(
       const link = await createOrGetInvoicePaymentLink(
         auth,
         inv.id,
-        { provider: 'stripe' },
+        {},
         originUrl,
         ipAddress,
       );

@@ -1121,7 +1121,7 @@ export function DesktopEditionPanel() {
   };
 
   const showDesktopControls = Boolean(isLocalDesktopSidecar || insideTauri);
-  const currentVersion = desktopInfo?.version || runtime?.appVersion || '1.0.13';
+  const currentVersion = desktopInfo?.version || runtime?.appVersion || '1.0.14';
 
   const subscription = user?.subscription;
   const plan = subscription?.plan ?? 'free';

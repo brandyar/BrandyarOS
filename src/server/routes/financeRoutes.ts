@@ -1,6 +1,7 @@
 import type express from 'express';
 import { z } from 'zod';
 import { requireAuth, type AuthenticatedRequest } from '../auth.ts';
+import { isDesktopEdition } from '../edition.ts';
 import { assertInvoiceAccess } from '../dataScope.ts';
 import { recordAuditLog } from '../platformService.ts';
 import { requireAnyPermission, requirePermission } from '../rbac.ts';
@@ -937,15 +938,23 @@ export function registerFinanceRoutes(app: express.Express) {
     },
   );
 
-  // ── Customer Invoice Direct Payment Links (Stripe / PayPal / Sandbox) ───────
+  // ── Customer Invoice Direct Payment Links (Cloud-only, Business Store Gateways) ──
   app.post(
     '/api/workspace/finance/invoices/:invoiceId/payment-link',
     requireAuth,
     requirePermission('finance:read'),
     async (req: AuthenticatedRequest, res) => {
+      if (isDesktopEdition()) {
+        res.status(403).json({
+          error:
+            'Online invoice payment links require Brandyar Cloud edition.',
+          code: 'CLOUD_EDITION_REQUIRED',
+        });
+        return;
+      }
       const parsed = z
         .object({
-          provider: z.enum(['stripe', 'paypal']).optional(),
+          provider: z.enum(['stripe', 'zarinpal', 'zibal']).optional(),
         })
         .safeParse(req.body ?? {});
       if (!parsed.success) {
@@ -970,7 +979,7 @@ export function registerFinanceRoutes(app: express.Express) {
             : 'Unable to create invoice payment link.';
         res
           .status(
-            msg.startsWith('Access denied:')
+            msg.startsWith('Access denied:') || msg.includes('Brandyar Cloud')
               ? 403
               : msg.includes('not found')
                 ? 404
@@ -1024,9 +1033,16 @@ export function registerFinanceRoutes(app: express.Express) {
   });
 
   app.post('/api/public/invoice-pay/:token/checkout', async (req, res) => {
+    if (isDesktopEdition()) {
+      res.status(403).json({
+        error: 'Online invoice payment requires Brandyar Cloud edition.',
+        code: 'CLOUD_EDITION_REQUIRED',
+      });
+      return;
+    }
     const parsed = z
       .object({
-        provider: z.enum(['stripe', 'paypal']).default('stripe'),
+        provider: z.enum(['stripe', 'zarinpal', 'zibal']).optional(),
       })
       .safeParse(req.body ?? {});
     if (!parsed.success) {

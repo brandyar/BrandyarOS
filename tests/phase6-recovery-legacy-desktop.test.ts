@@ -268,7 +268,7 @@ describe('Phase 6: Legacy Data, Backup/Recovery, Desktop Edition & CSV Resilienc
   // 3. Desktop Edition, Free Solo vs. Grandfathering, LAN Guard & SSRF Safety
   // =========================================================================
   describe('3. Desktop / Offline & LAN Edition Guards', () => {
-    it('enforces Free Solo seat/LAN/module rules, supports grandfathering, validates Cloud URLs against SSRF, and reports v1.0.13', async () => {
+    it('enforces Free Solo seat/LAN/module rules, supports grandfathering, validates Cloud URLs against SSRF, and reports v1.0.14', async () => {
       const {
         compareSemver,
         ensureDesktopGrandfathering,
@@ -289,10 +289,10 @@ describe('Phase 6: Legacy Data, Backup/Recovery, Desktop Edition & CSV Resilienc
 
       try {
         // Version & semver checks
-        assert.equal(getAppVersion(), '1.0.13');
-        assert.equal(compareSemver('1.0.13', '1.0.12'), 1);
-        assert.equal(compareSemver('1.0.13', '1.0.13'), 0);
-        assert.equal(compareSemver('1.0.9', '1.0.13'), -1);
+        assert.equal(getAppVersion(), '1.0.14');
+        assert.equal(compareSemver('1.0.14', '1.0.13'), 1);
+        assert.equal(compareSemver('1.0.14', '1.0.14'), 0);
+        assert.equal(compareSemver('1.0.9', '1.0.14'), -1);
 
         // Fresh desktop machine ID format
         const machineId = getDesktopMachineId();

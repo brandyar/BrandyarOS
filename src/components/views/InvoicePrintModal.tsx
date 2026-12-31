@@ -63,10 +63,11 @@ export function InvoicePrintModal({
   quote,
   onClose,
 }: InvoicePrintModalProps) {
-  const { state, authToken } = useWorkspace();
+  const { state, authToken, publicPlatformConfig } = useWorkspace();
   const cfg = state.config;
   const { locale, calendar, currency } = cfg;
   const isFa = locale === 'fa';
+  const isCloudEdition = !publicPlatformConfig?.isDesktop;
 
   const [downloadingPeppol, setDownloadingPeppol] = useState(false);
   const [loadingZatca, setLoadingZatca] = useState(false);
@@ -296,7 +297,7 @@ export function InvoicePrintModal({
     setCreatingPayLink(true);
     setEInvoiceError(null);
     try {
-      const link = await apiCreateInvoicePaymentLink(authToken, invoice.id, 'stripe');
+      const link = await apiCreateInvoicePaymentLink(authToken, invoice.id);
       const fullUrl =
         link.payUrl.startsWith('http://') || link.payUrl.startsWith('https://')
           ? link.payUrl
@@ -356,7 +357,7 @@ export function InvoicePrintModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-start justify-center p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-[70] bg-black/40 backdrop-blur-[2px] flex items-start justify-center p-4 overflow-y-auto">
       <div className="w-full max-w-3xl my-6 space-y-3">
         {/* Action Bar (hidden when printing) */}
         <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
@@ -396,7 +397,9 @@ export function InvoicePrintModal({
                   <QrCode className="w-3.5 h-3.5" />
                   ZATCA TLV
                 </button>
-                {invoice.status !== 'paid' && invoice.status !== 'credited' && (
+                {isCloudEdition &&
+                  invoice.status !== 'paid' &&
+                  invoice.status !== 'credited' && (
                   <button
                     type="button"
                     disabled={creatingPayLink}

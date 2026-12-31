@@ -145,6 +145,7 @@ export function FinanceView({
     state,
     user,
     authToken,
+    publicPlatformConfig,
     hasPermission,
     isModuleEnabled,
     actionError,
@@ -228,11 +229,15 @@ export function FinanceView({
     [selectedInvoiceId, state.invoices],
   );
 
+  const [payLinkError, setPayLinkError] = useState<string | null>(null);
+  const isCloudEdition = !publicPlatformConfig?.isDesktop;
+
   const handleCopyInvoicePayLink = async (inv: Invoice) => {
-    if (!authToken) return;
+    if (!authToken || !isCloudEdition) return;
     setPayLinkBusyId(inv.id);
+    setPayLinkError(null);
     try {
-      const link = await apiCreateInvoicePaymentLink(authToken, inv.id, 'stripe');
+      const link = await apiCreateInvoicePaymentLink(authToken, inv.id);
       const fullUrl =
         link.payUrl.startsWith('http://') || link.payUrl.startsWith('https://')
           ? link.payUrl
@@ -240,8 +245,15 @@ export function FinanceView({
       await navigator.clipboard.writeText(fullUrl).catch(() => {});
       setCopiedPayLinkId(inv.id);
       window.setTimeout(() => setCopiedPayLinkId((prev) => (prev === inv.id ? null : prev)), 2200);
-    } catch {
-      // Errors surfaced via modal if opened
+    } catch (err) {
+      setPayLinkError(
+        err instanceof Error
+          ? err.message
+          : locale === 'fa'
+            ? 'ساخت لینک پرداخت انجام نشد.'
+            : 'Unable to create invoice payment link.',
+      );
+      window.setTimeout(() => setPayLinkError(null), 5000);
     } finally {
       setPayLinkBusyId(null);
     }
@@ -1249,6 +1261,12 @@ export function FinanceView({
         </div>
       )}
 
+      {payLinkError && (
+        <div className="p-3.5 text-[13px] text-amber-900 bg-amber-50 border border-amber-200 rounded-[14px] dark:text-amber-200 dark:bg-amber-500/15 dark:border-amber-500/30">
+          {payLinkError}
+        </div>
+      )}
+
       {/* Active Sub-section Heading & Contextual Action Buttons */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-display text-[20px] font-semibold text-[#1d1d1f] tracking-tight dark:text-[#f5f5f7]">
@@ -2009,7 +2027,8 @@ export function FinanceView({
                                 {!isCompact && t(locale, 'finPrintPreviewBtn')}
                               </button>
 
-                              {authToken &&
+                              {isCloudEdition &&
+                                authToken &&
                                 inv.status !== 'paid' &&
                                 inv.status !== 'credited' &&
                                 remainingUsd > 0.005 && (
